@@ -41,6 +41,11 @@ dependencies = [
     "com.google.mlkit:barcode-scanning:17.3.0",
 ]
 
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
+[package.metadata.parallax.apple]
+sources = "apple"
+frameworks = ["AVFoundation"]
+
 # Windows (src/windows.rs): Media Foundation's source reader, drawn into a swap chain in a visual on GPUI's
 # DirectComposition device (docs/inlay-windows.md), on the windows crate gpui_windows uses; codes read by rxing.
 [target.'cfg(target_os = "windows")'.dependencies]

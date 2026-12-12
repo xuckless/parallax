@@ -461,9 +461,21 @@ parallax-inlay-controls' date picker (DatePickerInlay.kt) ports Expo UI's DatePi
 (aka Expo); its colour picker (ColorPicker.kt) ports https://github.com/godaddy/compose-color-picker @ 709d85c, licensed
 under the MIT License (third_party/compose-color-picker/LICENSE), Copyright (c) 2021 GoDaddy Operating Company, LLC.
 
-parallax-android's NativeViewTouchDispatcher.java also ports Flutter's packages/flutter/lib/src/gestures/monodrag.dart
-and arena.dart (3.50.1), licensed under the BSD 3-Clause License (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors.
-
 parallax-gpui-ios's native view touches (patch 0187) port Flutter's FlutterPlatformViews.mm (its touch interceptor and
 forwarding recognizer, 3.50.1), licensed under the BSD 3-Clause License (LICENSE-FLUTTER in parallax-gpui-ios).
 Copyright 2014 The Flutter Authors.
+
+parallax-inlay-web includes code ported from wry (https://github.com/tauri-apps/wry @ eb9c719: its WKWebView and
+WebView2 backends), licensed under the Apache License 2.0 or the MIT License, used under the MIT License (LICENSE-WRY in
+parallax-inlay-web, third_party/wry/LICENSE, third_party/wry/PORTED.md), Copyright (c) 2020-2023 Ngo Iok Ui & Tauri
+Programme within The Commons Conservancy; and from react-native-webview
+(https://github.com/react-native-webview/react-native-webview), licensed under the MIT License
+(LICENSE-REACT-NATIVE-WEBVIEW in parallax-inlay-web), Copyright (c) 2015-present, Facebook, Inc.
+
+parallax-inlay-map includes code ported from apple_maps_flutter, licensed under the BSD 2-Clause License, Copyright (c)
+2019, Luis Thein, and from react-native-maps, licensed under the MIT License, Copyright (c) 2015 Airbnb (the LICENSE-*
+files in parallax-inlay-map, their ledgers under third_party/).
+
+parallax-inlay-video and parallax-inlay-camera port Expo's expo-video and expo-camera, and parallax-inlay-map, -camera
+and -pay port Expo Exact's, under the same MIT licences and copyrights as parallax-inlay's Apple runtime (the LICENSE-*
+files in each crate, third_party/expo/PORTED.md, third_party/exact/PORTED.md).

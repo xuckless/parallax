@@ -483,7 +483,10 @@ impl ActivityWindow {
 
     /// One pointer data packet → GPUI touch, mouse and scroll events, dispatched in packet order. Upstream turns a
     /// tap into a click; a mouse clicks itself. The keyboard is read before GPUI runs (it reads modifiers too).
-    pub(crate) fn pointer(&self, packet: &[u8]) {
+    ///
+    /// `native_view`: Java's handle of the native view that has the packet's touches too, or -1. Returns whether GPUI
+    /// has won one of them: Java then cancels the view's.
+    pub(crate) fn pointer(&self, packet: &[u8], native_view: i32) -> bool {
         let modifiers = self.keyboard.borrow().modifiers();
         let mut uptime = libc::timespec {
             tv_sec: 0,
@@ -509,15 +512,26 @@ impl ActivityWindow {
             ),
             Err(error) => {
                 log::error!("parallax: pointer packet dropped: {error}");
-                return;
+                return false;
             }
         };
+        let native_view = self.native_views.id(native_view);
+        let mut won = false;
         for event in events {
+            let event = match event {
+                PlatformInput::Touch(touch) => {
+                    PlatformInput::Touch(touch.with_native_view(native_view))
+                }
+                event => event,
+            };
             log::debug!("parallax: {event:?}");
-            self.callbacks.input.with(|callback| {
-                callback(event);
-            });
+            won |= self
+                .callbacks
+                .input
+                .with(|callback| callback(event))
+                .is_some_and(|result| result.default_prevented);
         }
+        won
     }
 
     /// A frame is about to show native views: on a backend whose surface has no alpha, the renderer is rebuilt on one

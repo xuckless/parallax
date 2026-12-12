@@ -2,8 +2,8 @@
 // Mercator zoom, placing it once the map has a size, markers diffed by id).
 // Copyright (c) 2026 650 Industries, Inc. (Expo). MIT, see third_party/exact/LICENSE.
 // The camera's distance ported from LuisThein/apple_maps_flutter
-// ios/Classes/MapView/MapViewExtension.swift @ 2848c569b9b45ecb1268b845a188deebee7f79ae. Copyright (c) 2019, Luis Thein.
-// BSD-2-Clause, see third_party/apple_maps_flutter/LICENSE.
+// ios/Classes/MapView/MapViewExtension.swift @ 2848c569b9b45ecb1268b845a188deebee7f79ae. Copyright (c) 2019, Luis
+// Thein. BSD-2-Clause, see third_party/apple_maps_flutter/LICENSE.
 // Taps ported from react-native-maps/react-native-maps ios/AirMaps/AIRMapManager.m @
 // 39c6fd177d6c91ea087fcf083fd484f2499b6ea8 (Objective-C to Swift). Copyright (c) 2015 Airbnb. MIT, see
 // third_party/react-native-maps/LICENSE.
@@ -27,7 +27,9 @@ typealias RecognizerDelegate = NSGestureRecognizerDelegate
 
 extension Place {
   fileprivate init(_ at: CLLocationCoordinate2D) { self.init(latitude: at.latitude, longitude: at.longitude) }
-  fileprivate var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+  fileprivate var coordinate: CLLocationCoordinate2D {
+    CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+  }
 }
 
 extension MapStyle {
@@ -145,7 +147,7 @@ final class MapViewInlay: MapViewInlayBase {
   // MARK: - Camera
 
   /// Metres from the camera to `center` at `zoom`. MapKit's world is `MKMapSize.world.width` (2^28) map points wide,
-  /// which is 256 × 2^20, so at zoom z one point spans 2^(20 - z) map points; and its camera sees 30° from top to bottom.
+  /// which is 256 × 2^20, so at zoom z one point spans 2^(20 - z) map points; its camera sees 30° from top to bottom.
   private func distance(_ center: CLLocationCoordinate2D, _ zoom: Double) -> Double {
     let height = Double(map.bounds.height) * pow(2, 20 - zoom) * MKMetersPerMapPointAtLatitude(center.latitude)
     return height / 2 / tan(.pi * (15 / 180.0))

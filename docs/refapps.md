@@ -21,15 +21,15 @@ decision Q7 A). [refapps/](../refapps/) is dev-only and never published.
 - The toolkit's stock widgets and default theme: the look is what we measure against.
 - Light and dark from a launch argument: `am start --es appearance dark` (Compose), `-appearance dark` (SwiftUI, read
   from UserDefaults), `--appearance dark` (WinUI, GTK).
-- A row of `REFAPPS` in [presets-checks.py](../scripts/presets-checks.py) says which looks it stands for, on which
-  backends it runs, how each finds it and its launch arguments; [presets-checks.sh](../scripts/presets-checks.sh)
+- A row of `REFAPPS` in [looks-checks.py](../scripts/looks-checks.py) says which looks it stands for, on which
+  backends it runs, how each finds it and its launch arguments; [looks-checks.sh](../scripts/looks-checks.sh)
   builds it (`--ref compose|swiftui|winui|gtk`) and installs it or exports its binary as `REFAPP_BIN`.
 - Where a toolkit has no stock widget (iOS check boxes and radios, Adwaita's outline button) the app draws the nearest
   stock thing (SF Symbols, the default button) and says so in a comment; the rows still carry the Gallery's ids.
 
 ## Compose
 
-Built by `scripts/presets-checks.sh … android --ref compose` in `target/refapps/compose/` with cargo-parallax's
+Built by `scripts/looks-checks.sh … android --ref compose` in `target/refapps/compose/` with cargo-parallax's
 Gradle wrapper ([crates/cli/templates/android/gradle/wrapper](../crates/cli/templates/android/gradle/wrapper/), Gradle
 9.8.2), AGP 9.5.3, Kotlin 2.5.0, the Compose BOM 2026.12.00 (material3 1.5.0, Compose UI 1.13.1), activity-compose
 1.13.0 and compileSdk 37.2 (`platforms;android-37.2`; Compose UI 1.13's AAR asks for 37.1 or newer). Versions as of
@@ -48,7 +48,7 @@ app gets the page as its `page` extra, ours taps `cat-<page>`).
 
 - SwiftUI: [Gallery.xcodeproj](../refapps/swiftui/Gallery.xcodeproj/project.pbxproj) holds one target for
   `iphoneos`, `iphonesimulator` and `macosx`; `xcodebuild -project … -scheme Gallery -sdk iphonesimulator|macosx
-  CODE_SIGNING_ALLOWED=NO build` (the CI job `presets-swiftui` and presets-checks.sh run it).
+  CODE_SIGNING_ALLOWED=NO build` (the CI job `looks-swiftui` and looks-checks.sh run it).
 - WinUI: `dotnet build refapps/winui/Gallery.csproj -c Release -p:Platform=x64` (Windows App SDK 1.7, unpackaged, self
   contained); AutomationIds are what UI Automation reports (a11y-uia.ps1).
 - GTK: gtk4-rs 0.11 and libadwaita-rs 0.9 need GTK ≥ 4.20 and libadwaita ≥ 1.9 dev files; the

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Gate 10's screenshot checks on one target (docs/looks-checks.md): examples/widgets' Gallery shot by the rows of
 examples/widgets/a11y/gallery.json, each widget cropped by its accessibility bounds and measured with shot-diff
-(pixelmatch, CIEDE2000, SSIM). presets-checks.sh sets the target up through widgets-checks.sh and runs this with the
+(pixelmatch, CIEDE2000, SSIM). looks-checks.sh sets the target up through widgets-checks.sh and runs this with the
 same backends (widgets_checks.py's `BACKENDS`, its `shot` step).
 
-Usage: presets-checks.py [--runs N] [--ref <refapp>] [--look <name>] [--appearance <light|dark>] <backend>
-       presets-checks.py --test       (the self-test rows: no device)
+Usage: looks-checks.py [--runs N] [--ref <refapp>] [--look <name>] [--appearance <light|dark>] <backend>
+       looks-checks.py --test       (the self-test rows: no device)
   --runs: shoot each app N times (default 1); runs 2… are compared with run 1 per crop: the noise floor.
   --ref: also shoot that reference app (a REFAPPS row: compose, swiftui, winui, gtk; it must stand for --look and run
          on the backend) and compare its crops with ours: parity; colour numbers also with the text masked.
-Output: $WIDGETS_OUT/presets/<app>-<appearance>-<run>-<shot>.png (never committed: a reference app's are OS
+Output: $WIDGETS_OUT/looks/<app>-<appearance>-<run>-<shot>.png (never committed: a reference app's are OS
 renders), report-<appearance>.json with every number, a summary table on stdout. Exits 1 when a shot or crop is missing.
 """
 import argparse
@@ -29,8 +29,8 @@ SHOT_DIFF = os.environ.get("SHOT_DIFF", os.path.join(REPO, "target", "debug", "s
 
 # Reference apps (refapps/, docs/refapps.md): name -> the looks it stands for (`neutral` runs against any) and, per
 # backend it runs on, how the backend finds it (environment overrides for the run; "$NAME" is read from this process's
-# environment, which presets-checks.sh sets to the built binary) and its launch arguments. To add one: a row, and its
-# build in presets-checks.sh. `page` gives a catalogue page's launch arguments (a reference app without it shows the
+# environment, which looks-checks.sh sets to the built binary) and its launch arguments. To add one: a row, and its
+# build in looks-checks.sh. `page` gives a catalogue page's launch arguments (a reference app without it shows the
 # Gallery only, and gallery.json's catalogue rows name the apps that have them in `refs`).
 REFAPPS = {
     "compose": {
@@ -183,7 +183,7 @@ def shoot(backend, rows, app, appearance, run, page_args, per_point=1.0):
             for step in steps:
                 name = None
                 if step[0] == "shot":
-                    name, step = step[1], ["shot", f"presets/{app}-{appearance}-{run}-{step[1]}"]
+                    name, step = step[1], ["shot", f"looks/{app}-{appearance}-{run}-{step[1]}"]
                 checks.perform(step)
                 if name:
                     shots[name] = checks.shots[step[1]]
@@ -341,14 +341,14 @@ def main(argv):
         parser.error("a backend (or --test)")
     with open(GALLERY, encoding="utf-8") as f:
         table = json.load(f)
-    os.makedirs(os.path.join(wc.OUT, "presets"), exist_ok=True)
+    os.makedirs(os.path.join(wc.OUT, "looks"), exist_ok=True)
     report = {"backend": args.backend, "look": args.look, "appearance": args.appearance, "runs": args.runs}
 
     backend = wc.BACKENDS[args.backend]()
     if not hasattr(backend, "capture_command"):
-        sys.exit(f"presets-checks: no screenshots on {args.backend}")
+        sys.exit(f"looks-checks: no screenshots on {args.backend}")
     if args.backend not in OPTION_ARGS:
-        sys.exit(f"presets-checks: {args.backend} cannot give the demo --look {args.look} (an OPTION_ARGS row)")
+        sys.exit(f"looks-checks: {args.backend} cannot give the demo --look {args.look} (an OPTION_ARGS row)")
     backend.args = OPTION_ARGS[args.backend](args.look, args.appearance)
     per_point = density(backend)
     report["depth"] = bits = depth(backend)
@@ -364,9 +364,9 @@ def main(argv):
     if args.ref:
         app = REFAPPS[args.ref]
         if args.look not in ["neutral", *app["looks"]]:
-            sys.exit(f"presets-checks: {args.ref} stands for {', '.join(app['looks'])}, not {args.look}")
+            sys.exit(f"looks-checks: {args.ref} stands for {', '.join(app['looks'])}, not {args.look}")
         if args.backend not in app["on"]:
-            sys.exit(f"presets-checks: {args.ref} runs on {', '.join(app['on'])}, not {args.backend}")
+            sys.exit(f"looks-checks: {args.ref} runs on {', '.join(app['on'])}, not {args.backend}")
         ref = app["on"][args.backend]
         env = {k: os.environ[v[1:]] if v.startswith("$") else v for k, v in ref["env"].items()}
         saved = {name: os.environ.get(name) for name in env}
@@ -384,7 +384,7 @@ def main(argv):
                 f"{report['ref_tries']} tries", report["ref_noise"])
         parity = {}
         for crop in crops:
-            diff = os.path.join(wc.OUT, "presets", f"diff-{args.ref}-{args.appearance}-{crop['id']}.png")
+            diff = os.path.join(wc.OUT, "looks", f"diff-{args.ref}-{args.appearance}-{crop['id']}.png")
             shot = crop["shot"]
             m = compare(ours[0][shot], refs[0][shot], crop, diff, bits)
             if m is not None:
@@ -399,21 +399,21 @@ def main(argv):
         if masked:
             summary(f"ours against {args.ref}, text masked (colour and SSIM thresholds apply here)", masked)
 
-    with open(os.path.join(wc.OUT, "presets", f"report-{args.appearance}.json"), "w") as f:
+    with open(os.path.join(wc.OUT, "looks", f"report-{args.appearance}.json"), "w") as f:
         json.dump(report, f, indent=1)
     shown = {node.get("id") for shot in ours[0].values() for node in shot["nodes"]}
     missing = [c["id"] for c in crops if c["id"] not in shown]
     if missing:
-        print(f"presets-checks: no crop for {', '.join(missing)}")
+        print(f"looks-checks: no crop for {', '.join(missing)}")
     if args.ref and args.look not in app["looks"]:
-        print(f"presets-checks: thresholds not applied: {args.look} is not the look {args.ref} stands for")
+        print(f"looks-checks: thresholds not applied: {args.look} is not the look {args.ref} stands for")
     for failure in failures:
-        print(f"presets-checks: FAIL {failure}")
+        print(f"looks-checks: FAIL {failure}")
     sys.exit(1 if missing or failures else 0)
 
 
 def selftest():
-    """The pure rules above, one row each: 0 when all hold. Run by CI's presets job before any device."""
+    """The pure rules above, one row each: 0 when all hold. Run by CI's looks job before any device."""
     failed = []
 
     def check(name, got, want):
@@ -498,7 +498,7 @@ def selftest():
     for name, app in REFAPPS.items():
         for backend in app["on"]:
             check(f"{name} on {backend}: a backend", backend in wc.BACKENDS, True)
-    print("\n".join(failed) or "presets-checks: self-test ok")
+    print("\n".join(failed) or "looks-checks: self-test ok")
     return 1 if failed else 0
 
 

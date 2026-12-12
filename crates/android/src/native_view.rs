@@ -225,6 +225,14 @@ impl NativeViews {
             .map_or(-1, |view| view.handle)
     }
 
+    /// The view Java knows by `handle`; -1 is none.
+    pub(crate) fn id(&self, handle: i32) -> Option<NativeViewId> {
+        self.attached()
+            .iter()
+            .find(|view| view.handle == handle)
+            .map(|view| view.id)
+    }
+
     /// `PlatformWindow::a11y_native_views`, before each accessibility tree update: the placeholders that stand for
     /// Views from now on. A View whose placeholder came is made important for accessibility, one whose placeholder
     /// went is hidden again ([`Stitched::importance_changes`]).

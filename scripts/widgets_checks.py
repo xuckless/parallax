@@ -292,7 +292,7 @@ class Atspi:
     weston-touch.py. Bounds are window px = Weston's logical px (kiosk shell, scale 1)."""
     api, open_verb = "atspi", "click"
     keys = "evdev"
-    # The demo's command-line arguments (presets-checks.py: `--look`, `--appearance`).
+    # The demo's command-line arguments (looks-checks.py: `--look`, `--appearance`).
     args = []
     # No SetValue: AccessKit's AT-SPI adapter has no EditableText interface (Orca edits by typing).
     a11y_verbs = {"Click": lambda data: "click", "CustomAction": lambda data: f"action={data['label']}"}
@@ -1411,7 +1411,7 @@ def os_wait(checks, locator):
 def shot(checks, name):
     """A screenshot of the screen as it rests, to $WIDGETS_OUT/<name>.png: shot-diff's stable capture (Playwright's
     rule: two consecutive equal screenshots, crates/shot-diff) over the backend's capture command, then the nodes'
-    bounds read once more for the crops (`Run.shots`, scripts/presets-checks.py)."""
+    bounds read once more for the crops (`Run.shots`, scripts/looks-checks.py)."""
     path = os.path.join(OUT, f"{name}.png")
     done = subprocess.run([os.environ.get("SHOT_DIFF", os.path.join(REPO, "target", "debug", "shot-diff")), "stable",
                            "--out", path, "--", *checks.backend.capture_command()], capture_output=True, text=True,

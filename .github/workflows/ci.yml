@@ -11,7 +11,7 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-  # Nightly: every tier, and the jobs only full runs reach (the presets reference-app builds, docs/ci-tiers.md).
+  # Nightly: every tier, and the jobs only full runs reach (the looks reference-app builds, docs/ci-tiers.md).
   schedule:
     - cron: "0 3 * * *"
 
@@ -797,11 +797,11 @@ jobs:
         run: scripts/motion-idle-check.sh x11
       # The checks' engine on a fake backend (widgets-checks.py's STABLE_ROWS) and the macOS OS-UI rules (AX_OS_ROWS).
       - run: python3 -I scripts/widgets-checks.py --test
-      - run: python3 -I scripts/presets-checks.py --test
+      - run: python3 -I scripts/looks-checks.py --test
       # Gate 10 level 2: the widgets Gallery rendered headless on lavapipe against its committed goldens
       # (docs/looks-checks.md).
       - if: ${{ !cancelled() }}
-        run: scripts/presets-checks.sh host
+        run: scripts/looks-checks.sh host
       # Every widget of examples/widgets by keyboard, mouse, touch and screen reader in Weston, read through AT-SPI.
       # Both run even when the first fails.
       - if: ${{ !cancelled() }}
@@ -818,7 +818,7 @@ jobs:
           path: |
             target/linux-run-check/
             target/widgets-checks/
-            target/presets-checks/
+            target/looks-checks/
 
   essentials-windows:
     name: essentials windows
@@ -1076,10 +1076,10 @@ jobs:
 
   # The reference apps (refapps/, docs/refapps.md) build on their own OS's runner, each for the look it stands for.
   # Build only: their parity runs are local (docs/looks-checks.md).
-  presets-winui:
-    name: presets winui build
+  looks-winui:
+    name: looks winui build
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'presets-winui')
+    if: contains(fromJSON(needs.changes.outputs.devices), 'looks-winui')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -1088,12 +1088,12 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - run: dotnet build refapps/winui/Gallery.csproj -c Release -p:Platform=x64 -o target/refapps/winui
-      - run: python3 -I scripts/presets-checks.py --test
+      - run: python3 -I scripts/looks-checks.py --test
 
-  presets-swiftui:
-    name: presets swiftui build
+  looks-swiftui:
+    name: looks swiftui build
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'presets-swiftui')
+    if: contains(fromJSON(needs.changes.outputs.devices), 'looks-swiftui')
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -1106,10 +1106,10 @@ jobs:
             -destination "generic/platform=macOS" -derivedDataPath target/refapps/swiftui-macos \
             CODE_SIGNING_ALLOWED=NO build -quiet
 
-  presets-gtk:
-    name: presets gtk build
+  looks-gtk:
+    name: looks gtk build
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'presets-gtk')
+    if: contains(fromJSON(needs.changes.outputs.devices), 'looks-gtk')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Ubuntu's GTK and libadwaita are older than the reference app needs (GTK 4.20, libadwaita 1.9): the job runs in
@@ -1121,7 +1121,7 @@ jobs:
       - run: scripts/gtk-ref.sh measure gallery && test -s target/gtk-ref/measure/gallery-light.json && test -s target/gtk-ref/measure/gallery-dark.json
       # The measure script needs Pillow: it runs in the same container, which has it.
       - run: podman run --rm -v "$PWD":/src:z -w /src localhost/parallax-gtk-ref:45 python3 -I scripts/gtk-ref-measure.py measure gallery
-      - run: python3 -I scripts/presets-checks.py --test
+      - run: python3 -I scripts/looks-checks.py --test
 
   # parallax-system's checks per target (docs/system-checks.md): plugins/system/example/checks/expected.json
   # through widgets-checks.sh --app system, each row on the targets whose route it names (the OS UI found by the
@@ -1508,10 +1508,10 @@ jobs:
 
   # Gate 10's reference-app jobs run on nightly, main and tags and when their own paths change, so this verdict is
   # blocking where they run (a failed refapp build fails it) and passes when they were skipped.
-  tier-presets:
-    name: tier presets
+  tier-looks:
+    name: tier looks
     if: always()
-    needs: [changes, presets-winui, presets-swiftui, presets-gtk]
+    needs: [changes, looks-winui, looks-swiftui, looks-gtk]
     runs-on: ubuntu-latest
     steps:
       - *verdict

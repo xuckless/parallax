@@ -9,7 +9,7 @@ runs when its tier is on. Jobs per tier: [ci.md](ci.md).
 | core | `upstream/`, `third_party/accesskit/`, `crates/cli/templates/` (Markdown too: new.rs embeds it), and anything no other row names: `patches/`, the fork and sync scripts, `crates/{parallax, platform, android, ios, web, ext, cli, touch-inject, a11y-table}`, `examples/{hello, native-view}`, `.github/`, `Cargo.*`, the toolchain | the full matrix: builds with their core rows, java-tests, patch tests, release signing |
 | essentials | `crates/{motion, widgets, shot-diff}`, `examples/{motion, widgets}`, `api/`, the widget, motion-idle, back-button, semver and snapshot scripts | the six builds (host tests, clippy per target), `api`, `essentials-*` (motion idle and widget checks per target), and every device job that runs hello or native-view (touch, android-smoke, Gate 5) |
 | plugin:`<name>` | the plugin's directory (a `PLUGINS` row) | that plugin's `plugin` row |
-| presets | `refapps/`, `scripts/presets-checks*` | the `presets-*` device jobs (the reference apps' builds, [refapps.md](refapps.md)), judged by `tier presets`; every full run adds them, no cascade does |
+| looks | `refapps/`, `scripts/looks-checks*` | the `looks-*` device jobs (the reference apps' builds, [refapps.md](refapps.md)), judged by `tier looks`; every full run adds them, no cascade does |
 | docs | `docs/`, every other `*.md` (ROADMAP, AGENTS, CHANGELOG, READMEs, ledgers), `scripts/ci-docs-check.py`, `guide/`, `skills/`, `site/docs-gen/`, `site/web/`, `scripts/docs-site.sh`, `scripts/gallery-preview.sh` | only `docs`: links, index, lean limit, and the docs site job (which every change runs) |
 
 **Cascade** (`CASCADE`): a core change runs core, essentials and every plugin; an essentials change runs essentials and
@@ -35,14 +35,14 @@ branch) is where merges are decided.
 
 ## Required checks
 
-One job per tier, `tier core`, `tier essentials`, `tier plugins`, `tier presets` and `tier docs`, needs every job of its tier and
+One job per tier, `tier core`, `tier essentials`, `tier plugins`, `tier looks` and `tier docs`, needs every job of its tier and
 passes when each passed or was skipped (tier off), failing when one failed or was cancelled, or when `changes` failed.
-Branch protection names these five; adding a job means adding it to its tier's `needs`.
+Branch protection, when `main` has it (2026-12-11: it has none), should name these five; adding a job means adding it to its tier's `needs`.
 
 ## Plugins
 
 A plugin crate in this repository is one row in `PLUGINS` (`name → directory`, a workspace member): today
-`system` ([system.md](system.md)), `presets` ([looks.md](looks.md), no device jobs) and `3d`
+`system` ([system.md](system.md)), `looks` ([looks.md](looks.md), no device jobs) and `3d`
 ([plugin-3d.md](plugin-3d.md)). Its device jobs are `DEVICE_JOBS` rows of tier `plugin:<name>`
 (`system-{linux,windows,macos,ios,android,web}`, `parallax-3d-{linux,web,windows-build,apple-build}`, in `tier plugins`' needs); they run with the plugin's row, so a
 core or essentials change starts them through the cascade too. Its matrix row

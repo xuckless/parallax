@@ -4,7 +4,7 @@ A Parallax island is a live canvas in an HTML page: `<parallax-island demo="id" 
 height in the HTML. [islands.js](../site/docs-gen/assets/islands.js) is the one place that mounts them (docs pages
 too, [docs-site.md](docs-site.md)): it loads the demos' wasm only as an island nears the viewport, so the first screen
 stays wasm-free. Each island is its own GPUI window ([web-islands.md](web-islands.md)); a page's
-`<meta name="parallax-islands">` sets the load margin and the live-window cap (the homepage keeps 2, presets 3).
+`<meta name="parallax-islands">` sets the load margin and the live-window cap (the homepage keeps 2, looks 3).
 Posters (`.demo-idle` spans) are not interactive; docs.css lifts them on their echoes while the island is hovered.
 Page controls only change attributes; islands.js remounts. Every mount gives the island's window its own theme
 (`Theme::set_for_window`; neutral and dark when it names none); `data-theme` lays a page theme over the look, a

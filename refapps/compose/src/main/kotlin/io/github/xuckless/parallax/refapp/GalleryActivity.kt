@@ -1,6 +1,6 @@
 // The Compose reference app's Gallery (docs/refapps.md): Jetpack Compose Material 3's widgets in the rows of
 // examples/widgets' Gallery (src/gallery.rs), each under the same id as its test tag, which uiautomator reports as
-// the resource id, so scripts/presets-checks.py crops both apps the same way. Our own code, Apache-2.0. Baseline
+// the resource id, so scripts/looks-checks.py crops both apps the same way. Our own code, Apache-2.0. Baseline
 // Material 3 colours (no dynamic colour), light or dark by the `appearance` extra (`am start --es appearance dark`); the `page` extra picks a catalogue
 // page (Catalogue.kt), the Gallery by default.
 package io.github.xuckless.parallax.refapp

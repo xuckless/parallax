@@ -31,3 +31,8 @@ dependencies = [
     "androidx.recyclerview:recyclerview:1.4.0",
     "androidx.core:core-ktx:1.16.0",
 ]
+
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
+[package.metadata.parallax.apple]
+sources = "apple"
+frameworks = ["PDFKit"]
