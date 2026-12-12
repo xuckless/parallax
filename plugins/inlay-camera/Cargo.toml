@@ -22,3 +22,19 @@ parallax-inlay = { path = "../inlay", version = "0.8.0" }
 # The kinds' generated Rust, Swift and Kotlin: `cargo parallax inlays` (docs/cli-inlays.md).
 [package.metadata.parallax.inlays]
 android_package = "io.github.xuckless.parallax.camera"
+
+# The Android side (docs/inlay-media-android.md). `mlkit` is the build with its model inside: scanning needs no Google
+# Play services and no network.
+[package.metadata.parallax.android]
+kotlin = "android/kotlin"
+proguard = "android/proguard-rules.pro"
+permissions = ["CAMERA"]
+# The newest that compile against API 35, as every plugin's here.
+dependencies = [
+    "androidx.camera:camera-core:1.5.3",
+    "androidx.camera:camera-camera2:1.5.3",
+    "androidx.camera:camera-lifecycle:1.5.3",
+    "androidx.camera:camera-view:1.5.3",
+    "androidx.lifecycle:lifecycle-process:2.9.4",
+    "com.google.mlkit:barcode-scanning:17.3.0",
+]
