@@ -5,6 +5,9 @@
 //!
 //! Kinds come from plugins on this crate (`parallax-inlay-controls`, …), each one spec file from which `cargo
 //! parallax inlays` generates the Rust, Swift and Kotlin ends (docs/inlay-specs.md).
+//!
+//! `windows`, `linux` and `web` are what Parallax's own kinds share there: hidden, and outside the API's promise
+//! (docs/api-stability.md).
 
 mod asset;
 mod engine;
@@ -16,13 +19,16 @@ mod inlay;
 mod kind;
 mod life;
 #[cfg(target_os = "linux")]
+#[doc(hidden)]
 pub mod linux;
 mod object;
 mod paint;
 pub mod value;
 #[cfg(target_family = "wasm")]
+#[doc(hidden)]
 pub mod web;
 #[cfg(target_os = "windows")]
+#[doc(hidden)]
 pub mod windows;
 mod wire;
 

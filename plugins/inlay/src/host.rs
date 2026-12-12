@@ -90,6 +90,7 @@ impl Emitter {
     }
 
     /// Event `index`, its values already put in `bytes`: what a kind's generated `…Event::say` calls.
+    #[doc(hidden)]
     pub fn emit(&self, index: u16, bytes: Vec<u8>) {
         let sent = Sent {
             id: self.id,
