@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>ParallaxCore</string>
+	<key>CFBundleIdentifier</key>
+	<string>{{bundle_id}}.islands</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>ParallaxCore</string>
+	<key>CFBundlePackageType</key>
+	<string>FMWK</string>
+	<key>CFBundleShortVersionString</key>
+	<string>{{version_name}}</string>
+	<key>CFBundleSupportedPlatforms</key>
+	<array>
+		<string>{{platform}}</string>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>{{version_number}}</string>
+	<key>{{minimum_key}}</key>
+	<string>{{minimum}}</string>
+</dict>
+</plist>

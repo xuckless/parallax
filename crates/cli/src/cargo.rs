@@ -60,6 +60,13 @@ impl Profile {
         }
     }
 
+    /// `build` flags of a target that also builds its islands for a host app: `--library`, and `--release`.
+    pub fn and_library(flags: &[String]) -> Result<(Profile, bool), CliError> {
+        let (library, rest): (Vec<_>, Vec<_>) =
+            flags.iter().cloned().partition(|flag| flag == "--library");
+        Ok((Profile::from_flags(&rest)?, !library.is_empty()))
+    }
+
     /// Flags of a command whose only flag is `--release`.
     pub fn from_flags(flags: &[String]) -> Result<Profile, CliError> {
         flags

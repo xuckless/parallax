@@ -2,6 +2,7 @@
 //! Reference: docs/cli.md.
 
 mod android;
+mod apple_library;
 mod cargo;
 mod config;
 mod desktop;
@@ -95,7 +96,7 @@ const COMMANDS: [Command; 6] = [
         handler: ios::command,
         flags: [
             "[--release] [--simulator <name|udid> | --device [<name|udid>]]",
-            "[--release]",
+            "[--release] [--library]",
         ],
     },
     Command {
