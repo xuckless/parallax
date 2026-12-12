@@ -43,7 +43,6 @@ pub enum Order {
     Drag([f64; 2]),
     Release([f64; 2]),
     Key(Key),
-    End,
 }
 
 #[derive(Clone, Copy)]
@@ -78,14 +77,18 @@ const SELECTION: [u16; 4] = [255, 214, 168, 255];
 /// there is none) as long as the process runs. Never changed after that.
 static PDFIUM: OnceLock<Result<Pdfium, String>> = OnceLock::new();
 
-/// The library beside the app's executable: only there, so that nobody else's is loaded.
+/// The library beside the app's executable. On Windows only there, so that nobody else's is loaded; on Linux the system's
+/// is next.
 fn pdfium() -> Result<&'static Pdfium, String> {
     PDFIUM
         .get_or_init(|| {
             let mut path: PathBuf =
                 std::env::current_exe().map_err(|error| format!("no executable path: {error}"))?;
             path.set_file_name(Pdfium::pdfium_platform_library_name());
-            Pdfium::bind_to_library(&path)
+            let library = Pdfium::bind_to_library(&path);
+            #[cfg(target_os = "linux")]
+            let library = library.or_else(|_| Pdfium::bind_to_system_library());
+            library
                 .map(Pdfium::new)
                 .map_err(|error| format!("no PDFium at {}: {error:?}", path.display()))
         })
@@ -94,7 +97,7 @@ fn pdfium() -> Result<&'static Pdfium, String> {
 }
 
 /// Draws the document into 32-bit BGRA rows of a size with `draw`, and hands text to the clipboard with `copy`, until
-/// [`Order::End`].
+/// `orders` closes.
 pub fn run(
     emitter: Emitter,
     orders: &Receiver<Order>,
@@ -112,9 +115,6 @@ pub fn run(
     let mut pixels = Vec::new();
     while let Ok(first) = orders.recv() {
         for order in std::iter::once(first).chain(std::iter::from_fn(|| orders.try_recv().ok())) {
-            if matches!(order, Order::End) {
-                return;
-            }
             viewer.hear(order);
         }
         if let Some(open) = &mut viewer.open
@@ -186,7 +186,7 @@ impl<C: Fn(String)> Viewer<C> {
                 }
             }),
             Order::Key(key) => open.key(key),
-            Order::Props(..) | Order::Size(..) | Order::End => Ok(()),
+            Order::Props(..) | Order::Size(..) => Ok(()),
         };
         if let Err(error) = done {
             log::warn!("inlay-pdf: {error:?}");

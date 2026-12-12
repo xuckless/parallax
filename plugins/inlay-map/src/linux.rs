@@ -161,11 +161,6 @@ impl RustInlay for View {
         self.map.send(Order::Seen(sight != Sight::Far));
     }
 
-    fn renew(&self) {
-        self.shown.renew();
-        self.map.send(Order::Redraw);
-    }
-
     fn resize(&self, size: Size<Pixels>, scale: f32) {
         let size = [size.width, size.height].map(|length| f32::from(length).round() as u32);
         self.map.send(Order::Size(size, f64::from(scale)));
