@@ -33,7 +33,7 @@ data class BarItem(
 }
 
 data class BarItemGroup(
-    /** One capsule. */
+    /** One capsule. On Android the toolbar is one around all of them. */
     val items: List<BarItem> = emptyList(),
     /** The accent-filled one (Done, Send). */
     val accentFilled: Boolean = false,

@@ -41,7 +41,7 @@ public struct BarItem: Equatable {
 }
 
 public struct BarItemGroup: Equatable {
-  /// One capsule.
+  /// One capsule. On Android the toolbar is one around all of them.
   public var items: [BarItem]
   /// The accent-filled one (Done, Send).
   public var accentFilled: Bool

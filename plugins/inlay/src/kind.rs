@@ -115,6 +115,10 @@ pub struct InlayViewSpec {
     pub off_screen_policy: OffScreenPolicy,
     /// The view says when it has drawn; until then the inlay shows its placeholder.
     pub reports_first_frame: bool,
+    /// The corners of the one shape Android's view draws, as big as itself; a radius past half its height makes a pill.
+    /// Every view is under GPUI's content there and shows through a hole, which is cut to this unless the inlay says
+    /// otherwise ([`Inlay::corner_radii`](crate::Inlay::corner_radii)), so no block stands around the shape.
+    pub android_corner_radius: Option<f32>,
 }
 
 impl InlayViewSpec {
@@ -130,6 +134,7 @@ impl InlayViewSpec {
             sized_by_native_view: false,
             off_screen_policy,
             reports_first_frame: false,
+            android_corner_radius: None,
         }
     }
 
@@ -145,6 +150,11 @@ impl InlayViewSpec {
 
     pub const fn reports_first_frame(mut self) -> Self {
         self.reports_first_frame = true;
+        self
+    }
+
+    pub const fn android_corner_radius(mut self, radius: f32) -> Self {
+        self.android_corner_radius = Some(radius);
         self
     }
 }

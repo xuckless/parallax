@@ -174,6 +174,10 @@ impl Evict for Lease {
 
 impl<K: InlayViewKind> Inlay<K> {
     pub fn new(id: impl Into<ElementId>, props: K) -> Self {
+        // Elsewhere the view stands on GPUI's content, shadow and all.
+        let corner_radius = K::VIEW_SPEC
+            .android_corner_radius
+            .filter(|_| cfg!(target_os = "android"));
         Self {
             id: id.into(),
             props,
@@ -181,6 +185,7 @@ impl<K: InlayViewKind> Inlay<K> {
             native_view_style: NativeViewStyle {
                 stacking: K::VIEW_SPEC.stacking,
                 pointer_input: K::VIEW_SPEC.pointer_input,
+                corner_radii: Corners::all(px(corner_radius.unwrap_or_default())),
                 ..Default::default()
             },
             background_color: None,

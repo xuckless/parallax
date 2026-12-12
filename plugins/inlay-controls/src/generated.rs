@@ -1403,7 +1403,8 @@ impl inlay::InlayViewKind for Stepper {
             views_made_ahead: 2,
         },
     )
-    .sized_by_native_view();
+    .sized_by_native_view()
+    .android_corner_radius(999.0);
 
     fn parallax_fallback(
         &self,

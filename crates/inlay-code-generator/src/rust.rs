@@ -432,16 +432,19 @@ fn view(kind: &Kind, view: &View, name: &str) -> String {
         PointerInput::ViewOnly => "ViewOnly".to_owned(),
     };
     // A fact is stated when it is so. To add one: its row, and its method on `InlayViewSpec`.
-    let facts: Vec<&str> = [
-        (
+    let fact = |so: bool, fact: &str| so.then(|| fact.to_owned());
+    let facts: Vec<String> = [
+        fact(
             view.stacking == Stacking::AboveGpuiContent,
             ".above_gpui_content()",
         ),
-        (view.sized_by_native_view, ".sized_by_native_view()"),
-        (view.reports_first_frame, ".reports_first_frame()"),
+        fact(view.sized_by_native_view, ".sized_by_native_view()"),
+        fact(view.reports_first_frame, ".reports_first_frame()"),
+        view.android_corner_radius
+            .map(|radius| format!(".android_corner_radius({radius:?})")),
     ]
     .into_iter()
-    .filter_map(|(so, fact)| so.then_some(fact))
+    .flatten()
     .collect();
     let fallback = match view.parallax_fallback {
         true => fill(FALLBACK, &[("function", &member(RUST, &kind.name))]),

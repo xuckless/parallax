@@ -8,11 +8,12 @@ pooled_views_made_ahead = 1
 parallax_fallback = true
 apple = true
 android = true
+android_corner_radius = 999.0
 [props]
 item_groups = { array = "BarItemGroup" }
 tint_color = { option = "color" }
 [records.BarItemGroup]
-# One capsule.
+# One capsule. On Android the toolbar is one around all of them.
 items = { array = "BarItem" }
 # The accent-filled one (Done, Send).
 accent_filled = { bool = false }

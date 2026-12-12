@@ -64,11 +64,15 @@ class SwitchInlay(context: Context) : SwitchInlayBase(context) {
   view into a scroll group's surface, and a pooled view changes it with its next inlay. A kind whose `view` is itself a
   `TextureView` (which throws) or a `SurfaceView` (which would be covered) must override `setBackgroundColor`: in an app
   with a theme every inlay gets one.
+- A kind whose whole view is one rounded shape says so (`android_corner_radius`, [inlay-specs.md](inlay-specs.md)), and
+  its hole is cut to that: the app shows right up to it, and no block stands around a floating button. The hole ends at
+  the shape, so a shadow is cut off. `.corner_radii(…)` on the inlay wins.
 - The `drags_kept_by_view` of a kind's spec are kept from the list around it. A kind that finds out only during the drag
   calls `view.parent.requestDisallowInterceptTouchEvent(true)`, as Android's own scrollers do
   ([who gets a touch](native-view-android.md#using-it)).
 - `button`'s `glass` is the tonal button. `stepper` and `toolbar` are built from Material parts: stable Material 3
-  (1.4, from the BOM) has no stepper, and its floating toolbar is not in it yet.
+  (1.4, from the BOM) has no stepper, and its floating toolbar is not in it yet. The toolbar is one capsule around all
+  its groups, because a hole is one shape.
 - `color_picker_button` opens an HSV picker, because Android has none.
 
 ---

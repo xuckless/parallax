@@ -18,6 +18,7 @@ reports_first_frame = false      # the view calls `firstFrameDrawn` before its p
 parallax_fallback = true         # crate::fallback::switch draws it where the target has no view
 apple = true                     # a Swift class SwitchInlay exists; "swiftui": it extends SwiftUIInlayView
 android = true                   # a Kotlin class SwitchInlay exists
+android_corner_radius = 16.0     # its view is one rounded shape, as big as itself (999.0: a pill); left out: none
 rust_targets = []                # "windows", "linux", "web": crate::<target>::switch is its constructor
 [props]
 is_on = { bool = false }         # type = default
