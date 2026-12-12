@@ -6,7 +6,7 @@
 // Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 plugins {
     id 'com.android.application' version '9.3.1'
-}
+{{compose_plugin}}}
 
 java {
     toolchain {
@@ -29,7 +29,7 @@ android {
         versionCode = {{version_code}}
         versionName = '{{version}}'
     }
-
+{{compose_feature}}
     // Flutter's key.properties values, from parallax.toml's [android.release] instead. The passwords are never in a
     // file: cargo-parallax passes them in the environment of the Gradle run that signs (docs/cli-android-release.md).
     signingConfigs {
@@ -57,10 +57,10 @@ android {
             // Every plugin's Java ([package.metadata.parallax.android] java, docs/plugins.md): the Activity and the
             // ported Flutter embedding from parallax-android, then the app's plugins.
             java.srcDirs = [{{java_dirs}}]
-        }
+{{kotlin_and_resources}}        }
     }
 }
 
 // Every plugin's Maven libraries ([package.metadata.parallax.android] dependencies, docs/plugins.md).
 dependencies {
-{{dependencies}}}
+{{compose_dependencies}}{{dependencies}}}

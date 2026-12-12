@@ -43,6 +43,13 @@ pub struct Declared {
 pub struct AndroidDeclared {
     /// Java source directory, compiled with the app's.
     pub java: Option<PathBuf>,
+    /// Kotlin source directory, compiled with the Java (each sees the other) by AGP's built-in Kotlin.
+    kotlin: Option<PathBuf>,
+    /// Turns on Jetpack Compose for the whole app (`COMPOSE` in android.rs).
+    #[serde(default)]
+    compose: bool,
+    /// `res/` directory, merged into the app's resources.
+    resources: Option<PathBuf>,
     /// `<uses-permission>` names.
     #[serde(default)]
     permissions: Vec<String>,
@@ -51,6 +58,7 @@ pub struct AndroidDeclared {
     /// R8 keep rules for the Java that Rust calls over JNI (release builds shrink everything else away).
     proguard: Option<PathBuf>,
     /// Maven coordinates (`group:artifact:version`) from google() or mavenCentral(), each an `implementation` line.
+    /// With `compose`, `group:artifact` takes the Compose BOM's version.
     #[serde(default)]
     dependencies: Vec<String>,
 }
@@ -178,6 +186,10 @@ impl Plugin {
 #[derive(Debug, Default, PartialEq)]
 pub struct Android {
     pub java: Vec<PathBuf>,
+    pub kotlin: Vec<PathBuf>,
+    pub resources: Vec<PathBuf>,
+    /// Whether some plugin asks for Compose.
+    pub compose: bool,
     /// Sorted, each once.
     pub permissions: BTreeSet<String>,
     /// The `<application>` fragments, each after a comment naming its plugin.
@@ -196,14 +208,25 @@ pub fn android(plugins: &[Plugin]) -> Result<Android, CliError> {
         if let Some(java) = &part.java {
             merged.java.push(plugin.path("android.java", java)?);
         }
+        if let Some(kotlin) = &part.kotlin {
+            merged.kotlin.push(plugin.path("android.kotlin", kotlin)?);
+        }
+        if let Some(res) = &part.resources {
+            merged
+                .resources
+                .push(plugin.path("android.resources", res)?);
+        }
+        merged.compose |= part.compose;
         merged.permissions.extend(part.permissions.iter().cloned());
         for coordinate in &part.dependencies {
-            // group:artifact:version[:classifier][@type], nothing that could break out of the Groovy string.
+            // group:artifact:version[:classifier][@type], nothing that could break out of the Groovy string. Only the
+            // Compose BOM supplies a missing version.
+            let least = if part.compose { 2 } else { 3 };
             let parts = coordinate.split(':').count();
             let safe = coordinate
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || "._-:@+".contains(c));
-            if !(3..=4).contains(&parts) || !safe {
+            if !(least..=4).contains(&parts) || !safe {
                 return Err(CliError::PluginMetadata {
                     plugin: plugin.name.clone(),
                     reason: format!(
