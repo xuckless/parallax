@@ -37,7 +37,7 @@ video's full screen is a `Dialog`. Picture in picture hides the Activity's conte
 | | |
 |---|---|
 | Made of | Google Maps: [MapViewInlay.kt](../plugins/inlay-map/android/kotlin/io/github/xuckless/parallax/map/MapViewInlay.kt). Needs Google Play services and the app's key ([README](../plugins/inlay-map/README.md)); without either it breaks |
-| No network | The poster goes after 4 s, for the empty map |
+| No network | The poster goes after 4 s, for the empty map. Google never says it, so there is no `failed` |
 | Marker colours | Google's pin takes a hue only |
 
 ## Camera

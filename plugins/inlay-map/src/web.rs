@@ -44,7 +44,7 @@ extern "C" {
 const SCRIPT: &str = "assets/maplibre-gl.js";
 const SHEET: &str = "assets/maplibre-gl.css";
 
-/// MapLibre counts zoom in tiles of 512 px, the contract (with Google and most web maps) in 256.
+/// The spec's zoom is the web's, of 256 px tiles; MapLibre's are 512 px wide (as in map.rs).
 const ZOOM: f64 = 1.;
 
 /// How far MapLibre tilts by itself, in degrees.
@@ -55,6 +55,7 @@ mod says {
     pub const MOVED: u16 = 0;
     pub const TAPPED: u16 = 1;
     pub const MARKER: u16 = 2;
+    pub const FAILED: u16 = 3;
 }
 
 /// Bits of `map_view`'s props.
@@ -196,11 +197,16 @@ const EVENTS: [(&str, Does); 5] = [
     ("load", |view, _| {
         view.emitter.emit(event::DRAWN, Vec::new())
     }),
-    // A tile or the style that did not come; the map goes on, so it shows, as an OS's map without a network does.
     ("error", |view, event| {
-        let error = dom::get(&event, "error");
-        log::warn!("inlay-map: {}", dom::message(&error));
-        view.emitter.emit(event::DRAWN, Vec::new());
+        let why = dom::message(&dom::get(&event, "error"));
+        log::warn!("inlay-map: {why}");
+        if view.styled.get() {
+            // A tile that did not come: the map shows without, as an OS's map without a network does.
+            view.emitter.emit(event::DRAWN, Vec::new());
+        } else if dom::get(&event, "sourceId").is_undefined() {
+            // The style; only a tile of the style before has a source.
+            view.emitter.say(says::FAILED, &SharedString::from(why));
+        }
     }),
 ];
 
@@ -245,7 +251,13 @@ impl View {
         let has = |bits| mask & bits != 0;
         if has(bit::MAPLIBRE_STYLE) {
             self.styled.set(false);
-            self.call("setStyle", &[&props.maplibre_style.as_ref().into()]);
+            // Made anew: a difference would drop the app's lines and areas and say no `style.load`.
+            self.with(&json!({"diff": false}), |options| {
+                self.call(
+                    "setStyle",
+                    &[&props.maplibre_style.as_ref().into(), options],
+                )
+            });
         }
         if has(bit::INSETS) {
             let Edges {

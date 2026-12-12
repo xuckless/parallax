@@ -37,7 +37,8 @@ A page that can't be reached looks loaded: `failed` can't say. A site may refuse
 
 MapLibre GL JS 4 or 5: [web.rs](../plugins/inlay-map/src/web.rs). **The app brings it**; nothing is loaded from a CDN. Either put `maplibre-gl.js` and
 `maplibre-gl.css` in the app's assets (`assets/` next to `index.html`, [cli-assets.md](cli-assets.md)), or load both in the
-app's own `web.index` page, from any URL. With neither, the map breaks and the log says so.
+app's own `web.index` page, from any URL. With neither, the map breaks and the log says so. A style that does not load
+gives `failed` and leaves the poster; tiles that don't come leave gaps.
 
 `maplibre_style` is the style; `style` does nothing. The contract's zoom counts 256 px tiles, MapLibre 512: one less. Pitch
 goes to 60°.
