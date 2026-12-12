@@ -6,9 +6,9 @@ use std::{any::Any, cell::Cell, rc::Rc, time::Duration};
 
 use parallax::gpui::{
     AnyElement, App, BackGestureEvent, Context, DefiniteLength, DispatchPhase, Div, IntoElement,
-    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, NativeView, Pixels,
-    Point, Render, ScrollDelta, ScrollEvent, ScrollHandle, Stateful, Window, canvas, div, point,
-    prelude::*, px, relative, rgb,
+    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, NativeView,
+    NativeViewPointerInput, NativeViewStyle, Pixels, Point, Render, ScrollDelta, ScrollEvent,
+    ScrollHandle, Stateful, Window, canvas, div, point, prelude::*, px, relative, rgb,
 };
 use web_time::Instant;
 
@@ -188,6 +188,8 @@ pub enum Pointer {
 pub struct Shown {
     pub name: &'static str,
     pub view: NativeView,
+    /// Who gets the pointer input over it.
+    pub pointer_input: NativeViewPointerInput,
     /// The view's producer, its Java object, its page: dropped after the view (field order).
     pub keep: Box<dyn Any>,
     pub forward: Option<Rc<dyn Fn(Forwarded)>>,
@@ -200,6 +202,7 @@ impl Shown {
         Self {
             name,
             view,
+            pointer_input: NativeViewPointerInput::PageOnly,
             keep: Box::new(keep),
             forward: None,
             place: None,
@@ -606,13 +609,15 @@ impl Demo {
             .h(length(height))
             .when_some(look.fill, |this, fill| this.bg(rgb(fill)))
             // The view's element: it hears the pointer over the view where the window gets it
-            // (`NativeViewInput::Window`).
+            // (`NativeViewPointerInput::PageOnly`, and every view on Windows and Wayland).
             .children(shown.map(|shown| {
                 let name = shown.name;
                 let mut element = shown
                     .view
-                    .clone()
-                    .into_element()
+                    .styled(NativeViewStyle {
+                        pointer_input: shown.pointer_input,
+                        ..Default::default()
+                    })
                     .id(name)
                     .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, window, _| {
                         // Mid-drag, `capture` has the moves.

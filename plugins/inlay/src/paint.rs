@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use parallax::gpui::{
-    AnyElement, CornerShape, Corners, IntoElement, NativeView, NativeViewLayer, NativeViewStyle,
-    NativeViewTouches, ParentElement as _, Pixels, Size, Styled as _, div,
+    AnyElement, CornerShape, Corners, DragAxes, IntoElement, NativeView, NativeViewPointerInput,
+    NativeViewStacking, NativeViewStyle, ParentElement as _, Pixels, Size, Styled as _, div,
 };
 
 use crate::hear::Heard;
@@ -29,16 +29,19 @@ pub(crate) fn element(
     let element = view.styled(NativeViewStyle {
         corner_radii: shape.corners,
         corner_shape: shape.corner_shape,
-        layer: match shape.layer {
-            Layer::Under => NativeViewLayer::Under,
-            Layer::Over => NativeViewLayer::Over,
+        stacking: match shape.layer {
+            Layer::Under => NativeViewStacking::BelowGpuiContent,
+            Layer::Over => NativeViewStacking::AboveGpuiContent,
         },
-        input: match shape.input {
-            Input::Os { claims } => NativeViewTouches::View {
-                claims_horizontal: claims.horizontal,
-                claims_vertical: claims.vertical,
+        pointer_input: match (shape.input, &rust) {
+            // A Rust-hosted view's input is the window's: its element passes it on (hear.rs).
+            (Input::App, _) | (Input::Os { .. }, Some(_)) => NativeViewPointerInput::PageOnly,
+            (Input::Os { claims }, None) => NativeViewPointerInput::SharedWithPage {
+                drags_kept_by_view: DragAxes {
+                    horizontal: claims.horizontal,
+                    vertical: claims.vertical,
+                },
             },
-            Input::App => NativeViewTouches::PassThrough,
         },
     });
     match rust {

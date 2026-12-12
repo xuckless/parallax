@@ -6,8 +6,11 @@
 #![cfg_attr(not(target_os = "android"), allow(dead_code))]
 
 use gpui::{
-    Bounds, NativeViewTouches, PaintNativeView, Point, Rgba, ScaledPixels,
-    native_view_placement::{GroupPlace, Stacked, ViewPlace, place, stacking},
+    Bounds, NativeViewPointerInput, PaintNativeView, Point, Rgba, ScaledPixels,
+    native_view_placement::{
+        ScrollGroupPlacement, StackedItem, ViewBoundsAndClip, back_to_front_order,
+        view_bounds_and_clip,
+    },
 };
 
 /// The underlay's colour as an Android colour int (ARGB) from the core's `background` (the last shown view's that
@@ -41,7 +44,11 @@ pub(crate) enum Placement {
 
 impl Placement {
     /// `place` (core `place`: whole device pixels, but for a paint transform's) at `layer`.
-    pub(crate) fn of(place: ViewPlace, layer: i32, input: NativeViewTouches) -> Self {
+    pub(crate) fn of(
+        place: ViewBoundsAndClip,
+        layer: i32,
+        pointer_input: NativeViewPointerInput,
+    ) -> Self {
         let (bounds, clip) = (pixels(place.bounds), pixels(place.clip));
         Placement::Shown {
             group: place.group.map(|group| group.id),
@@ -51,7 +58,7 @@ impl Placement {
                 size: clip.size,
             },
             layer,
-            touches: touches(input),
+            touches: touches(pointer_input),
         }
     }
 
@@ -126,24 +133,24 @@ impl GroupPlacement {
 pub(crate) fn placements(
     views: &[PaintNativeView],
 ) -> (Vec<GroupPlacement>, Vec<Option<Placement>>) {
-    let places: Vec<Option<ViewPlace>> = views.iter().map(place).collect();
-    let stacked = stacking(
+    let places: Vec<Option<ViewBoundsAndClip>> = views.iter().map(view_bounds_and_clip).collect();
+    let stacked = back_to_front_order(
         views
             .iter()
             .zip(&places)
             .filter_map(|(view, place)| Some((view.id, place.as_ref()?.group))),
     );
-    let layer = |of: Stacked| {
+    let layer = |of: StackedItem| {
         let rank = stacked.iter().position(|stacked| *stacked == of);
         rank.map_or(-1, |rank| rank as i32 - stacked.len() as i32)
     };
     let groups = stacked.iter().filter_map(|stacked| {
-        let Stacked::Group(key) = stacked else {
+        let StackedItem::Group(key) = stacked else {
             return None;
         };
         let group = views
             .iter()
-            .filter_map(GroupPlace::of)
+            .filter_map(ScrollGroupPlacement::of)
             .find(|group| group.key == *key)?;
         Some(GroupPlacement {
             id: key.id,
@@ -156,10 +163,10 @@ pub(crate) fn placements(
     for (view, place) in views.iter().zip(&places) {
         let placement = place.map(|place| {
             let layer = match place.group {
-                None => layer(Stacked::View(view.id)),
+                None => layer(StackedItem::View(view.id)),
                 Some(_) => layer_in_group(&placed, &place),
             };
-            Placement::of(place, layer, view.style.input)
+            Placement::of(place, layer, view.style.pointer_input)
         });
         placed.push(placement);
     }
@@ -168,7 +175,7 @@ pub(crate) fn placements(
 
 /// The layer of grouped view `view`, painted after `before`: above those of its group it overlaps. Rows overlap
 /// nothing and all get the lowest, so a row that scrolls in restacks no other.
-fn layer_in_group(before: &[Option<Placement>], view: &ViewPlace) -> i32 {
+fn layer_in_group(before: &[Option<Placement>], view: &ViewBoundsAndClip) -> i32 {
     // Java's layers are negative: this many views may lie on top of each other.
     const LOWEST: i32 = -1000;
     let covered = before.iter().flatten().filter_map(|other| match other {
@@ -185,15 +192,14 @@ fn layer_in_group(before: &[Option<Placement>], view: &ViewPlace) -> i32 {
     covered.max().map_or(LOWEST, |layer| (layer + 1).min(-1))
 }
 
-/// Java's `NativeViews.TOUCHES_*` for how a view's element paints it: GPUI's, or the view's (`TOUCHES_VIEW`) with the
-/// drag axes it claims as bits.
-fn touches(input: NativeViewTouches) -> i32 {
+/// Java's `NativeViews.TOUCHES_*`, a shared view's with the drag axes it keeps as bits.
+fn touches(input: NativeViewPointerInput) -> i32 {
     match input {
-        NativeViewTouches::Window | NativeViewTouches::PassThrough => 0,
-        NativeViewTouches::View {
-            claims_horizontal,
-            claims_vertical,
-        } => 4 | i32::from(claims_horizontal) | i32::from(claims_vertical) << 1,
+        NativeViewPointerInput::PageOnly => 0,
+        NativeViewPointerInput::ViewOnly => 1,
+        NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: keeps,
+        } => 4 | i32::from(keeps.horizontal) | i32::from(keeps.vertical) << 1,
     }
 }
 
@@ -217,8 +223,8 @@ fn halves(id: u64) -> [i32; 2] {
 mod tests {
     use super::{Placement, argb};
     use gpui::{
-        Bounds, NativeViewTouches, Rgba, ScaledPixels, native_view_placement::ViewPlace, point,
-        rgb, rgba, size,
+        Bounds, NativeViewPointerInput, Rgba, ScaledPixels,
+        native_view_placement::ViewBoundsAndClip, point, rgb, rgba, size,
     };
 
     /// One row per case of turning the core's background into Java's colour int.
@@ -345,12 +351,16 @@ mod tests {
         ];
         for (name, current, shown_at, count, expected) in rows {
             let next = shown_at.map_or(Placement::Hidden, |(rank, bounds, clip)| {
-                let place = ViewPlace {
+                let place = ViewBoundsAndClip {
                     group: None,
                     bounds,
                     clip,
                 };
-                Placement::of(place, rank as i32 - count as i32, NativeViewTouches::Window)
+                Placement::of(
+                    place,
+                    rank as i32 - count as i32,
+                    NativeViewPointerInput::PageOnly,
+                )
             });
             let record = (next != current).then(|| next.record(7));
             assert_eq!(record, expected, "{name}");

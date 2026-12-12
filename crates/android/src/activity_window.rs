@@ -524,7 +524,7 @@ impl ActivityWindow {
         for event in events {
             let event = match event {
                 PlatformInput::Touch(touch) => {
-                    PlatformInput::Touch(touch.with_native_view(native_view))
+                    PlatformInput::Touch(touch.with_also_given_to_native_view(native_view))
                 }
                 event => event,
             };

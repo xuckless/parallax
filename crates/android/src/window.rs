@@ -6,7 +6,7 @@ use std::{any::Any, ffi::c_void, ptr::NonNull, rc::Rc, sync::Arc};
 use futures::channel::oneshot;
 use gpui::{
     A11yCallbacks, Bounds, Capslock, DispatchEventResult, GpuSpecs, Haptic, Modifiers,
-    NativeViewId, NativeViewInput, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput,
+    NativeViewId, NativeViewInputSupport, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput,
     PlatformInputHandler, PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions,
     Scene, Size, TextInputConfiguration, TextInputStateChange, WindowAppearance,
     WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowInsets, WindowVisibility,
@@ -278,9 +278,9 @@ impl PlatformWindow for AndroidWindow {
         unsafe { self.window.native_views.attach(id, view) }
     }
 
-    // GPUI's own content takes touches over a view; the app may forward them to it too (`forward_touches`).
-    fn native_view_input(&self) -> NativeViewInput {
-        NativeViewInput::Window
+    // Every touch reaches GPUI's view first; Java gives a native view the ones its `NativeViewPointerInput` says are its.
+    fn native_view_input_support(&self) -> NativeViewInputSupport {
+        NativeViewInputSupport::TouchesHandedOverByWindow
     }
 
     fn set_focused_native_view(&self, id: Option<NativeViewId>) {

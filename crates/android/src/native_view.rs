@@ -24,19 +24,6 @@ use crate::{
     native_view_placement::{self, GroupPlacement, Placement, placements},
 };
 
-/// Whether touch gestures (and mouse wheel turns) that start on a native view, with no GPUI element over it there,
-/// go to the Android View (offset into its coordinates), so a WebView scrolls and takes taps. The discriminants are
-/// Java's `NativeViews.TOUCHES_*`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TouchForwarding {
-    /// GPUI's alone (`NativeViewInput::Window`): the view's element hears them.
-    Off = 0,
-    /// The View's and GPUI's: a WebView inside a GPUI scroll container scrolls both.
-    On = 1,
-    /// The View's alone: GPUI does not see the gesture at all.
-    Exclusive = 2,
-}
-
 /// One attached view. Kept alive by the `NativeView`'s attachment; dropping it removes the view from the Activity.
 struct AttachedView {
     id: NativeViewId,
@@ -391,36 +378,6 @@ pub(crate) fn with_activity_of<R>(
     let result = f(&mut env, &context);
     env.delete_local_ref(context)?;
     Ok(result)
-}
-
-/// Sets whether touch gestures and wheel turns that start on `view` (a native view of `window`, as passed to
-/// `NativeView::new`) go to the Android View ([`TouchForwarding`]). A gesture starting under a GPUI element painted
-/// over the view stays GPUI's alone.
-///
-/// # Errors
-/// [`Error::NotANativeView`] when `view` is not one of `window`'s native views.
-pub fn forward_touches(
-    window: &Window,
-    view: &JObject,
-    touches: TouchForwarding,
-) -> Result<(), Error> {
-    let activity_window = activity_window(window)?;
-    let host = activity_window
-        .native_views
-        .host
-        .get()
-        .ok_or(Error::NoActivityForWindow)?;
-    let args = [JValue::Object(view), JValue::Int(touches as i32)];
-    let forwarded = with_env(|env| {
-        env.call_method(
-            host.as_obj(),
-            "forwardTouches",
-            "(Ljava/lang/Object;I)Z",
-            &args,
-        )?
-        .z()
-    })?;
-    forwarded.then_some(()).ok_or(Error::NotANativeView)
 }
 
 /// Wraps `view` (an `android.view.View` without a parent) so `NativeView::new` hosts it in a surface of its own
