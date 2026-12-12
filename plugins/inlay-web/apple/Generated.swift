@@ -7,7 +7,7 @@ import UIKit
 import AppKit
 #endif
 
-public struct WebState {
+public struct WebState: Equatable {
   public var url: String
   public var title: String
   public var canGoBack: Bool
@@ -39,7 +39,7 @@ public struct WebState {
   }
 }
 
-public struct WebScript {
+public struct WebScript: Equatable {
   /// Comes back in `evaluated`.
   public var id: Int
   public var source: String
@@ -60,7 +60,7 @@ public struct WebScript {
   }
 }
 
-public struct WebResult {
+public struct WebResult: Equatable {
   public var id: Int
   /// The value as JSON, or the error's message.
   public var value: String
