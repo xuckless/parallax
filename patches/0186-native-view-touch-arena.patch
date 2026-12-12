@@ -1,0 +1,412 @@
+Touches shared with a native view: the view and GPUI compete, and one of them wins.
+
+What: a platform that gives a touch on a native view painted with `NativeViewTouches::View` (patch 0180) to the view
+itself also sends it to GPUI, with `TouchEvent::native_view` naming the view. New files window/native_view_touch.rs
+and gestures/native_view.rs then run Flutter's arena with the view's own recognizer in it:
+- the tap and the long press are the view's: nothing behind it clicks;
+- a drag past the slop along an axis the view claims is the view's for good, and GPUI hears no more of the touch;
+- a pan of a scroll container around the view, or a touch drag an element competes with, can win along the others; the
+  dispatch then returns `default_prevented`, which tells the platform to cancel the view's touch;
+- a touch that catches a fling or holds a moving scroller is GPUI's from the start, as on a solid element;
+- no element around the view can `claim_touch` it or pinch with it: the view is the deepest under the touch.
+A touch without `native_view` goes the way it always did.
+
+Why a patch: the touch routes and the recognizer are GPUI's own. Hooks: one call site, the route of such a touch, the
+pinch's join, one call after the pan axes are known, `PanAxes::Never`, and the event's field with its builder.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
+index 58fbc85..18eb294 100644
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
+@@ -38,6 +38,8 @@ use crate::{
+ 
+ mod drag_arena;
+ use drag_arena::DragArena;
++mod native_view;
++pub(crate) use native_view::{Claims, Contest, NativeViewTouch};
+ mod pinch;
+ pub mod scale;
+ pub(crate) use pinch::{PinchArena, PinchChange};
+@@ -425,6 +427,9 @@ pub(crate) enum PanAxes {
+     /// Containers on both axes, or one that scrolls on both: the pan
+     /// accepts in any direction, as Flutter's `PanGestureRecognizer`.
+     Both,
++    /// None of them, whatever the touch does: the native view it is shared
++    /// with keeps it from them ([`Self::without`]).
++    Never,
+ }
+ 
+ impl PanAxes {
+@@ -441,12 +446,34 @@ impl PanAxes {
+     /// The axes once another container under the touch joins.
+     pub(crate) fn join(self, other: PanAxes) -> Self {
+         match (self, other) {
++            (PanAxes::Never, _) | (_, PanAxes::Never) => PanAxes::Never,
+             (PanAxes::NoContainer, joined) | (joined, PanAxes::NoContainer) => joined,
+             (PanAxes::One(axis), PanAxes::One(other)) if axis == other => PanAxes::One(axis),
+             (PanAxes::One(_) | PanAxes::Both, PanAxes::One(_) | PanAxes::Both) => PanAxes::Both,
+         }
+     }
+ 
++    /// What a native view that claims drags on x (`horizontal`) and on y
++    /// (`vertical`) leaves of them. Where no container scrolls, nothing: the
++    /// pan would win the touch from the view and scroll nothing.
++    pub(crate) fn without(self, horizontal: bool, vertical: bool) -> Self {
++        let claimed = |axis| match axis {
++            Axis::Horizontal => horizontal,
++            Axis::Vertical => vertical,
++        };
++        match self {
++            PanAxes::NoContainer | PanAxes::Never => PanAxes::Never,
++            PanAxes::One(axis) if claimed(axis) => PanAxes::Never,
++            PanAxes::One(axis) => PanAxes::One(axis),
++            PanAxes::Both => match (horizontal, vertical) {
++                (false, false) => PanAxes::Both,
++                (true, false) => PanAxes::One(Axis::Vertical),
++                (false, true) => PanAxes::One(Axis::Horizontal),
++                (true, true) => PanAxes::Never,
++            },
++        }
++    }
++
+     /// The axis the pan locks to once `accumulated` (the travel since the
+     /// touch started) is enough; `None` while it is not. monodrag.dart's
+     /// `_hasSufficientGlobalDistanceToAccept`: one axis, the travel along it
+@@ -470,6 +497,7 @@ impl PanAxes {
+             false => slops.hit,
+         };
+         match self {
++            PanAxes::Never => None,
+             PanAxes::One(axis @ Axis::Vertical) => {
+                 (accumulated.y.abs() > slops.hit).then_some(axis)
+             }
+diff --git a/gpui/src/gestures/native_view.rs b/gpui/src/gestures/native_view.rs
+new file mode 100644
+index 0000000..cdb77a2
+--- /dev/null
++++ b/gpui/src/gestures/native_view.rs
+@@ -0,0 +1,122 @@
++//! A touch on a native view that takes its own ([`NativeViewTouches::View`](crate::NativeViewTouches::View)): the
++//! platform gives it to the view and to GPUI, and one of them wins it. Flutter's arena with the view's recognizer in
++//! it: the view has the tap, the long press and the drags along the axes it claims, and GPUI's pans and touch drags
++//! can win the rest.
++
++use super::{
++    PanAxes, PressSlop, TouchClaim, TouchGestureRecognizer, TouchGestureState, dominant_axis, slops,
++};
++use crate::{Along as _, Axis, Pixels, Point, TouchEvent, TouchId};
++use std::mem;
++
++/// The drag axes the view keeps.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) struct Claims {
++    pub(crate) horizontal: bool,
++    pub(crate) vertical: bool,
++}
++
++impl Claims {
++    fn has(self, axis: Axis) -> bool {
++        match axis {
++            Axis::Horizontal => self.horizontal,
++            Axis::Vertical => self.vertical,
++        }
++    }
++}
++
++/// Who has the touch. Both winners are final.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum Contest {
++    /// Nobody yet: the view works with it, and GPUI still can win it.
++    Open,
++    /// The view: GPUI hears no more of it.
++    View,
++    /// GPUI: the platform cancels the view's.
++    Window,
++}
++
++/// One such touch, from its start to its end.
++pub(crate) struct NativeViewTouch {
++    start: Point<Pixels>,
++    claims: Claims,
++    pub(crate) contest: Contest,
++}
++
++impl NativeViewTouch {
++    pub(crate) fn new(start: Point<Pixels>, claims: Claims) -> Self {
++        Self {
++            start,
++            claims,
++            contest: Contest::Open,
++        }
++    }
++}
++
++impl TouchGestureRecognizer {
++    /// After the touch's `Started` was dispatched, with the scroll axes it landed on: leaves the view what is its own.
++    /// A touch that caught a moving scroller is GPUI's at once, as it is for a solid element.
++    pub(crate) fn contest(&mut self, id: TouchId, touch: &mut NativeViewTouch, axes: PanAxes) {
++        let Claims {
++            horizontal,
++            vertical,
++        } = touch.claims;
++        (self.state, touch.contest) = match mem::replace(&mut self.state, TouchGestureState::Idle) {
++            TouchGestureState::Pending { touch, .. }
++                if touch.id == id && horizontal && vertical =>
++            {
++                (TouchGestureState::Idle, Contest::View)
++            }
++            TouchGestureState::Pending {
++                touch,
++                deadline,
++                long_press_offered,
++                touch_drag,
++                pan_axes: _,
++                press_slop: _,
++            } if touch.id == id => (
++                TouchGestureState::Pending {
++                    touch,
++                    deadline,
++                    long_press_offered,
++                    touch_drag,
++                    pan_axes: axes.without(horizontal, vertical),
++                    // As if it had strayed past it: no tap and no long press.
++                    press_slop: PressSlop::Exceeded,
++                },
++                Contest::Open,
++            ),
++            TouchGestureState::Caught(touch) if touch.id == id => {
++                (TouchGestureState::Caught(touch), Contest::Window)
++            }
++            // Busy with another touch.
++            other => (other, Contest::View),
++        };
++    }
++
++    /// Whether the touch's travel up to `event` makes it the view's drag: past the slop, most of it on a claimed axis.
++    pub(crate) fn view_drags(&self, event: &TouchEvent, touch: &NativeViewTouch) -> bool {
++        let travel = event.position - touch.start;
++        let axis = dominant_axis(travel);
++        touch.claims.has(axis)
++            && travel.along(axis).abs() > slops(event.device, Some(self.tuning.touch_slop)).hit
++    }
++
++    /// Who has the touch once GPUI heard an event of it.
++    pub(crate) fn contested(&self, id: TouchId, contest: Contest) -> Contest {
++        match (contest, self.claim()) {
++            (Contest::Open, TouchClaim::Pan(won) | TouchClaim::Press(won)) if won == id => {
++                Contest::Window
++            }
++            (Contest::Open, TouchClaim::Possible(held)) if held == id => Contest::Open,
++            (
++                Contest::Open,
++                TouchClaim::None
++                | TouchClaim::Possible(_)
++                | TouchClaim::Pan(_)
++                | TouchClaim::Press(_),
++            ) => Contest::View,
++            (decided @ (Contest::View | Contest::Window), _) => decided,
++        }
++    }
++}
+diff --git a/gpui/src/interactive.rs b/gpui/src/interactive.rs
+index e5d48ad..d25defe 100644
+--- a/gpui/src/interactive.rs
++++ b/gpui/src/interactive.rs
+@@ -150,6 +150,15 @@ pub struct TouchEvent {
+     /// bunches still measures the finger's speed. `None` when the platform
+     /// reports no event time: GPUI then times the touch when it dispatches it.
+     pub time_stamp: Option<Instant>,
++    /// The native view the platform gives this touch to as well: the topmost
++    /// one under it where it started, painted with
++    /// [`NativeViewTouches::View`](crate::NativeViewTouches::View). The window
++    /// then leaves the view its taps and the drags it claims, and once it wins
++    /// the touch, for a scroll container or an element competing for touch
++    /// drags, the dispatch returns `default_prevented`: the platform cancels
++    /// the view's touch and goes on reporting it here. Read as the touch
++    /// starts; later events may leave it out.
++    pub native_view: Option<crate::NativeViewId>,
+ }
+ 
+ impl TouchEvent {
+@@ -181,6 +190,12 @@ impl TouchEvent {
+         self
+     }
+ 
++    /// Sets [`Self::native_view`].
++    pub fn with_native_view(mut self, native_view: Option<crate::NativeViewId>) -> Self {
++        self.native_view = native_view;
++        self
++    }
++
+     /// Sets [`Self::time_stamp`].
+     pub fn with_time_stamp(mut self, time_stamp: Option<Instant>) -> Self {
+         self.time_stamp = time_stamp;
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index f3d774a..2e29fc5 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -33,7 +33,7 @@ use crate::{
+     Backdrop, BackdropGroup, CornerShape, MaterialTier, PaintBackdrop, PaintCustomMaterial,
+ };
+ use crate::gestures::{
+-    BackGestureSource, PanAxes, PinchArena, PinchChange, RecognizedTouchGesture,
++    BackGestureSource, NativeViewTouch, PanAxes, PinchArena, PinchChange, RecognizedTouchGesture,
+     TouchGestureRecognizer,
+ };
+ use crate::interactive::{
+@@ -98,6 +98,7 @@ pub mod native_view_placement;
+ use native_view_input::Occlusion;
+ pub use native_view_input::NativeViewInput;
+ mod native_view_style;
++mod native_view_touch;
+ pub use native_view_style::{NativeViewGroup, NativeViewLayer, NativeViewStyle, NativeViewTouches, PaintNativeViewStyle};
+ 
+ use self::a11y::A11y;
+@@ -1703,6 +1704,8 @@ pub struct Window {
+     pointer_source: Option<PointerSource>,
+     /// Where each touch in progress goes, decided when it started.
+     touch_routes: FxHashMap<TouchId, TouchRoute>,
++    /// The touches shared with a native view, each from its start to its end.
++    native_view_touches: FxHashMap<TouchId, NativeViewTouch>,
+     /// Which touches the element pinching now has (Flutter's arena for its scale recognizer).
+     pinch: PinchArena,
+     long_press_timer: Option<Task<()>>,
+@@ -3012,6 +3015,7 @@ impl Window {
+             touch_prediction_enabled: true,
+             pointer_source: None,
+             touch_routes: FxHashMap::default(),
++            native_view_touches: FxHashMap::default(),
+             pinch: PinchArena::Idle,
+             long_press_timer: None,
+             long_press_capture: None,
+@@ -4445,6 +4449,10 @@ impl Window {
+     /// with [`PinchEvent::touch_owner`] naming `owner`. `on_pinch` does this
+     /// for you.
+     pub fn join_pinch(&mut self, touch: TouchId, owner: &GlobalElementId) {
++        if self.native_view_touches.contains_key(&touch) {
++            // A pinch on the view is the view's own.
++            return;
++        }
+         self.decide_touch(
+             touch,
+             TouchRoute::Gestures {
+@@ -7450,7 +7458,7 @@ impl Window {
+         } else if let Some(any_key_event) = event.keyboard_event() {
+             self.dispatch_key_event(any_key_event, cx);
+         } else if let Some(touch_event) = event.touch_event() {
+-            self.dispatch_touch_event(touch_event, cx);
++            self.dispatch_platform_touch(touch_event, cx);
+         }
+         if let PlatformInput::LongPress(long_press) = &event {
+             match long_press.phase {
+@@ -7532,6 +7540,10 @@ impl Window {
+     fn dispatch_touch_event(&mut self, event: &TouchEvent, cx: &mut App) {
+         if event.phase == TouchPhase::Started {
+             self.touch_routes.insert(event.id, TouchRoute::Deciding);
++            if self.native_view_touches.contains_key(&event.id) {
++                // The view is the deepest, so no element around it can claim the touch.
++                self.leave_touch_to_gestures(event.id);
++            }
+             // Hit-tested where the touch starts; the mouse stays where it was.
+             let mouse_position = mem::replace(&mut self.mouse_position, event.position);
+             self.dispatch_mouse_event(event, cx);
+@@ -7605,6 +7617,11 @@ impl Window {
+         {
+             recognized_gestures.push((event.device, hold));
+         }
++        if event.phase == crate::TouchPhase::Started
++            && let Some(touch) = self.native_view_touches.get_mut(&event.id)
++        {
++            self.touch_gestures.contest(event.id, touch, pan_axes);
++        }
+         if event.phase == crate::TouchPhase::Started
+             && let Some(touch_drag) = self.touch_gestures.offer_touch_drag(event.id)
+         {
+diff --git a/gpui/src/window/native_view_style.rs b/gpui/src/window/native_view_style.rs
+index edc880e..e46bb02 100644
+--- a/gpui/src/window/native_view_style.rs
++++ b/gpui/src/window/native_view_style.rs
+@@ -75,7 +75,8 @@ pub enum NativeViewTouches {
+     Window,
+     /// The view. The window hears the touch too, but only a drag can take it back, for a scroll container around the
+     /// view or an element that competes for touch drags, and only along an axis the view doesn't claim; the view's
+-    /// touch is then cancelled. Taps and long presses are the view's alone.
++    /// touch is then cancelled. Taps and long presses are the view's alone. An element that claims every touch as it
++    /// starts (a drag handle around the view) still takes it at once, unless the view claims both axes.
+     View {
+         /// Horizontal drags are the view's (a switch, a slider, a map).
+         claims_horizontal: bool,
+diff --git a/gpui/src/window/native_view_touch.rs b/gpui/src/window/native_view_touch.rs
+new file mode 100644
+index 0000000..04b903d
+--- /dev/null
++++ b/gpui/src/window/native_view_touch.rs
+@@ -0,0 +1,66 @@
++//! Touches the platform shares with a native view ([`TouchEvent::native_view`]): who wins each one.
++
++use super::Window;
++use crate::{
++    App, NativeViewTouches, TouchEvent, TouchPhase,
++    gestures::{Claims, Contest, NativeViewTouch},
++};
++
++impl Window {
++    /// Dispatches a touch. Of one shared with a native view the window hears what it can still win, and the dispatch's
++    /// default is prevented once it has won: the platform then cancels the view's touch.
++    pub(super) fn dispatch_platform_touch(&mut self, event: &TouchEvent, cx: &mut App) {
++        if event.phase == TouchPhase::Started
++            && let Some(claims) = self.native_view_claims(event)
++        {
++            self.native_view_touches
++                .insert(event.id, NativeViewTouch::new(event.position, claims));
++        }
++        let Some(touch) = self.native_view_touches.get(&event.id) else {
++            self.dispatch_touch_event(event, cx);
++            return;
++        };
++        let over = matches!(event.phase, TouchPhase::Ended | TouchPhase::Cancelled);
++        let before = touch.contest;
++        let view_drags = event.phase == TouchPhase::Moved && self.touch_gestures.view_drags(event, touch);
++        match before {
++            Contest::Open if view_drags => {}
++            Contest::Open | Contest::Window => self.dispatch_touch_event(event, cx),
++            Contest::View => {}
++        }
++        let Some(touch) = self.native_view_touches.get_mut(&event.id) else {
++            return;
++        };
++        touch.contest = match touch.contest {
++            Contest::Open if view_drags => Contest::View,
++            contest => self.touch_gestures.contested(event.id, contest),
++        };
++        let contest = touch.contest;
++        if before == Contest::Open && contest == Contest::View && !over {
++            let mut cancelled = event.clone();
++            cancelled.phase = TouchPhase::Cancelled;
++            self.dispatch_touch_event(&cancelled, cx);
++        }
++        if over {
++            self.native_view_touches.remove(&event.id);
++        }
++        self.default_prevented = contest == Contest::Window;
++    }
++
++    /// The axes claimed by the native view the touch is shared with, if the scene on screen paints it with its own
++    /// touches; any other touch is the window's, as on a solid element.
++    fn native_view_claims(&self, event: &TouchEvent) -> Option<Claims> {
++        let id = event.native_view?;
++        let painted = (self.rendered_frame.scene.native_views.iter()).find(|view| view.id == id)?;
++        match painted.style.input {
++            NativeViewTouches::Window => None,
++            NativeViewTouches::View {
++                claims_horizontal: horizontal,
++                claims_vertical: vertical,
++            } => Some(Claims {
++                horizontal,
++                vertical,
++            }),
++        }
++    }
++}

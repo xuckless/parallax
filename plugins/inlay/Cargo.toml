@@ -6,7 +6,7 @@ authors.workspace = true
 edition.workspace = true
 # Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md). The Swift
 # runtime ports Expo's SwiftUI host and glass view (MIT, LICENSE-EXPO) and Expo Exact's material table (MIT,
-# LICENSE-EXACT).
+# LICENSE-EXACT); the Kotlin one Expo's Compose host and Exact's view sizing.
 license = "Apache-2.0 AND MIT"
 repository.workspace = true
 readme = "README.md"
@@ -45,3 +45,11 @@ raw-window-handle = "0.6"
 wayland-backend = { version = "0.3.15", features = ["client_system"] }
 wayland-client = "0.31.11"
 wayland-protocols = { version = "0.32", features = ["client"] }
+
+[package.metadata.parallax.android]
+kotlin = "android/kotlin"
+compose = true
+application = "android/application.xml"
+proguard = "android/proguard-rules.pro"
+# Material 3 for InlayTheme and the kinds; the BOM has the version.
+dependencies = ["androidx.compose.material3:material3"]
