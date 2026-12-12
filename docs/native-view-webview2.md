@@ -27,7 +27,7 @@ hole, with no child window over GPUI's ([native-view-windows.md](native-view-win
 
 WebView2's visual hosting takes no spatial input itself; the app sends it
 ([Microsoft's docs](https://learn.microsoft.com/microsoft-edge/webview2/concepts/windowed-vs-visual-hosting)).
-The view element's listeners do (`NativeViewInput::Window`, patch 0049): `on_mouse_move`, `on_mouse_down` /
+The view element's listeners do (`NativeViewInputSupport::ForwardedByApp`, patch 0180): `on_mouse_move`, `on_mouse_down` /
 `on_mouse_up` per button (one table, `BUTTONS` in the example's `app.rs`), `on_scroll` and `on_hover` (leave) become
 `ICoreWebView2CompositionController::SendMouseInput`, at the position in the element × scale, rounded. The view's
 element hears the pointer only over it, so a button pressed on the page is followed with window-level capture-phase

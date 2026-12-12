@@ -8,7 +8,8 @@
 use std::ptr::NonNull;
 
 use parallax::gpui::{
-    AnyElement, App, Context, FocusHandle, NativeView, Window, div, prelude::*, px, rgb,
+    AnyElement, App, Context, FocusHandle, NativeView, NativeViewPointerInput, Window, div,
+    prelude::*, px, rgb,
 };
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 
@@ -103,7 +104,9 @@ fn make_view(_: &Options, window: &mut Window, cx: &mut Context<Demo>) -> Result
         // SAFETY: a live HtmlElement, borrowed for the call; GPUI keeps its own reference.
         let view = unsafe { NativeView::new(NonNull::from(&element).cast(), window, cx) }
             .map_err(|error| format!("{}: {error:#}", place.name))?;
-        views.push(Shown::new(place.name, view, ()));
+        let mut shown = Shown::new(place.name, view, ());
+        shown.pointer_input = NativeViewPointerInput::ViewOnly;
+        views.push(shown);
     }
     let field = cx.focus_handle();
     // The page's way in, for the focus checks: the page lives as long as the app, so the closure is leaked.

@@ -767,7 +767,7 @@ extern "system" fn view_created(
 }
 
 /// `NativeViewTouchDispatcher`, on a touch down at `(x, y)` view pixels: the handle of the native view GPUI shows
-/// topmost there, when the app forwards touches to it, else -1.
+/// topmost there, unless its touches are GPUI's (`NativeViewPointerInput::PageOnly`), else -1.
 extern "system" fn hit_test_native_view(
     _env: JNIEnv,
     _class: JClass,

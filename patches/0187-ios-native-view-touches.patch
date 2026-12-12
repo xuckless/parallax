@@ -1,13 +1,14 @@
 iOS: touches on a native view that takes its own reach the view, and GPUI can win them back.
 
-What: for a view painted with `NativeViewTouches::View` (patch 0180), GPUI's view lets a touch that starts on the
+What: for a view painted with `NativeViewPointerInput::SharedWithPage` or `ViewOnly` (patch 0180), GPUI's view lets a touch that starts on the
 view's shape fall through to the container beneath it, if the view is the topmost thing there
 (`on_hit_test_native_view`, which iOS did not implement); a container above GPUI's view takes it by the same style.
 New file window/touch_intercepting_view.rs, Flutter's FlutterTouchInterceptingView and ForwardingGestureRecognizer:
-the container's recognizer gives GPUI each of those touches too, with `TouchEvent::native_view` (patch 0186), and
+the container's recognizer gives GPUI each of those touches too, with `TouchEvent::also_given_to_native_view` (patch 0186), and
 recognizes once GPUI wins one, so UIKit cancels the view's touch; it also resets the recognizers inside the view, which
-run beside it. A view painted with `NativeViewTouches::Window`, the default, keeps today's path: GPUI's view takes it.
-- A trackpad's scroll over such a view stays GPUI's, unless the view claims an axis.
+run beside it. A view painted with `NativeViewPointerInput::PageOnly`, the default, keeps today's path: GPUI's view takes it.
+- The view has its touches as they come: no recognizer delays them.
+- A trackpad's scroll over a `SharedWithPage` view stays GPUI's, unless the view keeps an axis.
 - The edge-swipe recognizer moves from GPUI's view to its host, so a back swipe starts over native views too; when it
   is claimed, GPUI's live touches are cancelled, since UIKit cancels only the ones on the view they started on.
 - A scroll group's clip view (patch 0184) lets touches between its views through.
@@ -33,7 +34,7 @@ index 8eb0d0a..ac47b2c 100644
          let id = TouchId(self.next);
          self.next = self.next.wrapping_add(1);
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index e058c97..a7b6992 100644
+index cfb9b76..551b284 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
 @@ -15,6 +15,7 @@ mod a11y;
@@ -175,7 +176,7 @@ index e058c97..a7b6992 100644
 +                    .with_force(touch_force(touch))
 +                    .with_device(touch_device(touch))
 +                    .with_time_stamp(process_info::uptime_instant(touch.timestamp()))
-+                    .with_native_view(native_view),
++                    .with_also_given_to_native_view(native_view),
 +            );
          }
 +        won
@@ -223,29 +224,30 @@ index e058c97..a7b6992 100644
          self.close_callback.set(callback);
      }
 diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
-index abe7358..c516be3 100644
+index 33eb6c0..f88a4e9 100644
 --- a/gpui_platform_ios/src/ios/window/native_views.rs
 +++ b/gpui_platform_ios/src/ios/window/native_views.rs
-@@ -3,9 +3,9 @@
- //! above it ([`NativeViewLayer::Over`]), with no hole.
+@@ -3,9 +3,10 @@
+ //! above it ([`NativeViewStacking::AboveGpuiContent`]), with no hole.
  //!
  //! Each view sits in a clipping container, a sibling below GPUI's view in its
 -//! host view (window.rs), so GPUI's view stays on top and takes every
--//! touch ([`gpui::NativeViewInput::Window`]); the app forwards touches into its
+-//! touch ([`gpui::NativeViewInputSupport::TouchesHandedOverByWindow`]); the app forwards touches into its
 -//! view if it wants them. A scene that moves, resizes, shows or hides a view is
 +//! host view (window.rs), so GPUI's view stays on top and takes every touch,
-+//! except one that starts on a view painted with [`NativeViewTouches::View`]:
-+//! that one the view shares with GPUI (touch_intercepting_view.rs). A scene that moves, resizes, shows or hides a view is
++//! except one that starts on a view painted with [`NativeViewPointerInput::SharedWithPage`]
++//! or [`NativeViewPointerInput::ViewOnly`]: that one goes to the view, and GPUI can win
++//! a shared one back (touch_intercepting_view.rs). A scene that moves, resizes, shows or hides a view is
  //! presented with the Core Animation transaction that places it, so hole and
  //! view reach the screen together.
  //!
-@@ -17,15 +17,17 @@
+@@ -17,15 +18,17 @@
  //! gpui_apple's native_view_placement.rs.
  
  use gpui::{
--    NativeViewId, NativeViewLayer, Rgba, Scene,
-+    NativeViewId, NativeViewLayer, NativeViewTouches, Point, Rgba, Scene,
-     native_view_placement::{self, GroupKey, GroupOp, GroupPlace, Stacked, background},
+-    NativeViewId, NativeViewStacking, Rgba, Scene,
++    DragAxes, NativeViewId, NativeViewStacking, NativeViewPointerInput, Point, Rgba, Scene,
+     native_view_placement::{self, ScrollGroupKey, ScrollGroupChange, ScrollGroupPlacement, StackedItem, background},
 +    px,
  };
  use objc2::{msg_send, rc::Retained, runtime::AnyObject};
@@ -259,9 +261,9 @@ index abe7358..c516be3 100644
  use super::{IosWindow, IosWindowState};
  use gpui_platform_apple::{
      native_view_layer,
-@@ -47,14 +49,19 @@ impl NativeViews {
+@@ -47,14 +50,19 @@ impl NativeViews {
      /// The clip view of the group, if `key` names one.
-     fn group(&self, key: Option<GroupKey>) -> Option<Retained<UIView>> {
+     fn group(&self, key: Option<ScrollGroupKey>) -> Option<Retained<UIView>> {
          let group = self.groups.iter().find(|group| Some(group.place.key) == key)?;
 -        Some(group.clip.clone())
 +        Some(group.clip.clone().into_super())
@@ -281,8 +283,8 @@ index abe7358..c516be3 100644
      }
  }
  
-@@ -63,14 +70,14 @@ struct Group {
-     place: GroupPlace,
+@@ -63,14 +71,14 @@ struct Group {
+     place: ScrollGroupPlacement,
      /// The frame last set on `clip`.
      frame: [f64; 4],
 -    clip: Retained<UIView>,
@@ -298,7 +300,7 @@ index abe7358..c516be3 100644
      /// Where the view was last placed, or `None` while it is hidden.
      placement: Option<Placement>,
  }
-@@ -90,16 +97,11 @@ pub(super) unsafe fn attach(
+@@ -90,16 +98,11 @@ pub(super) unsafe fn attach(
      let view = unsafe { Retained::retain(view.as_ptr().cast::<UIView>()) }?;
      let gpui_view: &UIView = &window.view;
      let superview = gpui_view.superview()?;
@@ -319,7 +321,7 @@ index abe7358..c516be3 100644
      window.native_views.borrow_mut().views.push(AttachedView {
          id,
          view,
-@@ -144,6 +146,58 @@ impl Drop for Attachment {
+@@ -144,6 +147,57 @@ impl Drop for Attachment {
      }
  }
  
@@ -333,7 +335,7 @@ index abe7358..c516be3 100644
 +    let position = Point::new(px(position.x as f32), px(position.y as f32));
 +    let id = (window.hit_test_native_view_callback).with(|callback| callback(position))??;
 +    let placement = window.native_views.borrow().placement(id)?;
-+    (placement.style.layer == NativeViewLayer::Under && takes_input(&placement, event)).then_some(id)
++    (placement.style.stacking == NativeViewStacking::BelowGpuiContent && takes_input(&placement, event)).then_some(id)
 +}
 +
 +/// Whether a touch at `point` in the container of the view attached as `id` starts on that view and is its own.
@@ -348,11 +350,11 @@ index abe7358..c516be3 100644
 +        return false;
 +    };
 +    let in_view = |view: Option<&UIView>| container.convertPoint_toView(point, view);
-+    match placement.style.layer {
-+        NativeViewLayer::Under => {
++    match placement.style.stacking {
++        NativeViewStacking::BelowGpuiContent => {
 +            beneath_at(window, in_view(Some(&window.view)), event) == Some(id)
 +        }
-+        NativeViewLayer::Over => {
++        NativeViewStacking::AboveGpuiContent => {
 +            let at = in_view(container.superview().as_deref());
 +            takes_input(&placement, event) && placement.contains([at.x, at.y], YAxis::Down)
 +        }
@@ -360,16 +362,15 @@ index abe7358..c516be3 100644
 +}
 +
 +/// Whether the view, rather than the window, gets an event on it. A trackpad's scroll reaches GPUI's recognizer only
-+/// on GPUI's view, so it is the window's unless the view claims an axis of it.
++/// on GPUI's view, so a shared view leaves it to the window unless it keeps an axis of it.
 +fn takes_input(placement: &Placement, event: Option<&UIEvent>) -> bool {
-+    match placement.style.input {
-+        NativeViewTouches::Window | NativeViewTouches::PassThrough => false,
-+        NativeViewTouches::View {
-+            claims_horizontal,
-+            claims_vertical,
++    match placement.style.pointer_input {
++        NativeViewPointerInput::PageOnly => false,
++        NativeViewPointerInput::ViewOnly => true,
++        NativeViewPointerInput::SharedWithPage {
++            drags_kept_by_view: keeps,
 +        } => {
-+            claims_horizontal
-+                || claims_vertical
++            keeps != DragAxes::default()
 +                || event.is_none_or(|event| event.r#type() != UIEventType::Scroll)
 +        }
 +    }
@@ -398,17 +399,17 @@ index abe7358..c516be3 100644
              // Beside GPUI's view, back to front: what goes beneath it, then what goes above.
              let (above, beneath): (Vec<_>, Vec<_>) =
 @@ -258,7 +311,7 @@ fn apply_layout(
-                         Stacked::Group(key) => Some((native_views.group(Some(key))?, key.layer)),
-                         Stacked::View(id) => {
+                         StackedItem::Group(key) => Some((native_views.group(Some(key))?, key.stacking)),
+                         StackedItem::View(id) => {
                              let (attached, _) = shown.iter().find(|(attached, _)| attached.id == id)?;
--                            Some((attached.container.clone(), layer(attached.placement)))
-+                            Some((attached.container.clone().into_super(), layer(attached.placement)))
+-                            Some((attached.container.clone(), stacking_of(attached.placement)))
++                            Some((attached.container.clone().into_super(), stacking_of(attached.placement)))
                          }
                      })
-                     .partition(|(_, layer)| *layer == NativeViewLayer::Over);
+                     .partition(|(_, layer)| *layer == NativeViewStacking::AboveGpuiContent);
 diff --git a/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs b/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
 new file mode 100644
-index 0000000..29c782b
+index 0000000..e8d4df9
 --- /dev/null
 +++ b/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
 @@ -0,0 +1,275 @@
@@ -419,7 +420,7 @@ index 0000000..29c782b
 +//!
 +//! Where Flutter's delaying recognizer keeps a touch from the view until the framework has decided, here the view has
 +//! it from the start, as content in a `UIScrollView` with `delaysContentTouches` off does: a switch answers at once.
-+//! GPUI gets the touch too, and runs it against the view's claims (gpui's native_view_touch.rs). Once GPUI wins, the
++//! GPUI gets the touch too, and runs it against the axes the view keeps (gpui's native_view_touch.rs). Once GPUI wins, the
 +//! forwarding recognizer recognizes, and UIKit cancels the view's touch (`cancelsTouchesInView`, `UIScrollView`'s own
 +//! way). So Flutter's delaying recognizer and its blocking policies have nothing left to do.
 +

@@ -39,19 +39,22 @@ inset).
 
 ## Input
 
-`PlatformWindow::native_view_input()` says who gets pointer input over a shown view (`NativeViewInput`, one switch for
-every backend, patch [0049](../patches/0049-native-view-input-occlusion.patch)):
+The view's style says who gets its pointer input, the page by default on every target: `NativeViewPointerInput`
+([native-view-style.md](native-view-style.md#pointer-input)). `PlatformWindow::native_view_input_support()` says only what
+the platform can do with it (patches [0049](../patches/0049-native-view-input-occlusion.patch) and
+[0180](../patches/0180-native-view-style.patch)):
 
-| `NativeViewInput` | Targets | Pointer input over the view |
+| `NativeViewInputSupport` | Targets | Input a view is to have |
 |---|---|---|
-| `View` | macOS, web | the view (AppKit hit-tests it; the browser does, with the canvas's `pointer-events` toggled by GPUI's hit test, patch [0068](../patches/0068-web-native-view-pointer.patch)); the view's element blocks the mouse from everything behind |
-| `Window` | Wayland, Windows, iOS, Android | GPUI: the view's element occludes like a solid element (`HitboxBehavior::BlockMouseExceptAncestors`), so it and its ancestors hear the input, elements painted before it don't, elements painted after it keep theirs |
+| `DeliveredByPlatform` | macOS, web | the platform gives it to the view (AppKit hit-tests it; the browser does, with the canvas's `pointer-events` toggled by GPUI's hit test, patch [0068](../patches/0068-web-native-view-pointer.patch)) |
+| `TouchesHandedOverByWindow` | iOS, Android | the window gets it all, and the platform gives the view the touches that are its own or shared |
+| `ForwardedByApp` | Windows, Wayland | the window gets it all; the view's element hears it, and the app passes it on |
 
-On iOS and Android a view painted with `NativeViewTouches::View` gets the touches that start on it, and GPUI can win
-them back for a scroll ([native-view-style.md](native-view-style.md#touches-a-view-shares-with-gpui)). One painted
-with `NativeViewTouches::PassThrough` takes no pointer input on any target, macOS and the web included.
+While the page has the input, the view's element occludes like a solid element
+(`HitboxBehavior::BlockMouseExceptAncestors`): it and its ancestors hear the pointer, elements painted before it don't,
+elements painted after it keep theirs. While the view has it, the element blocks the mouse from everything behind.
 
-With `Window`, add listeners to the view's element (`view.clone().into_element().on_mouse_move(…)`) and subtract
+To hear the input yourself, add listeners to the view's element (`view.clone().into_element().on_mouse_move(…)`) and subtract
 `view.bounds(window)`'s origin for view-relative positions. The hit test skips every hitbox behind the view whose
 element is not on the view's dispatch path (`Occlusion` in gpui's `window/native_view_input.rs`). Keys while the
 view's `FocusHandle` is focused follow macOS's rule for its views: `reserve_action` bindings and the rest of a pending

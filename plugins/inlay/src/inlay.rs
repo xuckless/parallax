@@ -589,7 +589,7 @@ impl<K: Kind> Element for Inlay<K> {
             (Shown::Os(_), Some(content)) => match K::SPEC.keep {
                 Keep::Pool { .. } => content.paint(window, cx),
                 Keep::Asleep { .. } => {
-                    window.with_native_view_group(None, |window| content.paint(window, cx))
+                    window.with_native_view_scroll_group(None, |window| content.paint(window, cx))
                 }
             },
             (Shown::Os(_), None) => {}

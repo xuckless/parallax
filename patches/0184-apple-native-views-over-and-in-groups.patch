@@ -1,15 +1,15 @@
 macOS, iOS: native views above GPUI's, and scroll groups in one clip view.
 
-What: `NativeViewLayer::Over` (patch 0180) on both Apple platforms. Such a view's container goes above GPUI's view,
+What: `NativeViewStacking::AboveGpuiContent` (patch 0180) on both Apple platforms. Such a view's container goes above GPUI's view,
 in the scene's order, in the transaction that presents the frame, and no hole is cut. The layer stays opaque while
 only such views show (patch 0182). The container's layer cuts the shape (new file native_view_layer.rs): nothing for a
 square unclipped view, one `cornerRadius` with its `cornerCurve` for one radius, and a mask layer only for several
 radii or a content mask through the shape, because glass inside (`UIGlassEffect`, `NSGlassEffectView`) samples GPUI's
 layer through a clip but not through a mask, an alpha or a rasterized group.
 On macOS the container's `hitTest:` leaves to GPUI's view a point outside the shape, one the view itself lets through
-and a press GPUI kept, and everything on a `PassThrough` view; a view above counts as hit before GPUI is asked about the ones beneath.
+and a press GPUI kept, and everything on a `NativeViewPointerInput::PageOnly` view; a view above counts as hit before GPUI is asked about the ones beneath.
 
-A scene's groups (`Window::with_native_view_group`) each get one clip view beside GPUI's view, per layer; its views'
+A scene's groups (`Window::with_native_view_scroll_group`) each get one clip view beside GPUI's view, per layer; its views'
 containers move into it once, and a scroll step sets only its bounds' origin, as `UIScrollView` and `NSClipView` do. A
 group is stacked where its frontmost view is. It goes with its last container. `plan_layout` also places a clip view
 again whose frame would differ from the one last set: AppKit's counts from the bottom, so it goes stale as the window
@@ -33,7 +33,7 @@ index 55cf6b8..6966124 100644
  pub mod process_info;
 diff --git a/gpui_platform_apple/src/native_view_layer.rs b/gpui_platform_apple/src/native_view_layer.rs
 new file mode 100644
-index 0000000..cc7d3e0
+index 0000000..037b040
 --- /dev/null
 +++ b/gpui_platform_apple/src/native_view_layer.rs
 @@ -0,0 +1,104 @@
@@ -46,8 +46,8 @@ index 0000000..cc7d3e0
 +//! or a rasterized layer would put the glass in a group of its own, with nothing beneath it to sample. So the
 +//! container gets the least of these its shape needs.
 +
-+use crate::native_view_placement::{Placement, YAxis, layer};
-+use gpui::{CornerShape, NativeViewLayer, Pixels};
++use crate::native_view_placement::{Placement, YAxis, stacking_of};
++use gpui::{CornerShape, NativeViewStacking, Pixels};
 +use objc2::rc::Retained;
 +use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 +use objc2_quartz_core::{
@@ -87,7 +87,7 @@ index 0000000..cc7d3e0
 +    let radii = style.corner_radii;
 +    let corners = [radii.top_left, radii.top_right, radii.bottom_right, radii.bottom_left];
 +    let whole = placement.view == [0., 0., placement.container[2], placement.container[3]];
-+    let above = layer(Some(*placement)) == NativeViewLayer::Over;
++    let above = stacking_of(Some(*placement)) == NativeViewStacking::AboveGpuiContent;
 +    let rounded: Vec<(Pixels, LayerCorner)> = corners
 +        .into_iter()
 +        .zip(layer_corners(y_axis))
@@ -142,7 +142,7 @@ index 0000000..cc7d3e0
 +    mask
 +}
 diff --git a/gpui_platform_apple/src/native_view_placement.rs b/gpui_platform_apple/src/native_view_placement.rs
-index 5a5f5bb..93fc0f1 100644
+index 5a5f5bb..41b0528 100644
 --- a/gpui_platform_apple/src/native_view_placement.rs
 +++ b/gpui_platform_apple/src/native_view_placement.rs
 @@ -5,7 +5,10 @@
@@ -150,9 +150,9 @@ index 5a5f5bb..93fc0f1 100644
  
  use gpui::{
 -    Bounds, NativeViewId, PaintNativeView, ScaledPixels, Scene, native_view_placement::visible,
-+    Bounds, NativeViewId, NativeViewLayer, NativeViewStyle, PaintNativeView, Point, ScaledPixels,
++    Bounds, NativeViewId, NativeViewStacking, NativeViewStyle, PaintNativeView, Point, ScaledPixels,
 +    Scene,
-+    native_view_placement::{GroupKey, GroupOp, GroupPlace, group_ops, place},
++    native_view_placement::{ScrollGroupKey, ScrollGroupChange, ScrollGroupPlacement, scroll_group_changes, view_bounds_and_clip},
 +    point, px, size,
  };
  
@@ -183,7 +183,7 @@ index 5a5f5bb..93fc0f1 100644
 +/// The clip view of a group: its frame in the superview of GPUI's view, and its bounds' origin, which scrolls the
 +/// views inside as `UIScrollView` and `NSClipView` do, without touching their frames.
 +pub fn group_frame(
-+    group: &GroupPlace,
++    group: &ScrollGroupPlacement,
 +    scale_factor: f64,
 +    gpui_frame: [f64; 4],
 +    y_axis: YAxis,
@@ -201,18 +201,18 @@ index 5a5f5bb..93fc0f1 100644
  pub struct Placement {
 -    /// The visible part of the view, in the superview of GPUI's view.
 +    /// The group whose clip view the container is in, or `None` in the superview of GPUI's view.
-+    pub group: Option<GroupKey>,
++    pub group: Option<ScrollGroupKey>,
 +    /// The visible part of the view, in that superview: for a group, in its content, as if it weren't scrolled.
      pub container: [f64; 4],
      /// The whole view, in its container.
      pub view: [f64; 4],
-+    /// Its corners in points, its layer and who hears its touches. Its group is `group`.
++    /// Its corners in points, its stacking and who gets its pointer input. Its group is `group`.
 +    pub style: NativeViewStyle,
 +}
 +
 +/// Which side of GPUI's view a container belongs on: hidden ones wait beneath it.
-+pub fn layer(placement: Option<Placement>) -> NativeViewLayer {
-+    placement.map_or(NativeViewLayer::Under, |placement| placement.style.layer)
++pub fn stacking_of(placement: Option<Placement>) -> NativeViewStacking {
++    placement.map_or(NativeViewStacking::BelowGpuiContent, |placement| placement.style.stacking)
  }
  
  impl Placement {
@@ -236,7 +236,7 @@ index 5a5f5bb..93fc0f1 100644
 -                to_points(bounds.size.width),
 -                height,
 -            ]
-+        let place = place(native_view)?;
++        let place = view_bounds_and_clip(native_view)?;
 +        let parent = match native_view.style.group {
 +            // In the group's own coordinates, which go up from its bottom where the platform's do.
 +            Some(group) if place.group.is_some() => {
@@ -256,8 +256,8 @@ index 5a5f5bb..93fc0f1 100644
 +                corner_radii: (native_view.style.corner_radii)
 +                    .map(|radius| px(radius.0 / scale_factor as f32)),
 +                corner_shape: native_view.style.corner_shape,
-+                layer: native_view.style.layer,
-+                input: native_view.style.input,
++                stacking: native_view.style.stacking,
++                pointer_input: native_view.style.pointer_input,
 +            },
          })
      }
@@ -275,7 +275,7 @@ index 5a5f5bb..93fc0f1 100644
 +            // The style's corners are named from the top.
 +            in_container.y = view.origin.y + view.bottom() - in_container.y;
 +        }
-+        container.contains(&at) && view.contains(&in_container) && self.style.contains(view, in_container)
++        container.contains(&at) && view.contains(&in_container) && self.style.contains_point(view, in_container)
 +    }
  }
  
@@ -285,7 +285,7 @@ index 5a5f5bb..93fc0f1 100644
      /// Views to place somewhere new, or to hide for `None`.
      pub placements: Vec<(NativeViewId, Option<Placement>)>,
 +    /// The groups' clip views to make, place or scroll, before the views.
-+    pub groups: Vec<GroupOp>,
++    pub groups: Vec<ScrollGroupChange>,
      /// The views the scene shows, from back to front, if that order changed.
      pub stacking: Option<Vec<NativeViewId>>,
  }
@@ -300,13 +300,13 @@ index 5a5f5bb..93fc0f1 100644
  
 -/// Works out which attached views the scene moves, shows, hides, or restacks. `attached` is each attached view with
 -/// where it was last placed, `stacking` the order the last scene showed them in, back to front.
-+/// Works out which attached views the scene moves, shows, hides, or restacks; one that changes its [`layer`] counts as
++/// Works out which attached views the scene moves, shows, hides, or restacks; one that changes its [`stacking_of`] counts as
 +/// restacked. `attached` is each attached view with where it was last placed, `stacking` the order the last scene
 +/// showed them in, back to front, `groups` the clip views there are, each with the frame last set on it.
  pub fn plan_layout(
      attached: impl IntoIterator<Item = (NativeViewId, Option<Placement>)>,
      stacking: &[NativeViewId],
-+    groups: &[(GroupPlace, [f64; 4])],
++    groups: &[(ScrollGroupPlacement, [f64; 4])],
      scene: &Scene,
      scale_factor: f64,
      gpui_frame: [f64; 4],
@@ -324,7 +324,7 @@ index 5a5f5bb..93fc0f1 100644
                      Placement::new(native_view, scale_factor, gpui_frame, y_axis)
                  });
 +            let group = |placement: Option<Placement>| placement.and_then(|placement| placement.group);
-+            crosses |= layer(last) != layer(placement)
++            crosses |= stacking_of(last) != stacking_of(placement)
 +                || (placement.is_some() && group(last) != group(placement));
              (last != placement).then_some((id, placement))
          })
@@ -342,7 +342,7 @@ index 5a5f5bb..93fc0f1 100644
      Layout {
          placements,
 -        stacking: (shown != stacking).then_some(shown),
-+        groups: group_ops(&groups, &scene.native_views),
++        groups: scroll_group_changes(&groups, &scene.native_views),
 +        stacking: (shown != stacking || crosses).then_some(shown),
      }
  }
@@ -423,29 +423,29 @@ index 5a5f5bb..93fc0f1 100644
              assert_eq!(layout.placements, placements, "{name}");
              assert_eq!(layout.stacking, restacked, "{name}");
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 75cb68f..e058c97 100644
+index 2185695..cfb9b76 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
 @@ -1432,6 +1432,10 @@ impl PlatformWindow for IosWindow {
          unsafe { native_views::attach(&self.state, id, view) }
      }
  
-+    fn shows_native_views_over(&self) -> bool {
++    fn can_show_native_views_above_gpui_content(&self) -> bool {
 +        true
 +    }
 +
-     fn native_view_input(&self) -> gpui::NativeViewInput {
-         gpui::NativeViewInput::Window
+     fn native_view_input_support(&self) -> gpui::NativeViewInputSupport {
+         gpui::NativeViewInputSupport::TouchesHandedOverByWindow
      }
 diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
-index c725921..abe7358 100644
+index 0e74139..33eb6c0 100644
 --- a/gpui_platform_ios/src/ios/window/native_views.rs
 +++ b/gpui_platform_ios/src/ios/window/native_views.rs
 @@ -1,5 +1,6 @@
  //! Composites the app's `UIView`s beneath GPUI's view, which is non-opaque
 -//! while one shows (gpui_apple's `MetalRenderer` clears a hole over each).
 +//! while one shows (gpui_apple's `MetalRenderer` clears a hole over each), or
-+//! above it ([`NativeViewLayer::Over`]), with no hole.
++//! above it ([`NativeViewStacking::AboveGpuiContent`]), with no hole.
  //!
  //! Each view sits in a clipping container, a sibling below GPUI's view in its
  //! host view (window.rs), so GPUI's view stays on top and takes every
@@ -455,8 +455,8 @@ index c725921..abe7358 100644
  
 -use gpui::{NativeViewId, Rgba, Scene, native_view_placement::background};
 +use gpui::{
-+    NativeViewId, NativeViewLayer, Rgba, Scene,
-+    native_view_placement::{self, GroupKey, GroupOp, GroupPlace, Stacked, background},
++    NativeViewId, NativeViewStacking, Rgba, Scene,
++    native_view_placement::{self, ScrollGroupKey, ScrollGroupChange, ScrollGroupPlacement, StackedItem, background},
 +};
  use objc2::{msg_send, rc::Retained, runtime::AnyObject};
  use objc2_core_foundation::{CGPoint, CGRect, CGSize};
@@ -468,7 +468,7 @@ index c725921..abe7358 100644
 -use gpui_platform_apple::native_view_placement::{Layout, Placement, YAxis, plan_layout};
 +use gpui_platform_apple::{
 +    native_view_layer,
-+    native_view_placement::{Layout, Placement, YAxis, group_frame, layer, plan_layout},
++    native_view_placement::{Layout, Placement, YAxis, group_frame, plan_layout, stacking_of},
 +};
  
  #[derive(Default)]
@@ -484,7 +484,7 @@ index c725921..abe7358 100644
  
  impl NativeViews {
 +    /// The clip view of the group, if `key` names one.
-+    fn group(&self, key: Option<GroupKey>) -> Option<Retained<UIView>> {
++    fn group(&self, key: Option<ScrollGroupKey>) -> Option<Retained<UIView>> {
 +        let group = self.groups.iter().find(|group| Some(group.place.key) == key)?;
 +        Some(group.clip.clone())
 +    }
@@ -496,9 +496,9 @@ index c725921..abe7358 100644
      }
  }
  
-+/// The views of a scroll container (`gpui::NativeViewGroup`) sit in one clip view, beside GPUI's view.
++/// The views of a scroll container (`gpui::NativeViewScrollGroup`) sit in one clip view, beside GPUI's view.
 +struct Group {
-+    place: GroupPlace,
++    place: ScrollGroupPlacement,
 +    /// The frame last set on `clip`.
 +    frame: [f64; 4],
 +    clip: Retained<UIView>,
@@ -543,7 +543,7 @@ index c725921..abe7358 100644
      // move to; the next one plans them again.
      if presented {
 -        apply_layout(window, &window.view, layout, background);
-+        let group_frame = |group: &GroupPlace| group_frame(group, scale_factor, gpui_frame, YAxis::Down);
++        let group_frame = |group: &ScrollGroupPlacement| group_frame(group, scale_factor, gpui_frame, YAxis::Down);
 +        apply_layout(window, &window.view, layout, group_frame, background);
      }
  }
@@ -552,7 +552,7 @@ index c725921..abe7358 100644
      window: &IosWindowState,
      gpui_view: &UIView,
      layout: Layout,
-+    group_frame: impl Fn(&GroupPlace) -> ([f64; 4], [f64; 2]),
++    group_frame: impl Fn(&ScrollGroupPlacement) -> ([f64; 4], [f64; 2]),
      background: Option<Option<Rgba>>,
  ) {
 -    let (placements, stacking) = {
@@ -561,7 +561,7 @@ index c725921..abe7358 100644
          let mut native_views = window.native_views.borrow_mut();
 +        let mut groups = Vec::new();
 +        for op in layout.groups {
-+            let (GroupOp::Place(place) | GroupOp::Scroll(place)) = op;
++            let (ScrollGroupChange::ClipAndContent(place) | ScrollGroupChange::ContentOnly(place)) = op;
 +            let (frame, _) = group_frame(&place);
 +            let known = (native_views.groups.iter_mut()).find(|group| group.place.key == place.key);
 +            let clip = match known {
@@ -614,16 +614,16 @@ index c725921..abe7358 100644
 +                .collect();
 +            // Beside GPUI's view, back to front: what goes beneath it, then what goes above.
 +            let (above, beneath): (Vec<_>, Vec<_>) =
-+                native_view_placement::stacking(shown.iter().map(|(attached, group)| (attached.id, *group)))
++                native_view_placement::back_to_front_order(shown.iter().map(|(attached, group)| (attached.id, *group)))
 +                    .into_iter()
 +                    .filter_map(|stacked| match stacked {
-+                        Stacked::Group(key) => Some((native_views.group(Some(key))?, key.layer)),
-+                        Stacked::View(id) => {
++                        StackedItem::Group(key) => Some((native_views.group(Some(key))?, key.stacking)),
++                        StackedItem::View(id) => {
 +                            let (attached, _) = shown.iter().find(|(attached, _)| attached.id == id)?;
-+                            Some((attached.container.clone(), layer(attached.placement)))
++                            Some((attached.container.clone(), stacking_of(attached.placement)))
 +                        }
 +                    })
-+                    .partition(|(_, layer)| *layer == NativeViewLayer::Over);
++                    .partition(|(_, layer)| *layer == NativeViewStacking::AboveGpuiContent);
              native_views.stacking = stacking;
 -            containers
 +            (grouped, beneath, above)
@@ -639,9 +639,9 @@ index c725921..abe7358 100644
      let place = block2::RcBlock::new(|| {
 -        for (view, container, placement) in &placements {
 +        for (clip, op) in &groups {
-+            let (GroupOp::Place(place) | GroupOp::Scroll(place)) = op;
++            let (ScrollGroupChange::ClipAndContent(place) | ScrollGroupChange::ContentOnly(place)) = op;
 +            let (frame, [x, y]) = group_frame(place);
-+            if let GroupOp::Place(_) = op {
++            if let ScrollGroupChange::ClipAndContent(_) = op {
 +                clip.setFrame(to_rect(frame));
 +            }
 +            let mut bounds = clip.bounds();
@@ -700,14 +700,14 @@ index c725921..abe7358 100644
  
  /// Gives GPUI's host view the views' gap colour, or none.
 diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
-index f082c15..3031044 100644
+index f082c15..8fa59a4 100644
 --- a/gpui_platform_macos/src/window.rs
 +++ b/gpui_platform_macos/src/window.rs
 @@ -2309,6 +2309,10 @@ impl PlatformWindow for MacWindow {
          unsafe { native_views::attach(&self.0, id, view) }
      }
  
-+    fn shows_native_views_over(&self) -> bool {
++    fn can_show_native_views_above_gpui_content(&self) -> bool {
 +        true
 +    }
 +
@@ -715,13 +715,13 @@ index f082c15..3031044 100644
          native_views::set_focused(&self.0, id);
      }
 diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
-index edf6a6e..b4a8d7c 100644
+index edf6a6e..9823bf4 100644
 --- a/gpui_platform_macos/src/window/native_views.rs
 +++ b/gpui_platform_macos/src/window/native_views.rs
 @@ -1,4 +1,5 @@
 -//! Composites platform views beneath a window's GPUI content.
 +//! Composites platform views beneath a window's GPUI content, or above it
-+//! ([`NativeViewLayer::Over`]).
++//! ([`NativeViewStacking::AboveGpuiContent`]).
  //!
  //! GPUI's focus decides which view receives keyboard input: the window's first
  //! responder is the native view whose handle GPUI has focused, and GPUI's own
@@ -731,9 +731,9 @@ index edf6a6e..b4a8d7c 100644
  use gpui::{
 -    KeyDownEvent, ModifiersChangedEvent, NativeViewId, Pixels, PlatformInput, Point, Rgba, Scene,
 -    WindowBackgroundAppearance, native_view_placement,
-+    KeyDownEvent, ModifiersChangedEvent, NativeViewId, NativeViewLayer, NativeViewTouches, Pixels,
++    KeyDownEvent, ModifiersChangedEvent, NativeViewId, NativeViewStacking, NativeViewPointerInput, Pixels,
 +    PlatformInput, Point, Rgba, Scene, WindowBackgroundAppearance,
-+    native_view_placement::{self, GroupKey, GroupOp, GroupPlace, Stacked},
++    native_view_placement::{self, ScrollGroupKey, ScrollGroupChange, ScrollGroupPlacement, StackedItem},
 +};
 +use gpui_platform_apple::{
 +    native_view_layer,
@@ -756,9 +756,9 @@ index edf6a6e..b4a8d7c 100644
      pub(super) key_down_before_callback: Option<Box<dyn FnMut(KeyDownEvent) -> bool>>,
  }
  
-+/// The views of a scroll container (`gpui::NativeViewGroup`) sit in one clip view, beside the GPUI view.
++/// The views of a scroll container (`gpui::NativeViewScrollGroup`) sit in one clip view, beside the GPUI view.
 +struct Group {
-+    place: GroupPlace,
++    place: ScrollGroupPlacement,
 +    /// The frame last set on `clip`.
 +    frame: [f64; 4],
 +    clip: Retained<NSView>,
@@ -777,7 +777,7 @@ index edf6a6e..b4a8d7c 100644
      }
  
 +    /// The clip view of the group, if `key` names one.
-+    fn group(&self, key: Option<GroupKey>) -> Option<Retained<NSView>> {
++    fn group(&self, key: Option<ScrollGroupKey>) -> Option<Retained<NSView>> {
 +        let group = self.groups.iter().find(|group| Some(group.place.key) == key)?;
 +        Some(group.clip.clone())
 +    }
@@ -788,8 +788,8 @@ index edf6a6e..b4a8d7c 100644
 +        (self.views.iter())
 +            .filter_map(|attached| Some((attached, attached.placement?)))
 +            .filter(|(_, placement)| {
-+                placement.style.layer == NativeViewLayer::Over
-+                    && placement.style.input != NativeViewTouches::PassThrough
++                placement.style.stacking == NativeViewStacking::AboveGpuiContent
++                    && placement.style.pointer_input != NativeViewPointerInput::PageOnly
 +            })
 +            .any(|(attached, placement)| {
 +                // SAFETY: The container is live, and so is its superview while it is in it.
@@ -838,8 +838,8 @@ index edf6a6e..b4a8d7c 100644
 +        let is_this = |view: &Retained<NSView>| ptr::eq(Retained::as_ptr(view).cast(), this);
 +        match (views.views.iter()).find(|attached| is_this(&attached.container)) {
 +            Some(container) => container.placement.is_some_and(|placement| {
-+                placement.style.input == NativeViewTouches::PassThrough
-+                    || placement.style.layer == NativeViewLayer::Over
++                placement.style.pointer_input == NativeViewPointerInput::PageOnly
++                    || placement.style.stacking == NativeViewStacking::AboveGpuiContent
 +                        && (views.delivering_press_kept_by_gpui
 +                            || ptr::eq(hit, this)
 +                            || !placement.contains([point.x, point.y], YAxis::Up))
@@ -907,7 +907,7 @@ index edf6a6e..b4a8d7c 100644
 +        let gpui_frame = gpui_frame(&lock);
 +        let mut groups = Vec::new();
 +        for op in layout.groups {
-+            let (GroupOp::Place(place) | GroupOp::Scroll(place)) = op;
++            let (ScrollGroupChange::ClipAndContent(place) | ScrollGroupChange::ContentOnly(place)) = op;
 +            let (frame, origin) = group_frame(&place, scale_factor, gpui_frame, YAxis::Up);
 +            let known = (lock.native_views.groups.iter_mut())
 +                .find(|group| group.place.key == place.key);
@@ -964,13 +964,13 @@ index edf6a6e..b4a8d7c 100644
 -                .views
 +            // What is beside the GPUI view, back to front, with its side.
 +            let beside: Vec<_> =
-+                native_view_placement::stacking(shown.iter().map(|(attached, group)| (attached.id, *group)))
++                native_view_placement::back_to_front_order(shown.iter().map(|(attached, group)| (attached.id, *group)))
 +                    .into_iter()
 +                    .filter_map(|stacked| match stacked {
-+                        Stacked::Group(key) => Some((views.group(Some(key))?, key.layer)),
-+                        Stacked::View(id) => {
++                        StackedItem::Group(key) => Some((views.group(Some(key))?, key.stacking)),
++                        StackedItem::View(id) => {
 +                            let (attached, _) = shown.iter().find(|(attached, _)| attached.id == id)?;
-+                            Some((attached.container.clone(), apple_placement::layer(attached.placement)))
++                            Some((attached.container.clone(), apple_placement::stacking_of(attached.placement)))
 +                        }
 +                    })
 +                    .collect();
@@ -978,10 +978,10 @@ index edf6a6e..b4a8d7c 100644
                  .iter()
 -                .map(|attached| Retained::as_ptr(&attached.container))
 +                .filter(|(_, group)| group.is_some())
-+                .map(|(attached, _)| (attached.container.clone(), NativeViewLayer::Under));
++                .map(|(attached, _)| (attached.container.clone(), NativeViewStacking::BelowGpuiContent));
 +            let back_to_front: Vec<_> = beside.iter().cloned().chain(grouped).collect();
 +            let above = (back_to_front.iter())
-+                .filter(|(_, layer)| *layer == NativeViewLayer::Over)
++                .filter(|(_, layer)| *layer == NativeViewStacking::AboveGpuiContent)
 +                .map(|(view, _)| Retained::as_ptr(view))
 +                .collect();
 +            let front_to_back = (back_to_front.iter().rev())
@@ -1021,7 +1021,7 @@ index edf6a6e..b4a8d7c 100644
 +    let content_view: Option<Retained<NSView>> =
 +        unsafe { (*gpui_view.cast::<NSView>()).superview() };
 +    for (clip, op, (frame, [x, y])) in groups {
-+        if let GroupOp::Place(_) = op {
++        if let ScrollGroupChange::ClipAndContent(_) = op {
 +            clip.setFrame(to_rect(frame));
 +        }
 +        clip.setBoundsOrigin(NSPoint::new(x, y));
@@ -1038,7 +1038,7 @@ index edf6a6e..b4a8d7c 100644
 +                }
                  container.setFrame(to_rect(placement.container));
                  view.setFrame(to_rect(placement.view));
-+                if placement.style.layer == NativeViewLayer::Over {
++                if placement.style.stacking == NativeViewStacking::AboveGpuiContent {
 +                    container.setWantsLayer(true);
 +                }
 +                // A container beneath GPUI's view may have no layer, and only clips to its bounds.
@@ -1134,14 +1134,14 @@ index edf6a6e..b4a8d7c 100644
      window_state: &Rc<Mutex<MacWindowState>>,
      position_in_window: NSPoint,
 -) -> Option<NativeViewId> {
-+) -> Option<NativeViewLayer> {
++) -> Option<NativeViewStacking> {
      // AppKit can hit-test while the state is locked for another call into it.
      let mut lock = window_state.try_lock()?;
      if !lock.native_views.is_showing_any() || lock.native_views.delivering_press_kept_by_gpui {
          return None;
      }
 +    if lock.native_views.above_at(position_in_window) {
-+        return Some(NativeViewLayer::Over);
++        return Some(NativeViewStacking::AboveGpuiContent);
 +    }
      let position = convert_mouse_position(position_in_window, lock.content_size().height);
      let mut callback = lock.native_views.hit_test_callback.take()?;
@@ -1151,7 +1151,7 @@ index edf6a6e..b4a8d7c 100644
      lock.native_views.hit_test_callback = Some(callback);
 -    id.filter(|id| lock.native_views.shown(*id).is_some())
 +    id.and_then(|id| lock.native_views.shown(id))
-+        .map(|attached| apple_placement::layer(attached.placement))
++        .map(|attached| apple_placement::stacking_of(attached.placement))
  }
  
  /// Lets mouse events that GPUI routes to a native view fall through to it.
@@ -1161,7 +1161,7 @@ index edf6a6e..b4a8d7c 100644
                  msg_send![superview, convertPoint: point, toView: ptr::null::<AnyObject>()];
 -            if hit_test_native_view(&window_state, position_in_window).is_some() {
 +            if hit_test_native_view(&window_state, position_in_window)
-+                == Some(NativeViewLayer::Under)
++                == Some(NativeViewStacking::BelowGpuiContent)
 +            {
                  return ptr::null_mut();
              }

@@ -32,10 +32,16 @@ safety rules per platform are on `NativeView::new`).
 
 ## Who gets the pointer
 
-| Targets | Over the view |
-|---|---|
-| macOS, web | the view itself (a page scrolls and clicks as in a browser) |
-| Windows, Wayland, iOS, Android | GPUI: add listeners to the view's element and forward the input to the view; subtract `view.bounds(window)`'s origin for view-relative positions |
+The page around it, on every target, unless the view's style says otherwise:
+
+| `NativeViewStyle::pointer_input` | For | Over the view |
+|---|---|---|
+| `PageOnly` (default) | a video, a camera preview, a chart | the page scrolls, and the view's element and what is around it hear the clicks |
+| `SharedWithPage { drags_kept_by_view }` | a map, a web page, a button of the OS | the view has taps and the drags on the axes it keeps; the page scrolls along the others |
+| `ViewOnly` | a text field, a game | the view has everything |
+
+Windows and Wayland give a native view no input of its own: add listeners to the view's element and forward the input to
+the view; subtract `view.bounds(window)`'s origin for view-relative positions.
 
 Keys follow focus: while the view's element is focused, its key listeners see keys first; forward them to the view.
 Details: [native-view.md](native-view.md#input).

@@ -92,7 +92,7 @@ index 6f54e6f..bd49727 100644
                  compiled_shader!("backdrop_material_vs")
              }
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
-index 917c766..50702c1 100644
+index 917c766..17c5f51 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 @@ -11,10 +11,16 @@ use std::{cell::RefCell, ops::Range, rc::Rc};
@@ -102,7 +102,7 @@ index 917c766..50702c1 100644
 -use gpui::{Bounds, NativeViewId, ScaledPixels, Scene, WindowBackgroundAppearance};
 +use gpui::{
 +    NativeViewId, Quad, ScaledPixels, Scene, WindowBackgroundAppearance,
-+    native_view_placement::{Hole, hole_quad, holes},
++    native_view_placement::{HoleShape, hole_quad, holes_in_batch},
 +};
  use windows::{
      Win32::Graphics::{
@@ -127,7 +127,7 @@ index 917c766..50702c1 100644
 -    content_mask: Bounds<ScaledPixels>,
 +/// The holes native views show through, as quads of their bounds and corners, erased in paint order, as the Metal
 +/// renderer's `native_views` pipelines do, so elements painted after the view still cover it. Every hole is in both
-+/// pipelines' instances, at its place in the scene; `native_view_placement::holes` says which one draws it.
++/// pipelines' instances, at its place in the scene; `native_view_placement::holes_in_batch` says which one draws it.
 +pub(super) struct HolePipelines {
 +    square: PipelineState<Quad>,
 +    rounded: PipelineState<Quad>,
@@ -227,10 +227,10 @@ index 917c766..50702c1 100644
 +            .batch_params_buffer
 +            .as_ref()
 +            .context("batch params buffer missing")?;
-+        for (hole, range) in holes(&scene.native_views, range) {
++        for (hole, range) in holes_in_batch(&scene.native_views, range) {
 +            let pipeline = match hole {
-+                Hole::Square => &self.pipelines.native_view_holes.square,
-+                Hole::Rounded => &self.pipelines.native_view_holes.rounded,
++                HoleShape::Square => &self.pipelines.native_view_holes.square,
++                HoleShape::Rounded => &self.pipelines.native_view_holes.rounded,
 +            };
 +            pipeline.draw_range(
 +                &devices.device_context,

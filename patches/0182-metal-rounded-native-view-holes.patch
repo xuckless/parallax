@@ -10,7 +10,7 @@ Why a patch: the hole is drawn inside GPUI's renderer.
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_apple/src/metal_renderer.rs b/gpui_platform_apple/src/metal_renderer.rs
-index cf598ce..b54cd6d 100644
+index cf598ce..6484de1 100644
 --- a/gpui_platform_apple/src/metal_renderer.rs
 +++ b/gpui_platform_apple/src/metal_renderer.rs
 @@ -2,8 +2,10 @@ use crate::metal_atlas::MetalAtlas;
@@ -19,9 +19,9 @@ index cf598ce..b54cd6d 100644
  use gpui::{
 -    AtlasTextureId, Bounds, ContentMask, DevicePixels, PaintSurface, PaintedPath, PrimitiveBatch,
 -    ScaledPixels, Scene, Size, quad_depth, quad_depth_scale, size,
-+    AtlasTextureId, Bounds, ContentMask, DevicePixels, NativeViewLayer, PaintSurface, PaintedPath,
++    AtlasTextureId, Bounds, ContentMask, DevicePixels, NativeViewStacking, PaintSurface, PaintedPath,
 +    PrimitiveBatch, ScaledPixels, Scene, Size,
-+    native_view_placement::{Hole, hole_quad, holes},
++    native_view_placement::{HoleShape, hole_quad, holes_in_batch},
 +    quad_depth, quad_depth_scale, size,
  };
  #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
@@ -69,7 +69,7 @@ index cf598ce..b54cd6d 100644
 +        let shows_native_views = scene
 +            .native_views
 +            .iter()
-+            .any(|view| view.style.layer == NativeViewLayer::Under);
++            .any(|view| view.style.stacking == NativeViewStacking::BelowGpuiContent);
          if shows_native_views != self.shows_native_views {
              self.shows_native_views = shows_native_views;
              layer.setOpaque(self.opaque && !shows_native_views);
@@ -111,10 +111,10 @@ index cf598ce..b54cd6d 100644
 -                native_views.len(),
 -                native_views.start,
 -            );
-+        for (hole, native_views) in holes(&scene.native_views, native_views) {
++        for (hole, native_views) in holes_in_batch(&scene.native_views, native_views) {
 +            command_encoder.setRenderPipelineState(match hole {
-+                Hole::Square => &self.native_views_pipeline_state,
-+                Hole::Rounded => &self.rounded_native_views_pipeline_state,
++                HoleShape::Square => &self.native_views_pipeline_state,
++                HoleShape::Rounded => &self.rounded_native_views_pipeline_state,
 +            });
 +            // SAFETY: The Quad instances match the shader layout and slot.
 +            // Metal retains the buffer, and writer.finish publishes its writes.

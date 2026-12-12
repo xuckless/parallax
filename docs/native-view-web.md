@@ -32,7 +32,8 @@ colour fills that frame (white for most pages). With no colour the page behind t
 - **Alpha.** WebGPU: the canvas is `premultiplied` only while a view shows (0047), logged as `native views: window
   surface alpha mode PreMultiplied`. WebGL2: the context is premultiplied from creation (the browser's default, which
   wgpu keeps), logged as `native views: WebGL2 canvas, premultiplied alpha (the context's default)`.
-- **Input** (`NativeViewInput::View`, as macOS). A capture listener on the document sees each pointer event first.
+- **Input** (`NativeViewInputSupport::DeliveredByPlatform`, as macOS). A `PageOnly` view, the default, has
+  `pointer-events: none` on its slot; the rest is for the others. A capture listener on the document sees each pointer event first.
   Events whose target is neither the canvas nor inside the layer (the rest of the page) are left alone. For the
   others it asks GPUI's hit test (`hit_test_native_view`) and sets the canvas's `pointer-events`
   (`native_view_layout::step`, one row per state × event × what the browser hit): `none` over an uncovered view, so

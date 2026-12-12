@@ -48,7 +48,7 @@ index 8367052..2378a19 100644
 +    return vec4<f32>(0.0, 0.0, 0.0, saturate(0.5 - distance));
 +}
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
-index 03b0e60..b8d432d 100644
+index 03b0e60..ff68c7f 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
 @@ -3,7 +3,7 @@ use anyhow::{Context as _, Result};
@@ -117,7 +117,7 @@ index 03b0e60..b8d432d 100644
                          ) {
 -                            self.draw_instances(holes, pipeline, instance_range(range), &mut pass);
 +                            for (hole, range) in
-+                                native_view_placement::holes(&scene.native_views, range)
++                                native_view_placement::holes_in_batch(&scene.native_views, range)
 +                            {
 +                                let pipeline = pipelines.of(hole);
 +                                self.draw_instances(holes, pipeline, instance_range(range), &mut pass);
@@ -126,7 +126,7 @@ index 03b0e60..b8d432d 100644
                      }
                      PrimitiveBatch::Backdrops(range) => {
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/native_view_hole.rs b/gpui_renderer_wgpu/src/wgpu_renderer/native_view_hole.rs
-index 715851c..cf3e33a 100644
+index 715851c..19a7cb3 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer/native_view_hole.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/native_view_hole.rs
 @@ -2,38 +2,56 @@
@@ -136,7 +136,7 @@ index 715851c..cf3e33a 100644
 -use gpui::{Bounds, PaintNativeView, Quad, ScaledPixels, size};
 +use gpui::{
 +    PaintNativeView, Quad, ScaledPixels,
-+    native_view_placement::{Hole, hole_quad},
++    native_view_placement::{HoleShape, hole_quad},
 +};
  
  /// The holes of a scene's native views, as quads the hole shader reads with either instance
@@ -201,10 +201,10 @@ index 715851c..cf3e33a 100644
 +        }
 +    }
 +
-+    pub(super) fn of(&self, hole: Hole) -> &wgpu::RenderPipeline {
++    pub(super) fn of(&self, hole: HoleShape) -> &wgpu::RenderPipeline {
 +        match hole {
-+            Hole::Square => &self.square,
-+            Hole::Rounded => &self.rounded,
++            HoleShape::Square => &self.square,
++            HoleShape::Rounded => &self.rounded,
 +        }
      }
  }

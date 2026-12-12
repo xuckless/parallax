@@ -1,0 +1,81 @@
+`List` joins the scroll chain: a scroll that moves a list is the list's, and one at its edge goes to the page.
+
+What (gpui core, `elements/list.rs`): the list's scroll listener stops the event when it moved the list along the
+event's main axis (`reveal::moved_within`, patch 0111), as a scrolling `Div` does. It measures from where the list is
+now, not from where it was painted: several events can come within a frame. `uniform_list` scrolls through its `Div`,
+so it was in the chain already, and a touch pan reaches both as scroll events.
+
+Why: a list inside a scrolling page moved together with the page, under a wheel, a trackpad and a finger.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
+index 6ebfcc1..17b2944 100644
+--- a/gpui/src/elements/list.rs
++++ b/gpui/src/elements/list.rs
+@@ -885,24 +885,29 @@ impl StateInner {
+         scroll_top.item_ix..cursor.start().count + 1
+     }
+ 
++    /// Scrolls by `delta`, every event's since `scroll_top` was painted. Whether that moved the list for the last of
++    /// them, `event_delta`: an event that did is the list's, and one at its edge is left to the views around it
++    /// (`reveal::moved_within`).
+     fn scroll(
+         &mut self,
+         scroll_top: &ListOffset,
+         height: Pixels,
+         delta: Point<Pixels>,
++        event_delta: Point<Pixels>,
+         current_view: EntityId,
+         window: &mut Window,
+         cx: &mut App,
+-    ) {
++    ) -> bool {
+         // Drop scroll events after a reset, since we can't calculate
+         // the new logical scroll top without the item heights
+         if self.reset || delta.y == px(0.) {
+-            return;
++            return false;
+         }
+ 
+         let padding = self.last_padding.unwrap_or_default();
+         let scroll_max =
+             (self.items.summary().height + padding.top + padding.bottom - height).max(px(0.));
++        let old_scroll_top = self.scroll_top(&self.logical_scroll_top());
+         let new_scroll_top = (self.scroll_top(scroll_top) - delta.y)
+             .max(px(0.))
+             .min(scroll_max);
+@@ -935,6 +940,12 @@ impl StateInner {
+         }
+ 
+         cx.notify(current_view);
++        super::reveal::moved_within(
++            event_delta,
++            point(px(0.), -old_scroll_top),
++            point(px(0.), -new_scroll_top),
++            point(px(0.), scroll_max),
++        )
+     }
+ 
+     fn logical_scroll_top(&self) -> ListOffset {
+@@ -1679,14 +1690,18 @@ impl Element for List {
+             if phase == DispatchPhase::Bubble && hitbox_id.should_handle_scroll(window) {
+                 accumulated_scroll_delta = accumulated_scroll_delta.coalesce(event.delta);
+                 let pixel_delta = accumulated_scroll_delta.pixel_delta(px(20.));
+-                list_state.0.borrow_mut().scroll(
++                let moved = list_state.0.borrow_mut().scroll(
+                     &scroll_top,
+                     height,
+                     pixel_delta,
++                    event.delta.pixel_delta(px(20.)),
+                     current_view,
+                     window,
+                     cx,
+-                )
++                );
++                if moved {
++                    cx.stop_propagation();
++                }
+             }
+         });
+ 
