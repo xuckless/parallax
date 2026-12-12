@@ -412,7 +412,7 @@ impl<K: Kind> Element for Inlay<K> {
         let layout = if K::SPEC.intrinsic {
             let props = self.props.clone();
             let key = measured.clone();
-            window.request_measured_layout(style, move |known, available, window, _| {
+            window.request_measured_layout(style, move |known, available, window, cx| {
                 let limit = |known: Option<Pixels>, available| match (known, available) {
                     (Some(known), _) => Some(known),
                     (None, AvailableSpace::Definite(available)) => Some(available),
@@ -422,7 +422,8 @@ impl<K: Kind> Element for Inlay<K> {
                     limit(known.width, available.width),
                     limit(known.height, available.height),
                 );
-                let Some((wanted, measured)) = engine.measure(&props, constraint, window) else {
+                let Some((wanted, measured)) = engine.measure(&props, constraint, window, cx)
+                else {
                     return Size::default();
                 };
                 key.replace(Some(measured));
