@@ -144,6 +144,8 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
     // The sheet.
 
     private fun pay() {
+        // Google's button hands the tap to a view inside it, which `isEnabled` doesn't reach.
+        if (!props.enabled) return
         if (sheet != Sheet.Closed || paying != null) return
         val request = try {
             PaymentDataRequest.fromJson(paymentDataRequest(props.request).toString())
