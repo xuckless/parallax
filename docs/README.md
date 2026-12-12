@@ -44,6 +44,7 @@ For app developers, start here:
 | [inlay-media.md](inlay-media.md) | What each OS does behind the web, video, map, camera, PDF and pay inlays |
 | [inlay-media-android.md](inlay-media-android.md) | The media inlays on Android: WebView, Media3, Google Maps, CameraX and ML Kit, the OS's PDF renderer, Google Pay; what an app declares |
 | [inlay-media-web.md](inlay-media-web.md) | The media inlays in the browser: iframes, `<video>`, MapLibre GL JS, getUserMedia, the browser's PDF viewer, and what other sites' pages can't report |
+| [inlay-linux.md](inlay-linux.md) | Inlays on Linux: WPE WebKit, GStreamer, the camera portal, PDFium and MapLibre in Wayland surfaces; what the system must have |
 | [inlay-windows.md](inlay-windows.md) | Inlays on Windows: WebView2, Media Foundation, PDFium and MapLibre as visuals in GPUI's DirectComposition tree; what an app ships |
 | [inlay-android.md](inlay-android.md) | Inlays on Android: the Kotlin host and runtime, Compose hosting, the controls and chrome |
 | [native-view-android-groups.md](native-view-android-groups.md) | How Android moves a scroll group of native views with GPUI's own frame, and what older versions and TalkBack get |

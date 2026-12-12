@@ -74,6 +74,7 @@ Earlier patches: [patch-list.md](patch-list.md) (0001–0046) and [patch-list-na
 | [0185](../patches/0185-d3d11-native-view-groups.patch) | Windows: a visual per scroll group ([native-view-windows.md](native-view-windows.md)) |
 | [0186](../patches/0186-native-view-touch-arena.patch) | Touches shared with a native view (`TouchEvent::native_view`): the view's taps and claimed drags against GPUI's scrolls and touch drags ([native-view-style.md](native-view-style.md#touches-a-view-shares-with-gpui)) |
 | [0187](../patches/0187-ios-native-view-touches.patch) | iOS: touches on such a view reach it, Flutter's forwarding recognizer gives them to GPUI too; edge swipe over native views ([native-view-apple.md](native-view-apple.md#touches-on-ios)) |
+| [0188](../patches/0188-wayland-native-view-part.patch) | Wayland: a native view shows a part of its picture (`NativeViewBuffers::set_part`), for a video or camera that fills its place ([inlay-linux.md](inlay-linux.md)) |
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
