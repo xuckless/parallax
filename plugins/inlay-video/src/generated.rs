@@ -241,7 +241,7 @@ impl Value for VideoSize {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct Player {
-    /// A file path, or an http(s) URL: a file, or HLS and DASH where the OS plays them.
+    /// A file's path (`parallax_inlay::asset`), or an http(s) URL: a file, or HLS and DASH where the OS plays them.
     pub source: gpui::SharedString,
     pub playing: bool,
     pub muted: bool,
@@ -277,7 +277,7 @@ impl Player {
         }
     }
 
-    /// A file path, or an http(s) URL: a file, or HLS and DASH where the OS plays them.
+    /// A file's path (`parallax_inlay::asset`), or an http(s) URL: a file, or HLS and DASH where the OS plays them.
     pub fn source(mut self, source: impl Into<gpui::SharedString>) -> Self {
         self.source = source.into();
         self
@@ -464,7 +464,7 @@ impl inlay::ObjectKind for Player {}
 /// The props [`Player`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
 #[derive(Clone)]
 pub(crate) struct PlayerProps {
-    /// A file path, or an http(s) URL: a file, or HLS and DASH where the OS plays them.
+    /// A file's path (`parallax_inlay::asset`), or an http(s) URL: a file, or HLS and DASH where the OS plays them.
     pub source: gpui::SharedString,
     pub playing: bool,
     pub muted: bool,

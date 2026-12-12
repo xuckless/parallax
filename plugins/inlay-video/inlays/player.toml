@@ -6,7 +6,7 @@ apple = true
 android = true
 rust = ["windows", "linux", "web"]
 [props]
-# A file path, or an http(s) URL: a file, or HLS and DASH where the OS plays them.
+# A file's path (`parallax_inlay::asset`), or an http(s) URL: a file, or HLS and DASH where the OS plays them.
 source = { str = "" }
 playing = { bool = false }
 muted = { bool = false }

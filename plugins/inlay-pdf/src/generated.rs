@@ -9,7 +9,7 @@ use parallax_inlay::value::{Reader, Value, same};
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct PdfView {
-    /// A file path; a URL on the web; `asset:///…` for a file in an APK.
+    /// A file's path, or its URL on the web (`parallax_inlay::asset`).
     pub path: gpui::SharedString,
     pub password: Option<gpui::SharedString>,
     /// From 0.
@@ -25,7 +25,7 @@ impl PdfView {
         }
     }
 
-    /// A file path; a URL on the web; `asset:///…` for a file in an APK.
+    /// A file's path, or its URL on the web (`parallax_inlay::asset`).
     pub fn path(mut self, path: impl Into<gpui::SharedString>) -> Self {
         self.path = path.into();
         self
@@ -195,7 +195,7 @@ impl PdfViewInlayExt for inlay::Inlay<PdfView> {
 /// The props [`PdfView`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
 #[derive(Clone)]
 pub(crate) struct PdfViewProps {
-    /// A file path; a URL on the web; `asset:///…` for a file in an APK.
+    /// A file's path, or its URL on the web (`parallax_inlay::asset`).
     pub path: gpui::SharedString,
     pub password: Option<gpui::SharedString>,
     /// From 0.

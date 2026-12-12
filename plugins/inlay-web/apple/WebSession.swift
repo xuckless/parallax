@@ -121,7 +121,7 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
   // MARK: - Commands
 
   override func load(_ url: String) {
-    guard let url = URL(string: url) else { return fail("not a URL: \(url)") }
+    guard let url = url.hasPrefix("/") ? URL(fileURLWithPath: url) : URL(string: url) else { return fail("not a URL: \(url)") }
     visit(.url(url))
   }
 

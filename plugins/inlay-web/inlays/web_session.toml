@@ -6,9 +6,9 @@ apple = true
 android = true
 rust = ["windows", "linux", "web"]
 [props]
-# Loaded when it changes. Empty with `html` set.
+# Loaded when it changes: a URL, or a file's path (`parallax_inlay::asset`).
 url = { str = "" }
-# A page given as text, loaded instead of `url`.
+# A page given as text. It wins: `url` is not loaded while this is set.
 html = { option = "str" }
 user_agent = { option = "str" }
 javascript = { bool = true }
@@ -48,6 +48,7 @@ opened = { value = "str" }
 evaluated = { value = "WebResult" }
 failed = { value = "str" }
 [commands]
+# As `url`.
 load = { value = "str" }
 back = {}
 forward = {}

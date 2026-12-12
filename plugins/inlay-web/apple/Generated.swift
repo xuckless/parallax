@@ -87,9 +87,9 @@ public struct WebResult: Equatable {
 
 /// A web page and its history, cookies and scroll position, kept while any clone of it lives. Show it with `WebView`.
 public struct WebSessionProps {
-  /// Loaded when it changes. Empty with `html` set.
+  /// Loaded when it changes: a URL, or a file's path (`parallax_inlay::asset`).
   public var url: String = ""
-  /// A page given as text, loaded instead of `url`.
+  /// A page given as text. It wins: `url` is not loaded while this is set.
   public var html: String? = nil
   public var userAgent: String? = nil
   public var javascript: Bool = true
@@ -114,9 +114,9 @@ open class WebSessionInlayBase: InlayObject {
   public private(set) var props = WebSessionProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  /// Loaded when it changes. Empty with `html` set.
+  /// Loaded when it changes: a URL, or a file's path (`parallax_inlay::asset`).
   open func setUrl(_ url: String) {}
-  /// A page given as text, loaded instead of `url`.
+  /// A page given as text. It wins: `url` is not loaded while this is set.
   open func setHtml(_ html: String?) {}
   open func setUserAgent(_ userAgent: String?) {}
   open func setJavascript(_ javascript: Bool) {}
@@ -133,6 +133,7 @@ open class WebSessionInlayBase: InlayObject {
   /// After the setters of one change.
   open func done() {}
 
+  /// As `url`.
   open func load(_ value: String) {}
   open func back() {}
   open func forward() {}

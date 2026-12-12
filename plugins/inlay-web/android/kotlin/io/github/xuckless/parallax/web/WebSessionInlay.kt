@@ -183,7 +183,8 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
 
     override fun load(value: String) {
         web.settings.allowFileAccess = value.startsWith("file:")
-        web.loadUrl(value)
+        // `parallax_inlay::asset`'s URL, which is Media3's name for the APK's own files, as WebView's.
+        web.loadUrl(value.replaceFirst(Regex("^asset:///"), "file:///android_asset/"))
     }
 
     override fun back() = web.goBack()

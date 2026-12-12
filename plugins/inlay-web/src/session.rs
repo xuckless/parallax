@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use parallax::gpui::{Edges, SharedString};
+use url::Url;
 
 use crate::WebSessionProps;
 
@@ -14,6 +15,11 @@ pub const SETTINGS: u64 = WebSessionProps::USER_AGENT
     | WebSessionProps::JAVASCRIPT
     | WebSessionProps::INSPECTABLE
     | WebSessionProps::SWIPE_NAVIGATION;
+
+/// `url` as the engines take it: a file's path (`parallax_inlay::asset`) as a `file:` URL.
+pub fn address(url: &str) -> String {
+    Url::from_file_path(url).map_or_else(|()| url.to_owned(), String::from)
+}
 
 /// Whether the app takes links with `url`'s scheme.
 pub fn external(schemes: &[SharedString], url: &str) -> bool {

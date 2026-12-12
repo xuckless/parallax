@@ -11,7 +11,7 @@ use parallax::gpui::{
 };
 use parallax::icons::icon;
 use parallax::widgets::{Button, HStack, Space, Spacer, Text, VStack};
-use parallax_inlay::{Error, Icon, Inlay, InlayGroup, Object};
+use parallax_inlay::{Error, Icon, Inlay, InlayGroup, Object, asset};
 use parallax_inlay_camera::{Camera, CameraEvent, CameraPreview, CodeFormat, Facing};
 use parallax_inlay_chrome::{self as chrome, FloatingButtonInlayExt as _, ToolbarInlayExt as _};
 use parallax_inlay_controls::{self as controls, *};
@@ -22,7 +22,6 @@ use parallax_inlay_web::{WebSession, WebSessionCommand, WebSessionEvent, WebStat
 use super::Labs;
 use crate::screens::control;
 use crate::theme::Palette;
-use crate::video::asset;
 
 const PAGE: &str = "https://xuckless.github.io/parallax/";
 /// The web card's buttons: (icon, label, what it asks of the page). To add one: a row.
@@ -462,29 +461,31 @@ pub fn camera(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
 pub fn pdf(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
     let palette = Palette::of(cx);
     let state = &labs.inlays;
-    let paper = asset("paper.pdf").to_string_lossy().into_owned();
     VStack::new(Space::Related)
         .child(frame(
-            Inlay::new("labs-pdf", PdfView::new(paper).page(state.paper_page))
-                .label("A two-page document")
-                .poster(poster(
-                    &palette,
-                    "Waiting for the document. Not every target shows PDFs yet.",
-                ))
-                .on_opened(cx.listener(|labs, pages, _, cx| {
-                    labs.inlays.paper = format!("{pages} pages.").into();
-                    cx.notify();
-                }))
-                .on_page(cx.listener(|labs, page, _, cx| {
-                    labs.inlays.paper_page = *page;
-                    labs.inlays.paper = format!("On page {}.", page + 1).into();
-                    cx.notify();
-                }))
-                .on_failed(cx.listener(|labs, why: &SharedString, _, cx| {
-                    labs.inlays.paper = why.clone();
-                    cx.notify();
-                }))
-                .size_full(),
+            Inlay::new(
+                "labs-pdf",
+                PdfView::new(asset("paper.pdf")).page(state.paper_page),
+            )
+            .label("A two-page document")
+            .poster(poster(
+                &palette,
+                "Waiting for the document. Not every target shows PDFs yet.",
+            ))
+            .on_opened(cx.listener(|labs, pages, _, cx| {
+                labs.inlays.paper = format!("{pages} pages.").into();
+                cx.notify();
+            }))
+            .on_page(cx.listener(|labs, page, _, cx| {
+                labs.inlays.paper_page = *page;
+                labs.inlays.paper = format!("On page {}.", page + 1).into();
+                cx.notify();
+            }))
+            .on_failed(cx.listener(|labs, why: &SharedString, _, cx| {
+                labs.inlays.paper = why.clone();
+                cx.notify();
+            }))
+            .size_full(),
         ))
         .child(Text::caption(state.paper.clone()))
         .into_any_element()

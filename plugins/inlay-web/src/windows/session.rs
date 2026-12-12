@@ -361,7 +361,8 @@ impl Session {
 
     fn navigate(&self, page: &Page, url: &str) {
         // SAFETY: plain call on a live webview. A string that is no URL is refused.
-        if let Err(error) = unsafe { page.webview.Navigate(&HSTRING::from(url)) } {
+        if let Err(error) = unsafe { page.webview.Navigate(&HSTRING::from(session::address(url))) }
+        {
             self.fail(format!("{url}: {error}"));
         }
     }

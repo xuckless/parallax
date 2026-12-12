@@ -123,7 +123,7 @@ public struct VideoSize: Equatable {
 
 /// A video or audio player. It plays on while its view sleeps, moves or is recycled, and while picture in picture is up.
 public struct PlayerProps {
-  /// A file path, or an http(s) URL: a file, or HLS and DASH where the OS plays them.
+  /// A file's path (`parallax_inlay::asset`), or an http(s) URL: a file, or HLS and DASH where the OS plays them.
   public var source: String = ""
   public var playing: Bool = false
   public var muted: Bool = false
@@ -150,7 +150,7 @@ open class PlayerInlayBase: InlayObject {
   public private(set) var props = PlayerProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  /// A file path, or an http(s) URL: a file, or HLS and DASH where the OS plays them.
+  /// A file's path (`parallax_inlay::asset`), or an http(s) URL: a file, or HLS and DASH where the OS plays them.
   open func setSource(_ source: String) {}
   open func setPlaying(_ playing: Bool) {}
   open func setMuted(_ muted: Bool) {}

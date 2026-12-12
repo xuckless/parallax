@@ -9,7 +9,7 @@ apple = true
 android = true
 rust = ["windows", "linux", "web"]
 [props]
-# A file path; a URL on the web; `asset:///…` for a file in an APK.
+# A file's path, or its URL on the web (`parallax_inlay::asset`).
 path = { str = "" }
 password = { option = "str" }
 # From 0.

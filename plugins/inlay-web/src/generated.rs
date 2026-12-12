@@ -123,9 +123,9 @@ impl Value for WebResult {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct WebSession {
-    /// Loaded when it changes. Empty with `html` set.
+    /// Loaded when it changes: a URL, or a file's path (`parallax_inlay::asset`).
     pub url: gpui::SharedString,
-    /// A page given as text, loaded instead of `url`.
+    /// A page given as text. It wins: `url` is not loaded while this is set.
     pub html: Option<gpui::SharedString>,
     pub user_agent: Option<gpui::SharedString>,
     pub javascript: bool,
@@ -156,12 +156,12 @@ impl WebSession {
         }
     }
 
-    /// Loaded when it changes. Empty with `html` set.
+    /// Loaded when it changes: a URL, or a file's path (`parallax_inlay::asset`).
     pub fn url(mut self, url: impl Into<gpui::SharedString>) -> Self {
         self.url = url.into();
         self
     }
-    /// A page given as text, loaded instead of `url`.
+    /// A page given as text. It wins: `url` is not loaded while this is set.
     pub fn html(mut self, html: impl Into<Option<gpui::SharedString>>) -> Self {
         self.html = html.into();
         self
@@ -231,6 +231,7 @@ pub enum WebSessionEvent {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum WebSessionCommand {
+    /// As `url`.
     Load(gpui::SharedString),
     Back,
     Forward,
@@ -341,9 +342,9 @@ impl inlay::ObjectKind for WebSession {}
 /// The props [`WebSession`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
 #[derive(Clone)]
 pub(crate) struct WebSessionProps {
-    /// Loaded when it changes. Empty with `html` set.
+    /// Loaded when it changes: a URL, or a file's path (`parallax_inlay::asset`).
     pub url: gpui::SharedString,
-    /// A page given as text, loaded instead of `url`.
+    /// A page given as text. It wins: `url` is not loaded while this is set.
     pub html: Option<gpui::SharedString>,
     pub user_agent: Option<gpui::SharedString>,
     pub javascript: bool,

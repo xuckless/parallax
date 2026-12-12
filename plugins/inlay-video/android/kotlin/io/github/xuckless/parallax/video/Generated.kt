@@ -93,7 +93,7 @@ data class VideoSize(
 
 /** A video or audio player. It plays on while its view sleeps, moves or is recycled, and while picture in picture is up. */
 data class PlayerProps(
-    /** A file path, or an http(s) URL: a file, or HLS and DASH where the OS plays them. */
+    /** A file's path (`parallax_inlay::asset`), or an http(s) URL: a file, or HLS and DASH where the OS plays them. */
     val source: String = "",
     val playing: Boolean = false,
     val muted: Boolean = false,
@@ -117,7 +117,7 @@ abstract class PlayerInlayBase(context: Context) : InlayObject(context) {
         private set
 
     // Props: called for each one that changed, once `props` holds them all.
-    /** A file path, or an http(s) URL: a file, or HLS and DASH where the OS plays them. */
+    /** A file's path (`parallax_inlay::asset`), or an http(s) URL: a file, or HLS and DASH where the OS plays them. */
     open fun setSource(source: String) {}
     open fun setPlaying(playing: Boolean) {}
     open fun setMuted(muted: Boolean) {}

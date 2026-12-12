@@ -756,7 +756,7 @@ fn load(id: u32) {
                 (api.webkit_web_view_load_html)(web, c(&html).as_ptr(), std::ptr::null());
             }
             None if url.is_empty() => {}
-            None => (api.webkit_web_view_load_uri)(web, c(&url).as_ptr()),
+            None => (api.webkit_web_view_load_uri)(web, c(&session::address(&url)).as_ptr()),
         }
     }
 }
@@ -766,7 +766,9 @@ fn run_command(id: u32, web: Ptr, command: WebSessionCommand) {
     // SAFETY: a live web view, and strings WebKit copies.
     unsafe {
         match command {
-            WebSessionCommand::Load(url) => (api.webkit_web_view_load_uri)(web, c(&url).as_ptr()),
+            WebSessionCommand::Load(url) => {
+                (api.webkit_web_view_load_uri)(web, c(&session::address(&url)).as_ptr())
+            }
             WebSessionCommand::Back => (api.webkit_web_view_go_back)(web),
             WebSessionCommand::Forward => (api.webkit_web_view_go_forward)(web),
             WebSessionCommand::Reload => (api.webkit_web_view_reload)(web),

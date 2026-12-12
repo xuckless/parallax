@@ -72,9 +72,9 @@ data class WebResult(
 
 /** A web page and its history, cookies and scroll position, kept while any clone of it lives. Show it with `WebView`. */
 data class WebSessionProps(
-    /** Loaded when it changes. Empty with `html` set. */
+    /** Loaded when it changes: a URL, or a file's path (`parallax_inlay::asset`). */
     val url: String = "",
-    /** A page given as text, loaded instead of `url`. */
+    /** A page given as text. It wins: `url` is not loaded while this is set. */
     val html: String? = null,
     val userAgent: String? = null,
     val javascript: Boolean = true,
@@ -96,9 +96,9 @@ abstract class WebSessionInlayBase(context: Context) : InlayObject(context) {
         private set
 
     // Props: called for each one that changed, once `props` holds them all.
-    /** Loaded when it changes. Empty with `html` set. */
+    /** Loaded when it changes: a URL, or a file's path (`parallax_inlay::asset`). */
     open fun setUrl(url: String) {}
-    /** A page given as text, loaded instead of `url`. */
+    /** A page given as text. It wins: `url` is not loaded while this is set. */
     open fun setHtml(html: String?) {}
     open fun setUserAgent(userAgent: String?) {}
     open fun setJavascript(javascript: Boolean) {}
@@ -115,6 +115,7 @@ abstract class WebSessionInlayBase(context: Context) : InlayObject(context) {
     /** After the setters of one change. */
     open fun done() {}
 
+    /** As `url`. */
     open fun load(value: String) {}
     open fun back() {}
     open fun forward() {}

@@ -6,7 +6,7 @@
 //! never plays (poster only) and the viewer takes the lowest rung.
 //!
 //! The files are `assets/video/` (made by tools/encode-video.sh), shipped by `app.assets` (docs/cli-assets.md);
-//! [`asset`] says where they are at run time.
+//! `parallax_inlay::asset` says where they are at run time.
 //!
 //! [`player`] is the feed's tile. [`viewer`] fills its parent with the clip at 4:5, playing with sound whatever shows;
 //! tap pauses and plays.
@@ -16,7 +16,6 @@ mod ladder;
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
-    path::PathBuf,
     rc::Rc,
     sync::Arc,
     time::Duration,
@@ -30,7 +29,7 @@ use parallax::gpui::{
 };
 use parallax::icons::icon;
 use parallax::widgets::{Root, Text};
-use parallax_inlay::{Inlay, Object};
+use parallax_inlay::{Inlay, Object, asset};
 use parallax_inlay_video as iv;
 use web_time::Instant;
 
@@ -51,34 +50,6 @@ pub fn poster() -> Picture {
         Arc::new(Image::from_bytes(ImageFormat::Png, POSTER.to_vec())),
         4. / 5.,
     )
-}
-
-/// Where the app's `assets/` file `path` is at run time: a file, or a URL on the web and in an APK. To add a place an
-/// app bundle keeps them in: a folder beside the binary.
-pub fn asset(path: &str) -> PathBuf {
-    let shipped = cfg_select! {
-        // Media3 reads the APK's own files by this scheme.
-        target_os = "android" => Some(PathBuf::from("asset:///")),
-        // Beside `index.html`, as an absolute URL: GPUI's image loader fetches only those.
-        target_family = "wasm" => web_sys::window().and_then(|window| {
-            let page = window.location();
-            let (origin, path) = (page.origin().ok()?, page.pathname().ok()?);
-            let folder = &path[..path.rfind('/').map_or(0, |slash| slash + 1)];
-            Some(PathBuf::from(format!("{origin}{folder}assets")))
-        }),
-        // Beside the binary; a macOS bundle's are in Resources.
-        _ => std::env::current_exe().ok().and_then(|exe| {
-            let folder = exe.parent()?;
-            ["assets", "../Resources/assets"]
-                .map(|assets| folder.join(assets))
-                .into_iter()
-                .find(|assets| assets.is_dir())
-        }),
-    };
-    shipped
-        // A plain `cargo run`.
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets"))
-        .join(path)
 }
 
 /// A clip's player. Every tile of the clip holds the same one, so the viewer goes on where the feed was; it goes with
@@ -126,7 +97,7 @@ impl Stage {
         if shared.is_some() {
             return shared;
         }
-        let source = asset(&want.rung()?.file()).to_string_lossy().into_owned();
+        let source = asset(&want.rung()?.file());
         let player = Object::new(iv::Player::new(source).looped(true), window, cx)
             .inspect_err(|error| log::warn!("paraphrase: video: {error}"))
             .ok()?;

@@ -6,6 +6,7 @@
 //! Kinds come from plugins on this crate (`parallax-inlay-controls`, …), each one spec file from which `cargo
 //! parallax inlays` generates the Rust, Swift and Kotlin ends (docs/inlay-specs.md).
 
+mod asset;
 mod engine;
 mod group;
 mod hear;
@@ -25,6 +26,7 @@ pub mod web;
 pub mod windows;
 mod wire;
 
+pub use asset::asset;
 pub use group::InlayGroup;
 pub use host::{Emitter, Peers, RustInlay};
 pub use icon::Icon;

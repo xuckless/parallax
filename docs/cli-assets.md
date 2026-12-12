@@ -16,8 +16,11 @@ and redone every run, so a file removed from the directory leaves the build too.
 | Linux, Windows | `assets/` next to the binary (`<target dir>/<debug or release>/`) | the executable's directory `/assets/` |
 
 Linux and Windows share that directory between the apps of one target directory: the last run's assets are there.
-A plain `cargo run` copies nothing; an app that also runs that way can fall back to `CARGO_MANIFEST_DIR/assets`, as
-[examples/demo](../examples/demo/src/video/mod.rs)'s `asset` lookup does.
+
+With inlays, `parallax_inlay::asset("video/x.mp4")` ([asset.rs](../plugins/inlay/src/asset.rs)) is that address on every
+target, as a player's, a PDF view's and a web session's props take it; a plain `cargo run`, which copies nothing, finds
+the crate's own `assets/`. On Android it is `asset:///video/x.mp4`, which those three read and `std::fs` and GPUI's
+`img` don't: open such files with the `AssetManager`, as [examples/demo](../examples/demo/src/art.rs)'s pictures are.
 
 ## Serving media on the web
 

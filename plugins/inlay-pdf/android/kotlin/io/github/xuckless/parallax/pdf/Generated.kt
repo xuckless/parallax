@@ -7,7 +7,7 @@ import io.github.xuckless.parallax.inlay.*
 
 /** A PDF document the person scrolls, zooms and selects in. */
 data class PdfViewProps(
-    /** A file path; a URL on the web; `asset:///…` for a file in an APK. */
+    /** A file's path, or its URL on the web (`parallax_inlay::asset`). */
     val path: String = "",
     val password: String? = null,
     /** From 0. */
@@ -20,7 +20,7 @@ abstract class PdfViewInlayBase(context: Context) : InlayView(context) {
         private set
 
     // Props: called for each one that changed, once `props` holds them all.
-    /** A file path; a URL on the web; `asset:///…` for a file in an APK. */
+    /** A file's path, or its URL on the web (`parallax_inlay::asset`). */
     open fun setPath(path: String) {}
     open fun setPassword(password: String?) {}
     /** From 0. */

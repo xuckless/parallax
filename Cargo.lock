@@ -5337,6 +5337,7 @@ dependencies = [
  "log",
  "parallax",
  "parallax-inlay",
+ "url",
  "wasm-bindgen",
  "web-sys",
  "webview2-com",
