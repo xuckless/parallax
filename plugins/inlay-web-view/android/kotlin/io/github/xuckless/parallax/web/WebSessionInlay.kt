@@ -47,7 +47,22 @@ private const val PRIVATE_PROFILE = "parallax-private-"
 /** The key an evaluated script's own exception comes back under. */
 private const val THROWN = "__parallaxThrown"
 
+/** What scrollableEdgesScript tells. */
+private const val SCROLLABLE_EDGES = "parallaxScrollableEdges"
+
 private val invalidCharRegex = "[\\\\/%\"]".toRegex()
+
+/** A WebView answers for its document alone, and many a page scrolls inside an element. */
+private class PageWebView(context: Context) : WebView(context) {
+    /** The page's own answer (ScrollableEdgesScript.swift), a bit per edge; null until it gives one. */
+    var scrollableEdges: Int? = null
+
+    override fun canScrollVertically(direction: Int) =
+        scrollableEdges?.let { it and (if (direction < 0) 1 else 2) != 0 } ?: super.canScrollVertically(direction)
+
+    override fun canScrollHorizontally(direction: Int) =
+        scrollableEdges?.let { it and (if (direction < 0) 4 else 8) != 0 } ?: super.canScrollHorizontally(direction)
+}
 
 class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
     /** What the page has come to, which decides between its placeholder and its picture. */
@@ -56,10 +71,10 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
     /** Dialogs, `<select>` lists and file choosers need the Activity of the view that shows the page. */
     private val wrapper = MutableContextWrapper(context)
 
-    private var made: WebView? = null
+    private var made: PageWebView? = null
 
     /** Made with the first change, once `private` is known: a profile comes before everything else. */
-    private val web: WebView get() = made ?: make().also { made = it }
+    private val web: PageWebView get() = made ?: make().also { made = it }
 
     /** Those that show this session; the last one made has the page. */
     private val views = ArrayList<WebViewInlay>()
@@ -74,8 +89,8 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
     internal val activity: Activity? get() = wrapper.baseContext as? Activity
 
     @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
-    private fun make(): WebView {
-        val web = WebView(wrapper)
+    private fun make(): PageWebView {
+        val web = PageWebView(wrapper)
         web.layoutParams =
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         if (props.privateBrowsing) goPrivate(web)
@@ -97,6 +112,12 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
                 // A frame from another site is not the page.
                 if (main) message.data?.let(::sendPageMessageReceivedEvent)
             }
+            WebViewCompat.addWebMessageListener(web, SCROLLABLE_EDGES, setOf("*")) { _, message, _, main, _ ->
+                if (main) web.scrollableEdges = message.data?.toIntOrNull()
+            }
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(web, scrollableEdgesScript(), setOf("*"))
+            }
         } else {
             web.addJavascriptInterface(Bridge(), "parallax")
         }
@@ -104,6 +125,13 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
         web.webChromeClient = WebChrome(this).also { chrome = it }
         web.setDownloadListener { url, userAgent, disposition, type, _ -> download(web, url, userAgent, disposition, type) }
         return web
+    }
+
+    /** Read out of apple/ScrollableEdgesScript.swift, as src/session.rs does. `R` is the app's, so by its name. */
+    private fun scrollableEdgesScript(): String {
+        val id = context.resources.getIdentifier("parallax_scrollable_edges_script", "raw", context.packageName)
+        val file = context.resources.openRawResource(id).bufferedReader().use { it.readText() }
+        return file.split("\"\"\"").getOrElse(1) { "" }
     }
 
     private inner class Bridge {
@@ -283,6 +311,7 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             loading = true
+            made?.scrollableEdges = null
             if (page == Page.Failed) page = Page.Blank
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                 for (script in props.scriptsRunBeforePage) view.evaluateJavascript(script, null)

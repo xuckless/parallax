@@ -1,11 +1,12 @@
-// Which ways the page can still scroll under the pointer, which WKWebView (on macOS), WebView2 and WPE WebKit don't
-// say. src/session.rs reads the script out of this file, from between the quotes, for Windows and Linux.
+// Which ways the page can still scroll under the pointer, which WKWebView (on macOS), WebView2, WPE WebKit and Android's
+// WebView don't say. src/session.rs reads the script out of this file, from between the quotes, for Windows and Linux,
+// and WebSessionInlay.kt does for Android, where android/res/raw links to it.
 
 /// Sends `parallaxScrollableEdges` a number whenever it changes: a bit per edge, from the lowest the top, the bottom, the
 /// left and the right. Frames of the page's own site count; into another site's it cannot see.
 let scrollableEdgesScript = #"""
 (() => {
-  const own = window.webkit?.messageHandlers?.parallaxScrollableEdges;
+  const own = window.webkit?.messageHandlers?.parallaxScrollableEdges ?? window.parallaxScrollableEdges;
   const webview2 = window.chrome?.webview;
   if (window.top !== window || !(own || webview2)) return;
   // WebView2 has one channel: the app's messages are strings there, and this is a number.

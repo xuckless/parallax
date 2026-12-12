@@ -31,8 +31,9 @@ and leaves it alone otherwise ([hear.rs](../plugins/inlay/src/hear.rs)).
 Limits: an iPad trackpad's scroll is UIKit's to give before it moves, so a view with any room or a kept axis has it. A
 web page's answer comes from a script ([ScrollableEdgesScript.swift](../plugins/inlay-web-view/apple/ScrollableEdgesScript.swift)):
 frames of another site and pages with JavaScript off don't answer, and the page around has their scrolls. A page keeps
-all of its scrolls with `overscroll-behavior: contain` on its root. Android's `WebView` answers for the document, not for
-a scroller inside it.
+all of its scrolls with `overscroll-behavior: contain` on its root. Android's `WebView` itself answers for the document
+only, not for a scroller inside it: so it does where it is too old to run the script before a page (androidx.webkit's
+`DOCUMENT_START_SCRIPT`), and for a `WebView` of the app's own.
 
 ## Touches a view shares with GPUI
 
