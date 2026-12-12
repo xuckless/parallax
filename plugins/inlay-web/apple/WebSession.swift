@@ -1,5 +1,5 @@
-// Ported from tauri-apps/wry src/wkwebview/mod.rs, navigation.rs and class/wry_web_view_delegate.rs @
-// eb9c719f957bb43c5d5507647ee56ebde6d76801 (Rust to Swift).
+// Ported from tauri-apps/wry src/wkwebview/mod.rs, navigation.rs, class/wry_web_view_delegate.rs and
+// class/wry_navigation_delegate.rs @ eb9c719f957bb43c5d5507647ee56ebde6d76801 (Rust to Swift).
 // Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme within The Commons Conservancy. Apache-2.0 OR MIT, see
 // third_party/wry/LICENSE.
 // And from react-native-webview/react-native-webview packages/react-native-webview/apple/RNCWebViewImpl.m @

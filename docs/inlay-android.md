@@ -1,6 +1,6 @@
 # Inlays on Android
 
-The Kotlin side of [inlays](inlay.md). Generated bases and the contract: [inlay-specs.md](inlay-specs.md). Where the
+The Kotlin side of [inlays](inlay.md). Generated bases and the contract: [inlay-generated.md](inlay-generated.md). Where the
 views go and who gets their touches: [native-view-android.md](native-view-android.md); lists of them:
 [native-view-android-groups.md](native-view-android-groups.md).
 

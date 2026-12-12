@@ -1,5 +1,5 @@
 //! `apple/Generated.swift`: the same types, each kind's open base class over the runtime's, and the Objective-C
-//! factory the Rust host looks up by name. Contract: docs/inlay-specs.md.
+//! factory the Rust host looks up by name. Contract: docs/inlay-generated.md.
 
 use crate::names::{member, upper_camel};
 use crate::spec::{Enum, Event, Field, Host, Kind, Model, Record, Shape};

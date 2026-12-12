@@ -57,7 +57,7 @@ abstract class CameraInlayBase(context: Context) : InlayObject(context) {
 
     // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
     fun emitScanned(value: Code) = emit(0) { writer -> value.put(writer) }
-    /** A JPEG or HEIC file in the app's temporary directory: move it to keep it. */
+    /** A JPEG or HEIC file in the app's temporary directory: move it to keep it. On the web, a `blob:` URL. */
     fun emitPhoto(value: String) = emit(1) { writer -> writer.string(value) }
     fun emitFailed(value: String) = emit(2) { writer -> writer.string(value) }
 

@@ -147,7 +147,7 @@ impl PartialEq for Camera {
 #[non_exhaustive]
 pub enum CameraEvent {
     Scanned(Code),
-    /// A JPEG or HEIC file in the app's temporary directory: move it to keep it.
+    /// A JPEG or HEIC file in the app's temporary directory: move it to keep it. On the web, a `blob:` URL.
     Photo(gpui::SharedString),
     Failed(gpui::SharedString),
 }

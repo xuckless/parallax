@@ -1,7 +1,7 @@
 # Inlays on iOS and macOS
 
 The Swift side of [inlays](inlay.md), one source for UIKit and AppKit. Generated bases and the contract:
-[inlay-specs.md](inlay-specs.md). Where the views go: [native-view-apple.md](native-view-apple.md).
+[inlay-generated.md](inlay-generated.md). Where the views go: [native-view-apple.md](native-view-apple.md).
 
 | File | What it holds |
 |---|---|
@@ -44,6 +44,15 @@ Subclass the generated base, override `view` and the setters, and use these (bey
   when its minimum reaches its maximum, or on a step of 0.
 - SwiftUI content is measured like any view. Content that grows later resizes its inlay on the axes in `fits`
   (vertical by default), never back along the axis it was offered.
+
+A kind of yours may be SwiftUI (`apple = "swiftui"` in its spec). Parallax's own are UIKit and AppKit; the host is here
+for plugin authors, and gives the body each props change:
+
+```swift
+final class ProgressInlay: ProgressInlayBase {        // import SwiftUI, parallax_inlay
+  override var body: AnyView { AnyView(ProgressView(props.title, value: props.value)) }
+}
+```
 
 ## Glass
 

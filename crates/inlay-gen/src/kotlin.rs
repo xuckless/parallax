@@ -1,5 +1,5 @@
 //! `android/kotlin/<package>/Generated.kt`: the same types and each kind's abstract base class over the runtime's.
-//! Contract: docs/inlay-specs.md.
+//! Contract: docs/inlay-generated.md.
 
 use crate::HEADER;
 use crate::names::{member, upper_camel};

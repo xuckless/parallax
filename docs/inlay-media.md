@@ -1,21 +1,20 @@
 # Media inlays: web, video, map, camera, PDF, pay
 
 What each OS does behind the kinds of the media plugins. The props, events and commands are in each plugin's `inlays/`
-specs ([inlay-specs.md](inlay-specs.md)); how the Swift side works is in [inlay-apple.md](inlay-apple.md).
-Windows' own facts are in [inlay-windows.md](inlay-windows.md), Linux's in [inlay-linux.md](inlay-linux.md).
+specs ([inlay-specs.md](inlay-specs.md)). The tables are Apple's ([how its Swift works](inlay-apple.md)); the others:
+[Android](inlay-media-android.md), [the browser](inlay-media-web.md), [Windows](inlay-windows.md),
+[Linux](inlay-linux.md).
 
 **An object owns the state, a view shows it.** `WebSession`, `Player` and `Camera` live as long as their handle. Their
 views come and go: a list recycles a video's view, and the video plays on. What goes wrong with the content (no network,
 a wrong password, no permission) is the kind's `failed` event and leaves the inlay's poster up; the app can fix it and
 go on. An inlay breaks for good only when its view can't exist.
 
-The tables are Apple's. Android: [inlay-media-android.md](inlay-media-android.md). The browser:
-[inlay-media-web.md](inlay-media-web.md).
-
 ## Web
 
 | | iOS and macOS |
 |---|---|
+| `url`, `html` | `html` wins: `url` is not loaded while it is set. `url` takes a file's path too, and `asset(…)` |
 | Made of | `WKWebView`: [WebSession.swift](../plugins/inlay-web/apple/WebSession.swift), [WebView.swift](../plugins/inlay-web/apple/WebView.swift), [WebDialogs.swift](../plugins/inlay-web/apple/WebDialogs.swift) |
 | Two views of one session | The last one made has the page; the one before gets it back |
 | `evaluate` before the first page | Waits for it; answered with `ok: false` if none comes |
@@ -44,10 +43,9 @@ The tables are Apple's. Android: [inlay-media-android.md](inlay-media-android.md
 |---|---|
 | Made of | `MKMapView`: [MapView.swift](../plugins/inlay-map/apple/MapView.swift) |
 | `zoom` | Web map zoom, turned into the camera's distance (MapKit sees 30° from top to bottom) |
-| `moved` | Once at rest, if the person left the place the app asked for. Not for `camera`, `fly_to` or a resize, which keeps the centre and zoom |
+| `moved` | Once at rest, if the person left the place the app asked for: store it in `camera`, or the next draw moves the map back. Not for `camera`, `fly_to` or a resize, which keeps the centre and zoom |
 | `insets` | MapKit centres in what is left and keeps its legal line there |
 | `marker_tapped` | The pin is let go at once, so it can be tapped again |
-| `maplibre_style` | Unused |
 
 ## Camera
 
@@ -76,7 +74,6 @@ The tables are Apple's. Android: [inlay-media-android.md](inlay-media-android.md
 | Needs | The app's merchant ID ([README](../plugins/inlay-pay/README.md)) |
 | `authorized` | Apple Pay's token as on the web: `paymentData`, `paymentMethod`, `transactionIdentifier` |
 | `complete(false)` | The sheet stays for another card |
-| `google_gateway`, `test` | Unused |
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*

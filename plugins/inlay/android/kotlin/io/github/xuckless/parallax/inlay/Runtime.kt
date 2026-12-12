@@ -1,5 +1,8 @@
 // What a kind's Kotlin builds on, and the end Rust talks to (plugins/inlay/src/host/android.rs). How it fits together:
 // docs/inlay-android.md.
+// Ported from expo/exact host/android/canvas/src/main/java/dev/exact/canvas/NativeViewSizing.kt
+// @ dab971559dfb6d46160f9fb068a512146c95b8cc (`InlayView.resized`). Copyright (c) 2026 650 Industries, Inc. (Expo). MIT,
+// see third_party/exact/LICENSE.
 package io.github.xuckless.parallax.inlay
 
 import android.app.Activity

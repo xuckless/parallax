@@ -1,4 +1,4 @@
-// What a kind's Swift class is built on. Its generated base (docs/inlay-specs.md) decodes props and commands; a kind
+// What a kind's Swift class is built on. Its generated base (docs/inlay-generated.md) decodes props and commands; a kind
 // overrides what it needs. Everything runs on the main thread except `emit`.
 
 import Foundation

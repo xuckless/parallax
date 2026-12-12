@@ -17,7 +17,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   [inlay.md](docs/inlay.md).
 - GPUI fork (patches 0180-0188): a native view takes a shape (antialiased rounded holes on Metal, Direct3D 11 and
   wgpu), can sit above GPUI's content (macOS, iOS), and takes its own touches while GPUI still wins a drag that scrolls
-  (iOS); native views in one scroll container move as one; the iOS back swipe starts over native views too; see
+  (iOS, Android); native views in one scroll container move as one; the iOS back swipe starts over native views too; see
   [native-view-style.md](docs/native-view-style.md).
 - `cargo-parallax`: `cargo parallax inlays [--check]` writes an inlay plugin's Rust, Swift and Kotlin from its specs
   (new crate `parallax-inlay-gen`); see [cli-inlays.md](docs/cli-inlays.md).

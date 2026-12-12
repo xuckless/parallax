@@ -77,7 +77,7 @@ open class CameraInlayBase: InlayObject {
 
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
   nonisolated public func emitScanned(_ value: Code) { emit(0) { value.put(into: &$0) } }
-  /// A JPEG or HEIC file in the app's temporary directory: move it to keep it.
+  /// A JPEG or HEIC file in the app's temporary directory: move it to keep it. On the web, a `blob:` URL.
   nonisolated public func emitPhoto(_ value: String) { emit(1) { $0.string(value) } }
   nonisolated public func emitFailed(_ value: String) { emit(2) { $0.string(value) } }
 

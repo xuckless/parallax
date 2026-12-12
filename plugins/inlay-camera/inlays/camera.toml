@@ -21,7 +21,7 @@ format = "CodeFormat"
 text = "str"
 [events]
 scanned = { value = "Code" }
-# A JPEG or HEIC file in the app's temporary directory: move it to keep it.
+# A JPEG or HEIC file in the app's temporary directory: move it to keep it. On the web, a `blob:` URL.
 photo = { value = "str" }
 failed = { value = "str" }
 [commands]
