@@ -885,7 +885,10 @@ unsafe extern "C" fn load_changed(web: Ptr, event: u32, data: Ptr) {
             _ => Content::Page,
         }
     });
-    if event == api::WEBKIT_LOAD_COMMITTED {
+    // A new document has none, and may have a style of its own there.
+    if event == api::WEBKIT_LOAD_COMMITTED
+        && page(id, |page| page.look.insets) != Some(Edges::default())
+    {
         inset(id);
     }
     if let Some(Content::Blank(scripts)) = waiting {
