@@ -28,6 +28,9 @@ class VideoControlsInlay(context: Context) : VideoControlsInlayBase(context), Sc
     override val picture = controls(context)
     override val view get() = picture
 
+    // Media3's settings and captions menus are popups.
+    override val staysInWindow: Boolean get() = true
+
     private var shown: PlayerInlay? = null
     private var full: Full? = null
 

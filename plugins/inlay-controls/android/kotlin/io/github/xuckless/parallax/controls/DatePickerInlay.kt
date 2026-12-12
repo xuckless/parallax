@@ -7,6 +7,7 @@ package io.github.xuckless.parallax.controls
 
 import android.content.Context
 import android.text.format.DateFormat
+import android.util.Size
 import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,10 +45,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import io.github.xuckless.parallax.inlay.ComposeInlay
+import io.github.xuckless.parallax.inlay.Constraint
 import io.github.xuckless.parallax.inlay.InlayTheme
 import java.util.Calendar
 import java.util.Date
 import java.util.TimeZone
+import kotlin.math.roundToInt
 
 /** What a mode picks. */
 private class Parts(val date: Boolean, val time: Boolean)
@@ -59,6 +62,9 @@ private val MODES =
         DateMode.Time to Parts(date = false, time = true),
         DateMode.DateAndTime to Parts(date = true, time = true),
     )
+
+/** The calendar's width where nothing bounds it, in dp: Material's least (DatePickerModalTokens.ContainerWidth). */
+private const val CALENDAR_WIDTH = 360
 
 /** Which of the compact field's dialogs is up. */
 private enum class Open { None, Date, Time }
@@ -90,6 +96,13 @@ class DatePickerInlay(context: Context) : DatePickerInlayBase(context) {
 
     override fun setValue(value: Double) {
         this.value = value.toMillis()
+    }
+
+    /** The calendar pages sideways, and Compose throws for a sideways scroller without a width limit (in a GPUI row). */
+    override fun measure(limit: Constraint): Size {
+        if (props.style != DateStyle.Inline) return super.measure(limit)
+        val calendar = (CALENDAR_WIDTH * context.resources.displayMetrics.density).roundToInt()
+        return super.measure(Constraint(limit.width ?: calendar, limit.height))
     }
 
     /** The person's pick, kept between `min` and `max`. */
