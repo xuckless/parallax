@@ -406,32 +406,39 @@ public final class ParallaxNativeIslandView extends FrameLayout {
   protected void onDetachedFromWindow() {
     getViewTreeObserver().removeOnPreDrawListener(watch);
     super.onDetachedFromWindow();
-    report();
+    // Not report(): until this returns the view still counts as attached and shown.
+    reportOutOfSight();
   }
 
   // Every scroll, animation and layout draws, whichever toolkit made it, and an idle page does not.
   private void report() {
+    Rect seen = seen();
+    if (seen == null) {
+      reportOutOfSight();
+      return;
+    }
     if (island == 0) {
       return;
     }
-    Rect seen = seen();
     int[] at = new int[2];
     getLocationInWindow(at);
     float density = getResources().getDisplayMetrics().density;
-    if (seen == null) {
+    nativeMoved(
+        island,
+        at[0] / density,
+        at[1] / density,
+        getWidth() / density,
+        getHeight() / density,
+        seen.left / density,
+        seen.top / density,
+        seen.width() / density,
+        seen.height() / density);
+    tellInsets();
+  }
+
+  private void reportOutOfSight() {
+    if (island != 0) {
       nativeMoved(island, 0, 0, 0, 0, 0, 0, 0, 0);
-    } else {
-      nativeMoved(
-          island,
-          at[0] / density,
-          at[1] / density,
-          getWidth() / density,
-          getHeight() / density,
-          seen.left / density,
-          seen.top / density,
-          seen.width() / density,
-          seen.height() / density);
-      tellInsets();
     }
   }
 
