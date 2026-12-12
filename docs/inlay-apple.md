@@ -10,10 +10,12 @@ The Swift side of [inlays](inlay.md), one source for UIKit and AppKit. Generated
 | [Runtime.swift](../plugins/inlay/apple/Runtime.swift) | `InlayObject`, `InlayView`, `InlayFactory`, `Constraint`, `Sight`, and how events leave |
 | [Wire.swift](../plugins/inlay/apple/Wire.swift) | `Reader` and `Writer`, byte for byte [value.rs](../plugins/inlay/src/value.rs) |
 | [Platform.swift](../plugins/inlay/apple/Platform.swift) | `PlatformView`, `PlatformColor` and the other names both toolkits share |
+| [LayerView.swift](../plugins/inlay/apple/LayerView.swift) | A view one Core Animation layer fills: a video, a camera preview |
 | [SwiftUIInlay.swift](../plugins/inlay/apple/SwiftUIInlay.swift) | The host for a kind drawn by SwiftUI (`apple = "swiftui"`) |
 | [Glass.swift](../plugins/inlay/apple/Glass.swift), [Material.swift](../plugins/inlay/apple/Material.swift) | `GlassView` and the material table |
 
-The kinds are one file each: [controls](../plugins/inlay-controls/apple/), [chrome](../plugins/inlay-chrome/apple/).
+The kinds are one file each: [controls](../plugins/inlay-controls/apple/), [chrome](../plugins/inlay-chrome/apple/),
+and web, video, map, camera, PDF and pay ([inlay-media.md](inlay-media.md)).
 
 ## How it works
 
@@ -34,7 +36,7 @@ Subclass the generated base, override `view` and the setters, and use these (bey
 | `listen(to:_:)` (`for:` on UIKit) | Target and action on a control, released by `disconnect`. `forget` releases one early |
 | `isVisible` | Pass it as `animated:`. A pooled view takes its next inlay's props while out of sight, so only a change the person sees moves |
 | `measure` | The default is the intrinsic size within the limit; an axis without one takes what it is offered (a slider's width) |
-| `renew` | The default drops focus and highlights: call `super`, then clear what else the kind keeps |
+| `renew` | The default drops focus and highlights: call `super`, then clear what else the kind keeps. `props` stay, and the next inlay sends only what differs from them |
 
 - Set a control only when it shows something else. The base keeps `props` in step with the events that echo them, so
   compare with `props`.
