@@ -55,8 +55,13 @@ class SwitchInlay(context: Context) : SwitchInlayBase(context) {
 ## What to know
 
 - The view is under GPUI, so its see-through pixels show the window, not the row behind: the corners of a switch, and
-  the room Material leaves around a small control (a touch target is 48 dp). Give the inlay `.background(…)`, the colour it sits
-  on: each view paints its own.
+  the room Material leaves around a small control (a touch target is 48 dp). Give the inlay `.background(…)`, the
+  colour it sits on: it is the view's own background, so it moves with the view into a scroll group's surface, and a
+  pooled view changes it, or drops it, with its next inlay. A kind whose `view` is itself a `TextureView` (which
+  throws) or a `SurfaceView` (which would be covered) overrides `setBackground`.
+- A kind's `claims` in its spec keep a drag from the list around it. A kind that finds out only during the drag calls
+  `view.parent.requestDisallowInterceptTouchEvent(true)`, as Android's own scrollers do
+  ([who gets a touch](native-view-android.md#using-it)).
 - `button`'s `glass` is the tonal button. `stepper` and `toolbar` are built from Material parts: stable Material 3
   (1.4, from the BOM) has no stepper, and its floating toolbar is not in it yet.
 - `color_well` opens an HSV picker, because Android has none.
