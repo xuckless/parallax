@@ -25,7 +25,7 @@ use parallax::widgets::{
     SelectItem, SelectState, Text,
 };
 use parallax_inlay::InlayGroup;
-use parallax_inlay_controls::{Slider, SliderEvent, Switch, SwitchEvent};
+use parallax_inlay_controls::{Slider, SliderInlayExt as _, Switch, SwitchInlayExt as _};
 use parallax_looks::Look;
 use parallax_system::{
     ColourPick, DateMode, DatePick, FilePick, Item, Route as NativeRoute, SaveFile,
@@ -288,20 +288,13 @@ impl Settings {
                 .max(f64::from(TEXT_SCALES.1))
                 .step(0.05)
                 .tint(palette.accent),
-            {
-                let page = cx.entity();
-                move |event, window, cx| {
-                    page.update(cx, |page, cx| match *event {
-                        SliderEvent::Changed(scale) => page.sizing = Some(scale),
-                        SliderEvent::Released(scale) => {
-                            page.sizing = None;
-                            page.app
-                                .update(cx, |app, cx| app.set_text_scale(scale as f32, window, cx));
-                        }
-                    })
-                }
-            },
-        );
+        )
+        .on_changed(cx.processor(|page, scale, _, _| page.sizing = Some(scale)))
+        .on_released(cx.processor(|page, scale, window, cx| {
+            page.sizing = None;
+            page.app
+                .update(cx, |app, cx| app.set_text_scale(scale as f32, window, cx));
+        }));
         let mode_at = APPEARANCES
             .iter()
             .position(|(mode, _, _)| *mode == choice.mode);
@@ -385,24 +378,24 @@ impl Settings {
                 "Reduce motion",
                 palette.ground,
                 Switch::new(choice.reduce_motion == ReduceMotion::Always).tint(palette.accent),
-                move |&SwitchEvent::Changed(on), window, cx| {
-                    let reduce_motion = if on {
-                        ReduceMotion::Always
-                    } else {
-                        ReduceMotion::System
-                    };
-                    app.update(cx, |app, cx| {
-                        app.set_theme(
-                            ThemeChoice {
-                                reduce_motion,
-                                ..app.theme
-                            },
-                            window,
-                            cx,
-                        )
-                    });
-                },
             )
+            .on_changed(move |on, window, cx| {
+                let reduce_motion = if on {
+                    ReduceMotion::Always
+                } else {
+                    ReduceMotion::System
+                };
+                app.update(cx, |app, cx| {
+                    app.set_theme(
+                        ThemeChoice {
+                            reduce_motion,
+                            ..app.theme
+                        },
+                        window,
+                        cx,
+                    )
+                });
+            })
         };
         page_column()
             .child(note(
@@ -507,13 +500,13 @@ impl Settings {
                 "Data saver",
                 palette.ground,
                 Switch::new(self.app.read(cx).prefs.data_saver).tint(palette.accent),
-                move |&SwitchEvent::Changed(on), _, cx| {
-                    app.update(cx, |app, cx| {
-                        app.prefs.data_saver = on;
-                        cx.notify();
-                    })
-                },
             )
+            .on_changed(move |on, _, cx| {
+                app.update(cx, |app, cx| {
+                    app.prefs.data_saver = on;
+                    cx.notify();
+                })
+            })
         };
         page_column()
             .child(row_with(

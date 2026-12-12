@@ -42,6 +42,8 @@ extension WebSessionInlay: WKUIDelegate {
   ) {
     guard var top = web.window?.rootViewController else { return answer(nil) }
     while let presented = top.presentedViewController, !presented.isBeingDismissed { top = presented }
+    // UIKit would drop the alert, and its answer with it.
+    guard top.viewIfLoaded?.window != nil, top.presentedViewController == nil else { return answer(nil) }
     let alert = UIAlertController(title: "", message: message, preferredStyle: .alert)
     if let text { alert.addTextField { $0.text = text } }
     let ok = UIAlertAction(title: "OK", style: .default) { [weak alert] _ in

@@ -28,10 +28,12 @@ use parallax_inlay::Emit;
 use super::bound;
 use crate::generated::{DateMode, DatePicker, DatePickerEvent, DateStyle};
 
-/// The value in the person's calendar; the epoch when it is out of range.
+/// The value in the person's calendar, to the minute, as the widgets hold it: a finer one would never compare equal to
+/// theirs. The epoch when it is out of range.
 fn local(seconds: f64) -> DateTime {
     Timestamp::from_second(seconds.floor() as i64)
         .map(|at| TimeZone::system().to_datetime(at))
+        .map(|at| at.date().at(at.hour(), at.minute(), 0, 0))
         .unwrap_or_default()
 }
 

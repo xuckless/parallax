@@ -21,7 +21,7 @@ use crate::kind::{Emit, Keep, Kind, KindSpec, Layer};
 use crate::life::{Action, Event, Phase, Sight, step};
 use crate::paint;
 use crate::value::{Reader, Value};
-use crate::wire::event;
+use crate::wire::{Id, event};
 
 type Handler<E> = Rc<dyn Fn(&E, &mut Window, &mut App)>;
 type Hatch = Rc<dyn Fn(NonNull<c_void>, &mut Window, &mut App)>;
@@ -44,7 +44,7 @@ pub struct Inlay<K: Kind> {
 }
 
 /// Commands to a live inlay: [`Inlay::track`] it, then [`send`](Self::send).
-pub struct InlayRef<K>(Rc<Cell<Option<u32>>>, std::marker::PhantomData<K>);
+pub struct InlayRef<K>(Rc<Cell<Option<Id>>>, std::marker::PhantomData<K>);
 
 impl<K> Default for InlayRef<K> {
     fn default() -> Self {
@@ -94,7 +94,7 @@ struct Lease {
     measured: RefCell<Option<Measured>>,
     /// Where it stood in its scroll group.
     stand: Cell<Option<Stand>>,
-    track: RefCell<Option<Rc<Cell<Option<u32>>>>>,
+    track: RefCell<Option<Rc<Cell<Option<Id>>>>>,
 }
 
 impl Lease {
@@ -136,10 +136,20 @@ impl Lease {
 
     /// Out of the cell before anything happens to it: giving it back may destroy it.
     fn take(&self) -> Option<OsView> {
-        if let Some(track) = self.track.borrow_mut().take() {
-            track.set(None);
+        let view = self.view.borrow_mut().take()?;
+        self.follow(view.id, None);
+        Some(view)
+    }
+
+    /// From now on `track` alone names the view. The one before is cleared unless another inlay has it by now.
+    fn follow(&self, id: Id, track: Option<Rc<Cell<Option<Id>>>>) {
+        let past = self.track.replace(track.clone());
+        if let Some(past) = past.filter(|past| past.get() == Some(id)) {
+            past.set(None);
         }
-        self.view.borrow_mut().take()
+        if let Some(track) = track {
+            track.set(Some(id));
+        }
     }
 }
 
@@ -151,6 +161,9 @@ impl Drop for Lease {
 }
 
 impl Evict for Lease {
+    fn has_view(&self) -> bool {
+        self.view.borrow().is_some()
+    }
     fn unseen_since(&self) -> Option<u64> {
         self.unseen.get()
     }
@@ -377,13 +390,15 @@ impl<K: Kind> Inlay<K> {
             view.appearance = Some(appearance);
             engine.batch.borrow_mut().appearance(view.id, appearance);
         }
-        if let Some(label) = &self.label {
-            view.view.set_accessibility_label(label.clone());
+        if view.label != self.label {
+            view.label = self.label.clone();
+            view.view
+                .set_accessibility_label(self.label.clone().unwrap_or_default());
         }
-        if let Some(InlayRef(track, _)) = &self.track {
-            track.set(Some(view.id));
-            lease.track.replace(Some(track.clone()));
-        }
+        lease.follow(
+            view.id,
+            self.track.as_ref().map(|InlayRef(track, _)| track.clone()),
+        );
         engine.flush_after(cx);
     }
 }
@@ -499,11 +514,18 @@ impl<K: Kind> Element for Inlay<K> {
             Sight::Visible => None,
             Sight::Near | Sight::Far => lease.unseen.get().or(Some(lease.engine.clock())),
         });
-        // sight × keep → the event its life hears: a kept view out of sight only sleeps (its sight op says so).
+        // sight × keep → the event its life hears: a kept view out of sight only sleeps (its sight op says so), and is
+        // made ahead only where it wouldn't be the one the cap takes again.
         let event = match (sight, K::SPEC.keep) {
-            (Sight::Near | Sight::Visible, _) => Some(Event::Near),
+            (Sight::Visible, _) | (Sight::Near, Keep::Pool { .. }) => Some(Event::Near),
+            (Sight::Near, Keep::Asleep { .. }) => lease
+                .engine
+                .has_room(K::STATIC, lease.window)
+                .then_some(Event::Near),
             (Sight::Far, Keep::Pool { .. }) => Some(Event::Far),
-            (Sight::Far, Keep::Asleep { .. }) => None,
+            (Sight::Far, Keep::Asleep { .. }) => {
+                (lease.phase.get() == Phase::Failed).then_some(Event::Far)
+            }
         };
         if event.map(|event| lease.on(event)) == Some(Action::Mount) {
             self.mount(&lease, window, cx);

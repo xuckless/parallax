@@ -24,11 +24,15 @@ parallax-3d = { path = "../../plugins/3d" }
 parallax-system = { path = "../../plugins/system" }
 parallax-looks = { path = "../../plugins/looks" }
 parallax-style = { path = "../../plugins/style" }
-# Real OS views: video, switches and pickers, the phone's tab bar (docs/inlay.md).
+# Real OS views: video, switches and pickers, the phone's tab bar, and Labs's cards (docs/inlay.md).
 parallax-inlay = { path = "../../plugins/inlay" }
+parallax-inlay-camera = { path = "../../plugins/inlay-camera" }
 parallax-inlay-chrome = { path = "../../plugins/inlay-chrome" }
 parallax-inlay-controls = { path = "../../plugins/inlay-controls" }
+parallax-inlay-map = { path = "../../plugins/inlay-map" }
+parallax-inlay-pdf = { path = "../../plugins/inlay-pdf" }
 parallax-inlay-video = { path = "../../plugins/inlay-video" }
+parallax-inlay-web = { path = "../../plugins/inlay-web" }
 # Clocks that work in the browser (std's Instant panics there).
 web-time = "1.1"
 
@@ -49,10 +53,6 @@ web-sys = { version = "0.3.107", features = [
 [target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
 env_logger = "0.11"
 
-# Linux (src/screens/labs/native/wayland.rs): Labs's native view, a wl_surface on GPUI's Wayland connection filled
-# from an shm pool by its own thread (examples/native-view's page, docs/native-view-wayland.md).
-[target.'cfg(target_os = "linux")'.dependencies]
-libc = "0.2"
-raw-window-handle = "0.6"
-wayland-backend = { version = "0.3.15", features = ["client_system"] }
-wayland-client = "0.31.11"
+# The sentence iOS and macOS show when Labs's camera card first uses the camera.
+[package.metadata.parallax.apple.info_plist]
+NSCameraUsageDescription = "Paraphrase Labs shows the camera's picture and reads QR codes. Nothing leaves your device."

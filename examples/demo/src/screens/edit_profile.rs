@@ -23,11 +23,11 @@ use parallax::widgets::generic::TextField as Field;
 use parallax::widgets::jiff::{Timestamp, civil, tz::TimeZone};
 use parallax::widgets::text_field::{TextField, TextFieldEvent};
 use parallax::widgets::{
-    ActiveTheme as _, ColorPicker, ColorPickerEvent, ColorPickerState, Dialog, Form, FormRow,
-    Modals, ScrollView,
+    ActiveTheme as _, Button, ColorPicker, ColorPickerEvent, ColorPickerState, Dialog, Form,
+    FormRow, Modals, ScrollView,
 };
 use parallax_inlay::InlayGroup;
-use parallax_inlay_controls::{DatePicker, DatePickerEvent};
+use parallax_inlay_controls::{DatePicker, DatePickerInlayExt as _};
 use parallax_system::{ImageKinds, ImagePick};
 
 use crate::art::{Art, PHOTO_STYLES, Style};
@@ -443,27 +443,34 @@ impl Render for EditProfile {
         }
         form = form.row(FormRow::new("Bio", f.bio.clone()).help(counter(bio_len, LIMITS[1])));
         form = form.rows(rows);
-        let today = Timestamp::now().as_second() as f64;
-        let birthday = super::control(
-            "edit-birthday",
-            "Birthday",
-            palette.ground,
-            // The OS's pickers have no empty value: no birthday yet shows today.
-            DatePicker::new(f.birthday.and_then(seconds).unwrap_or(today))
-                .min(seconds(civil::date(1920, 1, 1)))
-                .max(today),
-            {
-                let edit = cx.entity();
-                move |&DatePickerEvent::Changed(picked), _, cx| {
-                    edit.update(cx, |edit, cx| {
-                        if let Some(fields) = edit.fields.as_mut() {
-                            fields.birthday = day(picked);
-                        }
-                        cx.notify();
-                    })
-                }
-            },
-        );
+        let set_birthday = {
+            let edit = cx.entity();
+            move |picked, cx: &mut App| {
+                edit.update(cx, |edit, cx| {
+                    if let Some(fields) = edit.fields.as_mut() {
+                        fields.birthday = picked;
+                    }
+                    cx.notify();
+                })
+            }
+        };
+        // The OS's pickers have no empty value, so a button stands there until there is a birthday.
+        let birthday = match f.birthday.and_then(seconds) {
+            Some(picked) => super::control(
+                "edit-birthday",
+                "Birthday",
+                palette.ground,
+                DatePicker::new(picked)
+                    .min(seconds(civil::date(1920, 1, 1)))
+                    .max(Timestamp::now().as_second() as f64),
+            )
+            .on_changed(move |picked, _, cx| set_birthday(day(picked), cx))
+            .into_any_element(),
+            None => Button::new("edit-birthday-set")
+                .label("Set")
+                .on_click(move |_, _, cx| set_birthday(Some(civil::date(2000, 1, 1)), cx))
+                .into_any_element(),
+        };
         let swatches = SWATCHES.map(|(c, name)| (parallax::gpui::rgb(c), name));
         let form = form
             .row(

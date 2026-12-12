@@ -43,7 +43,7 @@ windows = { version = "0.62", features = [
 [package.metadata.parallax.android]
 kotlin = "android/kotlin"
 proguard = "android/proguard-rules.pro"
-permissions = ["INTERNET", "ACCESS_NETWORK_STATE"]
+permissions = ["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"]
 dependencies = [
     "com.google.android.gms:play-services-maps:20.1.0",
     "androidx.lifecycle:lifecycle-runtime:2.9.4",

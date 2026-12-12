@@ -26,7 +26,10 @@ pub(crate) fn stepper(
         .flex()
         .gap(px(2.))
         .children(BUTTONS.map(|(id, name, does, direction)| {
-            let next = (props.value + direction * props.step).clamp(props.min, props.max);
+            // Not `clamp`, which panics on a range the app computed the wrong way round.
+            let next = (props.value + direction * props.step)
+                .min(props.max)
+                .max(props.min);
             let emit = emit.clone();
             w::Button::new(id)
                 .icon(icon(name))

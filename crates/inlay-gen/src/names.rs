@@ -57,6 +57,9 @@ const UNSPEAKABLE: &[&str] = &["self", "super", "crate"];
 /// Props that would replace something generated beside them.
 pub const TAKEN_PROPS: &[&str] = &["new"];
 
+/// Props of a view whose `set…` method its runtime base class already has.
+pub const TAKEN_VIEW_PROPS: &[&str] = &["background"];
+
 /// Events whose `on_…` method `Inlay` already has.
 pub const TAKEN_EVENTS: &[&str] = &["event"];
 
@@ -73,6 +76,7 @@ pub const TAKEN_COMMANDS: &[&str] = &[
     "done",
     "drawn",
     "emit",
+    "end",
     "finalize",
     "measure",
     "notify",

@@ -117,6 +117,9 @@ pub trait RustInlay: Any {
     fn sight(&self, _: Sight) {}
     /// Forget what the last inlay left: scroll, focus, highlights.
     fn renew(&self) {}
+    /// The view is about to leave the window for good: take out of it what must live on (the page of a session). It is
+    /// dropped at the end of the frame.
+    fn leave(&self) {}
     /// The view was laid out at this size, at the window's scale factor. Called inside layout when either changes, and
     /// before the first props: keep it, emit nothing.
     fn resize(&self, _: Size<Pixels>, _scale: f32) {}
