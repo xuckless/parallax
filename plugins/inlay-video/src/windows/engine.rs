@@ -13,15 +13,8 @@ use std::time::Duration;
 use parallax::gpui::SharedString;
 use parallax_inlay::Emitter;
 use parallax_inlay::value::Value;
-use windows::Win32::Foundation::{HMODULE, RECT};
-use windows::Win32::Graphics::Direct3D::{
-    D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP,
-};
-use windows::Win32::Graphics::Direct3D10::ID3D10Multithread;
-use windows::Win32::Graphics::Direct3D11::{
-    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_FLAG, D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
-    D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
-};
+use parallax_inlay::windows::direct3d_device;
+use windows::Win32::Foundation::RECT;
 use windows::Win32::Media::Audio::AudioCategory_Media;
 use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Com::{
@@ -205,7 +198,7 @@ impl Thread {
             let (mut token, mut devices) = (0, None);
             MFCreateDXGIDeviceManager(&mut token, &mut devices)?;
             let devices = devices.ok_or_else(Error::empty)?;
-            devices.ResetDevice(&create_device()?, token)?;
+            devices.ResetDevice(&direct3d_device()?, token)?;
 
             let mut attributes = None;
             MFCreateAttributes(&mut attributes, 4)?;
@@ -448,7 +441,7 @@ impl Thread {
         // SAFETY: plain calls on a live engine and its device manager.
         unsafe {
             self.resume = Some(self.engine.GetCurrentTime());
-            self.devices.ResetDevice(&create_device()?, self.token)?;
+            self.devices.ResetDevice(&direct3d_device()?, self.token)?;
             self.engine.Load()?;
         }
         self.play(self.props.playing)
@@ -471,42 +464,4 @@ impl IMFMediaEngineNotify_Impl for Callback_Impl {
             .ok();
         Ok(())
     }
-}
-
-/// A device that decodes video; a plain software one where the hardware has none (a virtual machine).
-fn create_device() -> Result<ID3D11Device> {
-    const KINDS: [(D3D_DRIVER_TYPE, D3D11_CREATE_DEVICE_FLAG); 2] = [
-        (D3D_DRIVER_TYPE_HARDWARE, D3D11_CREATE_DEVICE_VIDEO_SUPPORT),
-        (D3D_DRIVER_TYPE_WARP, D3D11_CREATE_DEVICE_FLAG(0)),
-    ];
-    let mut refused = Error::empty();
-    for (driver, flag) in KINDS {
-        let mut device = None;
-        // SAFETY: plain creation; the out pointer outlives the call. The engine uses the device from several threads.
-        let made = unsafe {
-            D3D11CreateDevice(
-                None,
-                driver,
-                HMODULE::default(),
-                flag | D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                None,
-                D3D11_SDK_VERSION,
-                Some(&mut device),
-                None,
-                None,
-            )
-            .and_then(|()| device.ok_or_else(Error::empty))
-            .and_then(|device| {
-                let _ = device
-                    .cast::<ID3D10Multithread>()?
-                    .SetMultithreadProtected(true);
-                Ok(device)
-            })
-        };
-        match made {
-            Ok(device) => return Ok(device),
-            Err(error) => refused = error,
-        }
-    }
-    Err(refused)
 }

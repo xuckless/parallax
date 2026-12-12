@@ -11,15 +11,12 @@ use std::os::windows::io::{AsRawHandle as _, OwnedHandle};
 use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
 
+use ::windows::Win32::Foundation::{HANDLE, HWND};
+use ::windows::core::Result as Com;
 use parallax::gpui::{App, Pixels, Size, Window};
 use parallax_inlay::value::{Reader, Value as _};
 use parallax_inlay::wire::{Id, event};
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props};
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows::Win32::Foundation::{HANDLE, HWND};
-use windows::Win32::Graphics::DirectComposition::{IDCompositionDevice, IDCompositionVisual};
-use windows::core::{IUnknown, Interface as _, Result as Com};
-use windows_numerics::Matrix3x2;
+use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props, windows};
 
 use crate::VideoFit;
 use controls::Controls;
@@ -30,10 +27,7 @@ pub fn player(
     window: &mut Window,
     cx: &mut App,
 ) -> Result<Rc<dyn RustInlay>, Error> {
-    let hwnd = match HasWindowHandle::window_handle(window).map(|handle| handle.as_raw()) {
-        Ok(RawWindowHandle::Win32(handle)) => HWND(handle.hwnd.get() as _),
-        _ => return Err(Error::Create("player", "not a Win32 window".into())),
-    };
+    let hwnd = windows::hwnd("player", window)?;
     let (notices, noticed) = async_channel::unbounded();
     let engine = Engine::start(emitter, notices)
         .map_err(|error| Error::Create("player", error.to_string()))?;
@@ -64,44 +58,16 @@ pub fn video(
     window: &mut Window,
     _: &mut App,
 ) -> Result<Rc<dyn RustInlay>, Error> {
-    let refused = |why: String| Error::Create("video", why);
-    let device = parallax::windows::composition_device(window)
-        .ok_or_else(|| refused("the window has no DirectComposition device".into()))?;
-    // SAFETY: plain creation on a live device, on its own (the main) thread; `picture` is added to `visual` once.
-    let (visual, picture) = unsafe {
-        let visual = device.CreateVisual();
-        let picture = device.CreateVisual();
-        visual
-            .and_then(|visual| picture.map(|picture| (visual, picture)))
-            .and_then(|(visual, picture)| {
-                visual.AddVisual(&picture, true, None)?;
-                Ok((visual, picture))
-            })
-    }
-    .map_err(|error| refused(error.to_string()))?;
-    let view = Rc::new_cyclic(|this| View {
+    let shown = windows::View::new("video", &emitter, window)?;
+    Ok(Rc::new_cyclic(|this| View {
         this: this.clone(),
         emitter,
-        device,
-        visual,
-        picture,
+        shown,
         props: RefCell::default(),
         player: RefCell::default(),
         told: Cell::new(false),
         size: Cell::default(),
-    });
-    // A lost GPU device gives GPUI a new DirectComposition device, which these visuals can't join. GPUI calls this
-    // inside its recovery and never forgets it: only say so, and only while the view lives.
-    let alive = Rc::downgrade(&view);
-    let watching = parallax::windows::on_composition_device_changed(window, move || {
-        if let Some(view) = alive.upgrade() {
-            view.emitter.emit(event::LOST, Vec::new());
-        }
-    });
-    if !watching {
-        log::warn!("inlay-video: cannot watch the composition device; a lost GPU blanks the video");
-    }
-    Ok(view)
+    }))
 }
 
 /// The main thread's end of a player.
@@ -209,11 +175,8 @@ impl RustInlay for Player {
 struct View {
     this: Weak<View>,
     emitter: Emitter,
-    device: IDCompositionDevice,
-    /// What GPUI places and clips.
-    visual: IDCompositionVisual,
-    /// The engine's swap chain, placed in `visual` by [`Fit`].
-    picture: IDCompositionVisual,
+    /// Holds the engine's swap chain, placed by [`Fit`].
+    shown: windows::View,
     props: RefCell<Props>,
     player: RefCell<Option<Rc<Player>>>,
     /// Its inlay knows it has drawn. A pooled view's next inlay asks again.
@@ -238,17 +201,11 @@ impl View {
             let Some(picture) = &*picture else {
                 return Ok(());
             };
-            // SAFETY: the handle is the engine's live swap chain, kept by `picture`; the visuals are on GPUI's live
-            // device. GPUI commits only for its own frames, so this one is ours.
-            unsafe {
-                let surface: IUnknown = self
-                    .device
-                    .CreateSurfaceFromHandle(HANDLE(picture.swap_chain.as_raw_handle()))?;
-                self.picture.SetContent(&surface)?;
-            }
+            let handle = HANDLE(picture.swap_chain.as_raw_handle());
+            self.shown.show_handle(handle)?;
             self.place(player, picture)
         })()
-        .and_then(|()| self.commit());
+        .and_then(|()| self.shown.commit());
         if let Err(error) = shown {
             log::error!("inlay-video: cannot show the player: {error}");
         }
@@ -260,30 +217,19 @@ impl View {
         }
     }
 
-    fn commit(&self) -> Com<()> {
-        // SAFETY: plain call on GPUI's live device, on the main thread GPUI commits it from.
-        unsafe { self.device.Commit() }
-    }
-
     /// Fits the picture into the view, and has the engine scale its frames to that many pixels.
     fn place(&self, player: &Player, picture: &Picture) -> Com<()> {
         let Some(fit) = Fit::new(self.size.get(), picture.size, self.props.borrow().fit) else {
             return Ok(());
         };
         player.engine.tell(Change::Size(fit.size));
-        // SAFETY: plain calls on a live visual; the matrix outlives its call.
-        unsafe {
-            self.picture.SetOffsetX2(fit.offset[0])?;
-            self.picture.SetOffsetY2(fit.offset[1])?;
-            self.picture
-                .SetTransform2(&Matrix3x2::scale(fit.scale[0], fit.scale[1]))
-        }
+        self.shown.place(fit.offset, fit.scale)
     }
 }
 
 impl RustInlay for View {
     fn view(&self) -> Option<NonNull<c_void>> {
-        NonNull::new(self.visual.as_raw())
+        self.shown.pointer()
     }
 
     fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) {
@@ -302,8 +248,7 @@ impl RustInlay for View {
             let next = peers.get::<Player>(self.props.borrow().player);
             self.player.replace(next);
             // Not the last player's picture while this one loads.
-            // SAFETY: plain call on a live visual.
-            if let Err(error) = unsafe { self.picture.SetContent(None::<&IUnknown>) } {
+            if let Err(error) = self.shown.show(None) {
                 log::error!("inlay-video: {error}");
             }
         }

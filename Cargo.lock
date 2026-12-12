@@ -4711,7 +4711,10 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-core-foundation",
  "parallax",
+ "raw-window-handle",
  "thiserror 2.0.21",
+ "windows 0.62.2",
+ "windows-numerics 0.3.1",
 ]
 
 [[package]]
@@ -4780,10 +4783,8 @@ dependencies = [
  "log",
  "parallax",
  "parallax-inlay",
- "raw-window-handle",
  "windows 0.62.2",
  "windows-core 0.62.2",
- "windows-numerics 0.3.1",
 ]
 
 [[package]]
@@ -4793,7 +4794,6 @@ dependencies = [
  "log",
  "parallax",
  "parallax-inlay",
- "raw-window-handle",
  "webview2-com",
  "windows 0.62.2",
 ]

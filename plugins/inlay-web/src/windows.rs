@@ -9,18 +9,15 @@ use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
 
+use ::windows::Win32::Foundation::{HWND, RECT};
 use parallax::gpui::{
     App, Edges, Modifiers, MouseButton, NavigationDirection, Pixels, PlatformInput, Point,
     ScrollDelta, Size, Window,
 };
 use parallax_inlay::value::Reader;
-use parallax_inlay::wire::{Id, event};
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props};
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use parallax_inlay::wire::Id;
+use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props, windows};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
-use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::Graphics::DirectComposition::{IDCompositionDevice, IDCompositionVisual};
-use windows::core::Interface as _;
 
 use session::Session;
 
@@ -29,7 +26,8 @@ pub fn web_session(
     window: &mut Window,
     _: &mut App,
 ) -> Result<Rc<dyn RustInlay>, Error> {
-    Ok(Session::new(emitter, hwnd("web_session", window)?))
+    let hwnd = windows::hwnd("web_session", window)?;
+    Ok(Session::new(emitter, hwnd))
 }
 
 pub fn web_view(
@@ -37,44 +35,18 @@ pub fn web_view(
     window: &mut Window,
     _: &mut App,
 ) -> Result<Rc<dyn RustInlay>, Error> {
-    let refused = |why: String| Error::Create("web_view", why);
-    // The page's visual must be on GPUI's own device, the one its window's visual tree is on.
-    let device = parallax::windows::composition_device(window)
-        .ok_or_else(|| refused("the window has no DirectComposition device".into()))?;
-    // SAFETY: plain creation on a live device, on its own (the main) thread.
-    let visual = unsafe { device.CreateVisual() }.map_err(|error| refused(error.to_string()))?;
-    let hwnd = hwnd("web_view", window)?;
-    let view = Rc::new_cyclic(|this| View {
+    let shown = windows::View::new("web_view", &emitter, window)?;
+    let hwnd = windows::hwnd("web_view", window)?;
+    Ok(Rc::new_cyclic(|this| View {
         this: this.clone(),
         emitter,
         hwnd,
-        device,
-        visual,
+        shown,
         props: RefCell::default(),
         session: RefCell::default(),
         place: Cell::default(),
         visible: Cell::new(true),
-    });
-    // A lost GPU device gives GPUI a new DirectComposition device, which this visual can't join. GPUI calls this inside
-    // its recovery and never forgets it: only say so, and only while the view lives.
-    let alive = Rc::downgrade(&view);
-    let watching = parallax::windows::on_composition_device_changed(window, move || {
-        if let Some(view) = alive.upgrade() {
-            view.emitter.emit(event::LOST, Vec::new());
-        }
-    });
-    if !watching {
-        log::warn!("inlay-web: cannot watch the composition device; a lost GPU blanks the page");
-    }
-    Ok(view)
-}
-
-fn hwnd(kind: &'static str, window: &Window) -> Result<HWND, Error> {
-    // `Window` has a `window_handle` of its own.
-    match HasWindowHandle::window_handle(window).map(|handle| handle.as_raw()) {
-        Ok(RawWindowHandle::Win32(handle)) => Ok(HWND(handle.hwnd.get() as _)),
-        _ => Err(Error::Create(kind, "not a Win32 window".into())),
-    }
+    }))
 }
 
 /// Where a session's page shows.
@@ -82,8 +54,8 @@ struct View {
     this: Weak<View>,
     emitter: Emitter,
     hwnd: HWND,
-    device: IDCompositionDevice,
-    visual: IDCompositionVisual,
+    /// WebView2 renders the page into its visual.
+    shown: windows::View,
     props: RefCell<Props>,
     session: RefCell<Option<Rc<Session>>>,
     place: Cell<Place>,
@@ -155,7 +127,7 @@ impl View {
 
 impl RustInlay for View {
     fn view(&self) -> Option<NonNull<c_void>> {
-        NonNull::new(self.visual.as_raw())
+        self.shown.pointer()
     }
 
     fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) {

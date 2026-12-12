@@ -667,8 +667,8 @@ impl Session {
             unsafe {
                 page.controller.SetParentWindow(view.hwnd)?;
                 page.controller.SetBounds(view.bounds())?;
-                page.composition.SetRootVisualTarget(&view.visual)?;
-                view.device.Commit()?;
+                page.composition.SetRootVisualTarget(&view.shown.visual)?;
+                view.shown.commit()?;
                 page.controller.SetIsVisible(view.visible.get())?;
             }
             if self.drawn.get() {

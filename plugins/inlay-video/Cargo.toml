@@ -30,18 +30,13 @@ android_package = "io.github.xuckless.parallax.video"
 [target.'cfg(target_os = "windows")'.dependencies]
 async-channel = "2"
 log = "0.4"
-raw-window-handle = "0.6"
 # What `#[implement]` expands to.
 windows-core = "0.62"
-windows-numerics = "0.3"
 windows = { version = "0.62", features = [
     "Foundation",
     "Media",
     "Win32_Foundation",
-    "Win32_Graphics_Direct3D",
-    "Win32_Graphics_Direct3D10",
     "Win32_Graphics_Direct3D11",
-    "Win32_Graphics_DirectComposition",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Media_Audio",
     "Win32_Media_MediaFoundation",
