@@ -29,7 +29,7 @@ pub(crate) fn tab_bar(
             tab = tab.icon(path_icon(&icon.path, px(24.)));
         }
         if let Some(badge) = &item.badge {
-            tab = tab.badge_label(badge.clone());
+            tab = tab.badge(badge.clone()).badge_label(badge.clone());
         }
         tab
     });
