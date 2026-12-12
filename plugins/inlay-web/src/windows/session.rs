@@ -60,6 +60,8 @@ pub struct Session {
     over: Cell<bool>,
     /// The ids of the scripts run in every page.
     scripts: RefCell<Vec<HSTRING>>,
+    /// WebView2's own user agent, kept once the app sets another: WebView2 takes an empty one for no change.
+    agent: RefCell<Option<HSTRING>>,
 }
 
 /// The session's first page.
@@ -104,6 +106,7 @@ impl Session {
             refused: Cell::new(false),
             over: Cell::new(false),
             scripts: RefCell::default(),
+            agent: RefCell::default(),
         })
     }
 
@@ -273,10 +276,22 @@ impl Session {
             settings.SetIsStatusBarEnabled(false)?;
             settings.SetAreDevToolsEnabled(props.inspectable)?;
             settings.SetIsScriptEnabled(props.javascript)?;
-            if let Some(user_agent) = &props.user_agent
-                && let Ok(settings) = settings.cast::<ICoreWebView2Settings2>()
-            {
-                settings.SetUserAgent(&HSTRING::from(user_agent.as_ref()))?;
+            if let Ok(settings) = settings.cast::<ICoreWebView2Settings2>() {
+                let mut own = self.agent.borrow_mut();
+                match &props.user_agent {
+                    Some(user_agent) => {
+                        if own.is_none() {
+                            *own = Some(read(|out| settings.UserAgent(out))?.into());
+                        }
+                        settings.SetUserAgent(&HSTRING::from(user_agent.as_ref()))?;
+                    }
+                    // Not touched when the app never did: setting it takes the client hints away.
+                    None => {
+                        if let Some(own) = own.take() {
+                            settings.SetUserAgent(&own)?;
+                        }
+                    }
+                }
             }
             if let Ok(settings) = settings.cast::<ICoreWebView2Settings6>() {
                 settings.SetIsSwipeNavigationEnabled(props.swipe_navigation)?;
