@@ -1,0 +1,211 @@
+`WheelScrollDecision`: who a wheel scroll goes to, decided once and held to its end.
+
+What (gpui core): new file `wheel_scroll_decision.rs`, a public, pure port of Chromium's `MouseWheelPhaseHandler` (its 500 ms of
+idle time, 10 px slop, breaks on a modifier change and, while nothing scrolls, on a change of direction, and the 100 ms
+a lifted trackpad scroll waits for its momentum). A caller gives it each wheel event and what decides a new scroll; it
+answers with that scroll's decision. Event times take the place of Chromium's timer, and its callers the place of the
+synthetic end events. Nothing in core uses it yet.
+
+Why: a native view that shares its input, and a Parallax canvas in a page that scrolls, must each choose between two
+scrollers once per gesture, also for a wheel that reports no phases. One rule for the backends that need it
+(gpui_platform_macos, gpui_platform_web).
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
+index d39ab3b..24b9844 100644
+--- a/gpui/src/gpui.rs
++++ b/gpui/src/gpui.rs
+@@ -24,6 +24,7 @@ pub mod colors;
+ pub mod overscroll;
+ pub mod prelude;
+ pub mod profiler;
++pub mod wheel_scroll_decision;
+ 
+ #[macro_use]
+ mod action;
+diff --git a/gpui/src/wheel_scroll_decision.rs b/gpui/src/wheel_scroll_decision.rs
+new file mode 100644
+index 0000000..2a97db2
+--- /dev/null
++++ b/gpui/src/wheel_scroll_decision.rs
+@@ -0,0 +1,179 @@
++// Ported from chromium/chromium content/browser/renderer_host/input/mouse_wheel_phase_handler.cc and .h
++// @ 161.0.8215.1 (df88bb78deafe14fa5511cab00c13d3e0108b6ad). Copyright 2017 The Chromium Authors. BSD-3-Clause, see
++// third_party/chromium/LICENSE.
++//! Who a wheel or trackpad scroll goes to, where two could have it (a page and a native view in it): decided once, at
++//! the scroll's first step, and held until it and its momentum end. So a view that reaches its end keeps the scroll
++//! it has, and the page gets the next one.
++//!
++//! Where Chromium's handler runs a timer and sends a synthetic end event, this compares the times of the events it is
++//! given: pure, so every backend uses it the same way.
++
++use crate::{Modifiers, Pixels, Point, px};
++use gpui_scheduler::Instant;
++use std::time::Duration;
++
++/// The duration after which a scroll without phases ends after its last wheel event.
++pub const DEFAULT_MOUSE_WHEEL_LATCHING_TRANSACTION: Duration = Duration::from_millis(500);
++
++/// Maximum allowed difference between coordinates of two mouse wheel events in the same scroll sequence.
++pub const WHEEL_LATCHING_SLOP_REGION: f64 = 10.;
++
++/// Maximum time to wait for arrival of a wheel event with [`WheelScrollPhase::MomentumBegan`] before the
++/// scroll ends whose fingers lifted.
++pub const MAX_TIME_BETWEEN_PHASE_ENDED_AND_MOMENTUM_PHASE_BEGAN: Duration = Duration::from_millis(100);
++
++/// What the platform says of where a wheel event is in its scroll.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub enum WheelScrollPhase {
++    /// Nothing: a mouse's wheel, and every wheel event on the web. The scroll ends by time, or when the pointer, the
++    /// modifiers or (while nobody scrolls by it) the direction changes.
++    #[default]
++    NotReported,
++    /// The fingers started to scroll.
++    Began,
++    /// They, or the momentum, went on.
++    Changed,
++    /// They lifted. Momentum may follow.
++    FingersLifted,
++    /// The momentum started.
++    MomentumBegan,
++    /// The momentum ended, or the scroll was cancelled: nothing follows.
++    Finished,
++}
++
++/// What the decision reads of one wheel event.
++#[derive(Clone, Copy, Debug)]
++pub struct WheelScrollStep {
++    /// When it happened.
++    pub time_stamp: Instant,
++    /// Where the pointer was.
++    pub position: Point<Pixels>,
++    /// How far it scrolls. A step of zero decides nothing: it has no direction.
++    pub delta: Point<Pixels>,
++    /// The modifiers held.
++    pub modifiers: Modifiers,
++    /// Where it is in its scroll.
++    pub phase: WheelScrollPhase,
++}
++
++/// Whether the first step of a scroll moved anything.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum FirstScrollUpdateAckState {
++    NotArrived,
++    Consumed,
++    NotConsumed,
++}
++
++/// The scroll under way.
++#[derive(Clone, Copy, Debug)]
++struct Latched<T> {
++    winner: T,
++    /// Its first step.
++    initial: WheelScrollStep,
++    first_scroll_update_ack_state: FirstScrollUpdateAckState,
++    /// When it is over unless another step comes first. `None`: a phase says so.
++    ends: Option<Instant>,
++}
++
++/// Holds one scroll's decision `T` (who has it). One per place that decides: a window, an island.
++#[derive(Clone, Copy, Debug)]
++pub struct WheelScrollDecision<T> {
++    latched: Option<Latched<T>>,
++}
++
++impl<T> Default for WheelScrollDecision<T> {
++    fn default() -> Self {
++        Self { latched: None }
++    }
++}
++
++impl<T: Copy> WheelScrollDecision<T> {
++    /// Who has `step`: what `decide` says for the first step of a scroll, the same for the rest of it. `None` for a
++    /// step that scrolls nothing while no scroll is under way.
++    pub fn decide_once_per_scroll(
++        &mut self,
++        step: &WheelScrollStep,
++        decide: impl FnOnce() -> T,
++    ) -> Option<T> {
++        let mut latched = match self.latched.take().filter(|latched| latched.goes_on(step)) {
++            Some(latched) => latched,
++            None if step.delta == Point::default() => return None,
++            None => Latched {
++                winner: decide(),
++                initial: *step,
++                first_scroll_update_ack_state: FirstScrollUpdateAckState::NotArrived,
++                ends: None,
++            },
++        };
++        // How long the scroll waits for its next step. To add a phase, add its arm.
++        let waits = match step.phase {
++            WheelScrollPhase::NotReported => Some(DEFAULT_MOUSE_WHEEL_LATCHING_TRANSACTION),
++            WheelScrollPhase::FingersLifted => Some(MAX_TIME_BETWEEN_PHASE_ENDED_AND_MOMENTUM_PHASE_BEGAN),
++            WheelScrollPhase::Began | WheelScrollPhase::Changed | WheelScrollPhase::MomentumBegan => None,
++            WheelScrollPhase::Finished => return Some(latched.winner),
++        };
++        latched.ends = waits.map(|waits| step.time_stamp + waits);
++        self.latched = Some(latched);
++        Some(latched.winner)
++    }
++
++    /// Notes whether the scroll moved what it went to. Only the answer to its first step counts: a scroll
++    /// without phases that moved nothing is decided again when it changes direction.
++    pub fn note_whether_first_step_scrolled(&mut self, scrolled: bool) {
++        if let Some(latched) = &mut self.latched
++            && latched.first_scroll_update_ack_state == FirstScrollUpdateAckState::NotArrived
++        {
++            latched.first_scroll_update_ack_state = match scrolled {
++                true => FirstScrollUpdateAckState::Consumed,
++                false => FirstScrollUpdateAckState::NotConsumed,
++            };
++        }
++    }
++}
++
++impl<T> Latched<T> {
++    /// Whether `step` belongs to this scroll.
++    fn goes_on(&self, step: &WheelScrollStep) -> bool {
++        let in_time = self.ends.is_none_or(|ends| step.time_stamp < ends);
++        in_time
++            && match step.phase {
++                // A new scrolling sequence has started.
++                WheelScrollPhase::Began => false,
++                // Break the latching when the location difference between the current and the initial wheel event
++                // positions exceeds the maximum allowed threshold or when the event modifiers have changed.
++                WheelScrollPhase::NotReported => {
++                    self.is_within_slop_region(step)
++                        && step.modifiers == self.initial.modifiers
++                        && !self.should_break_latching_due_to_direction_change(step)
++                }
++                WheelScrollPhase::Changed
++                | WheelScrollPhase::FingersLifted
++                | WheelScrollPhase::MomentumBegan
++                | WheelScrollPhase::Finished => true,
++            }
++    }
++
++    fn is_within_slop_region(&self, step: &WheelScrollStep) -> bool {
++        (step.position - self.initial.position).magnitude() < WHEEL_LATCHING_SLOP_REGION
++    }
++
++    /// Whether the first scroll update of the sequence was not consumed and `step` scrolls along a different main axis
++    /// or in the opposite direction from the first one.
++    fn should_break_latching_due_to_direction_change(&self, step: &WheelScrollStep) -> bool {
++        if self.first_scroll_update_ack_state != FirstScrollUpdateAckState::NotConsumed
++            || step.delta == Point::default()
++        {
++            return false;
++        }
++        let (initial, current) = (self.initial.delta, step.delta);
++        let main_axis_is_x = |delta: Point<Pixels>| delta.x.abs() > delta.y.abs();
++        let opposite = |initial: Pixels, current: Pixels| {
++            (initial < px(0.) && current > px(0.)) || (initial > px(0.) && current < px(0.))
++        };
++        main_axis_is_x(initial) != main_axis_is_x(current)
++            || match main_axis_is_x(current) {
++                true => opposite(initial.x, current.x),
++                false => opposite(initial.y, current.y),
++            }
++    }
++}
