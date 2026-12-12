@@ -13,8 +13,6 @@ final class StepperInlay: StepperInlayBase {
   #else
   private let control = NSStepper()
   #endif
-  /// The value last set or sent, whoever stepped: `props` keeps the app's last one.
-  private var shown = 0.0
 
   override init() {
     super.init()
@@ -25,8 +23,6 @@ final class StepperInlay: StepperInlayBase {
   }
 
   override var view: PlatformView { control }
-
-  override func setValue(_ value: Double) { shown = value }
 
   override func done() {
     // UIKit throws when the minimum reaches the maximum, so an empty range only disables the control, and the old
@@ -39,14 +35,12 @@ final class StepperInlay: StepperInlayBase {
     }
     // UIKit throws on a step that isn't positive.
     control.stepValue = props.step > 0 ? props.step : 1
-    control.value = shown
+    control.value = props.value
     control.isEnabled = props.enabled && isRange
   }
 
   @objc private func changed() {
-    guard control.value != shown else { return }
-    shown = control.value
-    emitChanged(shown)
+    if control.value != props.value { emitChanged(control.value) }
   }
 }
 

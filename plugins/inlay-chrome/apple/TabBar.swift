@@ -11,8 +11,6 @@ import AppKit
 final class TabBarInlay: TabBarInlayBase, UITabBarDelegate {
   private let bar = UITabBar()
   private var tabs: [(id: String, tab: UITabBarItem)] = []
-  /// The tab last set or sent, whoever chose it: `props` keeps the app's last one.
-  private var shown = ""
   /// The minimized bar's one item: the selected tab's icon alone, as iOS draws it.
   private let minimized = UITabBarItem()
 
@@ -23,7 +21,6 @@ final class TabBarInlay: TabBarInlayBase, UITabBarDelegate {
 
   override var view: PlatformView { bar }
 
-  override func setSelected(_ selected: String) { shown = selected }
   override func setTint(_ tint: PlatformColor?) { bar.tintColor = tint }
 
   override func setItems(_ items: [BarItem]) {
@@ -38,7 +35,7 @@ final class TabBarInlay: TabBarInlayBase, UITabBarDelegate {
   }
 
   override func done() {
-    let selected = tabs.first { $0.id == shown }?.tab
+    let selected = tabs.first { $0.id == props.selected }?.tab
     var wanted = tabs.map(\.tab)
     var current = selected
     if isMinimized, let selected {
@@ -67,8 +64,9 @@ final class TabBarInlay: TabBarInlayBase, UITabBarDelegate {
 
   // Called for the person's taps only.
   func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
-    guard let id = tabs.first(where: { $0.tab === item })?.id, id != shown else { return emitReselected(shown) }
-    shown = id
+    guard let id = tabs.first(where: { $0.tab === item })?.id, id != props.selected else {
+      return emitReselected(props.selected)
+    }
     emitSelected(id)
   }
 
@@ -82,8 +80,6 @@ final class TabBarInlay: TabBarInlayBase, UITabBarDelegate {
 /// change nothing; a badge follows its tab's title.
 final class TabBarInlay: TabBarInlayBase {
   private let bar = NSSegmentedControl()
-  /// The tab last set or sent, whoever chose it: `props` keeps the app's last one.
-  private var shown = ""
 
   override init() {
     super.init()
@@ -96,7 +92,6 @@ final class TabBarInlay: TabBarInlayBase {
 
   override var view: PlatformView { bar }
 
-  override func setSelected(_ selected: String) { shown = selected }
   override func setTint(_ tint: PlatformColor?) { bar.selectedSegmentBezelColor = tint }
 
   override func setItems(_ items: [BarItem]) {
@@ -109,15 +104,14 @@ final class TabBarInlay: TabBarInlayBase {
   }
 
   override func done() {
-    let index = props.items.firstIndex { $0.id == shown } ?? -1
+    let index = props.items.firstIndex { $0.id == props.selected } ?? -1
     if bar.selectedSegment != index { bar.selectedSegment = index }
   }
 
   @objc private func chosen() {
     guard props.items.indices.contains(bar.selectedSegment) else { return }
     let id = props.items[bar.selectedSegment].id
-    guard id != shown else { return emitReselected(id) }
-    shown = id
+    guard id != props.selected else { return emitReselected(id) }
     emitSelected(id)
   }
 }

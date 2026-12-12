@@ -13,8 +13,6 @@ final class DatePickerInlay: DatePickerInlayBase {
   #else
   private let control = NSDatePicker()
   #endif
-  /// The date last set or sent, whoever picked it: `props` keeps the app's last one.
-  private var shown = Date()
 
   override init() {
     super.init()
@@ -26,7 +24,6 @@ final class DatePickerInlay: DatePickerInlayBase {
 
   override var view: PlatformView { control }
 
-  override func setValue(_ value: Double) { shown = Date(timeIntervalSince1970: value) }
   override func setEnabled(_ enabled: Bool) { control.isEnabled = enabled }
 
   #if canImport(UIKit)
@@ -49,7 +46,8 @@ final class DatePickerInlay: DatePickerInlayBase {
     // The range first: the control holds its date inside the range it has.
     control.minimumDate = props.min.map(Date.init(timeIntervalSince1970:))
     control.maximumDate = props.max.map(Date.init(timeIntervalSince1970:))
-    if control.date != shown { control.setDate(shown, animated: isVisible) }
+    let date = Date(timeIntervalSince1970: props.value)
+    if control.date != date { control.setDate(date, animated: isVisible) }
   }
 
   // UIKit lays the picker out with constraints.
@@ -77,15 +75,14 @@ final class DatePickerInlay: DatePickerInlayBase {
     // The range first: the control holds its date inside the range it has.
     control.minDate = props.min.map(Date.init(timeIntervalSince1970:))
     control.maxDate = props.max.map(Date.init(timeIntervalSince1970:))
-    if control.dateValue != shown { control.dateValue = shown }
+    let date = Date(timeIntervalSince1970: props.value)
+    if control.dateValue != date { control.dateValue = date }
   }
 
   @objc private func changed() { send(control.dateValue) }
   #endif
 
   private func send(_ date: Date) {
-    guard date != shown else { return }
-    shown = date
-    emitChanged(date.timeIntervalSince1970)
+    if date.timeIntervalSince1970 != props.value { emitChanged(date.timeIntervalSince1970) }
   }
 }

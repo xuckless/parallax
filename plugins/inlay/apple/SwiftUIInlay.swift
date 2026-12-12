@@ -2,6 +2,7 @@
 // packages/expo-ui/ios/HostView.swift @ 02524120d4116268ccdc11a55ebe8ca1ca7c4476.
 // Copyright 2015-present 650 Industries. MIT, see third_party/expo/LICENSE.
 
+import Combine
 import SwiftUI
 
 #if canImport(UIKit)
@@ -138,12 +139,15 @@ private final class HostingView: PlatformView {
    Setups the frame of the hosting controller view to match the one GPUI set.
    */
   private func setupHostingViewConstraints() {
-    let view = hostingController.view
-    view?.frame = bounds
+    // NSView is not optional in NSViewController in macOS
+    guard let view = hostingController.view as PlatformView? else {
+      return
+    }
+    view.frame = bounds
     #if canImport(UIKit)
-    view?.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     #else
-    view?.autoresizingMask = [.width, .height]
+    view.autoresizingMask = [.width, .height]
     #endif
   }
 

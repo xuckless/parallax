@@ -21,13 +21,9 @@ final class ColorWellInlay: ColorWellInlayBase {
 
   override var view: PlatformView { control }
 
-  /// The colour last set or sent, whoever picked it, as the wire has it: the same colour in another space is no change.
-  private var shown: UInt32?
-
   override func setColor(_ color: PlatformColor) {
-    guard shown != color.rgba else { return }
-    shown = color.rgba
-    control.selectedColor = color
+    // Compared as the wire has them: the same colour in another space is no change.
+    if control.selectedColor?.rgba != color.rgba { control.selectedColor = color }
   }
 
   override func setEnabled(_ enabled: Bool) { control.isEnabled = enabled }
@@ -45,9 +41,7 @@ final class ColorWellInlay: ColorWellInlayBase {
   }
 
   @objc private func changed() {
-    guard let color = control.selectedColor, color.rgba != shown else { return }
-    shown = color.rgba
-    emitChanged(color)
+    if let color = control.selectedColor, color.rgba != props.color.rgba { emitChanged(color) }
   }
 
   #if !canImport(UIKit)

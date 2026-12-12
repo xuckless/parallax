@@ -13,8 +13,6 @@ final class SegmentedInlay: SegmentedInlayBase {
   #else
   private let control = NSSegmentedControl()
   #endif
-  /// The segment last set or sent, whoever chose it: `props` keeps the app's last one.
-  private var shown = 0
 
   override init() {
     super.init()
@@ -24,7 +22,6 @@ final class SegmentedInlay: SegmentedInlayBase {
   override var view: PlatformView { control }
 
   override func setItems(_ items: [String]) { control.setTitles(items) }
-  override func setSelected(_ selected: Int) { shown = selected }
   override func setEnabled(_ enabled: Bool) { control.isEnabled = enabled }
 
   override func setTint(_ tint: PlatformColor?) {
@@ -37,14 +34,12 @@ final class SegmentedInlay: SegmentedInlayBase {
 
   override func done() {
     // Both throw on an index past the last segment; -1 is none.
-    let index = props.items.indices.contains(shown) ? shown : -1
+    let index = props.items.indices.contains(props.selected) ? props.selected : -1
     if control.selectedSegmentIndex != index { control.selectedSegmentIndex = index }
   }
 
   @objc private func changed() {
-    guard control.selectedSegmentIndex != shown else { return }
-    shown = control.selectedSegmentIndex
-    emitChanged(shown)
+    if control.selectedSegmentIndex != props.selected { emitChanged(control.selectedSegmentIndex) }
   }
 }
 

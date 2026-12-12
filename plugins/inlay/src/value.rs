@@ -145,3 +145,14 @@ impl Value for Edges<f64> {
         })
     }
 }
+
+/// Whether both put the same bytes, which is all the OS side can tell apart: a NaN is itself, and a colour that went
+/// there and back rounded has not changed.
+pub fn same<T: Value + PartialEq>(one: &T, other: &T) -> bool {
+    let bytes = |value: &T| {
+        let mut out = Vec::new();
+        value.put(&mut out);
+        out
+    };
+    one == other || bytes(one) == bytes(other)
+}

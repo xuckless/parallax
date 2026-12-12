@@ -46,8 +46,8 @@ private enum Op: UInt8 {
 
   /// One frame's changes.
   @objc(apply:length:)
-  func apply(_ bytes: UnsafeRawPointer, length: Int) {
-    var reader = Reader(bytes, length)
+  func apply(_ bytes: UnsafeRawPointer, length: UInt) {
+    var reader = Reader(bytes, Int(length))
     while !reader.isEmpty {
       guard op(&reader), !reader.failed else {
         // A kind that reads other bytes than it was sent: nothing after it can be trusted.
@@ -87,12 +87,12 @@ private enum Op: UInt8 {
   /// The size a view of `factory`'s kind with exactly these props wants; an infinite limit is no limit, and a size
   /// that isn't a number is no answer.
   @objc(measure:props:length:width:height:)
-  func measure(_ factory: AnyClass, props: UnsafeRawPointer, length: Int, width: CGFloat, height: CGFloat) -> CGSize {
+  func measure(_ factory: AnyClass, props: UnsafeRawPointer, length: UInt, width: CGFloat, height: CGFloat) -> CGSize {
     let none = CGSize(width: CGFloat.nan, height: CGFloat.nan)
     let key = ObjectIdentifier(factory)
     guard let prototype = (prototypes[key] ?? make(factory)) as? InlayView else { return none }
     prototypes[key] = prototype
-    var reader = Reader(props, length)
+    var reader = Reader(props, Int(length))
     prototype.apply(mask: .max, from: &reader)
     prototype.applied()
     guard !reader.failed else {
