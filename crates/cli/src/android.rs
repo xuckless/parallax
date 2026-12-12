@@ -1071,15 +1071,17 @@ mod tests {
             ("no release key", config(None)),
             ("release key", config(Some(release))),
         ] {
-            let vars = project_vars(
+            let mut vars = project_vars(
                 Path::new("/app"),
                 &config,
                 &app(),
                 Path::new("/ndk"),
                 "27.1.12297006",
             );
+            vars.push(("variant", "release".into()));
             let texts = PROJECT_FILES
                 .iter()
+                .chain(&LIBRARY_FILES)
                 .filter_map(|(path, content)| match content {
                     Content::Text(text) => Some((*path, render(text, &vars))),
                     Content::Binary(_) => None,
@@ -1140,7 +1142,7 @@ mod tests {
 
     #[test]
     fn parse_args_table() {
-        use Package::{Aab, Apk};
+        use Package::{Aab, Apk, NativeIslands};
         use Profile::{Debug, Release};
         // (row name, verb, flags after the target, expected (profile, package, --device) or a usage error)
         type Case<'a> = (
@@ -1149,7 +1151,7 @@ mod tests {
             &'a [&'a str],
             Result<(Profile, Package, Option<&'a str>), ()>,
         );
-        let cases: [Case; 15] = [
+        let cases: [Case; 18] = [
             ("run", Verb::Run, &[], Ok((Debug, Apk, None))),
             (
                 "run release",
@@ -1206,6 +1208,24 @@ mod tests {
                 "build --apk and --aab",
                 Verb::Build,
                 &["--apk", "--aab"],
+                Err(()),
+            ),
+            (
+                "build release: the islands for a host app",
+                Verb::Build,
+                &["--release", "--native-islands-package"],
+                Ok((Release, NativeIslands, None)),
+            ),
+            (
+                "build --native-islands-package and --apk",
+                Verb::Build,
+                &["--native-islands-package", "--apk"],
+                Err(()),
+            ),
+            (
+                "run --native-islands-package: nothing to run",
+                Verb::Run,
+                &["--native-islands-package"],
                 Err(()),
             ),
             ("build --device", Verb::Build, &["--device", "x"], Err(())),
@@ -1288,6 +1308,12 @@ mod tests {
                 Package::Aab,
                 "bundleRelease",
                 "build/outputs/bundle/release/hello-release.aab",
+            ),
+            (
+                Profile::Release,
+                Package::NativeIslands,
+                "publish",
+                "repo",
             ),
         ];
         for (profile, package, task, output) in cases {
