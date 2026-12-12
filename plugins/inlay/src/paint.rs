@@ -3,11 +3,11 @@
 use std::rc::Rc;
 
 use parallax::gpui::{
-    AnyElement, CornerShape, Corners, IntoElement, NativeView, NativeViewGroup, NativeViewLayer,
-    NativeViewStyle, NativeViewTouches, Pixels,
+    AnyElement, CornerShape, Corners, IntoElement, NativeView, NativeViewLayer, NativeViewStyle,
+    NativeViewTouches, Pixels,
 };
 
-use crate::group::Placed;
+use crate::hear::Heard;
 use crate::host::RustInlay;
 use crate::kind::{Input, Layer};
 
@@ -16,17 +16,15 @@ pub(crate) struct Shape {
     pub corner_shape: CornerShape,
     pub layer: Layer,
     pub input: Input,
-    /// The scroll container the view scrolls with, which the platform moves as one.
-    pub group: Option<Placed>,
 }
 
-/// `rust`: the implementation to forward input to, where the window hears it (Windows, Wayland).
+/// `rust`: the implementation to tell its size, place, focus and input, where kinds are Rust.
 pub(crate) fn element(
     view: &NativeView,
     shape: Shape,
-    _rust: Option<Rc<dyn RustInlay>>,
+    rust: Option<Rc<dyn RustInlay>>,
 ) -> AnyElement {
-    view.styled(NativeViewStyle {
+    let element = view.styled(NativeViewStyle {
         corner_radii: shape.corners,
         corner_shape: shape.corner_shape,
         layer: match shape.layer {
@@ -40,11 +38,15 @@ pub(crate) fn element(
             },
             Input::App => NativeViewTouches::Window,
         },
-        group: shape.group.map(|group| NativeViewGroup {
-            id: group.id.into(),
-            viewport: group.viewport,
-            offset: group.offset,
-        }),
-    })
-    .into_any_element()
+    });
+    match rust {
+        Some(rust) => Heard {
+            element,
+            view: view.clone(),
+            rust,
+            input: shape.input,
+        }
+        .into_any_element(),
+        None => element.into_any_element(),
+    }
 }

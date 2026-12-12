@@ -130,11 +130,11 @@ open class PayButtonInlayBase: InlayView {
 
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
   /// The wallet's payment token, JSON, for the app's server; answer with `complete`.
-  public func emitAuthorized(_ value: String) { emit(0) { $0.string(value) } }
-  public func emitCancelled() { emit(1) }
+  nonisolated public func emitAuthorized(_ value: String) { emit(0) { $0.string(value) } }
+  nonisolated public func emitCancelled() { emit(1) }
   /// The device has no wallet or no card: hide the button.
-  public func emitUnavailable() { emit(2) }
-  public func emitFailed(_ value: String) { emit(3) { $0.string(value) } }
+  nonisolated public func emitUnavailable() { emit(2) }
+  nonisolated public func emitFailed(_ value: String) { emit(3) { $0.string(value) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.request = PayRequest(from: &reader) }
