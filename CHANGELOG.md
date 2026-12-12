@@ -109,6 +109,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Fixed
 
+- Android: `parallax::android::in_surface` shows its view again, an Activity with native views is freed when it
+  closes, and native views hear the mouse's hover.
 - `parallax-widgets`: a text field or combobox whose view moves to another window hears focus and blur there.
 - GPUI fork (patch 0195): a `list` inside a scrolling page no longer moves together with the page: a scroll moves the
   list, and at its edge the page.
