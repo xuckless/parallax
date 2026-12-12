@@ -11,10 +11,7 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use gpui::{
-    NativeViewA11yNode, NativeViewId, Scene, Window,
-    native_view_placement::{background, visible},
-};
+use gpui::{NativeViewA11yNode, NativeViewId, Scene, Window, native_view_placement::background};
 use jni::{
     JNIEnv,
     objects::{GlobalRef, JObject, JValue},
@@ -24,7 +21,7 @@ use crate::{
     Error,
     a11y::Stitched,
     activity_window::ActivityWindow,
-    native_view_placement::{self, Placement},
+    native_view_placement::{self, GroupPlacement, Placement, placements},
 };
 
 /// Whether touch gestures (and mouse wheel turns) that start on a native view, with no GPUI element over it there,
@@ -81,6 +78,8 @@ pub(crate) struct NativeViews {
     /// goes with the Activity's window.
     host: OnceCell<Rc<GlobalRef>>,
     views: RefCell<Vec<Weak<AttachedView>>>,
+    /// The scroll groups of the last scene, as Java has them.
+    groups: RefCell<Vec<GroupPlacement>>,
     next_handle: Cell<i32>,
     /// The underlay's colour as Java last set it ([`native_view_placement::argb`]).
     background: Cell<i32>,
@@ -152,46 +151,54 @@ impl NativeViews {
     }
 
     /// Before the renderer draws `scene`: every view the scene moves, resizes, restacks, shows or hides goes to Java
-    /// in one call, which places it with this frame, with the colour under the views. A frame that changes neither
-    /// costs nothing.
+    /// in one call, which places it with this frame, with the scroll groups and the colour under the views. A scroll
+    /// step moves only its group. A frame that changes nothing costs nothing.
     pub(crate) fn place(&self, scene: &Scene) {
         self.views
             .borrow_mut()
             .retain(|view| view.strong_count() > 0);
+        let (groups, placed) = placements(&scene.native_views);
         let records: Vec<i32> = self
-            .views
-            .borrow()
+            .attached()
             .iter()
-            .filter_map(Weak::upgrade)
             .filter_map(|view| {
                 // Hidden too when the content mask leaves none of it.
-                let shown_at = scene
+                let next = scene
                     .native_views
                     .iter()
-                    .enumerate()
-                    .find(|(_, painted)| painted.id == view.id)
-                    .and_then(|(rank, painted)| {
-                        visible(painted).map(|visible| (rank, painted.bounds, visible))
-                    });
-                let next = Placement::of(shown_at, scene.native_views.len());
+                    .zip(&placed)
+                    .find(|(painted, _)| painted.id == view.id)
+                    .and_then(|(_, placement)| *placement)
+                    .unwrap_or(Placement::Hidden);
                 (view.placement.replace(next) != next).then(|| next.record(view.handle))
             })
             .flatten()
             .collect();
+        let regrouped = *self.groups.borrow() != groups;
+        let group_records: Vec<i32> = groups.iter().flat_map(|group| group.record()).collect();
+        self.groups.replace(groups);
         let background = native_view_placement::argb(background(&scene.native_views));
         let recoloured = self.background.replace(background) != background;
         let Some(host) = self
             .host
             .get()
-            .filter(|_| recoloured || !records.is_empty())
+            .filter(|_| recoloured || regrouped || !records.is_empty())
         else {
             return;
         };
         let placed = with_env(|env| {
-            let array = env.new_int_array(records.len() as i32)?;
-            env.set_int_array_region(&array, 0, &records)?;
-            let args = [JValue::Int(background), JValue::Object(&array)];
-            env.call_method(host.as_obj(), "place", "(I[I)V", &args)?
+            let [groups, views] = [&group_records, &records].map(|ints| {
+                let array = env.new_int_array(ints.len() as i32)?;
+                env.set_int_array_region(&array, 0, ints)?;
+                Ok::<_, jni::errors::Error>(array)
+            });
+            let (groups, views) = (groups?, views?);
+            let args = [
+                JValue::Int(background),
+                JValue::Object(&groups),
+                JValue::Object(&views),
+            ];
+            env.call_method(host.as_obj(), "place", "(I[I[I)V", &args)?
                 .v()
         });
         if let Err(error) = placed {
@@ -205,6 +212,7 @@ impl NativeViews {
         for view in self.views.borrow().iter().filter_map(Weak::upgrade) {
             view.placement.set(Placement::Hidden);
         }
+        self.groups.borrow_mut().clear();
     }
 
     /// Java's handle of view `id`, or -1 for none (or a view not attached here).
@@ -320,6 +328,30 @@ pub fn with_activity<R>(
     f: impl FnOnce(&mut JNIEnv, &JObject) -> R,
 ) -> Result<R, Error> {
     with_activity_of(&*activity_window(window)?, f)
+}
+
+/// Runs `f` with the main thread's JNI env and the app's own `Context` (`getApplicationContext`), for what outlives
+/// every Activity: its class loader, a player, a service. Call it on the main thread, where GPUI runs.
+///
+/// # Errors
+/// [`Error::NoActivityForWindow`] while the app has no Activity, [`Error::Jni`] when Java fails.
+pub fn with_application<R>(f: impl FnOnce(&mut JNIEnv, &JObject) -> R) -> Result<R, Error> {
+    let newest = crate::host::shell()?
+        .newest_window()
+        .ok_or(Error::NoActivityForWindow)?;
+    with_activity_of(&newest, |env, activity| {
+        let application = env
+            .call_method(
+                activity,
+                "getApplicationContext",
+                "()Landroid/content/Context;",
+                &[],
+            )?
+            .l()?;
+        let result = f(env, &application);
+        env.delete_local_ref(application)?;
+        Ok(result)
+    })?
 }
 
 /// [`with_activity`] for an Activity's window as the backend holds it.

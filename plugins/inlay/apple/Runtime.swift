@@ -116,6 +116,16 @@ open class InlayView: InlayObject {
   /// What GPUI places: its frame is set from outside. The same one for the object's life.
   open var view: PlatformView { preconditionFailure("\(type(of: self)) does not override `view`") }
 
+  /// The colour of what the app shows behind it, for whatever the view leaves see-through; clear is none.
+  open func setBackground(_ color: PlatformColor) {
+    #if canImport(UIKit)
+    view.backgroundColor = color
+    #else
+    view.wantsLayer = true
+    view.layer?.backgroundColor = color.cgColor
+    #endif
+  }
+
   /// The size it wants with the props it has, called on an instance that is never shown.
   open func measure(_ limit: Constraint) -> CGSize {
     let intrinsic = view.intrinsicContentSize

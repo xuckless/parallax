@@ -4,8 +4,10 @@ description = "The OS's own controls in a Parallax app: switch, slider, stepper,
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-# Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
-license = "Apache-2.0"
+# Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md). The
+# Android date picker ports Expo's (MIT, LICENSE-EXPO), the colour picker GoDaddy's compose-color-picker (MIT,
+# LICENSE-COMPOSE-COLOR-PICKER).
+license = "Apache-2.0 AND MIT"
 repository.workspace = true
 readme = "README.md"
 keywords = ["parallax", "gpui", "native", "views"]
@@ -22,6 +24,12 @@ parallax-inlay = { path = "../inlay", version = "0.8.0" }
 # Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
 [package.metadata.parallax.apple]
 sources = "apple"
+
+# parallax-inlay's keep rules cover the kinds.
+[package.metadata.parallax.android]
+kotlin = "android/kotlin"
+compose = true
+dependencies = ["androidx.compose.material3:material3"]
 
 # The kinds' generated Rust, Swift and Kotlin: `cargo parallax inlays` (docs/cli-inlays.md).
 [package.metadata.parallax.inlays]

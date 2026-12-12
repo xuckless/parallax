@@ -7,7 +7,7 @@ implementation and its row in `NativeViews.attach`.
 
 | Kind | Hosted as | Moves with | Input, focus, IME, accessibility |
 |---|---|---|---|
-| `View` | `ViewHosted`: a child of the underlay, a `FrameLayout` under GPUI's view | the window's next traversal: up to a frame behind GPUI's hole | forwarded touches and wheel; focus when GPUI focuses its handle; IME as any View; accessibility read in its placeholder's place ([android-a11y.md](android-a11y.md#native-views)) |
+| `View` | `ViewHosted`: a child of the underlay, a `FrameLayout` under GPUI's view, or of its scroll group ([groups](native-view-android-groups.md)) | the window's next traversal: up to a frame behind GPUI's hole | forwarded touches and wheel; focus when GPUI focuses its handle; IME as any View; accessibility read in its placeholder's place ([android-a11y.md](android-a11y.md#native-views)) |
 | `SurfaceControl` (API 29+) | `ControlHosted`: a child of GPUI's surface, under its buffer | GPUI's buffer (API 34+, `applyTransactionToFrame`); at once on 29–33 | none: GPUI's element hears the touches; accessibility only through a graft |
 | `in_surface(view)` (API 34+) | `PackageHosted`: the View in a `SurfaceControlViewHost`, its `SurfacePackage`'s control placed as a `SurfaceControl` | GPUI's buffer; a new size is laid out in the host's next traversal | its own window: none from GPUI (no forwarding, no focus, no IME, accessibility only through a graft) |
 
@@ -50,5 +50,5 @@ stays, and holes show black there (the views are placed and take input; real dev
 stays first on emulators otherwise ([android.md](android.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
