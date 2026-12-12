@@ -23,6 +23,8 @@ use crate::engine::Engine;
 pub struct InlayGroup {
     id: ElementId,
     child: AnyElement,
+    /// Set by prepaint.
+    group: Option<Rc<Group>>,
 }
 
 impl InlayGroup {
@@ -30,6 +32,7 @@ impl InlayGroup {
         Self {
             id: id.into(),
             child: child.into_any_element(),
+            group: None,
         }
     }
 }
@@ -59,10 +62,9 @@ pub(crate) struct Place {
 }
 
 impl Group {
-    /// An inlay laid out at `origin` that was at `before` in the content: its place now, and the group's offset.
-    pub fn place(&self, before: Option<Place>, origin: Point<Pixels>) -> (Place, NativeViewGroup) {
-        let viewport = self.viewport.get();
-        let from_viewport = origin - viewport.origin;
+    /// An inlay laid out at `origin` that was at `before` in the content: its place now.
+    pub fn place(&self, before: Option<Place>, origin: Point<Pixels>) -> Place {
+        let from_viewport = origin - self.viewport.get().origin;
         let offset = match (self.offset.get(), before) {
             (Offset::Carried(_), Some(before)) if before.group == self.id => {
                 let offset = from_viewport - before.at;
@@ -71,16 +73,10 @@ impl Group {
             }
             (Offset::Carried(offset) | Offset::Read(offset), _) => offset,
         };
-        let place = Place {
+        Place {
             group: self.id,
             at: from_viewport - offset,
-        };
-        let placed = NativeViewGroup {
-            id: self.id.into(),
-            viewport,
-            offset,
-        };
-        (place, placed)
+        }
     }
 }
 
@@ -134,9 +130,10 @@ impl Element for InlayGroup {
         let (Offset::Carried(offset) | Offset::Read(offset)) = group.offset.get();
         group.offset.set(Offset::Carried(offset));
         // Inner groups win over outer ones: the stack's top is what an inlay moves with.
-        engine.groups.borrow_mut().push(group);
+        engine.groups.borrow_mut().push(group.clone());
         self.child.prepaint(window, cx);
         engine.groups.borrow_mut().pop();
+        self.group = Some(group);
     }
 
     fn paint(
@@ -149,6 +146,15 @@ impl Element for InlayGroup {
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.child.paint(window, cx);
+        // Only now is the offset final: every inlay inside has been laid out.
+        let placed = self.group.as_ref().map(|group| {
+            let (Offset::Carried(offset) | Offset::Read(offset)) = group.offset.get();
+            NativeViewGroup {
+                id: group.id.into(),
+                viewport: group.viewport.get(),
+                offset,
+            }
+        });
+        window.with_native_view_group(placed, |window| self.child.paint(window, cx));
     }
 }
