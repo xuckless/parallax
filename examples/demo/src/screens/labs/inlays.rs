@@ -106,7 +106,7 @@ impl Default for State {
             rows: (0..ROWS).map(|row| row % 3 == 0).collect(),
             camera: None,
             seen: "Show it a QR code.".into(),
-            paper: "Opening the document.".into(),
+            paper: SharedString::default(),
             paper_page: 0,
         }
     }
@@ -153,7 +153,7 @@ pub fn web(labs: &mut Labs, window: &mut Window, cx: &mut Context<Labs>) -> AnyE
     let palette = Palette::of(cx);
     let me = cx.weak_entity();
     let page = labs.inlays.page.get_or_insert_with(|| {
-        let page = Object::new(WebSession::new(PAGE).swipe_navigation(true), window, cx)?;
+        let page = Object::new(WebSession::new(PAGE), window, cx)?;
         page.on_event(hear(me, |state, event| match event {
             WebSessionEvent::State(now) => state.page_state = now.clone(),
             WebSessionEvent::Failed(why) => state.page_state.title = why.clone(),
