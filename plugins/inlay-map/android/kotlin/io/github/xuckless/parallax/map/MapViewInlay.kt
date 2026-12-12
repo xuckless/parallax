@@ -1,0 +1,323 @@
+// Google's map: docs/inlay-media-android.md.
+//
+// The key check, the touch claim, the idle listener and markers kept by id are ported from expo/exact
+// packages/maps/android/Maps.kt @ dab9715. Copyright (c) 2026 650 Industries, Inc. (Expo). MIT, see
+// third_party/exact/LICENSE.
+package io.github.xuckless.parallax.map
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ComponentCallbacks
+import android.content.Context
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
+import android.util.Log
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.maps.CameraUpdate
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.GoogleMap
+import com.google.android.gms.maps.GoogleMapOptions
+import com.google.android.gms.maps.MapView
+import com.google.android.gms.maps.MapsInitializer
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.MapColorScheme
+import com.google.android.gms.maps.model.MapStyleOptions
+import com.google.android.gms.maps.model.MarkerOptions
+import com.google.android.gms.maps.model.PolygonOptions
+import com.google.android.gms.maps.model.PolylineOptions
+import io.github.xuckless.parallax.inlay.Insets
+import io.github.xuckless.parallax.inlay.Sight
+
+private const val TAG = "ParallaxMap"
+
+/** The app's own `<meta-data>` in its manifest, where the Maps SDK reads it. */
+private const val KEY = "com.google.android.geo.API_KEY"
+
+/** A quiet map under the app's own drawing, as MapKit's muted one: less colour, no shops. */
+private const val QUIET = """[
+  {"stylers": [{"saturation": -70}, {"lightness": 15}]},
+  {"featureType": "poi", "elementType": "labels", "stylers": [{"visibility": "off"}]},
+  {"featureType": "transit", "elementType": "labels", "stylers": [{"visibility": "off"}]}
+]"""
+
+/** A style → Google's map type and its JSON styling. */
+private val STYLES: Map<MapStyle, Pair<Int, String?>> = mapOf(
+    MapStyle.Standard to (GoogleMap.MAP_TYPE_NORMAL to null),
+    MapStyle.Muted to (GoogleMap.MAP_TYPE_NORMAL to QUIET),
+    MapStyle.Satellite to (GoogleMap.MAP_TYPE_SATELLITE to null),
+    MapStyle.Hybrid to (GoogleMap.MAP_TYPE_HYBRID to null),
+)
+
+private fun Place.point() = LatLng(latitude, longitude)
+
+private fun LatLng.place() = Place(latitude, longitude)
+
+/** What is drawn on the map, by the app's ids: only what differs is touched. */
+private class Drawn<T, S>(
+    private val id: (T) -> String,
+    private val add: (T) -> S?,
+    private val change: (S, T) -> Unit,
+    private val remove: (S) -> Unit,
+) {
+    private val shapes = HashMap<String, Pair<T, S>>()
+
+    fun set(items: List<T>) {
+        val next = items.associateBy(id)
+        for (gone in shapes.keys - next.keys) shapes.remove(gone)?.let { remove(it.second) }
+        for ((id, item) in next) {
+            val (old, shape) = shapes[id] ?: (null to (add(item) ?: continue))
+            if (old != null && old != item) change(shape, item)
+            shapes[id] = item to shape
+        }
+    }
+}
+
+class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner {
+    override val view = FrameLayout(context)
+
+    private val density = context.resources.displayMetrics.density
+
+    /** The Activity's, held at stopped while the map is far out of sight: it then draws nothing and fetches nothing. */
+    override val lifecycle = LifecycleRegistry(this)
+    private var sight = Sight.Visible
+    private val activity = (context as Activity).window.decorView.findViewTreeLifecycleOwner()
+    private val follow = LifecycleEventObserver { _, _ -> live() }
+
+    private val google: MapView? = if (keyed()) make() else null
+
+    /** Null until the SDK has it. */
+    private var map: GoogleMap? = null
+
+    private var moving = false
+
+    private val memory = object : ComponentCallbacks {
+        override fun onConfigurationChanged(configuration: Configuration) {}
+
+        @Deprecated("the SDK still wants it")
+        override fun onLowMemory() {
+            google?.onLowMemory()
+        }
+    }
+
+    init {
+        if (google != null) {
+            view.addView(google, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            lifecycle.addObserver(LifecycleEventObserver { _, event -> forward(google, event) })
+            activity?.lifecycle?.addObserver(follow)
+            live()
+            context.registerComponentCallbacks(memory)
+            google.getMapAsync(::ready)
+        }
+    }
+
+    private fun keyed(): Boolean =
+        context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+            .metaData?.getString(KEY).isNullOrEmpty().not()
+
+    private fun make() = MapView(
+        context,
+        GoogleMapOptions().mapColorScheme(MapColorScheme.FOLLOW_SYSTEM).mapToolbarEnabled(false).zoomControlsEnabled(false),
+    )
+
+    private fun live() {
+        val most = if (sight == Sight.Far) Lifecycle.State.CREATED else Lifecycle.State.RESUMED
+        lifecycle.currentState = minOf(activity?.lifecycle?.currentState ?: most, most)
+    }
+
+    private fun forward(google: MapView, event: Lifecycle.Event) =
+        when (event) {
+            Lifecycle.Event.ON_CREATE -> google.onCreate(null)
+            Lifecycle.Event.ON_START -> google.onStart()
+            Lifecycle.Event.ON_RESUME -> {
+                google.onResume()
+                // The person may have answered the permission's dialog.
+                setUserLocation(props.userLocation)
+            }
+            Lifecycle.Event.ON_PAUSE -> google.onPause()
+            Lifecycle.Event.ON_STOP -> google.onStop()
+            Lifecycle.Event.ON_DESTROY -> google.onDestroy()
+            Lifecycle.Event.ON_ANY -> {}
+        }
+
+    override fun sight(sight: Sight) {
+        this.sight = sight
+        if (google != null) live()
+    }
+
+    private fun ready(map: GoogleMap) {
+        this.map = map
+        map.uiSettings.isMyLocationButtonEnabled = false
+        map.setOnMapClickListener { emitTapped(it.place()) }
+        map.setOnMarkerClickListener { marker ->
+            (marker.tag as? String)?.let(::emitMarker)
+            false
+        }
+        // The app's own moves are the developer's; a gesture, a double tap and a marker's recentring are the person's.
+        map.setOnCameraMoveStartedListener { moving = it != GoogleMap.OnCameraMoveStartedListener.REASON_DEVELOPER_ANIMATION }
+        map.setOnCameraIdleListener {
+            if (moving) emitMoved(map.cameraPosition.camera())
+            moving = false
+        }
+        map.setOnMapLoadedCallback(::drawn)
+        // The centre is of what the insets leave.
+        setInsets(props.insets)
+        setCamera(props.camera)
+        setStyle(props.style)
+        setMarkers(props.markers)
+        setLines(props.lines)
+        setAreas(props.areas)
+        setUserLocation(props.userLocation)
+        setScroll(props.scroll)
+        setZoom(props.zoom)
+        setRotate(props.rotate)
+        setPitch(props.pitch)
+    }
+
+    private var told = false
+
+    /** Not from the constructor: Rust doesn't know the view until it has it. */
+    override fun done() {
+        if (told) return
+        told = true
+        val play = MapsInitializer.initialize(context)
+        val why = when {
+            google == null -> "no map: the app's manifest has no $KEY meta-data (docs/inlay-media-android.md)"
+            play != ConnectionResult.SUCCESS -> "no map: Google Play services answered ${ConnectionResult(play)}"
+            else -> return
+        }
+        Log.e(TAG, why)
+        broke(why)
+    }
+
+    // Props.
+
+    private fun MapCamera.update(): CameraUpdate = CameraUpdateFactory.newCameraPosition(
+        CameraPosition(center.point(), zoom.toFloat(), pitch.toFloat().coerceIn(0f, 90f), bearing.toFloat()),
+    )
+
+    private fun CameraPosition.camera() =
+        MapCamera(target.place(), zoom.toDouble(), bearing.toDouble(), tilt.toDouble())
+
+    override fun setCamera(camera: MapCamera) {
+        map?.moveCamera(camera.update())
+    }
+
+    override fun flyTo(value: MapCamera) {
+        map?.animateCamera(value.update())
+    }
+
+    override fun setStyle(style: MapStyle) {
+        val (type, json) = STYLES.getValue(style)
+        map?.mapType = type
+        map?.setMapStyle(json?.let(::MapStyleOptions))
+    }
+
+    private fun icon(marker: Marker) = marker.color?.let {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(it, hsv)
+        BitmapDescriptorFactory.defaultMarker(hsv[0])
+    }
+
+    private val markers = Drawn<Marker, com.google.android.gms.maps.model.Marker>(
+        Marker::id,
+        add = { marker ->
+            val options = MarkerOptions().position(marker.at.point()).title(marker.title.ifEmpty { null }).icon(icon(marker))
+            map?.addMarker(options)?.also { it.tag = marker.id }
+        },
+        change = { shown, marker ->
+            shown.position = marker.at.point()
+            shown.title = marker.title.ifEmpty { null }
+            shown.setIcon(icon(marker))
+        },
+        remove = { it.remove() },
+    )
+
+    private val lines = Drawn<MapLine, com.google.android.gms.maps.model.Polyline>(
+        MapLine::id,
+        add = { line ->
+            val options = PolylineOptions().addAll(line.points.map(Place::point)).color(line.color).width(line.width.px())
+            map?.addPolyline(options)
+        },
+        change = { shown, line ->
+            shown.points = line.points.map(Place::point)
+            shown.color = line.color
+            shown.width = line.width.px()
+        },
+        remove = { it.remove() },
+    )
+
+    private val areas = Drawn<MapArea, com.google.android.gms.maps.model.Polygon>(
+        MapArea::id,
+        add = { area ->
+            val options = PolygonOptions().addAll(area.points.map(Place::point))
+                .fillColor(area.fill).strokeColor(area.stroke).strokeWidth(area.width.px())
+            map?.addPolygon(options)
+        },
+        change = { shown, area ->
+            shown.points = area.points.map(Place::point)
+            shown.fillColor = area.fill
+            shown.strokeColor = area.stroke
+            shown.strokeWidth = area.width.px()
+        },
+        remove = { it.remove() },
+    )
+
+    private fun Double.px() = (this * density).toFloat()
+
+    override fun setMarkers(markers: List<Marker>) = this.markers.set(markers)
+
+    override fun setLines(lines: List<MapLine>) = this.lines.set(lines)
+
+    /** Google refuses an area with no corner. */
+    override fun setAreas(areas: List<MapArea>) = this.areas.set(areas.filter { it.points.isNotEmpty() })
+
+    @SuppressLint("MissingPermission")
+    override fun setUserLocation(userLocation: Boolean) {
+        val allowed = LOCATIONS.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        map?.isMyLocationEnabled = userLocation && allowed
+    }
+
+    override fun setScroll(scroll: Boolean) {
+        map?.uiSettings?.isScrollGesturesEnabled = scroll
+    }
+
+    override fun setZoom(zoom: Boolean) {
+        map?.uiSettings?.isZoomGesturesEnabled = zoom
+    }
+
+    override fun setRotate(rotate: Boolean) {
+        map?.uiSettings?.isRotateGesturesEnabled = rotate
+    }
+
+    override fun setPitch(pitch: Boolean) {
+        map?.uiSettings?.isTiltGesturesEnabled = pitch
+    }
+
+    override fun setInsets(insets: Insets) {
+        fun px(side: Double) = (side * density).toInt()
+        map?.setPadding(px(insets.left), px(insets.top), px(insets.right), px(insets.bottom))
+    }
+
+    override fun disconnect() {
+        if (google == null) return
+        activity?.lifecycle?.removeObserver(follow)
+        context.unregisterComponentCallbacks(memory)
+        lifecycle.currentState = Lifecycle.State.DESTROYED
+    }
+
+    private companion object {
+        val LOCATIONS =
+            listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+}
