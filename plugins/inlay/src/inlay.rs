@@ -15,6 +15,7 @@ use parallax::gpui::{
 
 use crate::Error;
 use crate::engine::{Engine, Evict, Measured, OsView};
+use crate::group::Place;
 use crate::kind::{Emit, Keep, Kind, KindSpec, Layer};
 use crate::life::{Action, Event, Phase, Sight, step};
 use crate::paint;
@@ -90,6 +91,8 @@ struct Lease {
     /// The engine's clock when it went out of sight; `None` in sight.
     unseen: Cell<Option<u64>>,
     measured: RefCell<Option<Measured>>,
+    /// Where it is in its scroll group's content.
+    place: Cell<Option<Place>>,
     track: RefCell<Option<Rc<Cell<Option<u32>>>>>,
 }
 
@@ -103,6 +106,7 @@ impl Lease {
             view: RefCell::default(),
             unseen: Cell::new(None),
             measured: RefCell::default(),
+            place: Cell::new(None),
             track: RefCell::default(),
         }
     }
@@ -472,6 +476,16 @@ impl<K: Kind> Element for Inlay<K> {
         }
         self.sync(&lease, sight, window, cx);
 
+        // Kept kinds (a page, a map) take focus and text, which a moved container may not give them: they go alone.
+        let group = match K::SPEC.keep {
+            Keep::Pool { .. } => lease.engine.groups.borrow().last().cloned(),
+            Keep::Asleep { .. } => None,
+        };
+        let group = group.map(|group| {
+            let (place, placed) = group.place(lease.place.get(), bounds.origin);
+            lease.place.set(Some(place));
+            placed
+        });
         let held = lease.view.borrow();
         let view = held.as_ref().map(|view| {
             let shape = paint::Shape {
@@ -479,6 +493,7 @@ impl<K: Kind> Element for Inlay<K> {
                 corner_shape: self.corner_shape,
                 layer: self.layer,
                 input: K::SPEC.input,
+                group,
             };
             paint::element(&view.view, shape, lease.engine.inlay(view.id))
         });

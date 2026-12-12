@@ -10,6 +10,7 @@ use std::time::Duration;
 use parallax::gpui::{App, Global, NativeView, Pixels, Size, Window, WindowId};
 
 use crate::Error;
+use crate::group::Group;
 use crate::host::{Constraint, Host, Message, RustInlay};
 use crate::kind::{Keep, Kind, KindSpec};
 use crate::life::Sight;
@@ -39,6 +40,8 @@ pub(crate) struct Engine {
     /// Kept-alive views on loan, for the cap.
     kept: RefCell<Vec<Kept>>,
     sizes: RefCell<HashMap<Measured, Size<Pixels>>>,
+    /// The groups around the element being prepainted, innermost last; empty between frames.
+    pub groups: RefCell<Vec<Rc<Group>>>,
 }
 
 /// Whether this frame's batch already has a flush coming.
@@ -105,6 +108,7 @@ impl Engine {
             pools: RefCell::default(),
             kept: RefCell::default(),
             sizes: RefCell::default(),
+            groups: RefCell::default(),
         });
         cx.set_global(Inlays(engine.clone()));
         let this = engine.clone();

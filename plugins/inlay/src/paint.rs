@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use parallax::gpui::{AnyElement, CornerShape, Corners, IntoElement, NativeView, Pixels};
 
+use crate::group::Placed;
 use crate::host::RustInlay;
 use crate::kind::{Input, Layer};
 
@@ -12,6 +13,7 @@ pub(crate) struct Shape {
     pub corner_shape: CornerShape,
     pub layer: Layer,
     pub input: Input,
+    pub group: Option<Placed>,
 }
 
 /// `rust`: the implementation to forward input to, where the window hears it (Windows, Wayland).
