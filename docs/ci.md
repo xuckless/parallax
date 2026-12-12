@@ -19,7 +19,7 @@ older one.
 
 | Job | Tier | Runner | Runs |
 |---|---|---|---|
-| linux | essentials | ubuntu-latest | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; core rows: `parallax-accesskit-atspi-common`'s tests ([accesskit-fork-crates.md](accesskit-fork-crates.md)), `cargo package -p cargo-parallax`, `scripts/publish-fork.sh --dry-run`, package of the published libraries |
+| linux | essentials | ubuntu-latest | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; core rows: `parallax-accesskit-atspi-common`'s tests ([accesskit-fork-crates.md](accesskit-fork-crates.md)), `cargo package -p parallax-inlay-code-generator -p cargo-parallax`, `scripts/publish-fork.sh --dry-run`, package of the published libraries |
 | windows | essentials | windows-latest | clippy (`-D warnings`), `cargo test --workspace`; the live-accent check ([system-colors.md](system-colors.md)); core rows: patch 0153's backdrop golden rows and GPU timing table and patch 0154's custom material rows on the runner's WARP, then its glass screenshot (artifact `backdrop-windows`) ([material-directx.md](material-directx.md#tests)) |
 | macos | essentials | macos-latest | clippy (`-D warnings`), `cargo test --workspace` |
 | ios | essentials | macos-latest | `cargo check --workspace` for `aarch64-apple-ios` and `aarch64-apple-ios-sim`; core rows: parallax-ios's clippy, and its tests in a booted simulator ([ios-a11y.md](ios-a11y.md#tests)) |
