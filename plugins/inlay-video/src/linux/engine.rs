@@ -1,0 +1,522 @@
+//! A player's GStreamer pipeline, on a thread of its own: starting GStreamer, opening a source and changing a
+//! pipeline's state can all wait. Everything reaches it as a [`Change`], the pipeline's own messages included, in
+//! order and without locks.
+//!
+//! Ported from jazzfool/iced_video_player src/video.rs @ a822ce08757c949a5e49298e63c5ad2e16c2bd3c. Copyright
+//! jazzfool. MIT OR Apache-2.0 (taken under Apache-2.0), see third_party/iced-video-player/LICENSE.
+
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::Duration;
+
+use parallax::gpui::{SharedString, Size};
+use parallax_inlay::Emitter;
+use parallax_inlay::linux::gst::{self, Change as Moved, Element, Message, Sample, State, Value};
+use parallax_inlay::linux::{DmabufFormat, Frames};
+use parallax_inlay::value::Value as Wire;
+
+use crate::{PlayerStatus, PlayerTime, VideoSize};
+
+/// `player`'s events, in the spec's order. `playing` (2) has no sender: nothing outside the app plays or pauses it.
+mod say {
+    pub const STATUS: u16 = 0;
+    pub const TIME: u16 = 1;
+    pub const SIZED: u16 = 3;
+    pub const FAILED: u16 = 4;
+}
+
+/// `player`'s props, in the spec's order.
+mod bit {
+    pub const SOURCE: u64 = 1;
+    pub const PLAYING: u64 = 1 << 1;
+    /// Muted, volume.
+    pub const SOUND: u64 = 0b1100;
+    pub const RATE: u64 = 1 << 4;
+    pub const HEADERS: u64 = 1 << 7;
+    pub const DRM: u64 = 1 << 8;
+}
+
+/// What the player's thread hears.
+pub enum Change {
+    Props(u64, Box<crate::Player>),
+    /// Seconds.
+    Seek(f64),
+    /// The compositor can't show the GPU's own pictures after all.
+    Refused,
+    /// From the pipeline of this number.
+    Heard(u32, Message),
+}
+
+/// What wakes the view that shows a player.
+pub enum Wake {
+    /// The video's size is known, or another.
+    Sized,
+    Refused,
+}
+
+/// A view, to whatever makes its pictures.
+#[derive(Clone)]
+pub struct Screen {
+    pub frames: Frames,
+    pub wake: async_channel::Sender<Wake>,
+}
+
+/// Where a player's pictures go: from GStreamer's streaming threads to the view, if one shows it.
+#[derive(Default)]
+pub struct Stage(Mutex<Scene>);
+
+#[derive(Default)]
+struct Scene {
+    /// The last picture, for a view that comes later.
+    picture: Option<Sample>,
+    /// As it is to be shown.
+    size: Option<Size<f64>>,
+    /// The last view to join.
+    screen: Option<Screen>,
+}
+
+impl Stage {
+    fn scene(&self) -> MutexGuard<'_, Scene> {
+        // Plain values: what a panic left is still whole.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn size(&self) -> Option<Size<f64>> {
+        self.scene().size
+    }
+
+    pub fn join(&self, screen: Screen) {
+        let mut scene = self.scene();
+        // Under the lock, so no newer picture is shown before this one.
+        if let Some(picture) = &scene.picture {
+            picture.show(&screen.frames);
+        }
+        if scene.size.is_some() {
+            screen.wake.try_send(Wake::Sized).ok();
+        }
+        scene.screen = Some(screen);
+    }
+
+    pub fn leave(&self, screen: &Screen) {
+        let mut scene = self.scene();
+        scene.screen.take_if(|shown| shown.frames == screen.frames);
+    }
+
+    /// The size, when it is another.
+    fn show(&self, picture: Sample) -> Option<Size<f64>> {
+        let size = picture.shown();
+        let mut scene = self.scene();
+        let sized = scene.size != size;
+        scene.size = size;
+        if let Some(screen) = &scene.screen {
+            picture.show(&screen.frames);
+            if sized {
+                screen.wake.try_send(Wake::Sized).ok();
+            }
+        }
+        scene.picture = Some(picture);
+        size.filter(|_| sized)
+    }
+
+    /// Another source: the view keeps the last picture until the next one.
+    fn clear(&self) {
+        let mut scene = self.scene();
+        (scene.picture, scene.size) = (None, None);
+    }
+}
+
+/// Where a source is. `Playing` and paused are the app's `playing`, and GStreamer's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Phase {
+    /// No source, or one that failed.
+    Idle,
+    Loading,
+    Ready,
+    /// Waits for the network.
+    Buffering,
+    Ended,
+}
+
+/// Which way up the picture goes to the view.
+#[derive(Clone, Copy, PartialEq)]
+enum Turn {
+    /// As it was decoded.
+    None,
+    /// As the source says. GStreamer turns it in the app's memory, so only for sources that say so.
+    Source,
+}
+
+/// A source's pipeline. Dropped, it stops.
+struct Pipeline {
+    play: Element,
+    /// Tells its messages from a past one's.
+    number: u32,
+    /// Percent of GStreamer's buffer.
+    filled: i32,
+    kind: Kind,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Stored,
+    /// Never paused for its buffer, nor sought in.
+    Live,
+}
+
+impl Drop for Pipeline {
+    fn drop(&mut self) {
+        // Waits for its threads, so no picture comes after.
+        self.play.state(State::Null);
+    }
+}
+
+struct Engine {
+    emitter: Emitter,
+    stage: Arc<Stage>,
+    formats: Vec<DmabufFormat>,
+    inbox: Weak<Sender<Change>>,
+    props: crate::Player,
+    phase: Phase,
+    turn: Turn,
+    pipeline: Option<Pipeline>,
+    /// Pipelines made so far.
+    count: u32,
+    /// Where to go once the source has loaded.
+    start: Option<Duration>,
+}
+
+pub fn run(
+    emitter: Emitter,
+    stage: Arc<Stage>,
+    formats: Vec<DmabufFormat>,
+    inbox: Weak<Sender<Change>>,
+    changes: &Receiver<Change>,
+) {
+    let mut engine = Engine {
+        emitter,
+        stage,
+        formats,
+        inbox,
+        props: crate::Player::new(""),
+        phase: Phase::Idle,
+        turn: Turn::None,
+        pipeline: None,
+        count: 0,
+        start: None,
+    };
+    loop {
+        let change = match engine.tick() {
+            Some(every) => match changes.recv_timeout(every) {
+                Err(RecvTimeoutError::Timeout) => {
+                    engine.tell_time();
+                    continue;
+                }
+                change => change.ok(),
+            },
+            None => changes.recv().ok(),
+        };
+        match change {
+            None => return,
+            Some(Change::Props(mask, props)) => engine.set(mask, *props),
+            Some(Change::Seek(at)) => {
+                // Also refuses what is below 0, and NaN.
+                if let Ok(at) = Duration::try_from_secs_f64(at.max(0.)) {
+                    engine.seek(at);
+                }
+            }
+            Some(Change::Refused) => {
+                if !engine.formats.is_empty() {
+                    log::warn!("inlay-video: the compositor refused a picture; copying them");
+                    engine.formats.clear();
+                    engine.again();
+                }
+            }
+            Some(Change::Heard(number, message)) => {
+                let current = engine.pipeline.as_ref().map(|pipeline| pipeline.number);
+                if current == Some(number) {
+                    engine.heard(message);
+                }
+            }
+        }
+    }
+}
+
+impl Engine {
+    fn say(&self, index: u16, value: &impl Wire) {
+        say(&self.emitter, index, value);
+    }
+
+    fn fail(&mut self, why: &str) {
+        self.pipeline = None;
+        self.phase = Phase::Idle;
+        self.say(say::FAILED, &SharedString::from(why));
+    }
+
+    /// `Phase` × what the app is told.
+    fn enter(&mut self, phase: Phase) {
+        self.phase = phase;
+        let status = match phase {
+            Phase::Idle => return,
+            Phase::Loading => PlayerStatus::Loading,
+            Phase::Ready => PlayerStatus::Ready,
+            Phase::Buffering => PlayerStatus::Buffering,
+            Phase::Ended => PlayerStatus::Ended,
+        };
+        self.say(say::STATUS, &status);
+    }
+
+    fn set(&mut self, mask: u64, props: crate::Player) {
+        self.props = props;
+        if mask & bit::DRM != 0 && self.props.drm.is_some() {
+            let why = "protected video is not supported on Linux: it has no system DRM";
+            self.say(say::FAILED, &SharedString::from(why));
+        }
+        if mask & (bit::SOURCE | bit::HEADERS) != 0 {
+            (self.start, self.turn) = (None, Turn::None);
+            self.stage.clear();
+            return self.load();
+        }
+        if mask & bit::SOUND != 0 {
+            self.sound();
+        }
+        if mask & bit::RATE != 0
+            && let Some(at) = self.position()
+        {
+            self.seek(at);
+        }
+        if mask & bit::PLAYING != 0 {
+            match self.phase {
+                // Played again after its end: from the start.
+                Phase::Ended if self.props.playing => self.seek(Duration::ZERO),
+                Phase::Idle | Phase::Loading | Phase::Ready | Phase::Buffering | Phase::Ended => {
+                    self.go()
+                }
+            }
+        }
+    }
+
+    /// Opens the source in a pipeline of its own.
+    fn load(&mut self) {
+        self.pipeline = None;
+        self.phase = Phase::Idle;
+        if self.props.source.is_empty() {
+            return;
+        }
+        self.enter(Phase::Loading);
+        match self.open() {
+            Ok(pipeline) => {
+                self.pipeline = Some(pipeline);
+                self.sound();
+                self.go();
+            }
+            Err(why) => self.fail(&why),
+        }
+    }
+
+    /// The same source once more, where it was.
+    fn again(&mut self) {
+        self.start = self.position().or(self.start);
+        self.load();
+    }
+
+    fn open(&mut self) -> Result<Pipeline, String> {
+        let play = Element::launch("playbin3")?;
+        // `max-buffers` and `drop`: a view that is slow to take pictures must not hold up the sound.
+        let sink = Element::launch("appsink max-buffers=2 drop=true enable-last-sample=false")?;
+        let formats = match self.turn {
+            Turn::None => &*self.formats,
+            Turn::Source => {
+                let flip = Element::launch("videoflip video-direction=auto")?;
+                play.plug(c"video-filter", &flip);
+                &[]
+            }
+        };
+        sink.take(&gst::caps(formats));
+        let (stage, emitter) = (self.stage.clone(), self.emitter.clone());
+        sink.pictures(move |picture| {
+            if let Some(Size { width, height }) = stage.show(picture) {
+                say(&emitter, say::SIZED, &VideoSize { width, height });
+            }
+        });
+        play.plug(c"video-sink", &sink);
+        self.count += 1;
+        let (number, inbox) = (self.count, self.inbox.clone());
+        play.listen(move |message| {
+            // Gone: the player is.
+            if let Some(inbox) = inbox.upgrade() {
+                inbox.send(Change::Heard(number, message)).ok();
+            }
+        });
+        if !self.props.headers.is_empty() {
+            let headers = self.props.headers.iter();
+            play.headers(
+                headers
+                    .map(|header| (header.name.to_string(), header.value.to_string()))
+                    .collect(),
+            );
+        }
+        play.set(c"uri", Value::Text(&gst::uri(&self.props.source)?));
+        Ok(Pipeline {
+            play,
+            number,
+            filled: 100,
+            kind: Kind::Stored,
+        })
+    }
+
+    fn sound(&self) {
+        if let Some(Pipeline { play, .. }) = &self.pipeline {
+            play.set(c"volume", Value::Double(self.props.volume.clamp(0., 1.)));
+            // After the volume: for some reason gstreamer unmutes when changing volume?
+            play.set(c"mute", Value::Bool(self.props.muted));
+        }
+    }
+
+    /// GStreamer has no speed 0.
+    fn moving(&self) -> bool {
+        self.props.playing && self.props.rate != 0.
+    }
+
+    /// Plays or pauses, as the app and the source's phase want.
+    fn go(&mut self) {
+        let state = match self.phase {
+            Phase::Ready | Phase::Ended if self.moving() => State::Playing,
+            Phase::Idle | Phase::Loading | Phase::Ready | Phase::Buffering | Phase::Ended => {
+                State::Paused
+            }
+        };
+        let Some(pipeline) = &mut self.pipeline else {
+            return;
+        };
+        match pipeline.play.state(state) {
+            // Its message says why.
+            Moved::Failed | Moved::Async | Moved::Done => {}
+            Moved::Live => {
+                // It has no first picture until it plays, nor anything to wait for.
+                pipeline.kind = Kind::Live;
+                if self.phase == Phase::Loading {
+                    self.enter(Phase::Ready);
+                    self.go();
+                }
+            }
+        }
+    }
+
+    fn position(&self) -> Option<Duration> {
+        match self.phase {
+            Phase::Idle | Phase::Loading => None,
+            Phase::Ready | Phase::Buffering | Phase::Ended => {
+                self.pipeline.as_ref()?.play.position()
+            }
+        }
+    }
+
+    /// Goes to `at`, and on at the app's speed.
+    fn seek(&mut self, at: Duration) {
+        match self.phase {
+            Phase::Idle => return,
+            Phase::Loading => return self.start = Some(at),
+            Phase::Ready | Phase::Buffering | Phase::Ended => {}
+        }
+        let Some(pipeline) = &self.pipeline else {
+            return;
+        };
+        let rate = match self.props.rate {
+            0. => 1.,
+            rate => rate,
+        };
+        if pipeline.kind == Kind::Live || !pipeline.play.seek(at, rate) {
+            return log::warn!("inlay-video: this source cannot go to {at:?} at speed {rate}");
+        }
+        if self.phase == Phase::Ended {
+            self.enter(Phase::Ready);
+            self.go();
+        }
+    }
+
+    fn heard(&mut self, message: Message) {
+        match message {
+            Message::Failed(why) => self.fail(&why),
+            Message::Ended if self.props.looped => self.seek(Duration::ZERO),
+            Message::Ended => {
+                self.enter(Phase::Ended);
+                self.tell_time();
+            }
+            Message::Settled => match self.phase {
+                Phase::Loading => self.loaded(),
+                // A seek while paused.
+                Phase::Ready | Phase::Buffering | Phase::Ended => self.tell_time(),
+                Phase::Idle => {}
+            },
+            Message::Buffering(filled) => {
+                let Some(pipeline) = &mut self.pipeline else {
+                    return;
+                };
+                pipeline.filled = filled;
+                match (self.phase, pipeline.kind) {
+                    (Phase::Ready, Kind::Stored) if filled < 100 => self.enter(Phase::Buffering),
+                    (Phase::Buffering, _) if filled >= 100 => self.enter(Phase::Ready),
+                    _ => return,
+                }
+                self.go();
+            }
+            Message::Turned(how) => {
+                if how != "rotate-0" && self.turn == Turn::None {
+                    self.turn = Turn::Source;
+                    self.again();
+                }
+            }
+        }
+    }
+
+    fn loaded(&mut self) {
+        let filled = self
+            .pipeline
+            .as_ref()
+            .is_none_or(|pipeline| pipeline.filled >= 100);
+        self.enter(match filled {
+            true => Phase::Ready,
+            false => Phase::Buffering,
+        });
+        match self.start.take() {
+            Some(at) => self.seek(at),
+            // Its speed is a seek's.
+            None if self.props.rate != 1. => self.seek(Duration::ZERO),
+            None => {}
+        }
+        self.tell_time();
+        self.go();
+    }
+
+    /// How long to wait for a change before `time` is due.
+    fn tick(&self) -> Option<Duration> {
+        let every = self.props.time_every;
+        // A frame at the least; `try_from` also refuses a NaN.
+        (self.phase == Phase::Ready && self.moving() && every > 0.)
+            .then(|| Duration::try_from_secs_f64(every.max(1. / 60.)).ok())
+            .flatten()
+    }
+
+    fn tell_time(&self) {
+        let Some(Pipeline { play, .. }) = &self.pipeline else {
+            return;
+        };
+        let at = play.position().unwrap_or_default().as_secs_f64();
+        let duration = play.duration().unwrap_or_default().as_secs_f64();
+        let buffered = play.buffered().map_or(at, |share| share * duration).max(at);
+        self.say(
+            say::TIME,
+            &PlayerTime {
+                at,
+                duration,
+                buffered,
+            },
+        );
+    }
+}
+
+fn say(emitter: &Emitter, index: u16, value: &impl Wire) {
+    let mut bytes = Vec::new();
+    value.put(&mut bytes);
+    emitter.emit(index, bytes);
+}

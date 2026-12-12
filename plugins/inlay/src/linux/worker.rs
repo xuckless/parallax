@@ -2,8 +2,8 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
 
 use parallax::gpui::{App, Subscription};
@@ -22,20 +22,21 @@ struct Running<T> {
 }
 
 impl<T: Send + 'static> Worker<T> {
+    /// `run` ends when the inbox closes. Its second argument is for what else fills it (a library's callbacks): upgraded
+    /// for each order, as a kept one would hold the inbox open.
     pub fn new(
         name: &str,
         cx: &App,
-        run: impl FnOnce(Receiver<T>) + Send + 'static,
+        run: impl FnOnce(Receiver<T>, Weak<Sender<T>>) + Send + 'static,
     ) -> Result<Self, String> {
         let (inbox, orders) = mpsc::channel();
+        let inbox = Arc::new(inbox);
+        let answers = Arc::downgrade(&inbox);
         let thread = std::thread::Builder::new()
             .name(name.into())
-            .spawn(move || run(orders))
+            .spawn(move || run(orders, answers))
             .map_err(|error| format!("its thread: {error}"))?;
-        let running = Rc::new(RefCell::new(Some(Running {
-            inbox: Arc::new(inbox),
-            thread,
-        })));
+        let running = Rc::new(RefCell::new(Some(Running { inbox, thread })));
         let closing = running.clone();
         let quit = cx.on_app_quit(move |_| {
             let ended = closing.borrow_mut().take();
@@ -58,14 +59,5 @@ impl<T: Send + 'static> Worker<T> {
             // Closed: the thread ended by itself and has said why.
             running.inbox.send(order).ok();
         }
-    }
-
-    /// Orders from other threads, which must not keep the inbox open: upgrade it for each.
-    pub fn inbox(&self) -> std::sync::Weak<Sender<T>> {
-        let running = self.running.borrow();
-        running
-            .as_ref()
-            .map(|running| Arc::downgrade(&running.inbox))
-            .unwrap_or_default()
     }
 }

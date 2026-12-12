@@ -4792,6 +4792,8 @@ dependencies = [
 name = "parallax-inlay-video"
 version = "0.8.0"
 dependencies = [
+ "async-channel",
+ "log",
  "parallax",
  "parallax-inlay",
 ]

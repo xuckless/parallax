@@ -261,6 +261,13 @@ impl Drop for View {
     }
 }
 
+/// The same view.
+impl PartialEq for Frames {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 impl Frames {
     /// What the compositor takes as [`Frames::show`]'s dmabufs, best first; empty when it takes none.
     pub fn formats(&self) -> &[DmabufFormat] {

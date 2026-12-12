@@ -22,3 +22,8 @@ parallax-inlay = { path = "../inlay", version = "0.8.0" }
 # The kinds' generated Rust, Swift and Kotlin: `cargo parallax inlays` (docs/cli-inlays.md).
 [package.metadata.parallax.inlays]
 android_package = "io.github.xuckless.parallax.video"
+
+# Linux (src/linux.rs): the system's GStreamer, opened at run time (docs/inlay-linux.md).
+[target.'cfg(target_os = "linux")'.dependencies]
+async-channel = "2"
+log = "0.4"

@@ -152,6 +152,9 @@ const TYPE_STRING: usize = 64;
 const FLOW_OK: c_int = 0;
 const BUS_DROP: c_int = 0;
 
+/// `DRM_FORMAT_MOD_INVALID`: "whatever the driver chose", which caps have no name for.
+const MODIFIER_INVALID: u64 = 0x00ff_ffff_ffff_ffff;
+
 /// The dmabuf formats asked of decoders: 8 and 10 bit YUV, as hardware decoders write them, and RGB.
 const FOURCCS: [&[u8; 4]; 3] = [b"NV12", b"P010", b"XR24"];
 
@@ -855,6 +858,7 @@ pub fn caps(formats: &[DmabufFormat]) -> String {
             FOURCCS
                 .iter()
                 .any(|code| u32::from_le_bytes(**code) == format.fourcc)
+                && format.modifier != MODIFIER_INVALID
         })
         // SAFETY: plain numbers; the string is taken.
         .filter_map(|format| unsafe {
