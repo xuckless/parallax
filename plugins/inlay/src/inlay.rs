@@ -479,6 +479,7 @@ impl<K: Kind> Element for Inlay<K> {
                 corner_shape: self.corner_shape,
                 layer: self.layer,
                 input: K::SPEC.input,
+                group: None,
             };
             paint::element(&view.view, shape, lease.engine.inlay(view.id))
         });
