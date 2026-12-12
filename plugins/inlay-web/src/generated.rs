@@ -202,10 +202,10 @@ impl inlay::Kind for WebSession {
         apple: Some(c"PLXMake_web_session"),
         android: Some("io.github.xuckless.parallax.web.WebSessionInlay"),
         rust: cfg_select! {
-        target_os = "windows" => { Some(crate::windows::web_session) }
-        target_os = "linux" => { Some(crate::linux::web_session) }
-        target_family = "wasm" => { Some(crate::web::web_session) }
-        _ => { None }
+            target_os = "windows" => { Some(crate::windows::web_session) }
+            target_os = "linux" => { Some(crate::linux::web_session) }
+            target_family = "wasm" => { Some(crate::web::web_session) }
+            _ => { None }
         },
         input: inlay::Input::App,
         layer: inlay::Layer::Under,
@@ -368,10 +368,10 @@ impl inlay::Kind for WebView {
         apple: Some(c"PLXMake_web_view"),
         android: Some("io.github.xuckless.parallax.web.WebViewInlay"),
         rust: cfg_select! {
-        target_os = "windows" => { Some(crate::windows::web_view) }
-        target_os = "linux" => { Some(crate::linux::web_view) }
-        target_family = "wasm" => { Some(crate::web::web_view) }
-        _ => { None }
+            target_os = "windows" => { Some(crate::windows::web_view) }
+            target_os = "linux" => { Some(crate::linux::web_view) }
+            target_family = "wasm" => { Some(crate::web::web_view) }
+            _ => { None }
         },
         input: inlay::Input::Os {
             claims: inlay::Axes {

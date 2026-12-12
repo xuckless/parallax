@@ -76,10 +76,10 @@ open class CameraInlayBase: InlayObject {
   open func capture() {}
 
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitScanned(_ value: Code) { emit(0) { value.put(into: &$0) } }
+  nonisolated public func emitScanned(_ value: Code) { emit(0) { value.put(into: &$0) } }
   /// A JPEG or HEIC file in the app's temporary directory: move it to keep it.
-  public func emitPhoto(_ value: String) { emit(1) { $0.string(value) } }
-  public func emitFailed(_ value: String) { emit(2) { $0.string(value) } }
+  nonisolated public func emitPhoto(_ value: String) { emit(1) { $0.string(value) } }
+  nonisolated public func emitFailed(_ value: String) { emit(2) { $0.string(value) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.facing = (Facing(rawValue: reader.u16()) ?? Facing.back) }
@@ -110,7 +110,7 @@ final class CameraInlayFactory: NSObject, InlayFactory {
 
 /// What a `Camera` sees, filling its element.
 public struct CameraPreviewProps {
-  public var camera: CameraInlay? = nil
+  var camera: CameraInlay? = nil
 
   public init() {}
 }
@@ -122,7 +122,7 @@ open class CameraPreviewInlayBase: InlayView {
   public private(set) var props = CameraPreviewProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  open func setCamera(_ camera: CameraInlay?) {}
+  func setCamera(_ camera: CameraInlay?) {}
   /// After the setters of one change.
   open func done() {}
 

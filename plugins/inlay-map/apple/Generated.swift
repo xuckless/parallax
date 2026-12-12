@@ -204,8 +204,8 @@ open class MapViewInlayBase: InlayView {
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
   /// Moved by the person, at rest.
   public func emitMoved(_ value: MapCamera) { props.camera = value; emit(0) { value.put(into: &$0) } }
-  public func emitTapped(_ value: Place) { emit(1) { value.put(into: &$0) } }
-  public func emitMarker(_ value: String) { emit(2) { $0.string(value) } }
+  nonisolated public func emitTapped(_ value: Place) { emit(1) { value.put(into: &$0) } }
+  nonisolated public func emitMarker(_ value: String) { emit(2) { $0.string(value) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.camera = MapCamera(from: &reader) }

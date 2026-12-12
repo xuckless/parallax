@@ -22,7 +22,7 @@ data class PayItem(
     }
 
     companion object {
-        fun take(reader: Reader) = PayItem(
+        fun take(reader: Reader): PayItem = PayItem(
             reader.string(),
             reader.string(),
         )
@@ -56,7 +56,7 @@ data class PayRequest(
     }
 
     companion object {
-        fun take(reader: Reader) = PayRequest(
+        fun take(reader: Reader): PayRequest = PayRequest(
             reader.string(),
             reader.string(),
             reader.string(),

@@ -26,7 +26,7 @@ data class Icon(
     }
 
     companion object {
-        fun take(reader: Reader) = Icon(
+        fun take(reader: Reader): Icon = Icon(
             reader.string(),
             reader.string(),
         )
@@ -52,7 +52,7 @@ data class MenuItem(
     }
 
     companion object {
-        fun take(reader: Reader) = MenuItem(
+        fun take(reader: Reader): MenuItem = MenuItem(
             reader.string(),
             reader.string(),
             reader.option { Icon.take(reader) },

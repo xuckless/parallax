@@ -173,12 +173,12 @@ open class PlayerInlayBase: InlayObject {
   open func seek(_ value: Double) {}
 
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitStatus(_ value: PlayerStatus) { emit(0) { $0.u16(value.rawValue) } }
-  public func emitTime(_ value: PlayerTime) { emit(1) { value.put(into: &$0) } }
+  nonisolated public func emitStatus(_ value: PlayerStatus) { emit(0) { $0.u16(value.rawValue) } }
+  nonisolated public func emitTime(_ value: PlayerTime) { emit(1) { value.put(into: &$0) } }
   /// The person paused or played it from the OS (headphones, the lock screen, picture in picture).
   public func emitPlaying(_ value: Bool) { props.playing = value; emit(2) { $0.bool(value) } }
-  public func emitSized(_ value: VideoSize) { emit(3) { value.put(into: &$0) } }
-  public func emitFailed(_ value: String) { emit(4) { $0.string(value) } }
+  nonisolated public func emitSized(_ value: VideoSize) { emit(3) { value.put(into: &$0) } }
+  nonisolated public func emitFailed(_ value: String) { emit(4) { $0.string(value) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.source = reader.string() }
@@ -223,7 +223,7 @@ final class PlayerInlayFactory: NSObject, InlayFactory {
 
 /// A `Player`'s picture, under the app's own controls.
 public struct VideoProps {
-  public var player: PlayerInlay? = nil
+  var player: PlayerInlay? = nil
   public var fit: VideoFit = VideoFit.contain
   /// Picture in picture starts by itself when the app leaves the screen.
   public var autoPictureInPicture: Bool = false
@@ -238,7 +238,7 @@ open class VideoInlayBase: InlayView {
   public private(set) var props = VideoProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  open func setPlayer(_ player: PlayerInlay?) {}
+  func setPlayer(_ player: PlayerInlay?) {}
   open func setFit(_ fit: VideoFit) {}
   /// Picture in picture starts by itself when the app leaves the screen.
   open func setAutoPictureInPicture(_ autoPictureInPicture: Bool) {}
@@ -249,7 +249,7 @@ open class VideoInlayBase: InlayView {
   open func exitPictureInPicture() {}
 
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitPictureInPicture(_ value: Bool) { emit(0) { $0.bool(value) } }
+  nonisolated public func emitPictureInPicture(_ value: Bool) { emit(0) { $0.bool(value) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.player = peer(reader.u32()) as? PlayerInlay }
@@ -277,7 +277,7 @@ final class VideoInlayFactory: NSObject, InlayFactory {
 
 /// A `Player` with the OS's own controls: AirPlay or Cast, captions, full screen.
 public struct VideoControlsProps {
-  public var player: PlayerInlay? = nil
+  var player: PlayerInlay? = nil
   public var fit: VideoFit = VideoFit.contain
 
   public init() {}
@@ -290,13 +290,13 @@ open class VideoControlsInlayBase: InlayView {
   public private(set) var props = VideoControlsProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  open func setPlayer(_ player: PlayerInlay?) {}
+  func setPlayer(_ player: PlayerInlay?) {}
   open func setFit(_ fit: VideoFit) {}
   /// After the setters of one change.
   open func done() {}
 
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitFullScreen(_ value: Bool) { emit(0) { $0.bool(value) } }
+  nonisolated public func emitFullScreen(_ value: Bool) { emit(0) { $0.bool(value) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.player = peer(reader.u32()) as? PlayerInlay }
