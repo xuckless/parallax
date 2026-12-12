@@ -36,7 +36,7 @@ The example's web rows ([checks/expected.json](../plugins/system/example/checks/
 
 Chromium gets all three spies (headless Chromium on Linux has no share), Firefox only `showPicker`: its share rows
 are the fallback's and its save is the `<a download>` (rows' `browsers`). The table's `routes` name `web-chromium`
-and `web-firefox` where a probe answers apart. Results: [gate-9.md](gate-9.md).
+and `web-firefox` where a probe answers apart.
 
 ---
 *Last updated: 2026-12-04 · Audited for Parallax 0.9.x*

@@ -1,7 +1,7 @@
 # Widget checks per target
 
 How [widgets-checks.sh](../scripts/widgets-checks.sh) runs Gate 8's check table ([widgets-checks.md](widgets-checks.md))
-on each target, what it compares and what it skips. Results: [widgets-checks-results.md](widgets-checks-results.md).
+on each target, what it compares and what it skips.
 
 ```sh
 scripts/widgets-checks.sh wayland | x11          # Weston headless, Weston's test plugin, AT-SPI (as a11y-checks.sh)

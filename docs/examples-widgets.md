@@ -1,7 +1,7 @@
 # Examples: widgets
 
 Part of [examples.md](examples.md). [examples/widgets](../examples/widgets/) is the demo of
-[parallax-widgets](widgets.md) ([ROADMAP.md](../ROADMAP.md), Phase 8) and the app of Gate 8's per-widget checks
+[parallax-widgets](widgets.md) and the app of Gate 8's per-widget checks
 ([widgets-checks.md](widgets-checks.md)). One crate, every target, entry points as hello's
 ([examples.md](examples.md#hello)): `main.rs` on desktop and iOS, `android_main!` on Android, `start` on the web
 (hello's Noto Sans, since a browser gives GPUI no fonts).

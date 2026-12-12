@@ -21,6 +21,6 @@ parallax::android_main!(launch, open_window); // Android: open_window runs once 
 ```
 
 Pre-alpha. Start with [your first app](https://github.com/xuckless/parallax/blob/main/docs/new-app.md) or the
-[hello example](https://github.com/xuckless/parallax/blob/main/docs/examples.md); plan and
-status in [ROADMAP.md](https://github.com/xuckless/parallax/blob/main/ROADMAP.md). Copyright 2026 Syed Ali (xuckless). Licensed Apache-2.0; its dependencies `parallax-gpui`, `parallax-platform` and `parallax-ext` include code ported from Flutter
+[hello example](https://github.com/xuckless/parallax/blob/main/docs/examples.md); what is
+still open: [known-gaps.md](https://github.com/xuckless/parallax/blob/main/docs/known-gaps.md). Copyright 2026 Syed Ali (xuckless). Licensed Apache-2.0; its dependencies `parallax-gpui`, `parallax-platform` and `parallax-ext` include code ported from Flutter
 (Apache-2.0 AND BSD-3-Clause).

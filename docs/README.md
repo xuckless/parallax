@@ -2,7 +2,7 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-How Parallax's code works. Using Parallax? Read the [user guide](../guide/README.md). Rules live in [AGENTS.md](../AGENTS.md); open work lives in [ROADMAP.md](../ROADMAP.md), what shipped in [CHANGELOG.md](../CHANGELOG.md). Agents building an app: [SKILL.md](../skills/parallax/SKILL.md).
+How Parallax's code works. Using Parallax? Read the [user guide](../guide/README.md). Rules live in [AGENTS.md](../AGENTS.md); what is open on purpose in [known-gaps.md](known-gaps.md), what shipped in [CHANGELOG.md](../CHANGELOG.md). Agents building an app: [SKILL.md](../skills/parallax/SKILL.md).
 
 Rules for changing this repo, linked from AGENTS.md:
 
@@ -142,7 +142,6 @@ How the code works:
 | [native-view-web-input.md](native-view-web-input.md) | Patches 0207–0208: who gets the wheel and the finger over an HTML element in an app, and what each browser allows |
 | [native-view-focus.md](native-view-focus.md) | Keyboard focus between GPUI and native views, one text input owner, views under a modal, the first press |
 | [native-view-wayland.md](native-view-wayland.md) | Patches 0053–0055: the app's `wl_surface` as a subsurface below the window (Chromium's port), every buffer committed through `NativeViewBuffers` (one lock with GPUI's crop), the underlay colour, stacking in paint order, sync only for placement frames, clipped views cropped |
-| [native-view-wayland-results.md](native-view-wayland-results.md) | What patches 0053–0055 was measured on: setups (GNOME/NVIDIA, headless mutter, Mesa), alpha modes, and its cost |
 | [native-view-web.md](native-view-web.md) | Patches 0066–0069: NativeView on the web, a DOM element (iframe, video, canvas) under GPUI's canvas, Flutter's slot lifecycle, the `pointer-events` toggle and shields, placement from the core, focus |
 | [native-view-web-checks.md](native-view-web-checks.md) | The web native-view checks (web-checks.mjs native-view suite): content per screenshot, input, focus, page around an offset canvas, results in Chromium and Firefox |
 | [web-webgpu.md](web-webgpu.md) | Patch 0072: the WebGPU canvas probe (a test clear read back) and the WebGL2 fallback, the Chromium/NVIDIA configurations that show WebGPU black |
@@ -194,14 +193,11 @@ How the code works:
 | [motion-page-transitions.md](motion-page-transitions.md) | Per-platform page transitions on the navigator: the behaviour-table rows, each ported Flutter transition, the frame functions and paint element, input blocking on moving routes, reduce motion, what is not ported |
 | [behaviour.md](behaviour.md) | Target → behaviour table (Flutter's `TargetPlatform` defaults): touch slop, scroll physics, tracker, overscroll, haptics, touch target; extending it |
 | [behaviour-tuning.md](behaviour-tuning.md) | How the behaviour row reaches GPUI's gesture tuning automatically, density changes on Android, overriding it, what GPUI reads |
-| [audits/gap-audit.md](audits/gap-audit.md) | What upstream GPUI lacks for touch, text input, lifecycle, insets and accessibility per platform, with source links and the phase that fixes each |
 | [ci.md](ci.md) | Every CI job with its tier (six target builds, API checks, Java tests, patch tests, touch, Android smoke, Gate 5, essentials per target, plugins, docs), what each checks, adding a target |
 | [ci-tiers.md](ci-tiers.md) | Tiered CI: the `changes` job's path and cascade tables (core, essentials, plugins, docs), what always runs everything, device jobs, the four required `tier` checks, plugin rows, the docs check |
 | [api-checks.md](api-checks.md) | Public-API snapshots (`api/*.txt`, cargo-public-api) and cargo-semver-checks against the last published versions, the fork's sync verdict (`patch` or `line`), the pinned nightly, running them locally |
 | [ci-gate5.md](ci-gate5.md) | Gate 5 CI: seven `gate5-*` jobs run hello and native-view on Linux, Windows, macOS, iOS, the web and Android through `cargo install --path crates/cli` + `cargo parallax` from a clean checkout, app arguments after `--`, and release signing with a throwaway key |
 | [motion-idle-check.md](motion-idle-check.md) | Gate 7's no-idle-frames check: `scripts/motion-idle-check.sh` per target (Wayland commits and the web's rAF callbacks counted outside the app too), its CI steps in the gate5 jobs, measured results |
-| [widgets-checks-results.md](widgets-checks-results.md) | Gate 8 evidence: the per-target results of `scripts/widgets-checks.sh` (pass, fail, skip per widget and target) and why each failure fails |
-| [widgets-checks-results-causes.md](widgets-checks-results-causes.md) | What fixed the x11 and Wayland widget-check failures |
 | [widgets-checks.md](widgets-checks.md) | Gate 8's per-widget checks: the check table in examples/widgets/a11y/expected.json (steps per input kind, expected nodes), its host run and `scripts/widgets-checks.sh` per target, CI rows, owner checks |
 | [looks-checks.md](looks-checks.md) | Gate 10's screenshot checks: the Gallery, the `shot` step, goldens on the host (level 2), per-crop parity against reference apps on a target (level 3), the noise floor measured and the proposed thresholds |
 | [shot-diff.md](shot-diff.md) | crates/shot-diff: pixelmatch, CIEDE2000 and SSIM ports, Playwright's stable-capture rule and comparator, its command line |
@@ -209,12 +205,6 @@ How the code works:
 | [widgets-checks-targets.md](widgets-checks-targets.md) | `scripts/widgets-checks.sh` per target: commands, `--browser`/`--device`/`--port` flags, what each target compares and skips, logs, CI rows |
 | [releasing.md](releasing.md) | Cutting a release: patch or line, version bump, CHANGELOG and migration guide, fork crates first, crate publish order, tag and branch, the fresh-install check |
 | [ci-local.md](ci-local.md) | Running CI's checks locally: the commands, the Android NDK setup, desktop touch runs |
-| [audits/android-fonts.md](audits/android-fonts.md) | Android font audit: cosmic-text/fontdb gaps, fonts.xml parsing, CJK and emoji fallback (COLRv1 vs CBDT), sizing and proposed Phase 1 tasks |
-| [audits/oracle-inventory.md](audits/oracle-inventory.md) | Flutter 3.50.1 test files per area (gestures, text input, accessibility), the upstream GPUI code each checks, portability verdicts, Android/iOS test-infra risks, Phase 2/4 order |
-| [audits/oracle-inventory-gestures.md](audits/oracle-inventory-gestures.md) | Oracle inventory part: Flutter's gesture, velocity and scroll-physics tests, case counts and salvage per file |
-| [audits/oracle-inventory-text.md](audits/oracle-inventory-text.md) | Oracle inventory part: Flutter's text input and key tests (Java, Obj-C, Dart), case counts per file |
-| [audits/oracle-inventory-a11y.md](audits/oracle-inventory-a11y.md) | Oracle inventory part: Flutter's accessibility tests for Phase 6 |
-| [android-spike.md](android-spike.md) | Phase 1 emulator spike: ALooper dispatcher, minimum Platform/PlatformWindow surface, wgpu Vulkan vs GL on the emulator, tap→click, upstream Android status, emulator setup |
 | [cli.md](cli.md) | cargo-parallax: every command, the source layout (one `Target` enum and `COMMANDS` table; shared cargo, template, icon and version modules), the `[app]` keys, links to each target's doc |
 | [cli-android.md](cli-android.md) | `run android` / `build android`: the `[android]` keys, what run android does step by step, the generated Gradle project, SDK/NDK/JDK requirements |
 | [cli-android-release.md](cli-android-release.md) | `build android --release`: the upload key in `[android.release]`, passwords from env or a prompt (never a file), the keytool check, App Bundle vs APK, R8 and the JNI keep rules, error rows, checking a bundle with bundletool |
@@ -277,24 +267,15 @@ How the code works:
 | [android-multi-window.md](android-multi-window.md) | Android multi-window: one GPUI window per Activity, routing by Activity id, `launch` once per process and `open_window` per Activity, an app-closed window finishing its Activity at once |
 | [android-multi-window-check.md](android-multi-window-check.md) | Checking Android multi-window on an emulator: split screen, rotation, Back |
 | [known-gaps.md](known-gaps.md) | What the finished phases left open on purpose: deferred pointer, Android, desktop and web work, upstream behaviour kept, hardware-bound checks |
-| [gate-1.md](gate-1.md) | Gate 1 on the Android emulator (API 28, 33, 35, Gboard): the results matrix, the failures found, and how to rerun it |
-| [gate-4.md](gate-4.md) | Gate 4: the ported Flutter text-input tables per target with pass counts, the selection checks, and the owner's device checks (dropped 2026-12-09) |
-| [gate-5.md](gate-5.md) | Gate 5 (0.1.11, tooling): per target the gate5-* CI job, the log line it asserts, the passing runs and the getting-started page; the known emulator flake; the owner checks (dropped 2026-12-09) |
-| [gate-6.md](gate-6.md) | Gate 6 (0.2.0, accessibility): each Phase 6 criterion with its evidence (dump tables, test rows, CI run) and verdict; the iOS check flake; the owner's screen-reader runs (not run) |
-| [gate-7.md](gate-7.md) | Gate 7 (0.3.0, motion): each Phase 7 criterion with its evidence (oracle tables, idle check per target, back on each target, reduce motion, CI run) and verdict; the API 33 native-view limit; the owner's runs (not run) |
-| [gate-9.md](gate-9.md) | Gate 9 (0.4.x, native OS UI): each parity row per target with its check, date and result; every target's rows with their runs; the owner's by-hand runs (not run) |
-| [gate-8.md](gate-8.md) | Gate 8 (0.4.0, widgets) and the API gate: widget checks per target with CI runs, the Windows and iOS fixes, the Windows toast issue (fixed in 0.4.1), the owner's runs (not run) |
 | [known-flaky.md](known-flaky.md) | CI jobs that failed on runner, emulator or timing trouble, with runs and follow-ups; known product issues a check row found |
 | [traces-desktop.md](traces-desktop.md) | Gate 3's desktop trace fixtures: the folders the replay reads, what a Windows, Wayland, X11 or macOS harness must write, the device column, the Weston headless harness for Wayland and X11, checking a harness |
 | [traces.md](traces.md) | Touch traces for Gate 2: hello's trace pad recorder, record-traces.sh on the Android emulator, headless Chromium (CDP) and the iOS simulator (idb), the replay test and its tolerance |
 | [scroll-physics.md](scroll-physics.md) | Patch 0012: GPUI's one `ScrollPhysics` (Flutter's bouncing and clamping physics) for flings, overscroll and the table, Flutter's physics module on GPUI's springs, what is not ported yet, the ported test tables |
 | [widgets-adaptive.md](widgets-adaptive.md) | `SizeClass` (compact, medium, expanded from any width; `SizeClassLayout`) and adaptive overlays: the (size class × opening device) → popover, sheet or native table for `Select`, `Combobox`, `DropdownMenu` and the generic select, combobox and menu, the native presenter hook |
 | [widgets-select.md](widgets-select.md) | parallax-widgets' `Select` and `Combobox`: the list's decisions (transition, filter, groups, React Aria's text rules), keys, pointer and touch, size and placement, screen-reader tree, parts, states and motion |
-| [widgets-select-parity.md](widgets-select-parity.md) | `Select` and `Combobox` against gpui-kit, Flutter, React Aria and Radix: each feature present or deferred, with why |
 | [widgets-text-field.md](widgets-text-field.md) | parallax-widgets' `TextField` and its multi-line mode: builder, editing states, secure input, helper and error text, offsets and formatting, parts, states and motion, theme tokens, tests |
 | [widgets-text-field-scrolling.md](widgets-text-field-scrolling.md) | how a text field keeps its caret in view: its own scroll view, touch drags, scrolling into view above the on-screen keyboard (patch 0111) |
 | [widgets-text-keys.md](widgets-text-keys.md) | The text field's per-OS key table (Flutter's shortcuts by host family, the Cocoa keys), what the browser keeps, the undo history |
-| [widgets-text-parity.md](widgets-text-parity.md) | The text field against Flutter, iOS, Android, React Native, gpui-kit and React Aria: present or deferred, and why |
 | [motion-implicit.md](motion-implicit.md) | parallax-motion's implicit values (Flutter's implicit animations): `window.animated(key, target, transition, cx)` and `Implicit<T>`, each Flutter widget as a field, `Phase::Ended` as `onEnd`, the ported tests |
 | [motion-layout-transitions.md](motion-layout-transitions.md) | `.layout(id, transition)` (Reanimated's layout transition presets on patch 0096's bounds, offset in prepaint, why size is not interpolated) and `.animate_size(id, transition)` (Flutter's `AnimatedSize`) |
 | [motion-layout-siblings.md](motion-layout-siblings.md) | `.animated_layout(scope, transition)` on any parent (keyed or positional children), `List::animated_layout`, `AppBar::flexible_title` (Flutter's `FlexibleSpaceBar` title collapse), reduce motion |
@@ -320,7 +301,6 @@ How the code works:
 | [widgets-styling.md](widgets-styling.md) | The styling and motion contract every widget follows: root `Styled`, `<Widget>Part` × `State` styles (`StyleSheet`), the theme sheet (`theme.styles`), `<Widget>Motion` overrides, slots, layering order, how to write a widget to it |
 | [widgets-parts.md](widgets-parts.md) | Shared parts a look can add (ink, press morph, thumb, track, floating label, ring, arrow, pill, `Stroke`, `SideBorders`): tokens in `Theme::parts`, part names, which are wired |
 | [widgets-calendar.md](widgets-calendar.md) | `Calendar`: values, bounds and matchers, the WAI-ARIA grid keys, screen-reader grid with full-date names, parts and page motion, the day slot, parity |
-| [widgets-calendar-parity.md](widgets-calendar-parity.md) | `Calendar` against gpui-kit, Flutter and React Aria, feature by feature |
 | [widgets-date-picker.md](widgets-date-picker.md) | `DatePicker`: committed value vs the calendar's draft, date and time (granularity), popover or bottom sheet by a table, clear, presets, typed entry, bounds, screen readers, parts and motion, parity |
 | [widgets-time-field.md](widgets-time-field.md) | `TimeField` and `DateField`: segmented entry, the key table (React Aria's page/home/end), spin button segments, touch keyboard, parts, parity |
 | [widgets-time-dial.md](widgets-time-dial.md) | `TimeDial` (Flutter's M3 time picker dial: tap and drag maths, 24-hour inner ring, five-minute tap rounding, hour then minutes, toggles and AM/PM, keys, slider node), parts, parity |
@@ -341,11 +321,9 @@ How the code works:
 | [widgets-menu.md](widgets-menu.md) | `DropdownMenu` and `ContextMenu`: items as data (check, radio, separator, label, submenu, shortcut hint), WAI-ARIA menu keys, type-ahead, RTL, screen-reader roles |
 | [widgets-menu-preview.md](widgets-menu-preview.md) | `ContextMenu`'s lifted preview on a long press (iOS Haptic Touch): `PreviewOn`, `.preview`, `MenuPreviewTokens`, blur and dim, menu placement (Flutter's `CupertinoContextMenu`) |
 | [widgets-dialog.md](widgets-dialog.md) | `Modals`, `Dialog`: modal and alert dialogs and sheets, focus in/trapped/returned, close reasons, platform back, the scrolling body, sizes, safe area and keyboard, parts and motion |
-| [widgets-dialog-parity.md](widgets-dialog-parity.md) | How `Dialog` compares with gpui-kit, Flutter, Radix / React Aria and React Native's sheets; what is deferred |
 | [widgets-sheet.md](widgets-sheet.md) | Bottom sheets: detents (fraction, height, fit content), Flutter's drag, snap and scroll hand-off, undimmed detents, keyboard modes, the adjustable grabber, parity with UIKit and gorhom |
 | [widgets-glass.md](widgets-glass.md) | Glass behaviours a look turns on (`GlassTokens`): glow from the press point, `GlassGroup` merging, morph out of the trigger, a sheet's material per detent, the scroll edge's blur mask, the indicator's stretch by velocity |
 | [widgets-lists.md](widgets-lists.md) | `List`, `ListSection`, `ListRow` (plain, grouped, inset-grouped; slots, accessories, separators), swipe actions (touch arena, full swipe, context menu), `VirtualList` (sections, sticky headers, selection, listbox keys) |
-| [widgets-lists-parity.md](widgets-lists-parity.md) | Lists, rows and swipe actions against gpui-kit, Flutter, React Aria and React Native: each feature present or deferred, with why |
 | [widgets-scroll-view.md](widgets-scroll-view.md) | `ScrollView`: keyboard scrolling, pull to refresh (`RefreshState`, Material and Cupertino rules per target), the screen reader's Refresh button |
 | [widgets-scrollbar.md](widgets-scrollbar.md) | `Scrollbar`: track and thumb from gpui-kit, show mode by pointer type, on scroll views, lists, menus and text areas |
 | [widgets-card-avatar.md](widgets-card-avatar.md) | `Card` (slots, pressable as one button) and `Avatar` / `AvatarGroup` (image, initials, status, "+N") |

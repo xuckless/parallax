@@ -2,7 +2,7 @@
 
 How Activity callbacks reach GPUI's existing lifecycle hooks in [`parallax-android`](../crates/android/src/lib.rs). The
 surface and GPU device loss: [android-surface.md](android-surface.md). The backend around it: [android.md](android.md). Rules: [AGENTS.md](../AGENTS.md)
-(Explicit state, Tests). Why upstream already has these hooks: [gap audit](audits/gap-audit.md) (Lifecycle API).
+(Explicit state, Tests).
 
 ## The path
 

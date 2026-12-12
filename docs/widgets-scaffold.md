@@ -35,7 +35,7 @@ bar, bottom without a bottom bar, the sides always (Flutter's `removeTopPadding`
 visual viewport) takes the bottom: the bottom bar is left out and the body ends above the keyboard (a fixed body is
 resized; a scrolling one pads its scroll by the keyboard, which is what the text field's reveal, patch 0111, expects).
 A focused field reveals itself above the keyboard. A finger tap on the inert background (nothing under it took focus)
-blurs the focused input, so the keyboard goes away (the ROADMAP's tap outside to dismiss on touch; Flutter's
+blurs the focused input, so the keyboard goes away (tap outside to dismiss on touch; Flutter's
 `EditableText` does so only in a mobile browser, not in a native mobile app).
 
 ## The body

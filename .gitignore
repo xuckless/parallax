@@ -4,3 +4,8 @@
 /.claude/worktrees
 /drafts
 __pycache__/
+# Plans, research and evidence stay on the owner's machine (docs/rules/writing-docs.md). Put new ones in /drafts.
+/research
+/research.md
+/ROADMAP.md
+/handover.md

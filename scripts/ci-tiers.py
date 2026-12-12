@@ -216,7 +216,7 @@ ESSENTIAL = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "essentia
 NONE = []
 # (name, paths, (event, ref), expected outputs; `plugins` as names). One row per path class and per full ref.
 TESTS = [
-    ("docs only", ["docs/ci.md", "ROADMAP.md"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=[])),
+    ("docs only", ["docs/ci.md", "CHANGELOG.md"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=[])),
     ("guide demos and docs-gen are docs", ["guide/demos/src/lib.rs", "site/docs-gen/src/main.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=[])),
     ("site pages and the gallery preview are docs", ["site/home/src/parallax/site.tsx", "scripts/gallery-preview.sh"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=[])),
     ("crate readme is docs", ["crates/widgets/README.md"], PR, dict(core=False, essentials=False, docs=True, devices=NONE)),

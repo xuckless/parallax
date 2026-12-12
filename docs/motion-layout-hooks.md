@@ -2,7 +2,7 @@
 
 Three small fork patches give [parallax-motion](../crates/motion/) what GPUI lacks for layout transitions,
 shared-element (hero) transitions and zooms. Everything else those need is upstream GPUI already. Rows:
-[patch-list-motion.md](patch-list-motion.md). Gate: [gate-7.md](gate-7.md).
+[patch-list-motion.md](patch-list-motion.md).
 
 ## Bounds history (0096)
 

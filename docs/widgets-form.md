@@ -1,6 +1,6 @@
 # Form and FormRow: labelled rows that fit their width
 
-ROADMAP Tier 2, #4. [layout/form.rs](../crates/widgets/src/layout/form.rs) in parallax-widgets: labelled rows that
+[layout/form.rs](../crates/widgets/src/layout/form.rs) in parallax-widgets: labelled rows that
 lay themselves out for the width the form is given. App code never branches on width.
 
 ```rust

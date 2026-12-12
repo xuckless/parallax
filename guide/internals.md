@@ -12,7 +12,7 @@ GPUI fork and its patches, each backend, the gesture and physics ports from Flut
 | [docs/platform-feel.md](../docs/platform-feel.md) | the per-platform behaviour table |
 | [docs/credits.md](../docs/credits.md) | what is ported from Flutter and other projects |
 | [AGENTS.md](../AGENTS.md) | the rules for contributors and agents |
-| [ROADMAP.md](../ROADMAP.md) | the plan and its gates |
+| [docs/known-gaps.md](../docs/known-gaps.md) | what is open on purpose |
 
 Up: [Guide](README.md).
 

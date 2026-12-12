@@ -1,6 +1,6 @@
 # Android backend
 
-[`parallax-android`](../crates/android/src/lib.rs) runs GPUI on Android (started as Phase 1's skeleton in 0.1.1). Rules: [AGENTS.md](../AGENTS.md) (Android glue, Android threading, Renderer). Background: [android-spike.md](android-spike.md).
+[`parallax-android`](../crates/android/src/lib.rs) runs GPUI on Android (started as Phase 1's skeleton in 0.1.1). Rules: [AGENTS.md](../AGENTS.md) (Android glue, Android threading, Renderer).
 
 ## How it fits together
 

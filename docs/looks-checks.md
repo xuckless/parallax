@@ -1,6 +1,6 @@
 # Gate 10 screenshot checks
 
-How Parallax checks a look against its OS (Gate 10, [ROADMAP.md](../ROADMAP.md) Phase 10): examples/widgets'
+How Parallax checks a look against its OS (Gate 10, still open): examples/widgets'
 **Gallery** ([gallery.rs](../examples/widgets/src/gallery.rs): every widget in its static states, nothing focused)
 is shot by the rows of [gallery.json](../examples/widgets/a11y/gallery.json) (`shots`: steps ending in a `shot`;
 `crops`: the widget ids measured) and measured per widget with [shot-diff](shot-diff.md). Reference renders come

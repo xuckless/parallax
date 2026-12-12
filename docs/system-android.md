@@ -59,7 +59,6 @@ image-picker, which ship no Android tests). Host: `cargo test -p parallax-system
 
 Device: `scripts/widgets-checks.sh --app system android` runs the table's `android` rows
 ([system-checks.md](system-checks.md)) after pushing `picked.txt` and `picked.png` to Download.
-Results per API level: [gate-9.md](gate-9.md).
 
 ---
 *Last updated: 2026-12-04 · Audited for Parallax 0.9.x*

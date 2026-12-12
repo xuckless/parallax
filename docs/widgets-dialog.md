@@ -60,11 +60,6 @@ close button is `<id>-close` ("Close"). The newest modal dialog is marked modal 
 |---|---|---|
 | `Scrim`, `Surface`, `Grabber`, `Header`, `Title`, `Description`, `CloseButton`, `Body`, `Footer` | `Open` until it starts closing; `Pressed` while a bottom sheet is dragged | `enter`, `exit` (`motion.dialog`, else `motion.open`, `motion.close`), `snap` (`motion.sheet`) |
 
-## Parity
-
-Against gpui-kit, Flutter, Radix / React Aria and React Native, with what is deferred:
-[widgets-dialog-parity.md](widgets-dialog-parity.md).
-
 ## Tests
 
 `cargo test -p parallax-widgets dialog`: gpui-base's rows ([tests.rs](../crates/widgets/src/dialog/tests.rs)), one row

@@ -67,7 +67,7 @@ foreground: the whole SVG in the centre 72dp of the 108dp layer). `[app.icon]` (
 | Android NDK | `ANDROID_NDK_HOME`, else the only directory in `$ANDROID_HOME/ndk/` | `sdkmanager "ndk;27.1.12297006"` |
 | Java 17+ (a JRE is enough) | `$JAVA_HOME/bin/java`, else `java` on `PATH` | Install one; Gradle fetches JDK 17 to compile |
 | Rust targets | `rustup` | `rustup target add <rust target>` |
-| A device or emulator | `adb devices` | Start one; emulator flags in [android-spike.md](android-spike.md) |
+| A device or emulator | `adb devices` | Start one ([getting-started-android.md](getting-started-android.md)) |
 
 The first run downloads Gradle, AGP and JDK 17 to `~/.gradle`. AGP installs a missing `platforms;android-<target_sdk>`
 or build-tools once its licenses are accepted (`sdkmanager --licenses`).

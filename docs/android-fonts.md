@@ -1,7 +1,7 @@
 # Android fonts
 
-fontdb finds no fonts on Android and cosmic-text has an empty Android fallback table
-([audit](audits/android-fonts.md)), so [`parallax-android`](../crates/android/src/lib.rs) reads the system font list
+fontdb finds no fonts on Android and cosmic-text has an empty Android fallback table, so
+[`parallax-android`](../crates/android/src/lib.rs) reads the system font list
 itself. Rules: [AGENTS.md](../AGENTS.md) (Decisions: Android fonts). Backend overview: [android.md](android.md).
 
 ## How fonts are found

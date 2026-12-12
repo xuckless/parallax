@@ -1,7 +1,6 @@
 # Widget checks (Gate 8)
 
-Gate 8: every widget works by keyboard, touch, mouse and screen reader on every target ([ROADMAP.md](../ROADMAP.md),
-Phase 8). One table, [examples/widgets/a11y/expected.json](../examples/widgets/a11y/expected.json), drives two runs
+Gate 8: every widget works by keyboard, touch, mouse and screen reader on every target. One table, [examples/widgets/a11y/expected.json](../examples/widgets/a11y/expected.json), drives two runs
 of [examples/widgets](examples-widgets.md):
 
 - **Host** ([checks.rs](../examples/widgets/src/checks.rs), `cargo test -p widgets`): GPUI's test platform plays
@@ -42,7 +41,6 @@ else its rows fail with "add a ROLES row"; a value no run has shown yet is liste
 ## Per target
 
 Commands, flags, what each target compares and skips, CI rows: [widgets-checks-targets.md](widgets-checks-targets.md).
-Results: [widgets-checks-results.md](widgets-checks-results.md).
 
 ## Not automated
 

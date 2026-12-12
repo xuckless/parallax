@@ -1,8 +1,7 @@
 # Known flaky CI jobs
 
 CI failures that were runner, emulator or timing trouble rather than a product or check bug, kept so a rerun is a
-decision with evidence, not a habit. A widget-check row that flakes goes in
-[widgets-checks-results.md](widgets-checks-results.md#flakiness) instead. Owner rule (2026-12-03): an obviously flaky
+decision with evidence, not a habit. Owner rule (2026-12-03): an obviously flaky
 test does not hold a release; it is fixed or taken out in a later pass. Add a row per new flake (job, symptom, the runs
 it failed and passed in, follow-up); delete it once its follow-up lands.
 
@@ -24,7 +23,7 @@ Rows that fail every run because of a product bug found by the check, released o
 
 | Since | Check | Bug | Runs | Follow-up |
 |---|---|---|---|---|
-| 2026-12-05 | `essentials android`: `sheet/touch/detents: the close button closes`, `combobox/touch/tap the field, type, tap an option` | with the soft keyboard up inside a sheet, the app's main thread stalls 20–25 s on the CI emulator's software GPU, so the check sees no node ([widgets-checks-results.md](widgets-checks-results.md)); both pass on a GPU emulator | 48343002962 (0.7.0), 48424994225 (0.7.1) | skipped under `--ci` since 0.8.0 ([widgets_checks.py](../scripts/widgets_checks.py) `CI_ROWS`, red in 13 of 18 runs); find the stall, then delete both |
+| 2026-12-05 | `essentials android`: `sheet/touch/detents: the close button closes`, `combobox/touch/tap the field, type, tap an option` | with the soft keyboard up inside a sheet, the app's main thread stalls 20–25 s on the CI emulator's software GPU, so the check sees no node; both pass on a GPU emulator | 48343002962 (0.7.0), 48424994225 (0.7.1) | skipped under `--ci` since 0.8.0 ([widgets_checks.py](../scripts/widgets_checks.py) `CI_ROWS`, red in 13 of 18 runs); find the stall, then delete both |
 
 The Windows accent row (2026-12-09) was the check counting ClearType's blue text fringe as the old accent;
 [system-colors-windows-check.sh](../scripts/system-colors-windows-check.sh) now ignores it.
@@ -38,7 +37,7 @@ the check went. Each row keeps the evidence that led to it.
 |---|---|---|---|
 | 2026-12-09 | `parallax-3d web`: the "20 or more a second" floor of `3D frames keep pace with GPUI's frames` ([3d-web-check.mjs](../scripts/3d-web-check.mjs)); the pacing half (3D within 2 of GPUI's count) stays | on SwiftShader's CPU WebGPU GPUI and the 3D both draw 11–21 frames a second, equal every second, so the floor measured the runner's CPU; the WebGL2 leg of the same job holds 30–35 | failed 47313239660 (cafba7c9), 47314678555 (90cd2a7f), 47324167347 (0.6.1), 48231165081 (WebGPU 11–16 frames a second, 3D equal to GPUI's each second); passed 47308963683 |
 | 2026-12-09 | `presets android`: the whole CI job, examples/widgets' Gallery on the emulator against the Compose reference app, light and dark ([looks-checks.py](../scripts/looks-checks.py) `android --runs 3 --ref compose`); the job held nothing else, so it and its `tier looks` entry went. The script's Android and Compose rows stay for local runs ([looks-checks.md](looks-checks.md)) | it failed before measuring anything: our Gallery's first tab did not settle within 30 s of a fresh launch on the CI emulator | 48231165081 (`RuntimeError: ours: no tab-gallery after launch`, looks-checks.py `shoot`) |
-| 2026-12-09 | `system windows`: `share/os/the share window closed without a target answers dismissed (ShareCanceled)` ([expected.json](../plugins/system/example/checks/expected.json)), and its `share` window locator in [widgets_checks.py](../scripts/widgets_checks.py). The other OSes' share rows stay | the status stays `system: ready`, expected `system: share dismissed`: the runner sends no `ShareCanceled` and the window-activated fallback never fires ([system-windows.md](system-windows.md)); first seen in [gate-9.md](gate-9.md). Closing the share window stays an owner check | 47222251838, 47272891848 (v0.6.0), 47298457287, 47314678555, 47324167347 (0.6.1), 48231165081 |
+| 2026-12-09 | `system windows`: `share/os/the share window closed without a target answers dismissed (ShareCanceled)` ([expected.json](../plugins/system/example/checks/expected.json)), and its `share` window locator in [widgets_checks.py](../scripts/widgets_checks.py). The other OSes' share rows stay | the status stays `system: ready`, expected `system: share dismissed`: the runner sends no `ShareCanceled` and the window-activated fallback never fires ([system-windows.md](system-windows.md)). Closing the share window stays an owner check | 47222251838, 47272891848 (v0.6.0), 47298457287, 47314678555, 47324167347 (0.6.1), 48231165081 |
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.9.x*

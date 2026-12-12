@@ -7,7 +7,7 @@ its input the [`TextField`](widgets-text-field.md). Both sit on gpui-base's cont
 the overlay layer ([widgets-overlays.md](widgets-overlays.md)); the shared list is
 [select_list.rs](../crates/widgets/src/select_list.rs). Ports: gpui-kit's component select, combobox and searchable
 list, React Aria's selection and combobox rules ([ledgers](../third_party/gpui-kit/PORTED.md),
-[React Aria](../third_party/react-aria/PORTED.md)). Feature parity: [widgets-select-parity.md](widgets-select-parity.md).
+[React Aria](../third_party/react-aria/PORTED.md)).
 
 ```rust
 let items = vec![SelectItem::new("Nairobi").group("Africa").description("Kenya"), SelectItem::new("Tokyo").value("tyo")];

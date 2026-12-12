@@ -1,8 +1,9 @@
 # Workflow: changes, waves, releases, machines
 
-Up: [AGENTS.md](../../AGENTS.md) · See also: [CI](../ci.md), [releasing](../releasing.md), [roadmap](../../ROADMAP.md), [code style](code-style.md)
+Up: [AGENTS.md](../../AGENTS.md) · See also: [CI](../ci.md), [releasing](../releasing.md), [known gaps](../known-gaps.md), [code style](code-style.md)
 
-- Work from `ROADMAP.md`. Tick a box only when its work is merged and verified. A phase ends only when its gate passes.
+- The plan is the owner's, in `drafts/ROADMAP.md` (git-ignored, like all plans, research and evidence; older ones are in
+  `drafts/archive/`). Tick a box only when its work is merged and verified. A phase ends only when its gate passes.
 - Before finishing a change: `cargo fmt --all`, `cargo clippy --workspace --all-targets`, `cargo test --workspace`.
 - New targets get a CI row ([ci.md](../ci.md)) in the same change.
 - Commits: one concern each, imperative subject line.

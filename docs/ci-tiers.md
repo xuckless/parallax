@@ -11,7 +11,7 @@ runs when its tier is on. Jobs per tier: [ci.md](ci.md).
 | plugin:`<name>` | the plugin's directories (a `PLUGINS` row) | that plugin's `plugin` row and device jobs; 3d's and the inlays' also `plugin-builds` |
 | plugin-builds | none of its own: the cascade | `plugins-windows-build`, `plugins-apple-build`: the compile jobs those two rows share |
 | looks | `refapps/`, `scripts/looks-checks*` | the `looks-*` device jobs (the reference apps' builds, [refapps.md](refapps.md)), judged by `tier looks`; every full run adds them, no cascade does |
-| docs | `docs/`, every other `*.md` (ROADMAP, AGENTS, CHANGELOG, READMEs, ledgers), `scripts/ci-docs-check.py`, `guide/`, `skills/`, `site/docs-gen/`, `site/web/`, `scripts/docs-site.sh`, `scripts/gallery-preview.sh` | only `docs`: links, index, lean limit, and the docs site job (which every change runs) |
+| docs | `docs/`, every other `*.md` (AGENTS, CHANGELOG, READMEs, ledgers), `scripts/ci-docs-check.py`, `guide/`, `skills/`, `site/docs-gen/`, `site/web/`, `scripts/docs-site.sh`, `scripts/gallery-preview.sh` | only `docs`: links, index, lean limit, and the docs site job (which every change runs) |
 
 **Cascade** (`CASCADE`): a core change runs core, essentials and every plugin; an essentials change runs essentials and
 every plugin; a plugin change runs that plugin; a docs-only change runs docs alone. Every change runs the docs check:

@@ -4,7 +4,7 @@ Patch [0053](../patches/0053-wayland-native-view-subsurface.patch): the app's `w
 its hole cut by the wgpu renderer ([native-view.md](native-view.md)). Ported from Chromium's
 `wayland_subsurface.cc` and `wayland_frame_manager.cc` ([third_party/chromium/PORTED.md](../third_party/chromium/PORTED.md))
 into gpui_platform_linux's new `wayland/window/native_view.rs`; `window.rs` holds the hooks. X11 and XWayland: no native views.
-What was measured (setups, alpha mode, cost): [native-view-wayland-results.md](native-view-wayland-results.md).
+What was measured: [native-view-gate.md](native-view-gate.md).
 
 ## Using it
 

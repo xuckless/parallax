@@ -590,7 +590,7 @@ mod tests {
         let meta_all = META.iter().fold(0, |all, (bit, _)| all | bit);
         let cases: Vec<Row> = vec![
             (
-                // Gboard's text-editing panel with Select on (docs/gate-1.md, known limit 5): Shift down with meta
+                // Gboard's text-editing panel with Select on (docs/android-keys.md): Shift down with meta
                 // state 0, which the responder releases at once (a synthesized up), then arrows with META_SHIFT_ON
                 // and no Shift key held. Unhandled (no shift-left binding), Java's InputConnectionAdaptor
                 // extends the selection, as Flutter's testSendKeyEvent_shiftLeftKeyStartsSelectionLeft.

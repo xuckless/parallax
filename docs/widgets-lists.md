@@ -3,7 +3,7 @@
 [`list.rs`](../crates/widgets/src/list.rs) draws short lists (settings screens), [`virtual_list.rs`](../crates/widgets/src/virtual_list.rs)
 long ones; both build their rows from [`ListRow`](../crates/widgets/src/list.rs). Scrolling and pull to refresh:
 [widgets-scroll-view.md](widgets-scroll-view.md). Cards and avatars: [widgets-card-avatar.md](widgets-card-avatar.md).
-Styling contract: [widgets-styling.md](widgets-styling.md). Feature parity: [widgets-lists-parity.md](widgets-lists-parity.md).
+Styling contract: [widgets-styling.md](widgets-styling.md).
 
 ```rust
 List::new("settings").list_style(ListStyle::InsetGrouped).section(

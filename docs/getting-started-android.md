@@ -14,7 +14,7 @@ Reference: [cli.md](cli.md); how the backend works: [android.md](android.md).
 | SDK licences | `sdkmanager --licenses`, so Gradle may fetch the platform and build tools |
 | An emulator or a device | below |
 
-An emulator (x86_64 image, GL first on emulators, [android-spike.md](android-spike.md)):
+An emulator (x86_64 image, started with `-gpu host` (`swiftshader_indirect` crashes the emulator)):
 
 ```sh
 sdkmanager "system-images;android-35;google_apis;x86_64" "emulator"

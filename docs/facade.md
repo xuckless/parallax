@@ -3,7 +3,7 @@
 Apps and plugins depend on **one crate, `parallax`** ([crates/parallax](../crates/parallax/src/lib.rs)), and never
 name `parallax-gpui*` or a crate behind the facade. One `parallax` version pins a tested set: the GPUI fork, widgets,
 motion, the platform tables and the backends. Why, and what stays stable within a line:
-[ROADMAP, Releases and the API rule](../ROADMAP.md#releases-and-the-api-rule).
+[api-stability.md](api-stability.md).
 
 ```toml
 [dependencies]

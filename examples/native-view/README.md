@@ -29,8 +29,7 @@ cargo parallax run windows -- --view webview2   # Windows: everything after -- g
 ```
 
 `--view webview2` needs the WebView2 Runtime (part of Windows 10 and 11). How it works and how CI checks it:
-[docs/native-view-webview2.md](../../docs/native-view-webview2.md). The owner's look-by-eye check at 125 % on GNOME:
-[CHECK.md](CHECK.md).
+[docs/native-view-webview2.md](../../docs/native-view-webview2.md).
 
 ## Credits
 

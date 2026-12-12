@@ -89,7 +89,7 @@ Android and the web start the same view with `parallax::android_app!` and from `
 - **For AI agents:** [SKILL.md](skills/parallax/SKILL.md), [llms.txt](guide/llms.txt)
 - **API:** [docs.rs/parallax](https://docs.rs/parallax), [api/](api/) snapshots
 - [Install and first app](guide/install.md), [Make a widget](guide/make-a-widget.md), [Inlays](guide/inlays.md), [Motion](guide/motion.md), [Moving to 0.9](docs/migrations/0.9.md)
-- [Changelog](CHANGELOG.md), [Roadmap](ROADMAP.md), [Internals](docs/README.md), [Contributing rules](AGENTS.md)
+- [Changelog](CHANGELOG.md), [Known gaps](docs/known-gaps.md), [Internals](docs/README.md), [Contributing rules](AGENTS.md)
 
 ## Status
 

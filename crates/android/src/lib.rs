@@ -288,7 +288,7 @@ pub fn launch_args() -> Result<Vec<String>, Error> {
 }
 
 /// Android's share sheet for `text`: Flutter's `PlatformPlugin.share` (an `ACTION_SEND` chooser of plain text) on the
-/// newest Activity, as the text field toolbar's Share does (docs/widgets-text-parity.md). Nothing happens before an
+/// newest Activity, as the text field toolbar's Share does. Nothing happens before an
 /// Activity has a window. Call it on the main thread.
 #[cfg(target_os = "android")]
 pub fn share_text(text: &str) -> Result<(), Error> {

@@ -2,7 +2,7 @@
 
 parallax-platform's [system_colors.rs](../crates/platform/src/system_colors.rs) gives an app the OS's live colours as
 one neutral snapshot, so a look can follow the user's accent, light/dark and contrast settings. Additive (Tier A);
-no GPUI patch. Looks build on it ([ROADMAP.md](../ROADMAP.md), Phase 10); the light/dark switch alone stays
+no GPUI patch. Looks build on it ([looks.md](looks.md)); the light/dark switch alone stays
 `Theme::sync_system_appearance` ([widgets-theme.md](widgets-theme.md)).
 
 | Call | What it does | Port source |

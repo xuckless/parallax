@@ -55,7 +55,7 @@ which ends theirs. One on a `ViewOnly` view is the view's.
 ## Limits
 
 - Run on touch hardware once: the owner's Sidecar check (Wave 13). Its fixes (one id per finger, cancels where the
-  finger was) still owe a Sidecar re-check ([gate-4.md](gate-4.md)), prepared fresh on the owner's Mac when run.
+  finger was) still owe a Sidecar re-check, prepared fresh on the owner's Mac when run.
 - `NSScreen.touchCapabilities` says `.multiTouch` for every display while a Sidecar touch iPad is connected, so it
   can't tell which screen takes touch; GPUI reads the device per event instead.
 - No force (direct `NSTouch` has none) or predicted position; coalesced touches (`coalescedTouchesForTouch:`) are

@@ -5,7 +5,7 @@ hands it to AccessKit's adapters, all Parallax fork crates ([accesskit-fork-crat
 `accesskit_unix` 0.24 on `accesskit_atspi_common` 0.21 on Linux (X11 and Wayland), `accesskit_macos` 0.27 on macOS
 and `accesskit_windows` 0.35 on Windows (AccessKit 0.25's line, patch 0000-accesskit-0.25).
 Last full audit: Wave 17 (Zed `ec7624f`), with [a11y-checks.md](a11y-checks.md)'s dumps; native views:
-[desktop-a11y-native-views.md](desktop-a11y-native-views.md). Gate: [gate-6.md](gate-6.md).
+[desktop-a11y-native-views.md](desktop-a11y-native-views.md).
 
 ## Per OS
 

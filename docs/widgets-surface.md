@@ -3,7 +3,7 @@
 A card, sheet or popover on the page paints the theme's own `surface`, exactly as before. Put one inside another (a
 card in a card, a sheet over a card) and it steps a tone further, and the controls, lines and muted text inside resolve
 their colours against the tier they sit on, so a field in a nested card is never grey on the same grey. Code:
-[surface.rs](../crates/widgets/src/surface.rs). ROADMAP Tier 2, item 9.
+[surface.rs](../crates/widgets/src/surface.rs).
 
 ## The tier is a value passed down
 

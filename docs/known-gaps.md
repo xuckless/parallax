@@ -1,6 +1,6 @@
 # Known gaps
 
-What the finished phases ([ROADMAP.md](../ROADMAP.md), Done) left open on purpose: deferred work, upstream behaviour
+What is open on purpose: deferred work, upstream behaviour
 Parallax keeps, and checks that need hardware. Fix one, then delete its line in the same change. Checks the owner
 runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
 
@@ -35,6 +35,8 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
   [android-emoji.md](android-emoji.md#cost), built only if a real device shows it matters.
 - Emulator GL renders RGB 565 (wgpu-hal `choose_config` without sRGB), so dark colours band on emulators only.
 - Rust unit tests still missing for the key-code table, surface state machine, editing-state bridge and fonts.xml parser.
+- With the soft keyboard up inside a sheet, the main thread stalls 20 to 25 s on an emulator without a GPU (CI's); fine
+  with one. Why is open ([known-flaky.md](known-flaky.md)).
 
 ## Desktop and web
 
@@ -44,6 +46,11 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
 - hello on the web draws no CJK: no CJK font is embedded, and `gpui_platform` builds `WebPlatform` with emoji-only
   canvas fallback.
 - Patch 0010's `discardMarkedText` on macOS is unchecked with a real Japanese IME.
+
+## OS looks
+
+- No look has passed its screenshot comparison in full; each look's doc lists its measured gaps ([looks.md](looks.md)).
+  Windows 11 against WinUI 3 was never measured.
 
 ## Hardware
 

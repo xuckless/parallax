@@ -1,6 +1,6 @@
 # Desktop touch traces (Gate 3)
 
-Gate 3 ([ROADMAP.md](../ROADMAP.md), Phase 3) asks that touches injected on Windows (`InjectSyntheticPointerInput`)
+The rule (Gate 3): touches injected on Windows (`InjectSyntheticPointerInput`)
 and Linux (Weston's headless test protocol; X11 through translation tables), and on macOS later, replay to the same
 gestures and scroll outcomes as the phone and browser traces ([traces.md](traces.md)). This page is the fixture
 contract those harnesses write to; the replay side is already in place. Windows has its harness:

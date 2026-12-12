@@ -42,8 +42,8 @@ first menu joins the app menu (macOS's rule), the others replace or join UIKit's
 
 Rows with `"backends": ["idb"]` in the [check table](../plugins/system/example/checks/expected.json) run with
 `scripts/widgets-checks.sh --app system --device <simulator> ios` ([system-checks.md](system-checks.md)).
-The share sheet, colour picker and photo picker are remote views that idb's dump does not show; their runs are
-recorded by hand in [gate-9.md](gate-9.md), the photo pick after `xcrun simctl addmedia <udid> <image>`.
+The share sheet, colour picker and photo picker are remote views that idb's dump does not show; they are
+checked by hand, the photo pick after `xcrun simctl addmedia <udid> <image>`.
 
 ---
 *Last updated: 2026-12-04 · Audited for Parallax 0.9.x*

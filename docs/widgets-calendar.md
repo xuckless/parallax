@@ -63,10 +63,6 @@ tones by priority (`DayTone::colors`): picked end `primary`, in range `accent`, 
 `CalendarMotion::page` (`theme.motion.open`): a new month, page of years or view fades in. Slot: `Calendar::day(|cell:
 DayCell, …| …)` draws a day's content (marks, prices); the cell keeps its hit area, keys, name and tone.
 
-## Parity
-
-Feature by feature against gpui-kit, Flutter and React Aria: [widgets-calendar-parity.md](widgets-calendar-parity.md).
-
 Tests: `cargo test -p parallax-widgets -- calendar` (gpui-base's rows, keys, bounds, ranges, RTL, a11y, styling).
 
 ---

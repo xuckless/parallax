@@ -58,7 +58,7 @@ alpha: [a-z]+`.
 
 | Target | Command | Checks |
 |---|---|---|
-| Linux (Wayland) | `cargo run -p native-view -- [--animate] [--clipped] [--resize]` | [native-view-wayland-checks.md](native-view-wayland-checks.md), owner's look: [CHECK.md](../examples/native-view/CHECK.md) |
+| Linux (Wayland) | `cargo run -p native-view -- [--animate] [--clipped] [--resize]` | [native-view-wayland-checks.md](native-view-wayland-checks.md) |
 | Windows | `cargo run -p native-view [-- --view webview2]` (needs the WebView2 runtime) | [native-view-windows.md](native-view-windows.md#checks) |
 | macOS | `cargo run -p native-view` | [native-view-apple-checks.md](native-view-apple-checks.md) |
 | iOS | a bare .app, as [apple-native-view-checks.sh](../scripts/apple-native-view-checks.sh) builds it | [native-view-apple-checks.md](native-view-apple-checks.md) |

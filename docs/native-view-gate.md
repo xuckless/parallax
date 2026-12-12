@@ -9,7 +9,7 @@ frames/s M` line. Measured 2026-11-28 on the patches 0047–0072.
 
 | Target | Proof | 0 GPUI frames/s (view) | In step, no gap | Input | Alpha logged | Scales, seams |
 |---|---|---|---|---|---|---|
-| Wayland, NVIDIA (owner's GNOME 50, RTX 5060) | [results](native-view-wayland-results.md), headless mutter on the NVIDIA client | 0 (page 60 and 120) | 8 of 8 moving shots | view-relative, div its own | `PreMultiplied` | 1, 1.25: none |
+| Wayland, NVIDIA (owner's GNOME 50, RTX 5060) | headless mutter on the NVIDIA client | 0 (page 60 and 120) | 8 of 8 moving shots | view-relative, div its own | `PreMultiplied` | 1, 1.25: none |
 | Wayland, Mesa | [wayland-native-view-checks.sh](../scripts/wayland-native-view-checks.sh) both modes (34/34 host GL, 36/36 `--mesa-compositor`); CI `linux-touch` | 0 (60) | 8 of 8; clipped, crop, resize rows | view-relative, div its own | `PreMultiplied` | 1, 1.25: one physical pixel of GPUI past each edge |
 | Windows (CI WARP) | [windows-native-view-checks.sh](../scripts/windows-native-view-checks.sh), CI `windows-touch` (run 46139825583) | 0, 0 copies (58–64) | 0 gap shots of 100 sliding, at 100 and 125 %; one surface copy per GPUI frame (595, 616) | move, wheel, click at 200 150 in the view; cover its own | `Premultiplied` | 100, 125 %: no seams |
 | Windows, WebView2 (`--view webview2`) | the same script | 0 (64) | still and after input: no gap | move, click, wheel, key reach the page | as above | 100, 125 % |
@@ -33,7 +33,6 @@ not failed; the `SurfaceControl` path is in step, [hosting](native-view-android-
 - macOS: record the example on screen (`screencapture -v`) while moving and resizing the window, then run
   [apple-native-view-frames.py](../scripts/apple-native-view-frames.py) on it ([checks](native-view-apple-checks.md)).
 - iPad: the example on the owner's iPad (the simulator passes).
-- Wayland at 125 % on the real desktop ([owner-fractional-scale-check.py](../scripts/owner-fractional-scale-check.py)).
 - WebGPU: a short headed look in Chromium with Vulkan on NVIDIA (the fallback should log and draw WebGL2).
 - WebView2 on a real Windows machine: its popups and a lost GPU device (`on_composition_device_changed`).
 

@@ -1,6 +1,6 @@
 # parallax-motion
 
-[`parallax-motion`](../crates/motion) is Parallax's motion library (gate: [gate-7.md](gate-7.md)),
+[`parallax-motion`](../crates/motion) is Parallax's motion library,
 re-exported by the `parallax` facade. It is built on GPUI's own animation pieces, never beside them: GPUI's
 `SpringConfig` is its only spring, patch 0012's Flutter simulations its friction and bounce, `App::reduce_motion` (set
 from the OS by patches 0039–0043) its reduce-motion switch, and `Window::request_animation_frame` its frame clock, as

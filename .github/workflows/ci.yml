@@ -1,5 +1,5 @@
 # Tiered CI (docs/ci-tiers.md): the `changes` job reads the changed paths and picks the tiers that run. Core (the GPUI
-# fork, platform, backends, accessibility): six builds, one per target, no feature variants (ROADMAP Phase 0), the Java
+# fork, platform, backends, accessibility): six builds, one per target, no feature variants, the Java
 # tests, the patch tests (GPUI's own tests on the patched fork crate), Linux and Windows touch injection (Gate 3), an
 # Android emulator smoke test of examples/hello, and Gate 5: every example on every target through `cargo parallax`
 # from a clean checkout. Essentials (motion and widgets): the six builds, the API checks, and the motion idle and widget

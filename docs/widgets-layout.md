@@ -1,6 +1,6 @@
 # Layout containers: spacing the container owns
 
-ROADMAP Tier 2, #3. Leaf widgets have no outer margin; the container they sit in owns every gap, in
+Leaf widgets have no outer margin; the container they sit in owns every gap, in
 [`Space`](widgets-space.md) steps. All in [layout/](../crates/widgets/src/layout/), on GPUI's flexbox.
 
 ```rust

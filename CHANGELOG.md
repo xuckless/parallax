@@ -3,7 +3,7 @@
 All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-motion`,
 `parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, from 0.4.1 the plugin `parallax-native-ui`, from 0.6.0 the plugin `parallax-presets`, from 0.6.1 the plugin `parallax-3d`, from 0.8.0 the plugin `parallax-style`, from 0.7.0 `parallax-icons`, and from 0.9.0 `parallax-inlay`, the `parallax-inlay-*` plugins and `parallax-inlay-code-generator`; from 0.9.0 `parallax-native-ui` is `parallax-system` and `parallax-presets` is `parallax-looks`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
-[ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
+[api-stability.md](docs/api-stability.md).
 
 ## [Unreleased]
 
@@ -2425,7 +2425,7 @@ Still built on the GPUI fork `parallax-gpui*` 0.3.14-parallax.7 (no patch change
 ## [0.1.4] - 2026-11-26 — Gate 1
 
 Wave 10: **Gate 1 passes**: Android text input, mouse, autofill and locales, checked with Gboard on API 28, 33 and 35
-emulators ([docs/gate-1.md](docs/gate-1.md); no real-device testing yet). Built on `gpui-pre` 0.3.14 plus Parallax's
+emulators ([docs/gate-1.md](https://github.com/xuckless/parallax/blob/v0.8.0/docs/gate-1.md); no real-device testing yet). Built on `gpui-pre` 0.3.14 plus Parallax's
 patches, published as the GPUI fork `parallax-gpui*` 0.3.14-parallax.7. Checked by unit, JVM and patch tests and an
 API 35 emulator smoke test in CI.
 

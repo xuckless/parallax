@@ -2,10 +2,13 @@
 
 Up: [AGENTS.md](../../AGENTS.md) · See also: [docs index](../README.md), [how a guide page is written](../../guide/README.md#how-a-page-is-written), [docs site](../docs-site.md)
 
-`docs/` explains how Parallax's code works. `AGENTS.md` and `docs/rules/` hold the rules, `ROADMAP.md` the plan; docs link
-to them, never repeat them.
+`docs/` explains how Parallax's code works. `AGENTS.md` and `docs/rules/` hold the rules; docs link to them, never
+repeat them.
 
 - **One topic per file, lean.** Aim under 80 lines. Split a file before it grows past that.
+- **Only what is true now.** Plans, research, audits, spikes and check results go into `drafts/` (git-ignored), not the
+  repo: they go stale and mislead. What is still open goes in [known-gaps.md](../known-gaps.md), what shipped in the
+  [changelog](../../CHANGELOG.md).
 - **What agents load stays small.** `AGENTS.md` and [SKILL.md](../../skills/parallax/SKILL.md) hold only what every task
   needs and link to notes; each note links up to its parent and across to its neighbours. New detail goes into a note.
   [ci-docs-check.py](../../scripts/ci-docs-check.py) holds their length limits (`LEAN`).

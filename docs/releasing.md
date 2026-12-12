@@ -1,7 +1,6 @@
 # Releasing
 
 How a release goes out, in order. The rules it follows (when to release, what breaks a line, `release/0.N`):
-[ROADMAP, Releases and the API rule](../ROADMAP.md#releases-and-the-api-rule) and
 [api-stability.md](api-stability.md). Every crate moves in lockstep: one version for the facade, the inner crates
 and `cargo-parallax`.
 
@@ -26,8 +25,7 @@ Checks and verdicts: [api-checks.md](api-checks.md).
    docs' header (`LINE` in [page.rs](../site/docs-gen/src/page.rs)) and the guide's and skill's `"0.N"` snippets.
 3. **Docs**: a `CHANGELOG.md` entry (Added, Changed, Fixed; a breaking line adds Migration); for a new line, a
    migration guide `docs/migrations/0.N.md` from [migration-template.md](migration-template.md) and a row in
-   [compatibility.md](compatibility.md); `NOTICE` and every `third_party/*/PORTED.md` current; the gate doc, if the
-   release closes a gate.
+   [compatibility.md](compatibility.md); `NOTICE` and every `third_party/*/PORTED.md` current.
    Every doc's footer: audit `docs/` and `skills/` against the code, then
    `scripts/docs-stamp.sh <version>` (it sets the audited version and stamps any doc without a footer).
 4. **Fork crates first**, when the fork version changed: `scripts/publish-fork.sh --dry-run`, then
@@ -49,7 +47,7 @@ Checks and verdicts: [api-checks.md](api-checks.md).
 7. **Fresh install**, headless, outside the repo: `cargo install cargo-parallax --version 0.N.x`, then make
    [new-app.md](new-app.md)'s app and a `cargo parallax new --plugin` crate, build each for the host and
    `cargo check --target wasm32-unknown-unknown`, and check the lock file has no path dependency. Record it in the
-   gate doc or the CHANGELOG entry.
+   CHANGELOG entry.
 
 Never publish from a dirty tree, and never put session links in tags, release notes or commits.
 

@@ -1,8 +1,7 @@
 # Web lifecycle and keyboard inset
 
 How the web reports GPUI's app lifecycle and the on-screen keyboard: [patch 0035](../patches/0035-web-lifecycle-and-keyboard-inset.patch).
-Upstream gpui_platform_web had neither: `on_app_lifecycle` was the trait's no-op and `WindowInsets::ime` was always zero
-([gap audit](audits/gap-audit.md)).
+Upstream gpui_platform_web had neither: `on_app_lifecycle` was the trait's no-op and `WindowInsets::ime` was always zero.
 
 ## Lifecycle
 

@@ -1,8 +1,7 @@
 # Motion curves and tweens
 
 `parallax-motion`'s [`curves`](../crates/motion/src/curves.rs) module is Flutter 3.50.1's `curves.dart`, `tween.dart`
-and `tween_sequence.dart`, ported near-verbatim (ledger: [PORTED.md](../third_party/flutter/PORTED.md)). Gate:
-[gate-7.md](gate-7.md).
+and `tween_sequence.dart`, ported near-verbatim (ledger: [PORTED.md](../third_party/flutter/PORTED.md)).
 
 ## Curves
 

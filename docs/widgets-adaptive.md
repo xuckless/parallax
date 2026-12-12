@@ -1,7 +1,7 @@
 # Size classes and adaptive overlays
 
 [adaptive.rs](../crates/widgets/src/adaptive.rs) in parallax-widgets: how much room a layout has, and where a
-select's, combobox's or dropdown menu's list opens. ROADMAP, layout and app-shell buildout, Tier 1 (SizeClass, #10).
+select's, combobox's or dropdown menu's list opens.
 
 ## SizeClass
 

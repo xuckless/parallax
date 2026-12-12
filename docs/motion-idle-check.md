@@ -1,6 +1,6 @@
 # Motion: the no-idle-frames check
 
-Gate 7 ([gate-7.md](gate-7.md)): "the motion demo runs on every target with no frames while idle".
+The rule it checks: the motion demo runs on every target with no frames while idle.
 [motion-idle-check.sh](../scripts/motion-idle-check.sh) `<target> [args]` runs [examples/motion](examples-motion.md),
 whose window opens playing an animation, and passes only when the demo's idle meter logs
 `motion: idle frames 0 over 2000 ms` after it settled, and `motion: idle window starts, F frames so far` shows F > 1

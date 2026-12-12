@@ -49,7 +49,7 @@ Follow one link, then the links in it. Every rule file links up to here and acro
 | touch inlays, islands or native views | [inlays](docs/inlay.md), [native islands](docs/native-islands.md), [web islands](docs/web-islands.md), [native views](docs/native-view.md) |
 | write a plugin | [plugins](docs/plugins.md) → [API stability](docs/api-stability.md) |
 | write docs, a guide page or the skill | [writing docs](docs/rules/writing-docs.md) → [docs site](docs/docs-site.md) |
-| plan, run a wave, release | [workflow](docs/rules/workflow.md) → [ROADMAP](ROADMAP.md), [releasing](docs/releasing.md), [CI](docs/ci.md) |
+| plan, run a wave, release | [workflow](docs/rules/workflow.md) → [releasing](docs/releasing.md), [CI](docs/ci.md) |
 | know what is still open | [known gaps](docs/known-gaps.md), [flaky checks](docs/known-flaky.md) |
 | anything else | [docs index](docs/README.md) |
 

@@ -63,7 +63,7 @@ its selection display shows the empty cursor view; the oracle table covers the a
 ([ios-text-input.md](ios-text-input.md)). The gestures were checked in hello on the iPhone 17 Pro and iPad Pro
 11-inch simulators (iOS 26.5) with idb: double tap, handle drag, Copy then Paste, the loupe, a tap on a button
 outside the field (also with hello's `character_index_for_point` made to clamp). With hello's caret and highlight
-recoloured red, screenshots show one caret and one highlight (before the fix, UIKit's blue caret sat on hello's). A real iPad run is the owner's ([gate-4.md](gate-4.md), owner checks).
+recoloured red, screenshots show one caret and one highlight (before the fix, UIKit's blue caret sat on hello's). A real iPad run is the owner's (not run yet).
 
 ## Not done
 

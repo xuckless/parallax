@@ -64,7 +64,7 @@ its own, the host's rustup and cargo mounted; `--pid=host --network=host --usern
 label=disable` on SELinux hosts. Its `/tmp` is its own, with a `/tmp/.X11-unix` made in it: Xwayland's lock and socket
 stay in the container, and the shared network namespace makes it skip every display the desktop holds (their abstract
 sockets are taken). CI:
-the `system-*` jobs ([ci-tiers.md](ci-tiers.md#plugins)). Results: [gate-9.md](gate-9.md).
+the `system-*` jobs ([ci-tiers.md](ci-tiers.md#plugins)).
 
 ---
 *Last updated: 2026-12-09 · Audited for Parallax 0.9.x*

@@ -5,7 +5,7 @@ GPUI Kit ([longbridge/gpui-kit](https://github.com/longbridge/gpui-kit)) is Apac
 credits GPUI Kit in its README (Apache-2.0, like GPUI, so no extra file). Every file that ports or adapts GPUI Kit code gets one row, with what it left out (AGENTS.md
 porting rules 3, 4 and 10 apply as for Flutter). Pinned commit: `85c05bf6d977d38383e5b2a919a0abb1429f39d0`, the one that cut gpui-pre 0.3.14.
 
-Widgets (`parallax-widgets`, ROADMAP Phase 8) port `crates/base` (`gpui-base` 0.12.0) at pinned commit
+Widgets (`parallax-widgets`) port `crates/base` (`gpui-base` 0.12.0) at pinned commit
 `57db94a3eaa74709237dfb37c61e764759b1906e`, built on gpui-pre 0.3.15 like our fork. Their rows name that commit. When
 gpui-kit moves, diff each row's file between the pinned commit and the new one and port the fixes.
 

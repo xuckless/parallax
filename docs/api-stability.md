@@ -1,7 +1,7 @@
 # API stability
 
-What apps and plugins can rely on from 0.4.0, the first line under the API rule (owner decision 2026-12-02, rule in
-[ROADMAP.md](../ROADMAP.md#releases-and-the-api-rule); why: `drafts/plans/w20-api-stability.md`, owner-only).
+What apps and plugins can rely on from 0.4.0, the first line under the API rule (owner decision 2026-12-02;
+[GPUI and release decisions](rules/decisions-gpui.md)).
 Versions per line: [compatibility.md](compatibility.md). Plugins: [plugins.md](plugins.md).
 
 ## One crate, two tiers

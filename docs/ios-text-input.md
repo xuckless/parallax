@@ -6,7 +6,6 @@ Patch [0028](../patches/0028-ios-text-input-flutter-oracle.patch) adds the table
 [0030](../patches/0030-ios-keyboard-type-secure-entry.patch), [0036](../patches/0036-ios-edit-actions.patch) and
 [0037](../patches/0037-ios-text-content-type.patch) port Flutter's fixes for the rows that failed. Selection UI:
 [ios-text-selection.md](ios-text-selection.md).
-Which cases are in scope: [oracle-inventory-text.md](audits/oracle-inventory-text.md#ios-phase-4).
 
 ## How the table runs
 

@@ -5,7 +5,7 @@ TalkBack, Switch Access and uiautomator read a Parallax app through AccessKit's 
 ([ledger](../third_party/accesskit/PORTED.md)). GPUI builds the AccessKit tree
 ([upstream `window/a11y.rs`](../upstream/gpui/src/window/a11y.rs)); the adapter turns it into virtual
 `AccessibilityNodeInfo`s under `ParallaxSurfaceView`. Checks and TalkBack's state today:
-[android-a11y-checks.md](android-a11y-checks.md), Flutter's oracle rows: [android-a11y-oracle.md](android-a11y-oracle.md). Rules: [AGENTS.md](../AGENTS.md); gate: [gate-6.md](gate-6.md).
+[android-a11y-checks.md](android-a11y-checks.md), Flutter's oracle rows: [android-a11y-oracle.md](android-a11y-oracle.md). Rules: [AGENTS.md](../AGENTS.md).
 
 ## How it fits together
 

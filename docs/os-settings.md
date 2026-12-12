@@ -8,7 +8,7 @@ and `App::reduce_transparency`; [0040](../patches/0040-apple-accessibility-displ
 (Windows), [0043](../patches/0043-web-accessibility-display.patch) (web) and
 [parallax-android](../crates/android/src/accessibility.rs)
 fill it per backend; the React Native code they port is ledgered in
-[third_party/react-native/PORTED.md](../third_party/react-native/PORTED.md). [Motion](motion.md) reads them, and so will the OS style presets' materials ([ROADMAP.md](../ROADMAP.md), Phase 10).
+[third_party/react-native/PORTED.md](../third_party/react-native/PORTED.md). [Motion](motion.md) reads them, and so do the OS looks' materials ([looks.md](looks.md)).
 
 ## The API
 

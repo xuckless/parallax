@@ -5,7 +5,6 @@ multi-line text area with `multi_line(min_rows, max_rows, submit)`. It runs GPUI
 composition, UTF-16 ranges), Flutter's per-platform keys ([widgets-text-keys.md](widgets-text-keys.md)), undo
 history and selection gestures and overlay ([text-selection.md](text-selection.md); iOS keeps UIKit's,
 [ios-text-selection.md](ios-text-selection.md)), and a screen reader's reading and editing ([a11y-core.md](a11y-core.md)).
-How it compares with Flutter, the native fields, gpui-kit and React Aria: [widgets-text-parity.md](widgets-text-parity.md).
 
 ```rust
 use parallax::widgets::text_field::{Chord, TextField, TextFieldEvent, TextFieldPart};

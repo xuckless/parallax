@@ -1,6 +1,6 @@
 # Touch traces: record and replay
 
-Gate 2 ([ROADMAP.md](../ROADMAP.md), Phase 2) asks that the same gestures recorded on the Android emulator, a browser
+The rule (Gate 2): the same gestures recorded on the Android emulator, a browser
 and the iOS simulator replay to the same gestures and scroll everywhere ([AGENTS.md](../AGENTS.md), Decisions
 "Gesture parity"). Three parts: hello's trace pad records, [record-traces.sh](../scripts/record-traces.sh) drives
 each platform, [trace_replay.rs](../crates/platform/tests/trace_replay.rs) replays.

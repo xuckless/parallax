@@ -36,8 +36,8 @@ never returned and `am start -W` gave up (2026-11-26).
 ## Limits
 
 - Killed with `SIGKILL`, it cannot restore the device settings it changed.
-- One emulator image in CI (API 35, `google_apis`, Pixel 7 profile). The API 28/33/35 Gboard matrix of
-  [Gate 1](gate-1.md) stays a local check.
+- One emulator image in CI (API 35, `google_apis`, Pixel 7 profile). The API 28/33/35 Gboard matrix stays
+  a local check.
 - `input text` sends key events, not IME commits: composition and autocorrect are not covered here
   ([android-text-input.md](android-text-input.md)).
 

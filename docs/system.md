@@ -59,8 +59,7 @@ module `parallax_system`), declared in `[package.metadata.parallax]`. Android:
 
 ## Checks
 
-[system-checks.md](system-checks.md): the example's table on GPUI's test platform and per target. Evidence:
-[gate-9.md](gate-9.md).
+[system-checks.md](system-checks.md): the example's table on GPUI's test platform and per target.
 
 ---
 *Last updated: 2026-12-09 · Audited for Parallax 0.9.x*
