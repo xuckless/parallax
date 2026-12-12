@@ -71,8 +71,8 @@ struct Scene {
     picture: Option<Sample>,
     /// As it is to be shown.
     size: Option<Size<f64>>,
-    /// The last view to join.
-    screen: Option<Screen>,
+    /// The views that show it. The last one has the picture; the one before gets it back.
+    screens: Vec<Screen>,
 }
 
 impl Stage {
@@ -87,16 +87,20 @@ impl Stage {
 
     pub fn join(&self, screen: Screen) {
         let mut scene = self.scene();
-        // Under the lock, so no newer picture is shown before this one.
-        if let Some(picture) = &scene.picture {
-            picture.show(&screen.frames);
-        }
-        scene.screen = Some(screen);
+        scene.screens.push(screen);
+        scene.hand_over();
     }
 
     pub fn leave(&self, screen: &Screen) {
         let mut scene = self.scene();
-        scene.screen.take_if(|shown| shown.frames == screen.frames);
+        let had = scene
+            .screens
+            .pop_if(|last| last.frames == screen.frames)
+            .is_some();
+        match had {
+            true => scene.hand_over(),
+            false => scene.screens.retain(|shown| shown.frames != screen.frames),
+        }
     }
 
     /// The size, when it is another.
@@ -105,7 +109,7 @@ impl Stage {
         let mut scene = self.scene();
         let sized = scene.size != size;
         scene.size = size;
-        if let Some(screen) = &scene.screen {
+        if let Some(screen) = scene.screens.last() {
             picture.show(&screen.frames);
             if sized {
                 screen.wake.try_send(Wake::Place).ok();
@@ -119,6 +123,16 @@ impl Stage {
     fn clear(&self) {
         let mut scene = self.scene();
         (scene.picture, scene.size) = (None, None);
+    }
+}
+
+impl Scene {
+    /// The last view has the picture from here on. Called under the lock, so no newer picture is shown before this one.
+    fn hand_over(&self) {
+        if let Some((picture, screen)) = self.picture.as_ref().zip(self.screens.last()) {
+            picture.show(&screen.frames);
+            screen.wake.try_send(Wake::Place).ok();
+        }
     }
 }
 

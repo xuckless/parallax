@@ -147,11 +147,18 @@ struct Props {
     auto_picture_in_picture: bool,
 }
 
-impl Drop for View {
-    fn drop(&mut self) {
+impl View {
+    /// The player's view before this one gets the picture back.
+    fn let_go(&self) {
         if let Some(player) = self.player.take().upgrade() {
             player.stage.leave(&self.screen);
         }
+    }
+}
+
+impl Drop for View {
+    fn drop(&mut self) {
+        self.let_go();
     }
 }
 
@@ -181,12 +188,9 @@ impl RustInlay for View {
         if mask & 1 == 0 {
             return;
         }
-        let next = peers.get::<Player>(self.props.borrow().player);
-        let to = next.as_ref().map(Rc::downgrade).unwrap_or_default();
-        if let Some(last) = self.player.replace(to).upgrade() {
-            last.stage.leave(&self.screen);
-        }
-        if let Some(next) = next {
+        self.let_go();
+        if let Some(next) = peers.get::<Player>(self.props.borrow().player) {
+            self.player.replace(Rc::downgrade(&next));
             next.stage.join(self.screen.clone());
         }
     }
@@ -195,16 +199,16 @@ impl RustInlay for View {
         log::warn!("inlay-video: Wayland has no picture in picture for an app's own video");
     }
 
+    /// Far: it goes to the pool, and its next inlay sends all of its props.
     fn sight(&self, sight: Sight) {
         self.shown.sight(sight);
+        if sight == Sight::Far {
+            self.let_go();
+        }
     }
 
     fn renew(&self) {
         self.shown.renew();
-        // The next inlay may show the same player, whose props it then doesn't hear.
-        if let Some(player) = self.player.borrow().upgrade() {
-            player.stage.join(self.screen.clone());
-        }
     }
 
     fn place(&self, room: Size<Pixels>) -> Bounds<Pixels> {
