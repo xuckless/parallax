@@ -1,12 +1,14 @@
-//! An inlay's life: the web islands' table (site/docs-gen/assets/islands.js `STEPS`) with the view coming from a pool.
-//! Pure: the element says what it sees, `step` says what happens.
+//! The life of a view that exists only while someone can see it: the web islands' table (site/docs-gen/assets/islands.js
+//! `STEPS`), shared by the inlays (an OS view in a Parallax app, parallax-inlay) and the native islands (a Parallax
+//! window in an OS app, [`crate::island`]). Pure: the owner says what it sees, `step` says what happens. Hidden: for
+//! Parallax's own crates.
 
-use parallax::gpui::{Bounds, Pixels, px};
+use gpui::{Bounds, Pixels, px};
 
-/// How far outside the visible part an inlay's view is made ready (the islands' `margin`).
+/// How far outside the visible part a view is made ready (the web islands' `margin`).
 pub const MARGIN: Pixels = px(120.);
 
-/// Where an inlay is against the part of the window that can be seen. The discriminants are the wire's.
+/// Where a view is against the part of the window that can be seen. The discriminants are the inlays' wire's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sight {
     Far = 0,
@@ -16,7 +18,7 @@ pub enum Sight {
 
 impl Sight {
     pub fn of(bounds: Bounds<Pixels>, seen: Bounds<Pixels>) -> Self {
-        // Inclusive of an empty inlay (an intrinsic size not measured yet), which `intersects` would never report.
+        // Inclusive of an empty view (an intrinsic size not measured yet), which `intersects` would never report.
         let within = |seen: Bounds<Pixels>| {
             bounds.left() <= seen.right()
                 && bounds.right() >= seen.left()
@@ -46,9 +48,9 @@ pub enum Phase {
 pub enum Event {
     /// In sight, or within [`MARGIN`] of it.
     Near,
-    /// Out of sight, and the kind is pooled.
+    /// Out of sight, for an owner that gives its view back at once (a pooled inlay).
     Far,
-    /// Out of sight the longest, past the kind's cap.
+    /// Out of sight the longest, past the owner's cap.
     Evict,
     Drawn,
     Broke,
@@ -59,11 +61,11 @@ pub enum Event {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     None,
-    /// Take a view from the pool, or make one.
+    /// Make a view, or take one from a pool.
     Mount,
     /// Give the view back.
     Release,
-    /// Destroy the view: no inlay can show it again.
+    /// Destroy the view: nothing can show it again.
     Discard,
     /// Drop the poster.
     Unveil,
