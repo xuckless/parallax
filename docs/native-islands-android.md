@@ -17,6 +17,13 @@ implementation '<app.id>:<crate name>:<app.version>'            // the app modul
 
 The host needs `minSdk` 28 or more, Kotlin 2.1 or newer (the AAR is built with 2.2.10), and an `app.id` unlike its own
 `namespace`. Debug and release builds replace each other in the repository. Compose is always among the dependencies.
+Its manifest sets, as [the example's](../examples/native-islands/hosts/android/app/src/main/AndroidManifest.xml):
+
+| Where | What | Without it |
+|---|---|---|
+| `<application>` | `android:enableOnBackInvokedCallback="true"` (the host's own back code then goes through `OnBackInvokedDispatcher` or androidx's) | Android 13 to 15: back leaves the page while an island has a sheet open |
+| `<activity>` | `configChanges`, the example's list | A rotation recreates the Activity, and its islands start anew |
+| `<activity>` | `android:supportsPictureInPicture="true"` | An island's video has no picture in picture |
 
 ## What assumed GPUI owns the app
 
@@ -39,6 +46,7 @@ The host needs `minSdk` 28 or more, Kotlin 2.1 or newer (the AAR is built with 2
   out of sight gets no vsync, since a texture nobody draws takes no frames and GPUI would wait for it on the main thread.
 - **Insets**: the island hears only the part of a bar or the keyboard that covers it.
 - **Back** goes to the island while it handles it (an open sheet), without the predictive preview.
+- **A view removed from the page** counts as out of sight, so the cap can close it; `closeIsland()` ends it.
 - `ISLAND_ONLY` asks the parents not to intercept. The page's scroll wins otherwise, after its own slop.
 
 ## Limits
@@ -46,7 +54,6 @@ The host needs `minSdk` 28 or more, Kotlin 2.1 or newer (the AAR is built with 2
 - A Compose page is one view to `ParallaxNativeIslandView`: an island clipped away inside it (not scrolled out of the
   window) still counts as in sight.
 - Native views that need a surface of their own under GPUI's are refused, with a line in the log; the others work.
-- An Activity the system recreates starts its islands anew: list `configChanges` as the example's manifest does.
 - Before Android 13 back reaches an island only as a key, while it has the focus.
 - The host's own fragments must not clear the framework `FragmentManager`.
 
