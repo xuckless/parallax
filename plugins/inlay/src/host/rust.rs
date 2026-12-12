@@ -89,6 +89,8 @@ impl Host {
                 }
                 inlay.renew();
             }
+            // The Rust kinds (pages, videos, maps) fill their place: the window's colour is enough for them.
+            6 => drop(u32::take(from)?),
             _ => return None,
         }
         Some(())

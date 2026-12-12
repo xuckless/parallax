@@ -7,7 +7,9 @@ use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
-use parallax::gpui::{App, Global, NativeView, Pixels, Size, Window, WindowId};
+use parallax::gpui::{
+    App, Global, Hsla, NativeView, Pixels, Size, Window, WindowId, transparent_black,
+};
 
 use crate::Error;
 use crate::group::Group;
@@ -93,6 +95,8 @@ pub(crate) struct OsView {
     /// The props it shows, a `K`: the next inlay to hold it sends only what differs.
     pub shows: Option<Box<dyn Any>>,
     pub sight: Sight,
+    /// What it paints behind itself; transparent in a new view.
+    pub background: Hsla,
 }
 
 impl Engine {
@@ -235,6 +239,7 @@ impl Engine {
             view,
             shows: None,
             sight: Sight::Far,
+            background: transparent_black(),
         })
     }
 

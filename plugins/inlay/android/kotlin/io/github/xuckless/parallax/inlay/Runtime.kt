@@ -68,6 +68,9 @@ abstract class InlayView(context: Context) : InlayObject(context) {
 
     internal val compose: ComposeInlay? get() = view as? ComposeInlay
 
+    /** The colour of what the app shows behind it, for whatever the view leaves see-through; transparent is none. */
+    open fun setBackground(color: Int) = view.setBackgroundColor(color)
+
     /** The size, in device pixels, the view wants with its present props. Synchronous, and it may emit nothing. */
     open fun measure(limit: Constraint): Size {
         fun spec(limit: Int?) =
@@ -202,6 +205,10 @@ internal class Host(private val engine: Long, private val application: Context) 
                         inlays.remove(id)
                         destroyed += id
                         if (inlay is InlayView) inlay.end() else inlay.disconnect()
+                    }
+                    6 -> {
+                        val color = from.color()
+                        (inlay as? InlayView)?.setBackground(color)
                     }
                     else -> throw IllegalArgumentException("op $code")
                 }
