@@ -277,6 +277,8 @@ struct Engine {
     started: Instant,
     /// The clipboard as a page or the app last left it.
     clipboard: String,
+    /// [`pasting`] is setting the pages' clipboard: not a page's copy.
+    putting: bool,
     copied: async_channel::Sender<String>,
 }
 
@@ -404,6 +406,7 @@ fn open(gpu: Option<Gpu>, copied: async_channel::Sender<String>) -> Result<(Ptr,
                 pages: BTreeMap::new(),
                 started: Instant::now(),
                 clipboard: String::new(),
+            putting: false,
                 copied,
             });
         });
@@ -1366,7 +1369,8 @@ unsafe extern "C" fn copied_text(clipboard: Ptr, _: Ptr, _: Ptr) {
         }
     };
     engine(|engine| {
-        if !copied.is_empty() && engine.clipboard != copied {
+        // Also the text it copied last: another app's may have taken its place since.
+        if !copied.is_empty() && !engine.putting {
             engine.copied.try_send(copied.clone()).ok();
             engine.clipboard = copied;
         }
@@ -1389,7 +1393,9 @@ fn pasting(copied: &str) {
     unsafe {
         let content = (api.wpe_clipboard_content_new)();
         (api.wpe_clipboard_content_set_text)(content, c(copied).as_ptr());
+        engine(|engine| engine.putting = true);
         (api.wpe_clipboard_set_content)((api.wpe_display_get_clipboard)(display), content);
+        engine(|engine| engine.putting = false);
         (api.wpe_clipboard_content_unref)(content);
     }
 }
