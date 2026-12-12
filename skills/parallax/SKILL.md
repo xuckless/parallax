@@ -1,18 +1,187 @@
 ---
 name: parallax
-description: Build, theme, animate and ship cross-platform GPUI apps with Parallax, which runs one GPUI app on Android, iOS, the web, macOS, Windows and Linux. Use when a task mentions Parallax, `parallax` or `cargo parallax`, GPUI apps on mobile or the web, `parallax-widgets`, `parallax-motion`, `parallax-looks`, `parallax-system`, OS looks, glass or backdrop materials, HDR, or native OS dialogs and pickers from a GPUI app. Covers the facade crate, the widget library and theme, looks, motion, native UI, the CLI commands and where to look things up.
+description: Build, theme, animate and ship cross-platform GPUI apps with Parallax, which runs one GPUI app on Android, iOS, the web, macOS, Windows and Linux. Use when a task mentions Parallax, `parallax` or `cargo parallax`, GPUI apps on mobile or the web, making or restyling a custom widget, animation, WGSL shaders, glass, HDR, themes or OS looks, putting an OS view (map, video, web page, camera, SwiftUI or Kotlin view) inside a GPUI app (inlays), putting a Parallax view inside a SwiftUI, UIKit, Compose or Android app (native islands) or a website (web islands), or native OS dialogs and pickers. Teaches how to make a widget and an inlay step by step, then covers the rules, the CLI and where to look things up.
 ---
 
 # Parallax
 
-One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.7 (latest 0.7.1). Guide: https://xuckless.github.io/parallax/docs/README.html
+One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.9. Guide:
+https://xuckless.github.io/parallax/docs/README.html
+
+Parallax is a kit for *making* interface, not a box of finished widgets. The ready-made ones are built from the same
+public parts you have. When a design asks for something we don't ship, build it; don't settle for the nearest match.
+
+## Start here: which of the four
+
+Ask in this order and stop at the first yes.
+
+1. **Does a ready-made widget fit?** Use it ([index](#index-what-is-offered)).
+2. **Does it fit but look wrong?** Restyle it: theme, `.metrics(..)`, `.part(..)` ([below](#restyle-ours)).
+3. **Is it the product's own idea?** Make a widget ([below](#make-a-widget)).
+4. **Must it be the operating system's own?** (map, web page, video, camera, pay button, SwiftUI or Kotlin view) Use an
+   inlay, ready-made or your own ([below](#use-an-os-view-inlays)).
+
+Never fork a widget to restyle it, never draw a fake OS control, never use an inlay only for its looks: on Windows,
+Linux and the web our own widget stands in for controls anyway.
+
+## Make a widget
+
+**What it is:** a `#[derive(IntoElement)]` struct holding its data and a callback, with `impl RenderOnce`. The app
+keeps the value; the widget shows it and reports changes.
+
+| Step | Put here | Never here |
+|---|---|---|
+| 1. State | one `enum` per lifecycle, in the app's view, or `window.use_keyed_state(id, cx, init)` for what only the widget cares about | two `bool`s for one thing; state changed while rendering |
+| 2. Shape | `div()` with flex, sizes from the theme | pixel positions copied from a mock-up |
+| 3. Motion | style changes: `.transition(Props::.., Spring::..)` (`parallax-style`), last in the chain. One number: `window.animated(key, target, transition, cx)`. A finger: `Motion<T>` with `track` and `release` | a timer loop; an animation's end deciding what happens |
+| 4. Theme | `cx.theme().colors`, `.radius`, `.size`; `Space::Group.px(window, cx)`; `Text::body(..)` | a hex colour or font size in the widget |
+| 5. Surface | `.bg(..)`; glass `.backdrop(BackdropMaterial::glass())`; your WGSL `.backdrop(CustomMaterial::new(id, fallback))` | a shader without a fallback colour |
+| 6. Input | `.on_click` (mouse, tap, Enter, Space). A hold or drag: `.on_mouse_down`, `_up`, `_up_out` **and** `.on_touch` (a tap reaches the mouse handlers only once the finger leaves) | hover as the only way in |
+| 7. Access | `.role(..)`, `.aria_label(..)`, state (`.aria_toggled`, `.aria_selected`), `.tab_index(0)`, `.focus_visible(..)` | an icon button without a label |
+
+```rust
+use std::rc::Rc;
+use parallax::{gpui::{Role, Toggled}, icons::icon, motion::*, prelude::*, widgets::space::Space};
+use parallax_style::transition::{Props, TransitionExt};
+
+/// One to five stars. The app keeps the value; this shows it and reports a new one.
+#[derive(IntoElement)]
+pub struct Rating { id: ElementId, value: usize, on_change: Rc<dyn Fn(usize, &mut Window, &mut App)> }
+
+impl RenderOnce for Rating {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        div().id(self.id).role(Role::RadioGroup).aria_label("Rating").flex().gap(Space::Tight.px(window, cx))
+            .children((1..=5_usize).map(|star| {
+                let (on, change) = (star <= self.value, self.on_change.clone());
+                div().id(star).flex().items_center().justify_center()
+                    .size(theme.size.min_touch_target).rounded(theme.radius.full)          // theme, not numbers
+                    .text_color(if on { theme.colors.primary } else { theme.colors.muted_foreground })
+                    .child(icon("star"))
+                    .role(Role::RadioButton).aria_label(format!("{star} stars"))           // screen readers
+                    .aria_toggled(if star == self.value { Toggled::True } else { Toggled::False })
+                    .tab_index(0).focus_visible(|s| s.bg(theme.colors.muted))              // keyboard
+                    .on_click(move |_, window, cx| change(star, window, cx))               // mouse, touch, Enter, Space
+                    .scale(if on { 1. } else { 0.85 })                                     // where it should be…
+                    .transition(Props::COLORS | Props::TRANSFORM, Spring::SNAPPY)          // …and how it gets there
+            }))
+    }
+}
+```
+
+Used in a view, which stores the answer:
+
+```rust
+let this = cx.entity();
+Rating { id: "stars".into(), value: self.stars, on_change: Rc::new(move |stars, _, cx|
+    this.update(cx, |this, cx| { this.stars = stars; cx.notify() })) }
+```
+
+**Your own shader.** Register once, keep the id, animate it through its params:
+
+```rust
+let id = cx.register_material_shader("// material prelude 1
+fn material(i: MaterialInput) -> vec4<f32> {
+    let glow = exp(-abs(i.local.x - i.params[1].x) / 18.0);               // a light at params[1].x
+    return vec4<f32>(mix(i.params[0].rgb, vec3<f32>(1.0), glow), 1.0);
+}")?;
+el.backdrop(CustomMaterial::new(id, fallback_colour).param(0, [r, g, b, 1.]).param(1, [x, 0., 0., 0.]))
+```
+
+The input has `local`, `size`, `sdf`, `normal`, `time`, `scale`, `params` (8 vec4s); `backdrop(pos, blur)` reads what is
+behind (then set `.reach(px)`). Where shaders can't run the fallback colour draws
+([material-shaders.md](../../docs/material-shaders.md)).
+
+A complete one with its own state, a timer, a shader, touch, keys and a screen-reader action: the hold-to-delete button
+in [make-a-widget](../../guide/make-a-widget.md). Read it before writing a widget that a finger holds or drags.
+
+**Done when:** it works with a mouse, a finger, the keyboard and a screen reader; in light and dark; with reduce motion
+on; with a long label; and it draws no frames at rest.
+
+## Restyle ours
+
+Every number of a generic widget is a named field with a derived default, so restyle by data:
+
+- **Precedence:** instance (`.metrics(..)`, `.tuning(..)`) over theme (`theme.parts.elastic_switch`, …) over derived.
+- **Change a base** (`SwitchBase { target: 48., ..SwitchBase::DEFAULT }`, then `SwitchMetrics::derive(base)`) to move
+  everything, ends flush and on whole pixels; **set one field** to move one thing.
+- Three structs per widget: base (grid unit, touch target, spring damping), metrics (sizes in px), tuning (springs,
+  stretch, slop). Styled widgets the OS looks dress take `.part(ButtonPart::Surface, |s| ..)` instead.
+- Fields: [hackable-widgets.md](../../docs/hackable-widgets.md); exact names: `api/parallax-widgets.txt`.
+
+## Use an OS view: inlays
+
+**What it is:** a real OS view shown as an element, through a hole cut in GPUI's surface. Props go in, events come out.
+
+```rust
+use parallax_inlay::Inlay;                                        // parallax-inlay = "0.9"
+use parallax_inlay_controls::{Switch, SwitchInlayExt as _};       // each kind's `on_…` methods are in its trait
+
+Inlay::new("wifi", Switch::new(self.wifi))
+    .label("Wi-Fi")                                               // always
+    .background(cx.theme().colors.background)                     // the colour it sits on: its corners are see-through
+    .on_changed(cx.processor(|this, on, _, cx| { this.wifi = on; cx.notify() }))
+```
+
+| Crate | Kinds |
+|---|---|
+| `parallax-inlay-controls` | `Switch`, `Slider`, `Stepper`, `Segmented`, `Button`, `MenuButton`, `DatePicker`, `ColorWell` |
+| `parallax-inlay-chrome` | `TabBar`, `Toolbar`, `FloatingButton` |
+| `parallax-inlay-web`, `-video`, `-camera` | `WebView` of a `WebSession`; `Video`, `VideoControls` of a `Player`; `CameraPreview` of a `Camera` |
+| `parallax-inlay-map`, `-pdf`, `-pay` | `MapView`; `PdfView`; `PayButton` |
+
+- Session-like things are **objects** that outlive their view: `let player = Object::new(Player::new(url), window, cx)?`
+  once, kept in your view; `Inlay::new("v", Video::new(player.clone()))` where it shows; `player.send(..)`, `.update(..)`.
+- Maps, video, pages need a size and a `.poster(..)`; controls size themselves. A scrolling page with many inlays goes
+  in `InlayGroup::new(id, scroller)`.
+- What each OS needs (keys, permissions, merchant ID): the crate's README. Full table per OS:
+  [inlays](../../guide/inlays.md).
+
+### Make your own inlay
+
+An app crate can hold it; no plugin crate needed. Keep this structure ([worked example](../../examples/inlay-wheel/),
+[page](../../guide/make-an-inlay.md)):
+
+| # | File | What |
+|---|---|---|
+| 1 | `inlays/<kind>.toml` | you write: `kind`, `new`, `[props]` in, `[events]` out, `claims` (drag axes it keeps), `apple = "swiftui"` or `true`, `android = true` |
+| 2 | `src/generated.rs`, `apple/Generated.swift`, `android/kotlin/<pkg>/Generated.kt` | `cargo parallax inlays` writes them; commit, never edit |
+| 3 | `apple/<Kind>.swift` | you write: `final class WheelInlay: WheelInlayBase`, SwiftUI `body` or `view` plus `set<Prop>`; call `emit<Event>` |
+| 3 | `android/kotlin/<pkg>/<Kind>Inlay.kt` | you write: `class WheelInlay(context: Context) : WheelInlayBase(context)`, `override val view`, `set<Prop>`, `emit<Event>` |
+| 4 | `src/fallback.rs` | you write: `pub fn wheel(props, label, emit, window, cx) -> Option<AnyElement>`, a Parallax widget for everywhere else |
+| 5 | `src/lib.rs` | `mod fallback; mod generated;`, then `Inlay::new("id", Wheel::new(..)).on_changed(..)` |
+
+Cargo.toml: `[package.metadata.parallax.apple] sources = "apple"`, `[package.metadata.parallax.android] kotlin =
+"android/kotlin"`, `[package.metadata.parallax.inlays] android_package = "com.example.wheel"`. Run with `cargo parallax
+run ios`: plain `cargo run` builds no Swift and shows the fallback. Never block or call GPUI from an OS callback; emit.
+
+## Which way round: native code and Parallax
+
+Ask who owns the app. Don't mix these up:
+
+| The app is | You want | Use |
+|---|---|---|
+| Parallax | an OS view in the page | **inlay** ([inlays](../../guide/inlays.md)) |
+| Parallax | the OS to pop up an alert, menu, file picker, share sheet | **system UI**: `parallax_system::alert(..)` ([system](../../guide/system.md)) |
+| Parallax | a native view object you already hold | `NativeView` ([native-views-guide.md](../../docs/native-views-guide.md)) |
+| Swift, Kotlin | a Parallax view in one of its pages | **native island** ([native-islands](../../guide/native-islands.md)) |
+| a website | a Parallax view in the page | **web island** ([islands](../../guide/islands.md)) |
+
+A native island in three moves (iOS 17, Android API 28; not macOS yet):
+
+1. In a `cdylib` crate: `parallax::islands!({ "counter" => Counter::new });` where
+   `fn new(island: Island, window: &mut Window, cx: &mut Context<Self>) -> Self`. `island.args()` is the host's text,
+   `island.on_message(cx, ..)` hears it, `island.emit(name, json)` answers.
+2. `cargo parallax build ios --library` (a Swift package) or `build android --library` (a Maven repository).
+3. In the app: `ParallaxIsland("counter", args: "3", link: link, onMessage: { name, json in … }) { ProgressView() }
+   .frame(height: 160)`; in Compose the same names.
 
 ## Rules for building an app
 
-1. **Depend on `parallax` only** (`parallax = "0.8"`). Never add `gpui`, `parallax-gpui*`, `parallax-widgets`,
+1. **Depend on `parallax` only** (`parallax = "0.9"`). Never add `gpui`, `parallax-gpui*`, `parallax-widgets`,
    `parallax-motion` or `parallax-platform`. GPUI is `parallax::gpui`; most daily names are in `parallax::prelude`.
-   `parallax-looks` (the OS looks) and the plugins (`parallax-system`, `parallax-3d`) are separate dependencies
-   on the same line. Icons are built in as `parallax::icons`.
+   `parallax-looks` (the OS looks) and the plugins (`parallax-inlay*`, `parallax-system`, `parallax-style`,
+   `parallax-3d`) are separate dependencies on the same line. Icons are built in as `parallax::icons`.
 2. **Use the CLI**: `cargo parallax run [android|ios|web|macos|windows|linux]`, `cargo parallax build <target>`,
    `--release`. No target means this machine's desktop. Config is `parallax.toml` next to `Cargo.toml`.
 3. **Start-up, once**: the quickest app is `fn main() -> Result<(), parallax::Error> { parallax::app("Hello",
@@ -77,20 +246,6 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.7 (l
 9. **Web** needs embedded fonts (`cx.text_system().add_fonts`).
 10. **Do not invent API.** Check the exact public API in `api/*.txt` (repo) or on docs.rs before using a name.
 
-## Hackable generic widgets
-
-The neutral looks are a brand baseline, not a fixed style. The generic slider (`ElasticSlider`) and switch
-(`ElasticSwitch`) expose every number as a named field with a derived default, so restyle by data, never by forking:
-
-- Three structs per widget: a base (grid unit `u`, touch target, golden ratio, spring damping and settle times), the
-  metrics derived from it (sizes in px) and the tuning (springs, stretch, slop).
-  `SwitchMetrics::derive(SwitchBase { target: 48., ..SwitchBase::DEFAULT })` re-derives every size, with ends flush,
-  centred and on whole device pixels.
-- Precedence: instance (`.metrics(..)`, `.tuning(..)`) over theme (`theme.parts.elastic_switch`,
-  `theme.parts.elastic_slider`) over the derived default. Change a base to move everything; set one field to move one.
-- Read [hackable-widgets.md](../../docs/hackable-widgets.md) for the field list; check the exact names in
-  `api/parallax-widgets.txt` before using one.
-
 ## Icons
 
 `parallax-icons` is built in as `parallax::icons`: the whole Lucide set (about 2,200 outline icons by Lucide's names
@@ -103,7 +258,7 @@ name draws nothing and logs a warning. Exact names: `api/parallax-icons.txt`.
 ## From the web: CSS, Tailwind and Framer Motion
 
 GPUI's `Styled` builder is Tailwind's vocabulary (`.flex().gap_4().p_4().rounded_lg().shadow_md()`), and the
-`parallax-style` plugin (own dependency, `parallax-style = "0.8"`) adds the motion half: write end states and they
+`parallax-style` plugin (own dependency, `parallax-style = "0.9"`) adds the motion half: write end states and they
 animate. Imports: `use parallax_style::{aliases::*, choreo::*, layout_id::LayoutIdExt, scroll::*,
 transition::{Props, TransitionExt}, variants::VariantsExt};`, plus `parallax::gpui::StyledTransform` (`.scale`,
 `.translate_y`, …), `parallax::motion::{Spring, Timing}` and `parallax::motion::chain::{Effects, Presence}`. Docs: [plugin-style.md](../../docs/plugin-style.md),
@@ -133,8 +288,8 @@ transition::{Props, TransitionExt}, variants::VariantsExt};`, plus `parallax::gp
 | `dark:` `md:` `data-[state=open]:` | `.dark(cx, \|s\| ..)`, `.at(SizeClass::Medium, window, \|s\| ..)`, `.data(State::Open, &states, \|s\| ..)` |
 | `motion-safe:` / `motion-reduce:` / `prefers-reduced-motion` | `.motion_safe(cx, ..)` / `.motion_reduce(cx, ..)`; chains, transitions and morphs already jump under reduce motion |
 
-Limits: no rotation or skew outside `svg` (`with_transformation`), no blur or filter animation, no gradient
-transitions; `translate`/`scale` are paint-only (hit tests stay at the layout box).
+`.rotate(degrees(12.))`, `.skew_x(..)`, `.scale_xy(..)`, `.transform_origin(..)` work on every element; clicks follow the
+transform, layout doesn't move. Limits: no blur or filter animation, no gradient transitions.
 
 ### Recipes
 
@@ -312,7 +467,9 @@ Use it to judge a widget's pixels and motion, not a screenshot. [widget-harness.
   https://docs.rs/parallax-platform, https://docs.rs/parallax-icons, https://docs.rs/parallax-looks,
   https://docs.rs/parallax-system, https://docs.rs/parallax-3d, https://docs.rs/cargo-parallax
 - Working code: `examples/hello-app` (the ten-line `parallax::app`), `examples/hello` (app with `parallax::run`),
-  `examples/widgets` (every widget), `examples/motion`, `examples/native-view`, `plugins/3d/example`.
+  `examples/widgets` (every widget), `examples/motion`, `examples/inlay-wheel` (an app's own inlay), `examples/island`
+  (Parallax in a SwiftUI and a Compose app), `examples/demo` (a whole product-like app), `plugins/3d/example`.
+- Upgrading from 0.8, old and new names: [migrations/0.9.md](../../docs/migrations/0.9.md).
 - Internals (contributors only): `docs/README.md`; rules: `AGENTS.md`.
 
 ## Index: what is offered
@@ -324,6 +481,11 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | Install, first app | [install](../../guide/install.md) |
 | Facade, three tiers (Core, Essentials, Plugins) | [facade](../../guide/facade.md) |
 | Platforms and CLI commands | [platforms](../../guide/platforms.md) |
+| **Make your own widget** (recipe, a whole example with a shader) | [make-a-widget](../../guide/make-a-widget.md) |
+| **Inlays**: OS views in your app; every ready-made one | [inlays](../../guide/inlays.md) |
+| **Make your own inlay** (spec, Swift, Kotlin, fallback) | [make-an-inlay](../../guide/make-an-inlay.md) |
+| **Which way round?** inlay, system call or island | [which-way-round](../../guide/which-way-round.md) |
+| **Native islands**: Parallax in a Swift or Kotlin app | [native-islands](../../guide/native-islands.md) |
 | Widgets index | [widgets](../../guide/widgets.md) |
 | Buttons | [widgets-buttons](../../guide/widgets-buttons.md) |
 | Switch, Checkbox, Radio | [widgets-toggles](../../guide/widgets-toggles.md) |
@@ -341,7 +503,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | Tabs, SegmentedControl, TabBar, AppBar (`flexible_title`) | [widgets-navigation](../../guide/widgets-navigation.md) |
 | Calendar, DatePicker, TimeField | [widgets-dates](../../guide/widgets-dates.md) |
 | ColorPicker | [widgets-color](../../guide/widgets-color.md) |
-| Hackable generic slider and switch | [widgets-hackable](../../guide/widgets-hackable.md) |
+| Restyle ours: every number a field | [widgets-hackable](../../guide/widgets-hackable.md) |
 | Icons (`parallax::icons`, Lucide) | [icons](../../guide/icons.md) |
 | Web islands in your own HTML site | [islands](../../guide/islands.md) |
 | Theme, tokens, StyleSheet, parts, per-window theme | [theming](../../guide/theming.md) |
@@ -349,7 +511,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | Motion: springs, curves, chains, siblings that move (`animated_layout`), navigator, arrive | [motion](../../guide/motion.md) |
 | Glass and backdrop materials, shape, shadow and light, custom WGSL | [glass](../../guide/glass.md) |
 | HDR windows and images | [hdr](../../guide/hdr.md) |
-| Native OS UI plugin | [system](../../guide/system.md) |
+| System UI: alerts, menus, pickers, share | [system](../../guide/system.md) |
 | 3D plugin (`Viewport3d`) | [3d](../../guide/3d.md) |
 | CSS, Tailwind and Framer Motion ideas (`parallax-style`: transitions, variants, morphs, stagger, keyframes, scroll timelines, Tailwind animations) | [plugin-style](../../docs/plugin-style.md) |
 | Accessibility | [accessibility](../../guide/accessibility.md) |
@@ -364,8 +526,10 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | `parallax-gpui*` (our patched [GPUI](https://github.com/zed-industries/gpui)), `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-web`, `parallax-ext` | Core | the GPUI fork and backends, behind the facade |
 | `cargo-parallax` | Core | the CLI |
 | `parallax-widgets`, `parallax-motion`, `parallax-icons` | Essentials | widgets, layout and theme; motion and navigator; Lucide icons (all via the facade) |
-| `parallax-looks` | Essentials | `Look` and `LOOKS`: themes as data (own dependency) |
-| `parallax-system` | Plugin | `alert`, `action_sheet`, `popup_menu`, `pick_date`, `share`, `pick_files`, `pick_images`, `save_file`, `pick_colour` (own dependency) |
+| `parallax-looks` (was `parallax-presets`) | Essentials | `Look` and `LOOKS`: themes as data (own dependency) |
+| `parallax-inlay` | Plugin | `Inlay`, `Object`, `InlayGroup`: OS views as elements (own dependency) |
+| `parallax-inlay-controls`, `-chrome`, `-web`, `-video`, `-map`, `-camera`, `-pdf`, `-pay` | Plugin | the ready-made inlays (each its own dependency) |
+| `parallax-system` (was `parallax-native-ui`) | Plugin | `alert`, `action_sheet`, `popup_menu`, `pick_date`, `share`, `pick_files`, `pick_images`, `save_file`, `pick_colour` (own dependency) |
 | `parallax-3d` | Plugin | `Viewport3d`: your wgpu renderer in a native-view hole, every target but X11 (own dependency) |
 | `parallax-style` | Plugin | CSS `transition`, Tailwind variants and animations, Framer `layoutId`, stagger, keyframes, scroll timelines (own dependency) |
 

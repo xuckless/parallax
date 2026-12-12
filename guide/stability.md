@@ -2,7 +2,20 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-From 0.4.0 the API rule holds: depend on `parallax` only.
+**In short:** within a release line (0.9.1, 0.9.2, …) an update never breaks your code. Only a new line can, and it
+comes with a page that shows each change before and after.
+
+## The story
+
+Parallax sits on GPUI, which moves fast, and on six systems that each change every year. Pretending nothing will ever
+break would be a lie. Breaking you on a Tuesday would be worse.
+
+So the breaks are collected. They wait for a new line, at most every six to eight weeks, and things with a new name
+keep answering to the old one for a while. You choose the day you move.
+
+## The rule
+
+From 0.4.0 it holds for every app that depends on `parallax` only.
 
 | Tier | What | Promise within a line |
 |---|---|---|
@@ -19,16 +32,16 @@ From 0.4.0 the API rule holds: depend on `parallax` only.
 
 | Line | Rust | Min iOS | Min Android |
 |---|---|---|---|
-| 0.6.x | 1.100.0 | 17 | API 28 |
+| 0.9.x | 1.100.0 | 17 | API 28 |
 
-Upgrading from 0.4: [migration guides](../docs/migrations/). Every release: [CHANGELOG](../CHANGELOG.md).
+Upgrading from 0.8: [old and new names](../docs/migrations/0.9.md); older lines: [migration guides](../docs/migrations/). Every release: [CHANGELOG](../CHANGELOG.md).
 The pinned GPUI fork per line: [docs/compatibility.md](../docs/compatibility.md).
 
-Plugins (`parallax-system` and your own) depend on `parallax = "0.N"` only and keep a table of which plugin
+Plugins (`parallax-inlay`, `parallax-system` and your own) depend on `parallax = "0.N"` only and keep a table of which plugin
 release fits which line: [docs/plugins.md](../docs/plugins.md).
 
 Next: [Internals](internals.md). Up: [The facade](facade.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

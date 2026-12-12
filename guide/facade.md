@@ -2,13 +2,23 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-Apps depend on one crate, `parallax`. Never name `parallax-gpui*` or a crate behind it: one `parallax` version pins
-a tested set.
+**In short:** your app asks for one thing, `parallax`, and gets a set of parts that were tested together. Extras, like
+maps or 3D, are added one by one when you want them.
+
+## The story
+
+Behind Parallax are more than a dozen crates: a drawing engine, one backend per system, widgets, motion. If you had to
+pick a version of each, one bad pairing would cost you an evening.
+
+So there is a front door. `parallax` is a thin crate that opens onto all of it, and one version of it means one set
+that is known to work. Things not every app needs stay outside, so a notes app doesn't carry a camera.
 
 ```toml
 [dependencies]
-parallax = "0.8"
+parallax = "0.9"
 ```
+
+Never name `parallax-gpui*` or a crate behind the door yourself.
 
 ## The three tiers
 
@@ -16,7 +26,7 @@ parallax = "0.8"
 |---|---|---|
 | **Core** | The GPUI fork, the platform backends and tables, extension traits, the facade and the CLI | `parallax`, `parallax-gpui*`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-web`, `parallax-ext`, `cargo-parallax` |
 | **Essentials** | Everyday widgets, motion, icons, and the looks as theme data | `parallax-widgets`, `parallax-motion`, `parallax-icons`, `parallax-looks` |
-| **Plugins** | Features added on the facade; native OS UI and 3D | `parallax-system`, `parallax-3d` |
+| **Plugins** | Features added on the facade: OS views, OS dialogs, 3D, CSS-style motion | `parallax-inlay` and `parallax-inlay-*` ([inlays](inlays.md)), `parallax-system` ([system UI](system.md)), `parallax-3d`, `parallax-style` |
 
 Each crate's exact public API: [docs.rs/parallax](https://docs.rs/parallax), [parallax-widgets](https://docs.rs/parallax-widgets),
 [parallax-motion](https://docs.rs/parallax-motion), [parallax-platform](https://docs.rs/parallax-platform),
@@ -37,7 +47,8 @@ re-export it.
 | `parallax::platform` | target and behaviour tables ([platforms.md](platforms.md)) |
 | `parallax::ext` | extension traits on GPUI elements |
 | `parallax::prelude` | GPUI's prelude, common widgets and theme, `run` |
-| `parallax::run`, `android_main!`, `set_gesture_tuning`, `Error` | entry points |
+| `parallax::app`, `run`, `android_app!`, `android_main!`, `set_gesture_tuning`, `Error` | entry points |
+| `parallax::islands!`, `parallax::island` | your views in a Swift or Kotlin app ([native islands](native-islands.md)) |
 
 ```rust
 use parallax::prelude::*;                 // div(), px(), Button, Theme, ...
@@ -50,5 +61,5 @@ Errors are typed: `parallax::Error` from `run`, one enum per crate, no panics in
 Next: [Widgets](widgets.md), [Stability](stability.md), [Internals](internals.md).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

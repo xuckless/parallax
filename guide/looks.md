@@ -2,11 +2,27 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-A look is a whole [theme](theming.md) as data: colours, type, sizes, glass, parts, motion. `parallax-looks` holds
-the looks; it is a separate dependency, not part of the facade.
+**In short:** a look is a complete [theme](theming.md) someone has already worked out: colours, type, sizes, glass and
+motion in the manner of one system. Pick one and the same widgets wear it.
+
+## The story
+
+A widget is a body, a look is its clothes. The switch that flips, listens to your finger and speaks to a screen reader
+is the same switch everywhere. Whether it is a frosted pill or a flat block is only numbers.
+
+So you don't need one app per system, or a pile of `if android`. You can dress the app like its surroundings, so it
+feels at home there. Or wear the same clothes everywhere, so people know it is yours. Many apps do the second, and
+`Neutral` is a plain start for it.
+
+A look is *drawn by Parallax* in a system's manner. It is not the system's own control. When you need the real one,
+use an [inlay](inlays.md).
+
+## Wear one
+
+`parallax-looks` is a dependency of its own, not part of the facade:
 
 ```toml
-parallax-looks = "0.8"
+parallax-looks = "0.9"
 ```
 
 ```rust
@@ -60,5 +76,5 @@ Reference: [looks](../docs/looks.md), [system colours](../docs/system-colors.md)
 Next: [Glass](glass.md). Up: [Theming](theming.md).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

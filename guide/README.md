@@ -2,16 +2,31 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-Parallax takes [GPUI](https://gpui.rs) to Android, iOS, the web and every desktop: write one app, run it everywhere.
-These pages are short on purpose: mostly code, one line each. Start at [Install](install.md).
+**In short:** Parallax is a kit for making interface. Write one app in Rust on [GPUI](https://gpui.rs), build the
+widgets your product needs, set the operating system's own views into it where they belong, and run it on Android,
+iOS, the web, macOS, Windows and Linux.
 
-| Start | Build | Look and feel |
-|---|---|---|
-| [Install and first app](install.md) | [Widgets](widgets.md) | [Theming](theming.md) |
-| [The facade and its tiers](facade.md) | [Motion](motion.md) | [Looks](looks.md) |
-| [Platforms](platforms.md) | [System UI](system.md), [3D](3d.md) | [Glass](glass.md), [HDR](hdr.md) |
-| [Accessibility](accessibility.md) | [API stability](stability.md) | [Brand](brand.md) |
-| [Internals](internals.md) | [Hackable widgets](widgets-hackable.md), [Icons](icons.md) | [Web islands](islands.md) |
+## Where to go
+
+| You think | Read |
+|---|---|
+| "Let me see it run" | [Install and first app](install.md) |
+| "I want a control nobody has" | [Make your own widget](make-a-widget.md) |
+| "Yours is nearly right" | [Restyle ours](widgets-hackable.md), [Theming](theming.md), [Looks](looks.md) |
+| "Just give me a date picker" | [Widgets](widgets.md), [Icons](icons.md) |
+| "It should move, glow, shine" | [Motion](motion.md), [Glass and shaders](glass.md), [HDR](hdr.md), [3D](3d.md) |
+| "I need a map, a web page, the camera" | [Inlays](inlays.md), [Make your own inlay](make-an-inlay.md) |
+| "I already have a Swift or Kotlin app" | [Native islands](native-islands.md) |
+| "I have a website" | [Web islands](islands.md) |
+| "Inlay, island, system... which?" | [Which way round?](which-way-round.md) |
+| "Alerts, share sheets, file pickers" | [System UI](system.md) |
+| "Will it work for everyone, everywhere?" | [Platforms](platforms.md), [Accessibility](accessibility.md) |
+| "What am I depending on?" | [The facade](facade.md), [API stability](stability.md), [Internals](internals.md) |
+
+## How a page is written
+
+Every feature page goes the same way: **in short**, then **the story** (why it exists, the idea, what it does for the
+people using your app) in plain words, then how to use it with code. The pages of the ready-made widgets skip the story.
 
 ## Live demos (for the docs site)
 
@@ -37,5 +52,5 @@ writes it, then copies [../skills/parallax/SKILL.md](../skills/parallax/SKILL.md
 Next: [Install and first app](install.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

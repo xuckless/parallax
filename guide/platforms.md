@@ -2,7 +2,25 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-One tool, `cargo parallax <verb> <target>`, builds the app crate in the current directory from its `parallax.toml`.
+**In short:** one app, one folder, one command per place it runs. You don't open Xcode or Android Studio to get
+started, and each platform still feels like itself under a finger.
+
+## The story
+
+"Write once, run anywhere" has a bad name, and it earned it. The app ran anywhere and felt at home nowhere: lists that
+stop dead on an iPhone, a back gesture that does nothing on Android.
+
+The feel is in details nobody can name. How far a finger may wander before a tap becomes a scroll. Whether a list
+bounces at its end or stretches. Flutter's team has spent years getting those right for each system, so Parallax took their
+numbers, put them in one table, and looks up the right row before your first line of code runs. You write one list. On
+an iPhone it bounces, on Android it stretches.
+
+The same goes for the boring part. Each system wants its own project, icons, permissions and signing. You describe the
+app once in `parallax.toml` and the tool writes those projects for you.
+
+## Run it
+
+`cargo parallax <verb> <target>` builds the app crate in the current directory.
 
 | Target | Run | Build | Needs | Minimum |
 |---|---|---|---|---|
@@ -19,6 +37,8 @@ Add `--release` to any of them. App arguments go after `--`.
 | Command | Does |
 |---|---|
 | `cargo parallax new --plugin <name>` | a plugin crate with Java, Swift, an example app and CI |
+| `cargo parallax build ios --library`, `build android --library` | your views as a library for a Swift or Kotlin app ([native islands](native-islands.md)) |
+| `cargo parallax inlays` | the Rust, Swift and Kotlin ends of [your own inlays](make-an-inlay.md) |
 | `cargo parallax run ios --simulator <name>` | a simulator; `--device` runs on a phone |
 | `cargo parallax build macos --notarize <profile>` | notarize and staple a Developer ID app |
 
@@ -40,5 +60,5 @@ Tool: [docs.rs/cargo-parallax](https://docs.rs/cargo-parallax). Platform tables:
 Next: [Accessibility](accessibility.md). Up: [Install](install.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

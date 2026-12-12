@@ -2,17 +2,32 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-`parallax-system` is a plugin: one function per piece of OS UI, the same on every OS. Where the OS has no
-version, a Parallax widget stands in.
+**In short:** ask the operating system to do its own things (show an alert, pick a photo, share a link) with one Rust
+call each. The same call works on all six platforms, and you get the answer back.
+
+## The story
+
+Some windows don't belong to your app. When you share a photo, the sheet that slides up knows the person's friends,
+their printers, their notes. Your app never sees any of that, and shouldn't. The same goes for the file picker, which
+can reach files your app has no right to look at until they choose one.
+
+Only the system can draw these, and every system has its own way of asking. Learning six of them to say "delete this?"
+is silly. So there is one function per question. You ask, you wait, you get the answer. Where a system has no such
+thing, a Parallax widget asks instead, so your code never has to check.
+
+People get the sheet they already know and their privacy settings apply. (For an OS view *on your page*, such as a
+map or a switch, you want an [inlay](inlays.md): [Which way round?](which-way-round.md))
+
+## Ask something
 
 ```toml
-parallax = "0.8"
-parallax-system = "0.8"
+parallax = "0.9"
+parallax-system = "0.9"
 ```
 
 ```rust
-parallax::widgets::init(cx);            // and a theme: Theme::neutral(..).set(cx) (widgets-theme.md)
-parallax_system::init(cx);            // after the widgets: the fallbacks draw with them
+parallax::widgets::init(cx);            // and a theme: Theme::neutral(..).set(cx) (theming.md)
+parallax_system::init(cx);              // after the widgets: the fallbacks draw with them
 let answer = alert(window, cx, Alert::new("Delete the file?").message("This cannot be undone.")
     .button(AlertButton::cancel("Cancel")).button(AlertButton::destructive("Delete")));
 cx.spawn(async move |_| if let Ok(Some(1)) = answer.await { /* delete */ }).detach();
@@ -34,17 +49,15 @@ Each call returns a GPUI `Task<Result<_, Error>>` that answers once.
 `Error` is `Busy`, `Unavailable`, `NeedsUserActivation` (web), `NoWindow`, `Invalid` or `Os`. Option structs are
 `#[non_exhaustive]`: build them with `new` and the builders.
 
-## Native views
-
-A browser page, video or map inside a GPUI window: [Native views guide](../docs/native-views-guide.md).
+Until 0.8 this crate was called `parallax-native-ui` ([migrating](../docs/migrations/0.9.md)).
 
 API: [docs.rs/parallax-system](https://docs.rs/parallax-system), [api/parallax-system.txt](../api/parallax-system.txt).
 
 Reference: [docs/system.md](../docs/system.md), [plugins](../docs/plugins.md).
 Write your own: `cargo parallax new --plugin <name>`.
 
-Next: [Platforms](platforms.md). Up: [The facade](facade.md).
+Next: [3D](3d.md). Up: [Which way round?](which-way-round.md).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
