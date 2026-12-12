@@ -3,7 +3,7 @@
 [examples/demo](../examples/demo/) (package `paraphrase`) is a fake X-style social app: the showcase that uses nearly
 every Parallax feature in one product-like app, on every target. Running it and its launch options:
 [its README](../examples/demo/README.md). All data is generated in code and the pictures by a tool in the repo; nothing
-goes over the network.
+goes over the network but Labs's web page and map.
 
 ## Modules
 
@@ -20,7 +20,7 @@ goes over the network.
 | [post.rs](../examples/demo/src/post.rs) | The post row and its detail form: rich text, media grid, quote, poll, link card, action row |
 | [aside.rs](../examples/demo/src/aside.rs) | The right column on wide windows: search, trends, who to follow |
 | [screens/](../examples/demo/src/screens/) | One view per screen, each file's header says what it shows and how; [COVERAGE.md](../examples/demo/COVERAGE.md) lists the Parallax pieces each uses |
-| [video/](../examples/demo/src/video/) | The video player: the OS's own in a `NativeView` per target, the ladder it picks a file from ([ladder.rs](../examples/demo/src/video/ladder.rs)), GPUI's overlays |
+| [video/](../examples/demo/src/video/) | The videos on [parallax-inlay-video](inlay-media.md): one `Player` a clip, which tile shows it, the ladder it picks a file from ([ladder.rs](../examples/demo/src/video/ladder.rs)), GPUI's overlays |
 
 ## Pictures and video
 
@@ -37,14 +37,21 @@ URL (the web; `parallax::run` gives GPUI the browser's fetch), and on Android `a
 draw HDR where the window's surface is ([hdr-images.md](hdr-images.md)).
 
 The video is one clip as an HLS ladder of progressive MP4s (AV1, HEVC and H.264 rungs, `tools/encode-video.sh`), in
-`assets/video/`. Each target plays it with its own player in a `NativeView` cutout: AVPlayer on iOS and macOS,
-MediaPlayer on a `SurfaceControl` on Android (API 29+), a `<video>` on the web; Linux and Windows show the poster. The
-feed plays it muted while half of it shows, one at a time, as X does; the media viewer plays it with sound.
+`assets/video/`. [parallax-inlay-video](inlay-media.md) plays it with the target's own player; where there is none, the
+poster stays. The feed plays it muted while half of it shows, one at a time, as X does; the media viewer takes the same
+player over without a restart, with sound.
+
+## The OS's own views
+
+Switches, sliders and the birthday picker are [inlays](inlay.md), made by one helper, `control` in
+[screens/mod.rs](../examples/demo/src/screens/mod.rs): it sets the colour a control sits on and its label. A page that
+scrolls them is wrapped in `InlayGroup`. Labs's cards in
+[labs/inlays.rs](../examples/demo/src/screens/labs/inlays.rs) show the other kinds, or say why one isn't there.
 
 ## The shell
 
-The window's width picks the frame (`FRAMES` in nav.rs): under 600 px a phone (top bar, bottom tab bar of icons that
-hides on scroll, compose button, account drawer); from 600 px X's 88 px side bar of icons beside a 600 px column;
+The window's width picks the frame (`FRAMES` in nav.rs): under 600 px a phone (top bar, bottom tab bar, compose
+button, account drawer); from 600 px X's 88 px side bar of icons beside a 600 px column;
 from 1020 px the right column (290, 350 from 1100) 30 px off the centre; from 1265 px the side bar's labels (275 px).
 The columns keep X's widths and sit as one group in the middle of the window. Each place keeps its own page stack (`TabStacks`), so
 pushed pages slide with the platform's transition and back works per place (iOS edge swipe, Android predictive
@@ -57,6 +64,11 @@ phone, a swipe from the leading edge) is X's: the person and their counts, a `Na
 bar has no room for, Paraphrase Pro, and an appearance toggle. Desktop: the menus (macOS and Windows natively; on
 Linux in the window's header bar where the app draws one, GNOME's client-side decorations, else a row), and keys (`n` new post, `j`/`k` the feed cursor, `g h`/`g n`/`g m`, `/` or Cmd/Ctrl+K search, `?` the
 shortcuts, Cmd/Ctrl +/−/0 text size); letters never fire while typing in a field.
+
+On iOS and Android the tab bar is the OS's ([parallax-inlay-chrome](inlay.md)), with the same badges. On iOS its glass
+floats over Home's feed and shrinks as the feed scrolls down; on other pages the content ends above it. Android's stays.
+Elsewhere it is Parallax's, which hides as Home scrolls down. The engine draws the OS's bar under dialogs, sheets and
+menus by itself; the shell does it for a page over the whole window (`os_tab_bar` in nav.rs).
 
 ## Frame rate
 
