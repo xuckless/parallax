@@ -7,8 +7,8 @@ use std::rc::Rc;
 
 use parallax::gpui::{
     App, Context, DragAxes, Entity, Global, InteractiveElement as _, IntoElement, MouseButton,
-    NativeViewPointerInput, ParentElement as _, PlatformInput, Render, SharedString, Styled as _,
-    TestAppContext, VisualTestContext, Window, div, px, size,
+    NativeViewInputSupport, NativeViewPointerInput, ParentElement as _, PlatformInput, Render,
+    SharedString, Styled as _, TestAppContext, VisualTestContext, Window, div, px, size,
 };
 
 use crate::{
@@ -364,6 +364,9 @@ pub fn open<'a, const KIND: usize>(
         pointer_input: None,
     });
     let page = window.root(cx).unwrap();
+    // As on Windows and Wayland, whose kinds are Rust too.
+    cx.test_window(window.into())
+        .set_native_view_input_support(NativeViewInputSupport::ForwardedByApp);
     let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
     cx.run_until_parked();
     (page, world, cx)
