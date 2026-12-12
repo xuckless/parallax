@@ -152,10 +152,10 @@ impl inlay::Kind for Camera {
         apple: Some(c"PLXMake_camera"),
         android: Some("io.github.xuckless.parallax.camera.CameraInlay"),
         rust: cfg_select! {
-        target_os = "windows" => { Some(crate::windows::camera) }
-        target_os = "linux" => { Some(crate::linux::camera) }
-        target_family = "wasm" => { Some(crate::web::camera) }
-        _ => { None }
+            target_os = "windows" => { Some(crate::windows::camera) }
+            target_os = "linux" => { Some(crate::linux::camera) }
+            target_family = "wasm" => { Some(crate::web::camera) }
+            _ => { None }
         },
         input: inlay::Input::App,
         layer: inlay::Layer::Under,
@@ -262,10 +262,10 @@ impl inlay::Kind for CameraPreview {
         apple: Some(c"PLXMake_camera_preview"),
         android: Some("io.github.xuckless.parallax.camera.CameraPreviewInlay"),
         rust: cfg_select! {
-        target_os = "windows" => { Some(crate::windows::camera_preview) }
-        target_os = "linux" => { Some(crate::linux::camera_preview) }
-        target_family = "wasm" => { Some(crate::web::camera_preview) }
-        _ => { None }
+            target_os = "windows" => { Some(crate::windows::camera_preview) }
+            target_os = "linux" => { Some(crate::linux::camera_preview) }
+            target_family = "wasm" => { Some(crate::web::camera_preview) }
+            _ => { None }
         },
         input: inlay::Input::App,
         layer: inlay::Layer::Under,

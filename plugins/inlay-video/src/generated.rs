@@ -286,10 +286,10 @@ impl inlay::Kind for Player {
         apple: Some(c"PLXMake_player"),
         android: Some("io.github.xuckless.parallax.video.PlayerInlay"),
         rust: cfg_select! {
-        target_os = "windows" => { Some(crate::windows::player) }
-        target_os = "linux" => { Some(crate::linux::player) }
-        target_family = "wasm" => { Some(crate::web::player) }
-        _ => { None }
+            target_os = "windows" => { Some(crate::windows::player) }
+            target_os = "linux" => { Some(crate::linux::player) }
+            target_family = "wasm" => { Some(crate::web::player) }
+            _ => { None }
         },
         input: inlay::Input::App,
         layer: inlay::Layer::Under,
@@ -456,10 +456,10 @@ impl inlay::Kind for Video {
         apple: Some(c"PLXMake_video"),
         android: Some("io.github.xuckless.parallax.video.VideoInlay"),
         rust: cfg_select! {
-        target_os = "windows" => { Some(crate::windows::video) }
-        target_os = "linux" => { Some(crate::linux::video) }
-        target_family = "wasm" => { Some(crate::web::video) }
-        _ => { None }
+            target_os = "windows" => { Some(crate::windows::video) }
+            target_os = "linux" => { Some(crate::linux::video) }
+            target_family = "wasm" => { Some(crate::web::video) }
+            _ => { None }
         },
         input: inlay::Input::App,
         layer: inlay::Layer::Under,
@@ -589,8 +589,8 @@ impl inlay::Kind for VideoControls {
         apple: Some(c"PLXMake_video_controls"),
         android: Some("io.github.xuckless.parallax.video.VideoControlsInlay"),
         rust: cfg_select! {
-        target_family = "wasm" => { Some(crate::web::video_controls) }
-        _ => { None }
+            target_family = "wasm" => { Some(crate::web::video_controls) }
+            _ => { None }
         },
         input: inlay::Input::Os {
             claims: inlay::Axes {

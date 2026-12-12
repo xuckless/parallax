@@ -57,7 +57,7 @@ public final class GlassView: PlatformView {
     guard #available(iOS 26.0, *), let glassEffectClass = NSClassFromString("UIGlassEffect") as? NSObject.Type else {
       return false
     }
-    return glassEffectClass.responds(to: Selector(("effectWithStyle:")))
+    return glassEffectClass.responds(to: #selector(UIGlassEffect.init(style:)))
   }()
 
   public override func layoutSubviews() {

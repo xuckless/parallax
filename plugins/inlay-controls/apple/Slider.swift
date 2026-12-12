@@ -15,8 +15,6 @@ final class SliderInlay: SliderInlayBase {
   #else
   private let control = NSSlider()
   #endif
-  /// The value last set or sent, whoever moved the slider: `props` keeps the app's last one.
-  private var shown = 0.0
 
   override init() {
     super.init()
@@ -32,7 +30,6 @@ final class SliderInlay: SliderInlayBase {
 
   override var view: PlatformView { control }
 
-  override func setValue(_ value: Double) { shown = value }
   override func setEnabled(_ enabled: Bool) { control.isEnabled = enabled }
 
   override func setTint(_ tint: PlatformColor?) {
@@ -46,7 +43,7 @@ final class SliderInlay: SliderInlayBase {
   override func done() {
     // The range first: the control holds its value inside the range it has.
     control.setRange(props.min, props.max)
-    control.move(to: shown, animated: isVisible)
+    control.move(to: props.value, animated: isVisible)
   }
 
   /// The slider's position on the app's steps.
@@ -60,17 +57,14 @@ final class SliderInlay: SliderInlayBase {
     let value = stepped()
     control.move(to: value, animated: false)
     // UIKit's positions are `Float`: a value that only lost digits has not moved.
-    if Float(value) != Float(shown) {
-      shown = value
-      emitChanged(value)
-    }
+    if Float(value) != Float(props.value) { emitChanged(value) }
     #if canImport(UIKit)
-    if !dragging { emitReleased(shown) }
+    if !dragging { emitReleased(props.value) }
     #else
     // The action's own event: a drag goes on until the button is up; a key or VoiceOver's step is whole by itself.
     switch NSApp.currentEvent?.type {
     case .leftMouseDown, .leftMouseDragged: break
-    default: emitReleased(shown)
+    default: emitReleased(props.value)
     }
     #endif
   }
@@ -80,7 +74,7 @@ final class SliderInlay: SliderInlayBase {
 
   @objc private func released() {
     dragging = false
-    emitReleased(shown)
+    emitReleased(props.value)
   }
 
   override func renew() {

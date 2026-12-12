@@ -141,15 +141,15 @@ open class WebSessionInlayBase: InlayObject {
   open func evaluate(_ value: WebScript) {}
 
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitState(_ value: WebState) { emit(0) { value.put(into: &$0) } }
+  nonisolated public func emitState(_ value: WebState) { emit(0) { value.put(into: &$0) } }
   /// 0 to 1.
-  public func emitProgress(_ value: Double) { emit(1) { $0.f64(value) } }
+  nonisolated public func emitProgress(_ value: Double) { emit(1) { $0.f64(value) } }
   /// What the page sent with `window.parallax.postMessage(text)`.
-  public func emitMessage(_ value: String) { emit(2) { $0.string(value) } }
+  nonisolated public func emitMessage(_ value: String) { emit(2) { $0.string(value) } }
   /// A link to another window, or with one of `external_schemes`: its URL.
-  public func emitOpened(_ value: String) { emit(3) { $0.string(value) } }
-  public func emitEvaluated(_ value: WebResult) { emit(4) { value.put(into: &$0) } }
-  public func emitFailed(_ value: String) { emit(5) { $0.string(value) } }
+  nonisolated public func emitOpened(_ value: String) { emit(3) { $0.string(value) } }
+  nonisolated public func emitEvaluated(_ value: WebResult) { emit(4) { value.put(into: &$0) } }
+  nonisolated public func emitFailed(_ value: String) { emit(5) { $0.string(value) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.url = reader.string() }
@@ -193,7 +193,7 @@ final class WebSessionInlayFactory: NSObject, InlayFactory {
 
 /// Shows a `WebSession`. One view at a time shows a session: the last one made.
 public struct WebViewProps {
-  public var session: WebSessionInlay? = nil
+  var session: WebSessionInlay? = nil
   /// A clear page background shows `Inlay::background`.
   public var transparent: Bool = false
   /// Room the app's bars cover, so the page's ends scroll clear of them.
@@ -209,7 +209,7 @@ open class WebViewInlayBase: InlayView {
   public private(set) var props = WebViewProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  open func setSession(_ session: WebSessionInlay?) {}
+  func setSession(_ session: WebSessionInlay?) {}
   /// A clear page background shows `Inlay::background`.
   open func setTransparent(_ transparent: Bool) {}
   /// Room the app's bars cover, so the page's ends scroll clear of them.

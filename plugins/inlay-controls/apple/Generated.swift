@@ -122,7 +122,7 @@ open class ButtonInlayBase: InlayView {
   open func done() {}
 
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitPressed() { emit(0) }
+  nonisolated public func emitPressed() { emit(0) }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.title = reader.string() }
@@ -287,7 +287,7 @@ open class MenuButtonInlayBase: InlayView {
   open func done() {}
 
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitChosen(_ value: String) { emit(0) { $0.string(value) } }
+  nonisolated public func emitChosen(_ value: String) { emit(0) { $0.string(value) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.title = reader.string() }

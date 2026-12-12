@@ -22,7 +22,7 @@ data class Header(
     }
 
     companion object {
-        fun take(reader: Reader) = Header(
+        fun take(reader: Reader): Header = Header(
             reader.string(),
             reader.string(),
         )
@@ -44,7 +44,7 @@ data class Drm(
     }
 
     companion object {
-        fun take(reader: Reader) = Drm(
+        fun take(reader: Reader): Drm = Drm(
             DrmScheme.entries.getOrElse(reader.u16()) { DrmScheme.FairPlay },
             reader.string(),
             reader.string(),
@@ -66,7 +66,7 @@ data class PlayerTime(
     }
 
     companion object {
-        fun take(reader: Reader) = PlayerTime(
+        fun take(reader: Reader): PlayerTime = PlayerTime(
             reader.f64(),
             reader.f64(),
             reader.f64(),
@@ -84,7 +84,7 @@ data class VideoSize(
     }
 
     companion object {
-        fun take(reader: Reader) = VideoSize(
+        fun take(reader: Reader): VideoSize = VideoSize(
             reader.f64(),
             reader.f64(),
         )

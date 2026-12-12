@@ -4,9 +4,9 @@
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
+use objc2::msg_send;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, Bool};
-use objc2::msg_send;
 use objc2_core_foundation::CGSize;
 use parallax::gpui::{App, Pixels, Size, Window, px, size};
 
@@ -131,7 +131,8 @@ impl Host {
         };
         // Whole device pixels, rounded up: a label a fraction short of its text ends in an ellipsis.
         let scale = f64::from(window.scale_factor());
-        let snap = |length: f64, limit: f64| px(((length * scale).ceil() / scale).min(limit) as f32);
+        let snap =
+            |length: f64, limit: f64| px(((length * scale).ceil() / scale).min(limit) as f32);
         (wanted.width.is_finite() && wanted.height.is_finite())
             .then(|| size(snap(wanted.width, width), snap(wanted.height, height)))
     }
