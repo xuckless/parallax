@@ -13,14 +13,14 @@ use parallax::gpui::{SharedString, Size};
 use parallax_inlay::Emitter;
 use parallax_inlay::linux::gst::{self, Change as Moved, Element, Message, Sample, State, Value};
 use parallax_inlay::linux::{DmabufFormat, Frames};
-use parallax_inlay::value::Value as Wire;
 
 use crate::{PlayerStatus, PlayerTime, VideoSize};
 
-/// `player`'s events, in the spec's order. `playing` (2) has no sender: nothing outside the app plays or pauses it.
+/// `player`'s events, in the spec's order.
 mod say {
     pub const STATUS: u16 = 0;
     pub const TIME: u16 = 1;
+    pub const PLAYING: u16 = 2;
     pub const SIZED: u16 = 3;
     pub const FAILED: u16 = 4;
 }
@@ -125,8 +125,10 @@ impl Stage {
 /// Where a source is. `Playing` and paused are the app's `playing`, and GStreamer's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Phase {
-    /// No source, or one that failed.
+    /// No source.
     Idle,
+    /// The source did not play: `playing` set again tries it once more.
+    Failed,
     Loading,
     Ready,
     /// Waits for the network.
@@ -239,36 +241,38 @@ pub fn run(
 }
 
 impl Engine {
-    fn say(&self, index: u16, value: &impl Wire) {
-        say(&self.emitter, index, value);
+    /// The view keeps its poster.
+    fn fail(&mut self, why: &str) {
+        self.start = self.position().or(self.start);
+        self.pipeline = None;
+        self.phase = Phase::Failed;
+        self.emitter.say(say::FAILED, &SharedString::from(why));
+        self.stop();
     }
 
-    fn fail(&mut self, why: &str) {
-        self.pipeline = None;
-        self.phase = Phase::Idle;
-        self.say(say::FAILED, &SharedString::from(why));
+    /// It stopped by itself: `playing` set again is then a change.
+    fn stop(&mut self) {
+        if std::mem::take(&mut self.props.playing) {
+            self.emitter.say(say::PLAYING, &false);
+        }
     }
 
     /// `Phase` × what the app is told.
     fn enter(&mut self, phase: Phase) {
         self.phase = phase;
         let status = match phase {
-            Phase::Idle => return,
+            Phase::Idle | Phase::Failed => return,
             Phase::Loading => PlayerStatus::Loading,
             Phase::Ready => PlayerStatus::Ready,
             Phase::Buffering => PlayerStatus::Buffering,
             Phase::Ended => PlayerStatus::Ended,
         };
-        self.say(say::STATUS, &status);
+        self.emitter.say(say::STATUS, &status);
     }
 
     fn set(&mut self, mask: u64, props: crate::Player) {
         self.props = props;
-        if mask & bit::DRM != 0 && self.props.drm.is_some() {
-            let why = "protected video is not supported on Linux: it has no system DRM";
-            self.say(say::FAILED, &SharedString::from(why));
-        }
-        if mask & (bit::SOURCE | bit::HEADERS) != 0 {
+        if mask & (bit::SOURCE | bit::HEADERS | bit::DRM) != 0 {
             (self.start, self.turn) = (None, Turn::None);
             self.stage.clear();
             return self.load();
@@ -285,9 +289,13 @@ impl Engine {
             match self.phase {
                 // Played again after its end: from the start.
                 Phase::Ended if self.props.playing => self.seek(Duration::ZERO),
-                Phase::Idle | Phase::Loading | Phase::Ready | Phase::Buffering | Phase::Ended => {
-                    self.go()
-                }
+                Phase::Failed if self.props.playing => self.load(),
+                Phase::Idle
+                | Phase::Failed
+                | Phase::Loading
+                | Phase::Ready
+                | Phase::Buffering
+                | Phase::Ended => self.go(),
             }
         }
     }
@@ -317,6 +325,9 @@ impl Engine {
     }
 
     fn open(&mut self) -> Result<Pipeline, String> {
+        if self.props.drm.is_some() {
+            return Err("protected video does not play on Linux: it has no system DRM".into());
+        }
         let play = Element::launch("playbin3")?;
         // `max-buffers` and `drop`: a view that is slow to take pictures must not hold up the sound.
         let sink = Element::launch("appsink max-buffers=2 drop=true enable-last-sample=false")?;
@@ -332,7 +343,7 @@ impl Engine {
         let (stage, emitter) = (self.stage.clone(), self.emitter.clone());
         sink.pictures(move |picture| {
             if let Some(Size { width, height }) = stage.show(picture) {
-                say(&emitter, say::SIZED, &VideoSize { width, height });
+                emitter.say(say::SIZED, &VideoSize { width, height });
             }
         });
         play.plug(c"video-sink", &sink);
@@ -378,9 +389,12 @@ impl Engine {
     fn go(&mut self) {
         let state = match self.phase {
             Phase::Ready | Phase::Ended if self.moving() => State::Playing,
-            Phase::Idle | Phase::Loading | Phase::Ready | Phase::Buffering | Phase::Ended => {
-                State::Paused
-            }
+            Phase::Idle
+            | Phase::Failed
+            | Phase::Loading
+            | Phase::Ready
+            | Phase::Buffering
+            | Phase::Ended => State::Paused,
         };
         let Some(pipeline) = &mut self.pipeline else {
             return;
@@ -401,7 +415,7 @@ impl Engine {
 
     fn position(&self) -> Option<Duration> {
         match self.phase {
-            Phase::Idle | Phase::Loading => None,
+            Phase::Idle | Phase::Failed | Phase::Loading => None,
             Phase::Ready | Phase::Buffering | Phase::Ended => {
                 self.pipeline.as_ref()?.play.position()
             }
@@ -412,7 +426,7 @@ impl Engine {
     fn seek(&mut self, at: Duration) {
         match self.phase {
             Phase::Idle => return,
-            Phase::Loading => return self.start = Some(at),
+            Phase::Failed | Phase::Loading => return self.start = Some(at),
             Phase::Ready | Phase::Buffering | Phase::Ended => {}
         }
         let Some(pipeline) = &self.pipeline else {
@@ -438,12 +452,13 @@ impl Engine {
             Message::Ended => {
                 self.enter(Phase::Ended);
                 self.tell_time();
+                self.stop();
             }
             Message::Settled => match self.phase {
                 Phase::Loading => self.loaded(),
                 // A seek while paused.
                 Phase::Ready | Phase::Buffering | Phase::Ended => self.tell_time(),
-                Phase::Idle => {}
+                Phase::Idle | Phase::Failed => {}
             },
             Message::Buffering(filled) => {
                 let Some(pipeline) = &mut self.pipeline else {
@@ -501,7 +516,7 @@ impl Engine {
         let at = play.position().unwrap_or_default().as_secs_f64();
         let duration = play.duration().unwrap_or_default().as_secs_f64();
         let buffered = play.buffered().map_or(at, |share| share * duration).max(at);
-        self.say(
+        self.emitter.say(
             say::TIME,
             &PlayerTime {
                 at,
@@ -510,10 +525,4 @@ impl Engine {
             },
         );
     }
-}
-
-fn say(emitter: &Emitter, index: u16, value: &impl Wire) {
-    let mut bytes = Vec::new();
-    value.put(&mut bytes);
-    emitter.emit(index, bytes);
 }

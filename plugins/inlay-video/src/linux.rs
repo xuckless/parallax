@@ -30,7 +30,8 @@ pub fn player(
     })?;
     let stage = Arc::<Stage>::default();
     let engine = {
-        let (stage, formats) = (stage.clone(), linux::formats(window, cx));
+        let formats = linux::gpu(window, cx).map_or_else(Vec::new, |gpu| gpu.formats);
+        let stage = stage.clone();
         Worker::new("parallax-video", cx, move |changes, inbox| {
             engine::run(emitter, stage, formats, inbox, &changes);
         })
