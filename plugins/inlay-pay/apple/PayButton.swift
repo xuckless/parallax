@@ -58,6 +58,7 @@ final class PayButtonInlay: PayButtonInlayBase {
   private var label = PayLabel.plain
   private var look = PayLook.automatic
   private var sheet = Sheet.closed
+  private var isAvailabilityDue = false
 
   override var view: PlatformView { place }
 
@@ -65,7 +66,7 @@ final class PayButtonInlay: PayButtonInlayBase {
 
   // MARK: - Button
 
-  override func setRequest(_ request: PayRequest) { tellAvailability() }
+  override func setRequest(_ request: PayRequest) { isAvailabilityDue = true }
 
   private func tellAvailability() {
     let networks = props.request.networks.map(\.network)
@@ -75,6 +76,10 @@ final class PayButtonInlay: PayButtonInlayBase {
   }
 
   override func done() {
+    if isAvailabilityDue {
+      isAvailabilityDue = false
+      tellAvailability()
+    }
     if button == nil || (label, look) != (props.label, props.look) { make() }
     button?.cornerRadius = props.cornerRadius
     button?.isEnabled = props.enabled
@@ -183,8 +188,8 @@ final class PayButtonInlay: PayButtonInlayBase {
   override func renew() {
     super.renew()
     close()
-    // This inlay has not heard whether the device can pay.
-    tellAvailability()
+    // This inlay has not heard whether the device can pay: told once its own request is here.
+    isAvailabilityDue = true
   }
 
   override func disconnect() {

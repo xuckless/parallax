@@ -5,7 +5,8 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
-license = "Apache-2.0"
+# The Android side ports Pdf-Viewer (MIT, LICENSE-PDF-VIEWER, third_party/pdf-viewer/PORTED.md).
+license = "Apache-2.0 AND MIT"
 repository.workspace = true
 readme = "README.md"
 keywords = ["parallax", "gpui", "native", "views"]
@@ -51,3 +52,19 @@ dependencies = [
 [package.metadata.parallax.apple]
 sources = "apple"
 frameworks = ["PDFKit"]
+
+# The web (src/web.rs): the browser's own PDF viewer in an `<iframe>` (docs/inlay-media-web.md).
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3"
+log = "0.4"
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = [
+    "Document",
+    "Element",
+    "Event",
+    "EventTarget",
+    "HtmlElement",
+    "HtmlIFrameElement",
+    "Navigator",
+    "Window",
+] }

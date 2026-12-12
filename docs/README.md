@@ -42,6 +42,8 @@ For app developers, start here:
 | [cli-inlays.md](cli-inlays.md) | `cargo parallax inlays`: the three generated files, `--check` |
 | [inlay-apple.md](inlay-apple.md) | Inlays on iOS and macOS: the Swift host and runtime, SwiftUI hosting, glass, the controls and chrome |
 | [inlay-media.md](inlay-media.md) | What each OS does behind the web, video, map, camera, PDF and pay inlays |
+| [inlay-media-android.md](inlay-media-android.md) | The media inlays on Android: WebView, Media3, Google Maps, CameraX and ML Kit, the OS's PDF renderer, Google Pay; what an app declares |
+| [inlay-media-web.md](inlay-media-web.md) | The media inlays in the browser: iframes, `<video>`, MapLibre GL JS, getUserMedia, the browser's PDF viewer, and what other sites' pages can't report |
 | [inlay-windows.md](inlay-windows.md) | Inlays on Windows: WebView2, Media Foundation, PDFium and MapLibre as visuals in GPUI's DirectComposition tree; what an app ships |
 | [inlay-android.md](inlay-android.md) | Inlays on Android: the Kotlin host and runtime, Compose hosting, the controls and chrome |
 | [native-view-android-groups.md](native-view-android-groups.md) | How Android moves a scroll group of native views with GPUI's own frame, and what older versions and TalkBack get |

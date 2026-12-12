@@ -6,3 +6,5 @@ The app asks for the camera permission before it makes a `Camera`; without it `f
 `NSCameraUsageDescription`, the sentence the OS shows, under `[package.metadata.parallax.apple.info_plist]` in its
 `Cargo.toml` (iOS ends an app that asks without one), and a Mac app signed for the hardened runtime adds the
 `com.apple.security.device.camera` entitlement (`[macos] entitlements` in `parallax.toml`).
+
+On Android this crate declares `CAMERA`; the app still asks the person.

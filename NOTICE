@@ -466,17 +466,17 @@ forwarding recognizer, 3.50.1), licensed under the BSD 3-Clause License (LICENSE
 Copyright 2014 The Flutter Authors.
 
 parallax-inlay-web includes code ported from wry (https://github.com/tauri-apps/wry @ eb9c719: its WKWebView and
-WebView2 backends), licensed under the Apache License 2.0 or the MIT License, used under the MIT License (LICENSE-WRY in
+WebView2 and Android WebView backends), licensed under the Apache License 2.0 or the MIT License, used under the MIT License (LICENSE-WRY in
 parallax-inlay-web, third_party/wry/LICENSE, third_party/wry/PORTED.md), Copyright (c) 2020-2023 Ngo Iok Ui & Tauri
 Programme within The Commons Conservancy; and from react-native-webview
-(https://github.com/react-native-webview/react-native-webview), licensed under the MIT License
+(https://github.com/react-native-webview/react-native-webview @ 7b70587), licensed under the MIT License
 (LICENSE-REACT-NATIVE-WEBVIEW in parallax-inlay-web), Copyright (c) 2015-present, Facebook, Inc.
 
 parallax-inlay-map includes code ported from apple_maps_flutter, licensed under the BSD 2-Clause License, Copyright (c)
 2019, Luis Thein, and from react-native-maps, licensed under the MIT License, Copyright (c) 2015 Airbnb (the LICENSE-*
 files in parallax-inlay-map, their ledgers under third_party/).
 
-parallax-inlay-video and parallax-inlay-camera port Expo's expo-video and expo-camera, and parallax-inlay-map, -camera
+parallax-inlay-video and parallax-inlay-camera port Expo's expo-video and expo-camera (Apple, Android and the web), and parallax-inlay-map, -camera
 and -pay port Expo Exact's, under the same MIT licences and copyrights as parallax-inlay's Apple runtime (the LICENSE-*
 files in each crate, third_party/expo/PORTED.md, third_party/exact/PORTED.md).
 
@@ -499,3 +499,12 @@ Mapbox. It links MapLibre Native through maplibre-native-ffi, licensed under the
 
 parallax-inlay-pdf uses pdfium-render (MIT or Apache License 2.0). PDFium itself (BSD 3-Clause and Apache License 2.0) is
 shipped by the app.
+
+parallax-inlay-video's Cast button (CastButton.kt) ports AndroidX Media3 1.9.4 and MediaRouter 1.8.1, licensed under the
+Apache License 2.0, Copyright The Android Open Source Project.
+
+parallax-inlay-pdf's Android side ports Pdf-Viewer (https://github.com/afreakyelf/Pdf-Viewer @ e3250e4), licensed under
+the MIT License (LICENSE-PDF-VIEWER, third_party/pdf-viewer/), Copyright (c) 2020 Rajat Mittal.
+
+parallax-inlay-pay's Android side ports Google Pay's quickstart (https://github.com/google-pay/android-quickstart
+@ fd898fe), licensed under the Apache License 2.0 (third_party/google-pay/), Copyright 2024 Google Inc.

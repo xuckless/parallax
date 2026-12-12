@@ -50,7 +50,7 @@ foreground: the whole SVG in the centre 72dp of the 108dp layer). `[app.icon]` (
 
 | File | Notes |
 |---|---|
-| [AndroidManifest.xml](../crates/cli/templates/android/AndroidManifest.xml) | Launcher activity `ParallaxActivity` with Flutter's `android:configChanges` (rotation reaches `onConfigurationChanged`), `parallax.lib_name` meta-data, `android:icon` only with `app.icon`, `android:theme` only with `[app.splash]` |
+| [AndroidManifest.xml](../crates/cli/templates/android/AndroidManifest.xml) | Launcher activity `ParallaxActivity` with Flutter's `android:configChanges` (rotation reaches `onConfigurationChanged`) and picture in picture allowed for when the app asks, `parallax.lib_name` meta-data, `android:icon` only with `app.icon`, `android:theme` only with `[app.splash]` |
 | [build.gradle](../crates/cli/templates/android/build.gradle) | AGP 9.3.1, Java toolchain 17, `ndkPath`/`ndkVersion`, plugins' Java, Kotlin, resources and libraries, Compose only when a plugin asks (`COMPOSE`), release signing and R8 |
 | [gradle.properties](../crates/cli/templates/android/gradle.properties) | Android Studio's 2 GB heap (Gradle's 512 MB can't compile Kotlin and dex AndroidX); `~/.gradle/gradle.properties` wins |
 | [proguard-rules.pro](../crates/cli/templates/android/proguard-rules.pro) | Flutter's R8 rules; the JNI keep rules are parallax-android's own |

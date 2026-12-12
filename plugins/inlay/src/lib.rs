@@ -19,6 +19,8 @@ pub mod linux;
 mod object;
 mod paint;
 pub mod value;
+#[cfg(target_family = "wasm")]
+pub mod web;
 #[cfg(target_os = "windows")]
 pub mod windows;
 pub mod wire;

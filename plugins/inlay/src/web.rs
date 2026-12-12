@@ -1,13 +1,15 @@
-//! Elements, their listeners, and calls web-sys has no stable binding for. The other web kinds' crates hold the parts
-//! of this file they use (docs/inlay-media-web.md).
+//! What the kinds' Rust on the web shares: elements, their listeners, and calls web-sys has no stable binding for
+//! (docs/inlay-media-web.md).
 
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
-use js_sys::{Array, Function, Reflect};
-use parallax_inlay::Error;
+use js_sys::{Array, Function, Promise, Reflect};
 use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::JsFuture;
 use web_sys::{Document, Event, EventTarget, HtmlElement, Node};
+
+use crate::Error;
 
 /// Fills the slot GPUI gives a view.
 pub const FILL: &str = "display:block;width:100%;height:100%;border:0";
@@ -100,6 +102,16 @@ pub fn message(error: &JsValue) -> String {
         .as_string()
         .or_else(|| error.as_string())
         .unwrap_or_else(|| format!("{error:?}"))
+}
+
+pub async fn sleep(ms: f64) {
+    let woken = Promise::new(&mut |resolve, _| {
+        if let Some(page) = web_sys::window() {
+            page.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms as i32)
+                .ok();
+        }
+    });
+    JsFuture::from(woken).await.ok();
 }
 
 /// An event listener, removed when dropped.
