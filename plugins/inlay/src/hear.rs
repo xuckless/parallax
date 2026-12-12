@@ -159,6 +159,9 @@ impl RenderOnce for Heard {
             },
         )
         .absolute()
+        // Its place in the flow would be after what the view holds.
+        .top_0()
+        .left_0()
         .size_full();
         let element = self.element.id("heard-input").child(place);
         if !takes_input {
