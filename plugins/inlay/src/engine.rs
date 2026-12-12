@@ -13,7 +13,7 @@ use crate::Error;
 use crate::host::{Constraint, Host, Message, RustInlay};
 use crate::kind::{Keep, Kind, KindSpec};
 use crate::life::Sight;
-use crate::wire::{Batch, Id, Sent};
+use crate::wire::{Batch, Id, Sent, event};
 
 /// Between two views made ahead, so warming a pool never holds two frames in a row.
 const WARM_EVERY: Duration = Duration::from_millis(32);
@@ -140,6 +140,9 @@ impl Engine {
                 index,
                 bytes,
             }) => {
+                if index == event::LOST {
+                    self.forget_pooled(id);
+                }
                 // Cloned out, so a handler may mount, drop or re-render inlays.
                 let hear = self
                     .routes
@@ -280,7 +283,20 @@ impl Engine {
         self.flush_soon();
     }
 
-    fn destroy(&self, view: OsView) {
+    /// A view waiting in its pool was lost: no inlay may get it.
+    fn forget_pooled(&self, id: Id) {
+        let lost: Vec<OsView> = self
+            .pools
+            .borrow_mut()
+            .values_mut()
+            .flat_map(|pool| pool.extract_if(.., |view| view.id == id))
+            .collect();
+        for view in lost {
+            self.destroy(view);
+        }
+    }
+
+    pub fn destroy(&self, view: OsView) {
         self.routes.borrow_mut().remove(&view.id);
         let id = view.id;
         drop(view);

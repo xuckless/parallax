@@ -111,21 +111,30 @@ impl Lease {
     fn on(&self, event: Event) -> Action {
         let (next, action) = step(self.phase.get(), event);
         self.phase.set(next);
-        if action == Action::Release {
-            self.release();
+        match action {
+            Action::Release => self.release(),
+            Action::Discard => {
+                if let Some(view) = self.take() {
+                    self.engine.destroy(view);
+                }
+            }
+            Action::None | Action::Mount | Action::Unveil => {}
         }
         action
     }
 
     fn release(&self) {
+        if let Some(view) = self.take() {
+            self.engine.take_back(self.spec, self.window, view);
+        }
+    }
+
+    /// Out of the cell before anything happens to it: giving it back may destroy it.
+    fn take(&self) -> Option<OsView> {
         if let Some(track) = self.track.borrow_mut().take() {
             track.set(None);
         }
-        // Out of the cell first: giving it back may destroy it.
-        let view = self.view.borrow_mut().take();
-        if let Some(view) = view {
-            self.engine.take_back(self.spec, self.window, view);
-        }
+        self.view.borrow_mut().take()
     }
 }
 
