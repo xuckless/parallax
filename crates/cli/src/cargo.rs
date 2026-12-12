@@ -159,7 +159,7 @@ impl App {
         )?;
         let metadata: Metadata =
             serde_json::from_slice(&out).map_err(|e| CliError::Metadata(e.to_string()))?;
-        // cargo metadata reports canonical manifest paths.
+        // Both sides canonical: on Windows that is a `\\?\` path, which cargo metadata does not write.
         let canonical = manifest.canonicalize().map_err(|source| CliError::Io {
             path: manifest.clone(),
             source,
@@ -167,7 +167,11 @@ impl App {
         let package = metadata
             .packages
             .iter()
-            .find(|p| p.manifest_path == canonical)
+            .find(|p| {
+                p.manifest_path
+                    .canonicalize()
+                    .is_ok_and(|path| path == canonical)
+            })
             .cloned()
             .ok_or(CliError::NoAppPackage(canonical))?;
         Ok(App {
