@@ -14,9 +14,9 @@ video's full screen is a `Dialog`. Picture in picture hides the Activity's conte
 
 | | |
 |---|---|
-| Made of | Android's `WebView` and androidx.webkit: [WebSessionInlay.kt](../plugins/inlay-web/android/kotlin/io/github/xuckless/parallax/web/WebSessionInlay.kt), [WebChrome.kt](../plugins/inlay-web/android/kotlin/io/github/xuckless/parallax/web/WebChrome.kt), [FileChooser.kt](../plugins/inlay-web/android/kotlin/io/github/xuckless/parallax/web/FileChooser.kt) |
+| Made of | Android's `WebView` and androidx.webkit: [WebSessionInlay.kt](../plugins/inlay-web-view/android/kotlin/io/github/xuckless/parallax/web/WebSessionInlay.kt), [WebChrome.kt](../plugins/inlay-web-view/android/kotlin/io/github/xuckless/parallax/web/WebChrome.kt), [FileChooser.kt](../plugins/inlay-web-view/android/kotlin/io/github/xuckless/parallax/web/FileChooser.kt) |
 | `private_browsing` | A WebView profile of its own, deleted afterwards |
-| Permissions | A page's camera, microphone and place: the person is asked per site, then Android asks if it must. The app declares them ([README](../plugins/inlay-web/README.md)) |
+| Permissions | A page's camera, microphone and place: the person is asked per site, then Android asks if it must. The app declares them ([README](../plugins/inlay-web-view/README.md)) |
 | Downloads | Android's `DownloadManager`, into Downloads (Android 9: the app's own folder); not `blob:` links |
 | `content_insets` | Padding of the page's root |
 | `swipe_navigation_enabled` | Nothing: Android's back is the app's, which sends `go_back` |
@@ -63,8 +63,8 @@ video's full screen is a `Dialog`. Picture in picture hides the Activity's conte
 
 | | |
 |---|---|
-| Made of | Google's `PayButton` and sheet: [PayButtonInlay.kt](../plugins/inlay-pay/android/kotlin/io/github/xuckless/parallax/pay/PayButtonInlay.kt) |
-| `payment_authorized` | Google's `PaymentData` as JSON. The sheet waits for `finish_payment` ([PayCallbacks.kt](../plugins/inlay-pay/android/kotlin/io/github/xuckless/parallax/pay/PayCallbacks.kt)) |
+| Made of | Google's `PayButton` and sheet: [PayButtonInlay.kt](../plugins/inlay-pay-button/android/kotlin/io/github/xuckless/parallax/pay/PayButtonInlay.kt) |
+| `payment_authorized` | Google's `PaymentData` as JSON. The sheet waits for `finish_payment` ([PayCallbacks.kt](../plugins/inlay-pay-button/android/kotlin/io/github/xuckless/parallax/pay/PayCallbacks.kt)) |
 | `finish_payment(false)` | The sheet stays for another card |
 | `wallet_unavailable` | No Play services, or no card saved |
 | `merchant_id` | Google's merchant ID; may be empty with `google_pay_test_environment` |

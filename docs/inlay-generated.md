@@ -46,7 +46,7 @@ The runtime base classes, one shape on both sides (`apple/Runtime.swift`, `andro
 | `option`, `array` | `Option`, `Vec` | `T?`, `[T]` | `T?`, `List<T>` |
 | `native_object` | `NativeObject<VideoPlayer>` | `VideoPlayerInlay?` | `VideoPlayerInlay?` |
 
-The table itself, with each type's reader, writer and literal: [types.rs](../crates/inlay-gen/src/types.rs).
+The table itself, with each type's reader, writer and literal: [types.rs](../crates/inlay-code-generator/src/types.rs).
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*

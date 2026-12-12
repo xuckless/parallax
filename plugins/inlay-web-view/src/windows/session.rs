@@ -142,7 +142,7 @@ impl Session {
             Life::New | Life::Starting(_) | Life::Failed => return,
         };
         if let Err(error) = call(&page) {
-            log::error!("inlay-web: {error}");
+            log::error!("inlay-web-view: {error}");
         }
     }
 

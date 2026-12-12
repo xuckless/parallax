@@ -38,7 +38,7 @@ Checks and verdicts: [api-checks.md](api-checks.md).
    A published version never changes: a broken one is fixed by `fork-version.sh bump` and a new publish.
 5. **Parallax crates**, in dependency order: `parallax-web`, `parallax-ios`, `parallax-android`, `parallax-motion`,
    `parallax-platform`, `parallax-ext`, `parallax-icons`, `parallax-widgets`, `parallax`, the plugins (`parallax-system`,
-   `parallax-looks`, `parallax-3d`, `parallax-style`), `parallax-inlay-gen`, then
+   `parallax-looks`, `parallax-3d`, `parallax-style`), `parallax-inlay-code-generator`, then
    `cargo-parallax`
    (`cargo publish -p <crate>`; a `cargo package` of each first, as [ci-local.md](ci-local.md) does).
 6. **Tag, release and branch**: tag `v0.N.x` on the commit crates.io published from (`.cargo_vcs_info.json` in the

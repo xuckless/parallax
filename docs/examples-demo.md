@@ -51,7 +51,7 @@ bar has no room for, Paraphrase Pro, and an appearance toggle. Desktop: the menu
 Linux in the window's header bar where the app draws one, GNOME's client-side decorations, else a row), and keys (`n` new post, `j`/`k` the feed cursor, `g h`/`g n`/`g m`, `/` or Cmd/Ctrl+K search, `?` the
 shortcuts, Cmd/Ctrl +/−/0 text size); letters never fire while typing in a field.
 
-On iOS and Android the tab bar is the OS's ([parallax-inlay-chrome](inlay.md)), with the same badges. On iOS its glass
+On iOS and Android the tab bar is the OS's ([parallax-inlay-app-bars](inlay.md)), with the same badges. On iOS its glass
 floats over Home's feed and shrinks as the feed scrolls down; on other pages the content ends above it. Android's stays.
 Elsewhere it is Parallax's, which hides as Home scrolls down. The engine draws the OS's bar under dialogs, sheets and
 menus by itself; the shell does it for a page over the whole window (`os_tab_bar` in nav.rs).

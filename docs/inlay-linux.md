@@ -28,7 +28,7 @@ is in [inlay-media.md](inlay-media.md); this is what differs here. Controls and 
 - `system_library!` ([library.rs](../plugins/inlay/src/linux/library.rs)) opens a system library;
   [gst.rs](../plugins/inlay/src/linux/gst.rs) is the GStreamer the kinds share.
 
-## Web: [engine.rs](../plugins/inlay-web/src/linux/engine.rs)
+## Web: [engine.rs](../plugins/inlay-web-view/src/linux/engine.rs)
 
 - One WebKit per process on one thread; pages are drawn into dmabufs of the compositor's formats.
 - Cookies and storage are in `$XDG_DATA_HOME/<executable>/webkit`. WebKit's sandbox must work, or the session fails.

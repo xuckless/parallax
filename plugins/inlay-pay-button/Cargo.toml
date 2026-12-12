@@ -1,5 +1,5 @@
 [package]
-name = "parallax-inlay-pay"
+name = "parallax-inlay-pay-button"
 description = "Apple Pay and Google Pay buttons in a Parallax app."
 version.workspace = true
 authors.workspace = true

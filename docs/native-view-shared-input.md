@@ -27,7 +27,7 @@ On Windows and Wayland the element's `on_scroll` passes a scroll to the view and
 and leaves it alone otherwise ([hear.rs](../plugins/inlay/src/hear.rs)).
 
 Limits: an iPad trackpad's scroll is UIKit's to give before it moves, so a view with any room or a kept axis has it. A
-web page's answer comes from a script ([ScrollableEdgesScript.swift](../plugins/inlay-web/apple/ScrollableEdgesScript.swift)):
+web page's answer comes from a script ([ScrollableEdgesScript.swift](../plugins/inlay-web-view/apple/ScrollableEdgesScript.swift)):
 frames of another site and pages with JavaScript off don't answer, and the page around has their scrolls. A page keeps
 all of its scrolls with `overscroll-behavior: contain` on its root. Android's `WebView` answers for the document, not for
 a scroller inside it.

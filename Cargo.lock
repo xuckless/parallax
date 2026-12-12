@@ -921,7 +921,7 @@ dependencies = [
  "anyhow",
  "icns",
  "libc",
- "parallax-inlay-gen",
+ "parallax-inlay-code-generator",
  "resvg 0.46.0",
  "rpassword",
  "serde",
@@ -3146,7 +3146,7 @@ dependencies = [
  "log",
  "parallax",
  "parallax-inlay",
- "parallax-inlay-chrome",
+ "parallax-inlay-app-bars",
  "parallax-inlay-controls",
  "wasm-bindgen",
  "web-sys",
@@ -5261,6 +5261,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "parallax-inlay-app-bars"
+version = "0.8.0"
+dependencies = [
+ "parallax",
+ "parallax-inlay",
+]
+
+[[package]]
 name = "parallax-inlay-camera"
 version = "0.8.0"
 dependencies = [
@@ -5279,11 +5287,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "parallax-inlay-chrome"
+name = "parallax-inlay-code-generator"
 version = "0.8.0"
 dependencies = [
- "parallax",
- "parallax-inlay",
+ "indexmap",
+ "serde",
+ "thiserror 2.0.21",
+ "toml_edit 0.25.21+spec-1.1.0",
 ]
 
 [[package]]
@@ -5292,16 +5302,6 @@ version = "0.8.0"
 dependencies = [
  "parallax",
  "parallax-inlay",
-]
-
-[[package]]
-name = "parallax-inlay-gen"
-version = "0.8.0"
-dependencies = [
- "indexmap",
- "serde",
- "thiserror 2.0.21",
- "toml_edit 0.25.21+spec-1.1.0",
 ]
 
 [[package]]
@@ -5324,7 +5324,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "parallax-inlay-pay"
+name = "parallax-inlay-pay-button"
 version = "0.8.0"
 dependencies = [
  "parallax",
@@ -5363,7 +5363,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "parallax-inlay-web"
+name = "parallax-inlay-web-view"
 version = "0.8.0"
 dependencies = [
  "async-channel",
@@ -5547,13 +5547,13 @@ dependencies = [
  "parallax",
  "parallax-3d",
  "parallax-inlay",
+ "parallax-inlay-app-bars",
  "parallax-inlay-camera",
- "parallax-inlay-chrome",
  "parallax-inlay-controls",
  "parallax-inlay-map",
  "parallax-inlay-pdf",
  "parallax-inlay-video",
- "parallax-inlay-web",
+ "parallax-inlay-web-view",
  "parallax-looks",
  "parallax-style",
  "parallax-system",

@@ -2,7 +2,7 @@
 
 Writes the Rust, Swift and Kotlin ends of a plugin's inlay kinds from its specs. The format and what comes out:
 [inlay-specs.md](inlay-specs.md). Code: [inlays.rs](../crates/cli/src/inlays.rs) (finds the crate, formats, writes) over
-the library [parallax-inlay-gen](../crates/inlay-gen/src/lib.rs).
+the library [parallax-inlay-code-generator](../crates/inlay-code-generator/src/lib.rs).
 
 ```sh
 cd plugins/inlay-controls
@@ -42,11 +42,11 @@ pub use generated::*;
 
 | To add | Change |
 |---|---|
-| a value type | [types.rs](../crates/inlay-gen/src/types.rs): its variant, name and row; then [value.rs](../plugins/inlay/src/value.rs) and the `WireReader` and `WireWriter` of both runtimes |
-| a spec key | [spec.rs](../crates/inlay-gen/src/spec.rs): the file's struct and the model; then the emitters that use it |
-| a `rust_targets = […]` target | `RustTarget` in spec.rs and its row in `TARGETS`, [rust.rs](../crates/inlay-gen/src/rust.rs) |
-| a method to a runtime base class | its name in `TAKEN_COMMANDS`, [names.rs](../crates/inlay-gen/src/names.rs), so no command overrides it |
-| generated code | the templates (`const … = r#"…"#`) in rust.rs, [swift.rs](../crates/inlay-gen/src/swift.rs) and [kotlin.rs](../crates/inlay-gen/src/kotlin.rs); run the command in every plugin again |
+| a value type | [types.rs](../crates/inlay-code-generator/src/types.rs): its variant, name and row; then [value.rs](../plugins/inlay/src/value.rs) and the `WireReader` and `WireWriter` of both runtimes |
+| a spec key | [spec.rs](../crates/inlay-code-generator/src/spec.rs): the file's struct and the model; then the emitters that use it |
+| a `rust_targets = […]` target | `RustTarget` in spec.rs and its row in `TARGETS`, [rust.rs](../crates/inlay-code-generator/src/rust.rs) |
+| a method to a runtime base class | its name in `TAKEN_COMMANDS`, [names.rs](../crates/inlay-code-generator/src/names.rs), so no command overrides it |
+| generated code | the templates (`const … = r#"…"#`) in rust.rs, [swift.rs](../crates/inlay-code-generator/src/swift.rs) and [kotlin.rs](../crates/inlay-code-generator/src/kotlin.rs); run the command in every plugin again |
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*

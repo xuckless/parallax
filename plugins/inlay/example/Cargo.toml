@@ -19,7 +19,7 @@ crate-type = ["cdylib", "rlib"]
 log = "0.4"
 parallax = { path = "../../../crates/parallax" }
 parallax-inlay = { path = ".." }
-parallax-inlay-chrome = { path = "../../inlay-chrome" }
+parallax-inlay-app-bars = { path = "../../inlay-app-bars" }
 parallax-inlay-controls = { path = "../../inlay-controls" }
 # The frame read-out's clock, which works in the browser too.
 web-time = "1.1"

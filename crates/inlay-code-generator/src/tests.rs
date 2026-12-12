@@ -7,7 +7,10 @@ use super::*;
 
 /// `generate_inlay_code` over one spec file, in a directory named after the test.
 fn generate(test: &str, spec: &str) -> Result<Vec<GeneratedFile>, Error> {
-    let name = format!("parallax-inlay-gen-{test}-{}", std::process::id());
+    let name = format!(
+        "parallax-inlay-code-generator-{test}-{}",
+        std::process::id()
+    );
     let dir = std::env::temp_dir().join(name);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("spec.toml"), spec).unwrap();

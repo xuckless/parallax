@@ -14,7 +14,7 @@ The Swift side of [inlays](inlay.md), one source for UIKit and AppKit. Generated
 | [SwiftUIInlayView.swift](../plugins/inlay/apple/SwiftUIInlayView.swift) | The host for a kind drawn by SwiftUI (`apple = "swiftui"`) |
 | [Glass.swift](../plugins/inlay/apple/Glass.swift), [Material.swift](../plugins/inlay/apple/Material.swift) | `GlassView` and the material table |
 
-The kinds are one file each: [controls](../plugins/inlay-controls/apple/), [chrome](../plugins/inlay-chrome/apple/),
+The kinds are one file each: [controls](../plugins/inlay-controls/apple/), [chrome](../plugins/inlay-app-bars/apple/),
 and web, video, map, camera, PDF and pay ([inlay-media.md](inlay-media.md)).
 
 ## How it works

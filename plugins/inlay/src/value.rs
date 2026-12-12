@@ -1,6 +1,6 @@
 //! The values that cross to the OS side: little-endian, in order, no padding and no names (both sides are generated
 //! from one spec, docs/inlay-specs.md). The Swift and Kotlin readers mirror this file. To add a type: an impl here, its
-//! reader and writer in the Apple and Android hosts, and its row in inlay-gen's type table.
+//! reader and writer in the Apple and Android hosts, and its row in inlay-code-generator's type table.
 //!
 //! | Type | Bytes |
 //! |---|---|

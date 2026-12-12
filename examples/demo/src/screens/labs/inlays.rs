@@ -1,7 +1,7 @@
 //! The inlay cards (docs/inlay.md): a web page, a map, the OS's controls, its glass, a thousand switches, the camera
 //! and a PDF. Where the target, a key or a permission is missing, the card says so in the view's place.
 //!
-//! `parallax-inlay-pay` has no card: a pay button needs a merchant account with Apple and Google.
+//! `parallax-inlay-pay-button` has no card: a pay button needs a merchant account with Apple and Google.
 
 use std::ops::Range;
 
@@ -15,16 +15,18 @@ use parallax::widgets::{Button, HStack, Space, Spacer, Text, VStack};
 use parallax_inlay::{
     Error, Inlay, InlayIcon, InlayScrollGroup, NativeObject, bundled_asset_address,
 };
+use parallax_inlay_app_bars::{
+    self as chrome, FloatingActionButtonInlayExt as _, ToolbarInlayExt as _,
+};
 use parallax_inlay_camera::{
     BarcodeFormat, CameraFacing, CameraPreview, CameraSession, CameraSessionEvent,
-};
-use parallax_inlay_chrome::{
-    self as chrome, FloatingActionButtonInlayExt as _, ToolbarInlayExt as _,
 };
 use parallax_inlay_controls::{self as controls, *};
 use parallax_inlay_map::{MapCamera, MapCoordinate, MapMarker, MapView, MapViewInlayExt as _};
 use parallax_inlay_pdf::{PdfView, PdfViewInlayExt as _};
-use parallax_inlay_web::{WebPageState, WebSession, WebSessionCommand, WebSessionEvent, WebView};
+use parallax_inlay_web_view::{
+    WebPageState, WebSession, WebSessionCommand, WebSessionEvent, WebView,
+};
 
 use super::Labs;
 use crate::screens::control;

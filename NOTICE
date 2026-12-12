@@ -477,12 +477,12 @@ parallax-gpui-ios's native view touches (patch 0187) port Flutter's FlutterPlatf
 forwarding recognizer, 3.50.1), licensed under the BSD 3-Clause License (LICENSE-FLUTTER in parallax-gpui-ios).
 Copyright 2014 The Flutter Authors.
 
-parallax-inlay-web includes code ported from wry (https://github.com/tauri-apps/wry @ eb9c719: its WKWebView,
+parallax-inlay-web-view includes code ported from wry (https://github.com/tauri-apps/wry @ eb9c719: its WKWebView,
 WebView2 and Android WebView backends), licensed under the Apache License 2.0 or the MIT License, used under the MIT
-License (LICENSE-WRY in parallax-inlay-web, third_party/wry/LICENSE, third_party/wry/PORTED.md), Copyright (c) 2020-2023 Ngo Iok Ui & Tauri
+License (LICENSE-WRY in parallax-inlay-web-view, third_party/wry/LICENSE, third_party/wry/PORTED.md), Copyright (c) 2020-2023 Ngo Iok Ui & Tauri
 Programme within The Commons Conservancy; and from react-native-webview
 (https://github.com/react-native-webview/react-native-webview @ 7b70587), licensed under the MIT License
-(LICENSE-REACT-NATIVE-WEBVIEW in parallax-inlay-web), Copyright (c) 2015-present, Facebook, Inc.
+(LICENSE-REACT-NATIVE-WEBVIEW in parallax-inlay-web-view), Copyright (c) 2015-present, Facebook, Inc.
 
 parallax-inlay-map includes code ported from apple_maps_flutter, licensed under the BSD 2-Clause License, Copyright (c)
 2019, Luis Thein, and from react-native-maps, licensed under the MIT License, Copyright (c) 2015 Airbnb (the LICENSE-*
@@ -502,7 +502,7 @@ parallax-inlay-video's and parallax-inlay's Linux sides port iced_video_player
 (https://github.com/jazzfool/iced_video_player @ a822ce0), licensed under the Apache License 2.0
 (third_party/iced-video-player/).
 
-parallax-inlay (src/linux/library.rs) and parallax-inlay-web (src/linux) port Expo Exact's WPE WebKit host
+parallax-inlay (src/linux/library.rs) and parallax-inlay-web-view (src/linux) port Expo Exact's WPE WebKit host
 (https://github.com/expo/exact @ dab9715, host/linux/web), licensed under the MIT License (LICENSE-EXACT in each crate,
 third_party/exact/PORTED.md), Copyright (c) 2026 650 Industries, Inc. (Expo).
 
@@ -526,7 +526,7 @@ Apache License 2.0, Copyright The Android Open Source Project.
 parallax-inlay-pdf's Android side ports Pdf-Viewer (https://github.com/afreakyelf/Pdf-Viewer @ e3250e4), licensed under
 the MIT License (LICENSE-PDF-VIEWER, third_party/pdf-viewer/), Copyright (c) 2020 Rajat Mittal.
 
-parallax-inlay-pay's Android side ports Google Pay's quickstart (https://github.com/google-pay/android-quickstart
+parallax-inlay-pay-button's Android side ports Google Pay's quickstart (https://github.com/google-pay/android-quickstart
 @ fd898fe), licensed under the Apache License 2.0 (third_party/google-pay/), Copyright 2024 Google Inc.
 
 parallax-passkeys includes code ported from react-native-passkeys (https://github.com/peterferguson/react-native-passkeys,

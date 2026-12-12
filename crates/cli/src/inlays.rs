@@ -1,5 +1,5 @@
 //! `cargo parallax inlays [--check]`: a plugin crate's `inlays/*.toml` written out as Rust, Swift and Kotlin, which
-//! are checked in. The code comes from parallax-inlay-gen; this finds the crate, formats and writes.
+//! are checked in. The code comes from parallax-inlay-code-generator; this finds the crate, formats and writes.
 //! docs/cli-inlays.md.
 
 use std::io::Write;
@@ -66,7 +66,7 @@ pub fn command(crate_dir: &Path, mode: Mode) -> Result<(), CliError> {
         reason: e.to_string(),
     })?;
     let declared = package.metadata.parallax.inlays.unwrap_or_default();
-    let files = parallax_inlay_gen::generate_inlay_code(
+    let files = parallax_inlay_code_generator::generate_inlay_code(
         &crate_dir.join(SPECS),
         &package.name,
         declared.android_package.as_deref(),

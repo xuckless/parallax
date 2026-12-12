@@ -186,7 +186,7 @@ impl Session {
             &props.private_browsing.into(),
         );
         if props.user_agent.is_some() {
-            log::warn!("inlay-web: a page in a browser has the browser's user agent");
+            log::warn!("inlay-web-view: a page in a browser has the browser's user agent");
         }
         match &props.html {
             Some(html) => {
@@ -300,7 +300,10 @@ impl Session {
             && let Some(window) = self.window()
             && let Err(error) = dom::call(&window, "eval", &[&self.script().into()])
         {
-            log::error!("inlay-web: the app's scripts: {}", dom::message(&error));
+            log::error!(
+                "inlay-web-view: the app's scripts: {}",
+                dom::message(&error)
+            );
         }
         WebSessionEvent::LoadingProgressChanged(1.).send_to_app(&self.event_sender);
         self.tell();

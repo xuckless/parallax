@@ -20,7 +20,7 @@ widgets: WinUI controls were considered and dropped (owner, 2026-12-11).
 - A lost GPU: GPUI's loss sends `event::GRAPHICS_DEVICE_LOST`, which destroys the view, pooled or not, and the next
   frame makes another. Objects live on: the video's engine and the camera make their own devices again.
 
-## Web: [session.rs](../plugins/inlay-web/src/windows/session.rs)
+## Web: [session.rs](../plugins/inlay-web-view/src/windows/session.rs)
 
 - WebView2 in visual hosting mode, with the installed runtime. Without one: `loading_failed`, and the view breaks.
 - Cookies and caches are in `%LOCALAPPDATA%\<executable>\WebView2`.

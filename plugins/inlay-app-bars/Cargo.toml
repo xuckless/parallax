@@ -1,5 +1,5 @@
 [package]
-name = "parallax-inlay-chrome"
+name = "parallax-inlay-app-bars"
 description = "The OS's own chrome over a Parallax app: a glass tab bar, toolbars and a floating button."
 version.workspace = true
 authors.workspace = true

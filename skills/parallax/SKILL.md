@@ -126,9 +126,9 @@ Inlay::new("wifi", Switch::new(self.wifi))
 | Crate | Kinds |
 |---|---|
 | `parallax-inlay-controls` | `Switch`, `Slider`, `Stepper`, `SegmentedControl`, `Button`, `MenuButton`, `DatePicker`, `ColorPickerButton` |
-| `parallax-inlay-chrome` | `TabBar`, `Toolbar`, `FloatingActionButton` |
-| `parallax-inlay-web`, `-video`, `-camera` | `WebView` of a `WebSession`; `VideoView`, `VideoViewWithControls` of a `VideoPlayer`; `CameraPreview` of a `CameraSession` |
-| `parallax-inlay-map`, `-pdf`, `-pay` | `MapView`; `PdfView`; `PayButton` |
+| `parallax-inlay-app-bars` | `TabBar`, `Toolbar`, `FloatingActionButton` |
+| `parallax-inlay-web-view`, `-video`, `-camera` | `WebView` of a `WebSession`; `VideoView`, `VideoViewWithControls` of a `VideoPlayer`; `CameraPreview` of a `CameraSession` |
+| `parallax-inlay-map`, `-pdf`, `-pay-button` | `MapView`; `PdfView`; `PayButton` |
 
 - Session-like things are **objects** that outlive their view: `let player = NativeObject::new(VideoPlayer::new(url), window,
   cx)?` once, kept in your view; `Inlay::new("v", VideoView::new(player.clone()))` where it shows;
@@ -530,7 +530,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | `parallax-widgets`, `parallax-motion`, `parallax-icons` | Essentials | widgets, layout and theme; motion and navigator; Lucide icons (all via the facade) |
 | `parallax-looks` (was `parallax-presets`) | Essentials | `Look` and `LOOKS`: themes as data (own dependency) |
 | `parallax-inlay` | Plugin | `Inlay`, `NativeObject`, `InlayScrollGroup`: OS views as elements (own dependency) |
-| `parallax-inlay-controls`, `-chrome`, `-web`, `-video`, `-map`, `-camera`, `-pdf`, `-pay` | Plugin | the ready-made inlays (each its own dependency) |
+| `parallax-inlay-controls`, `-app-bars`, `-web-view`, `-video`, `-map`, `-camera`, `-pdf`, `-pay-button` | Plugin | the ready-made inlays (each its own dependency) |
 | `parallax-system` (was `parallax-native-ui`) | Plugin | `alert`, `action_sheet`, `popup_menu`, `pick_date`, `share`, `pick_files`, `pick_images`, `save_file`, `pick_colour` (own dependency) |
 | `parallax-3d` | Plugin | `Viewport3d`: your wgpu renderer in a native-view hole, every target but X11 (own dependency) |
 | `parallax-style` | Plugin | CSS `transition`, Tailwind variants and animations, Framer `layoutId`, stagger, keyframes, scroll timelines (own dependency) |
