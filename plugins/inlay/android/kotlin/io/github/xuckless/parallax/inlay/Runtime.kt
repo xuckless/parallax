@@ -112,8 +112,11 @@ abstract class InlayView(context: Context) : InlayObject(context) {
     }
 
     internal fun end() {
-        disconnect()
-        compose?.disposeComposition()
+        try {
+            disconnect()
+        } finally {
+            compose?.disposeComposition()
+        }
     }
 
     /** Another inlay's from here on. */
@@ -179,46 +182,52 @@ internal class Host(private val engine: Long, private val application: Context) 
     fun apply(batch: ByteBuffer): IntArray? {
         val from = Reader(batch)
         val destroyed = ArrayList<Int>()
-        while (!from.isEmpty) {
-            val code = from.u8()
-            val id = from.u32()
-            val inlay = inlays[id]
+        try {
+            while (!from.isEmpty) change(from, destroyed)
+        } catch (error: UndecodableException) {
             // As the Rust host: a kind that read other bytes than it was sent, so nothing after it can be trusted.
-            if (inlay == null) {
-                Log.e(TAG, "a batch that does not decode (op $code, id $id); its remaining changes are lost")
-                break
-            }
-            try {
-                when (code) {
-                    1 -> {
-                        inlay.apply(from.u64(), from)
-                        (inlay as? InlayView)?.compose?.applied()
-                    }
-                    2 -> inlay.sight(Sight.entries[from.u8()])
-                    3 -> inlay.command(from.u16(), from)
-                    4 -> {
-                        inlay.generation = from.u32()
-                        (inlay as? InlayView)?.renewed()
-                        inlay.renew()
-                    }
-                    5 -> {
-                        inlays.remove(id)
-                        destroyed += id
-                        if (inlay is InlayView) inlay.end() else inlay.disconnect()
-                    }
-                    6 -> {
-                        val color = from.color()
-                        (inlay as? InlayView)?.setBackground(color)
-                    }
-                    else -> throw IllegalArgumentException("op $code")
-                }
-            } catch (error: RuntimeException) {
-                Log.e(TAG, "${inlay.javaClass.simpleName} failed on op $code; the batch's remaining changes are lost", error)
-                (inlay as? InlayView)?.broke(error.toString())
-                break
-            }
+            Log.e(TAG, "a batch that does not decode; its remaining changes are lost", error)
         }
         return if (destroyed.isEmpty()) null else destroyed.toIntArray()
+    }
+
+    /** The next change. Throws only for one that does not decode: a kind's own failure is its inlay's alone. */
+    private fun change(from: Reader, destroyed: MutableList<Int>) {
+        val code = from.u8()
+        val id = from.u32()
+        val inlay = inlays[id] ?: throw UndecodableException("op $code for no inlay $id")
+        try {
+            when (code) {
+                1 -> {
+                    inlay.apply(from.u64(), from)
+                    (inlay as? InlayView)?.compose?.applied()
+                }
+                2 -> inlay.sight(Sight.entries[from.u8()])
+                3 -> inlay.command(from.u16(), from)
+                4 -> {
+                    inlay.generation = from.u32()
+                    (inlay as? InlayView)?.renewed()
+                    inlay.renew()
+                }
+                5 -> {
+                    inlays.remove(id)
+                    destroyed += id
+                    if (inlay is InlayView) inlay.end() else inlay.disconnect()
+                }
+                6 -> {
+                    val color = from.color()
+                    (inlay as? InlayView)?.setBackground(color)
+                }
+                else -> throw UndecodableException("op $code")
+            }
+        } catch (error: Exception) {
+            Log.e(TAG, "${inlay.javaClass.simpleName} failed on op $code", error)
+            // A destroyed one is nobody's: nothing to tell.
+            (inlays[id] as? InlayView)?.broke(error.toString())
+            // The generated `apply` and `command` read every value before the kind's code runs, so after any other
+            // failure the next change is where it should be.
+            if (error is UndecodableException) throw error
+        }
     }
 
     /**
