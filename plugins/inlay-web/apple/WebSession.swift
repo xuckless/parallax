@@ -72,12 +72,7 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
     let state = WebState(
       url: web.url?.absoluteString ?? "", title: web.title ?? "", canGoBack: web.canGoBack,
       canGoForward: web.canGoForward, loading: web.isLoading)
-    if let told,
-      (told.url, told.title) == (state.url, state.title),
-      (told.canGoBack, told.canGoForward, told.loading) == (state.canGoBack, state.canGoForward, state.loading)
-    {
-      return
-    }
+    guard state != told else { return }
     told = state
     emitState(state)
   }
