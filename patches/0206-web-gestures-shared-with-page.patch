@@ -1,6 +1,6 @@
 Web: a canvas in a page shares the wheel and the finger's drags with the page.
 
-What (gpui_platform_web): new file `gestures_shared_with_page.rs`. A canvas with `data-gpui-pointer-input` on itself or
+What (gpui_platform_web): new files `gestures_shared_with_page.rs` and `finger_shared_with_page.rs` (the pure part). A canvas with `data-gpui-pointer-input` on itself or
 on an element around it says who has the wheel and the finger's drags over it:
 - `page-only`: the page; taps, clicks, hover and mouse drags stay the window's;
 - `shared-with-page`: the window has those its content uses, the page the others. A wheel is decided by whether the
@@ -110,12 +110,101 @@ index 6f41d52..73d37f0 100644
      let time_stamp = event.time_stamp();
      if !time_stamp.is_finite() {
          return None;
+diff --git a/gpui_platform_web/src/finger_shared_with_page.rs b/gpui_platform_web/src/finger_shared_with_page.rs
+new file mode 100644
+index 0000000..9ee4bcb
+--- /dev/null
++++ b/gpui_platform_web/src/finger_shared_with_page.rs
+@@ -0,0 +1,83 @@
++//! Whether a finger's drag over a canvas that shares with its page is the window's. Pure, so it is tested on any host;
++//! `gestures_shared_with_page.rs` is the DOM shell.
++
++use gpui::{Pixels, Point, VerticalDragsContentUses};
++
++/// The finger that went down on the canvas first, over a canvas that shares with the page.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++pub(crate) enum Finger {
++    /// None, or its drag is the browser's to take (it cancels the pointer when it does).
++    #[default]
++    LeftToPage,
++    /// It went down at `start`; its drag is not decided.
++    Undecided {
++        start: Point<Pixels>,
++        content_uses: VerticalDragsContentUses,
++    },
++    /// Its drag is the window's, to its end.
++    KeptByWindow,
++}
++
++impl Finger {
++    /// The state after a move that left `fingers` down and the first one at `position`, `slop` being how far it
++    /// travels before it is a drag. Asked again up to there: the browsers that hold back no small moves let a later
++    /// one be prevented while they have not started to scroll.
++    pub(crate) fn moved(self, fingers: u32, position: Point<Pixels>, slop: Pixels) -> Self {
++        match self {
++            Finger::Undecided {
++                start,
++                content_uses,
++            } => {
++                let travel = position - start;
++                if fingers > 1 {
++                    // A pinch is the browser's zoom.
++                    Finger::LeftToPage
++                } else if content_uses.uses(travel) {
++                    Finger::KeptByWindow
++                } else if travel.magnitude() > f64::from(slop) {
++                    Finger::LeftToPage
++                } else {
++                    self
++                }
++            }
++            Finger::LeftToPage | Finger::KeptByWindow => self,
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use gpui::{point, px};
++
++    #[test]
++    fn a_finger_is_decided_by_its_first_moves() {
++        use Finger::{KeptByWindow, LeftToPage};
++        let start = point(px(100.), px(100.));
++        let undecided = |up, down| Finger::Undecided {
++            start,
++            content_uses: VerticalDragsContentUses { up, down },
++        };
++        let list_at_its_start = undecided(true, false);
++        // (name, the finger before, how many are down, how far it is from its start, the finger after). The slop is 10.
++        // Add a row per rule.
++        #[rustfmt::skip]
++        let rows = [
++            ("towards what the content can scroll", list_at_its_start, 1, (0., -1.), KeptByWindow),
++            ("the other way, within the slop", list_at_its_start, 1, (0., 9.), list_at_its_start),
++            ("the other way, past the slop", list_at_its_start, 1, (0., 11.), LeftToPage),
++            ("it turned round within the slop", list_at_its_start, 1, (2., -3.), KeptByWindow),
++            ("sideways, past the slop", undecided(true, true), 1, (-11., 3.), LeftToPage),
++            ("nothing to scroll", undecided(false, false), 1, (0., -11.), LeftToPage),
++            ("it has not moved", undecided(true, true), 1, (0., 0.), undecided(true, true)),
++            ("a second finger is the browser's zoom", undecided(true, true), 2, (0., -11.), LeftToPage),
++            ("the window's stays its own on the way back", KeptByWindow, 1, (0., 50.), KeptByWindow),
++            ("the window's stays its own with a second finger", KeptByWindow, 2, (0., -50.), KeptByWindow),
++            ("the page's stays the page's", LeftToPage, 1, (0., -50.), LeftToPage),
++        ];
++        for (name, before, fingers, (x, y), after) in rows {
++            let position = start + point(px(x), px(y));
++            assert_eq!(before.moved(fingers, position, px(10.)), after, "{name}");
++        }
++    }
++}
 diff --git a/gpui_platform_web/src/gestures_shared_with_page.rs b/gpui_platform_web/src/gestures_shared_with_page.rs
 new file mode 100644
-index 0000000..11b22c7
+index 0000000..4befd86
 --- /dev/null
 +++ b/gpui_platform_web/src/gestures_shared_with_page.rs
-@@ -0,0 +1,215 @@
+@@ -0,0 +1,174 @@
 +//! Who has a wheel or a finger's drag over the canvas: the window's content, or the page around it. A canvas that
 +//! fills its page keeps everything; one that is an island in a page that scrolls says so with
 +//! [`POINTER_INPUT_ATTRIBUTE`], on itself or on an element around it.
@@ -137,6 +226,7 @@ index 0000000..11b22c7
 +use web_time::Instant;
 +
 +use crate::events::{EventListenerHandle, event_time_stamp};
++use crate::finger_shared_with_page::Finger;
 +use crate::window::WebWindowInner;
 +
 +/// Who the wheel and the finger's drags over a canvas go to: a name of [`POINTER_INPUT`].
@@ -166,48 +256,6 @@ index 0000000..11b22c7
 +enum GestureOwner {
 +    Window,
 +    Page,
-+}
-+
-+/// The finger that went down on the canvas first, over a canvas that shares with the page.
-+#[derive(Clone, Copy, Debug, Default, PartialEq)]
-+enum Finger {
-+    /// None, or its drag is the browser's to take (it cancels the pointer when it does).
-+    #[default]
-+    LeftToPage,
-+    /// It went down at `start`; its drag is not decided.
-+    Undecided {
-+        start: Point<Pixels>,
-+        content_uses: VerticalDragsContentUses,
-+    },
-+    /// Its drag is the window's, to its end.
-+    KeptByWindow,
-+}
-+
-+impl Finger {
-+    /// The state after a move that left `fingers` down and the first one at `position`, `slop` being how far it
-+    /// travels before it is a drag. Asked again up to there: the browsers that hold back no small moves let a later
-+    /// one be prevented while they have not started to scroll.
-+    fn moved(self, fingers: u32, position: Point<Pixels>, slop: Pixels) -> Self {
-+        match self {
-+            Finger::Undecided {
-+                start,
-+                content_uses,
-+            } => {
-+                let travel = position - start;
-+                if fingers > 1 {
-+                    // A pinch is the browser's zoom.
-+                    Finger::LeftToPage
-+                } else if content_uses.uses(travel) {
-+                    Finger::KeptByWindow
-+                } else if travel.magnitude() > f64::from(slop) {
-+                    Finger::LeftToPage
-+                } else {
-+                    self
-+                }
-+            }
-+            Finger::LeftToPage | Finger::KeptByWindow => self,
-+        }
-+    }
 +}
 +
 +/// The gestures under way.
@@ -332,13 +380,17 @@ index 0000000..11b22c7
 +    }
 +}
 diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
-index 18afd10..b683f6b 100644
+index 18afd10..df8e0e9 100644
 --- a/gpui_platform_web/src/gpui_platform_web.rs
 +++ b/gpui_platform_web/src/gpui_platform_web.rs
-@@ -22,6 +22,8 @@ mod events;
+@@ -21,7 +21,11 @@ mod display;
+ mod events;
  #[cfg(target_family = "wasm")]
  mod focus_registry;
- #[cfg(any(target_family = "wasm", test))]
+-#[cfg(any(target_family = "wasm", test))]
++#[cfg(target_family = "wasm")]
++mod finger_shared_with_page;
++#[cfg(target_family = "wasm")]
 +mod gestures_shared_with_page;
 +
  mod glyph_cache;
