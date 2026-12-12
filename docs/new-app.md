@@ -2,7 +2,7 @@
 
 A new Parallax app crate from nothing, with crates.io's `parallax` (no clone of this repo). `cargo parallax new`
 makes plugins only ([plugins.md](plugins.md)); an app is the five files below. Set up Rust and cargo-parallax first:
-[getting-started.md](getting-started.md), steps 1 and 2. Checked with 0.8.0 on Linux (2026-12-11): host
+[getting-started.md](getting-started.md), steps 1 and 2. Checked with 0.9.0 on Linux (2026-12-12): host
 build and `cargo check --target wasm32-unknown-unknown`.
 
 ```sh
@@ -73,5 +73,5 @@ Next: a widget ([widgets.md](widgets.md), one page per widget), motion ([motion.
 text fields, gestures and a screen-reader screen: [examples/hello](../examples/hello/src/lib.rs).
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.9.x*
+*Last updated: 2026-12-12 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

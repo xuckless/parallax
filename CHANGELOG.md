@@ -19,6 +19,11 @@ Fork `parallax-gpui*` `0.3.1-parallax.0.gpui.20261209.6.g322df1c`.
 Run on the iPhone simulator and the Android emulator, and by CI's checks; the inlays have not been run by hand on real
 phones or a Windows PC, nor the passkey sheets against a real website ([known-gaps.md](docs/known-gaps.md)).
 
+Fresh install (2026-12-12, Linux, outside the repo): `cargo install cargo-parallax --version 0.9.0`, then new-app.md's
+app and a `cargo parallax new --plugin` crate, each built for the host and checked for wasm32, with no path dependency
+in the app's lock file. The app also built with every inlay crate, and for Android with `parallax-inlay-controls` and
+`-web-view`.
+
 ### Added
 
 - Inlays: the OS's own views as elements, in new plugins. `parallax-inlay` is the engine (pools, one batch of changes

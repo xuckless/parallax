@@ -37,8 +37,8 @@ Checks and verdicts: [api-checks.md](api-checks.md).
 5. **Parallax crates**, in dependency order: `parallax-web`, `parallax-ios`, `parallax-android`, `parallax-motion`,
    `parallax-platform`, `parallax-ext`, `parallax-icons`, `parallax-widgets`, `parallax`, the plugins (`parallax-system`,
    `parallax-looks`, `parallax-3d`, `parallax-style`, `parallax-passkeys`, `parallax-inlay`, then the `parallax-inlay-*`
-   kinds), `parallax-inlay-code-generator`, then
-   `cargo-parallax`
+   kinds), the old names `parallax-native-ui` and `parallax-presets`, `parallax-inlay-code-generator`, then
+   `cargo-parallax`. crates.io takes about five new names at once, then one every 10 minutes: wait and go on
    (`cargo publish -p <crate>`; a `cargo package` of each first, as [ci-local.md](ci-local.md) does).
 6. **Tag, release and branch**: tag `v0.N.x` on the commit crates.io published from (`.cargo_vcs_info.json` in the
    `.crate` names it) and push it; then `gh release create v0.N.x --verify-tag --title "Parallax 0.N.x" --notes-file`
@@ -52,5 +52,5 @@ Checks and verdicts: [api-checks.md](api-checks.md).
 Never publish from a dirty tree, and never put session links in tags, release notes or commits.
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.9.x*
+*Last updated: 2026-12-12 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
