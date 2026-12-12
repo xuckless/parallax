@@ -22,3 +22,12 @@ parallax-inlay = { path = "../inlay", version = "0.8.0" }
 # The kinds' generated Rust, Swift and Kotlin: `cargo parallax inlays` (docs/cli-inlays.md).
 [package.metadata.parallax.inlays]
 android_package = "io.github.xuckless.parallax.pdf"
+
+# The Android side (docs/inlay-media-android.md): the OS's own PDF renderer, so only the list is a library's.
+[package.metadata.parallax.android]
+kotlin = "android/kotlin"
+proguard = "android/proguard-rules.pro"
+dependencies = [
+    "androidx.recyclerview:recyclerview:1.4.0",
+    "androidx.core:core-ktx:1.16.0",
+]
