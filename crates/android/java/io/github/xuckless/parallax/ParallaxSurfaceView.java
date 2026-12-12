@@ -284,7 +284,9 @@ final class ParallaxSurfaceView extends SurfaceView
     nativeViews = new NativeViews(context, this);
     nativeViewTouches =
         new NativeViewTouchDispatcher(
-            (x, y) -> nativeHitTestNativeView(activity, x, y), nativeViews);
+            (x, y) -> nativeHitTestNativeView(activity, x, y),
+            nativeViews,
+            event -> touchProcessor.onTouchEvent(event));
     // No default focus highlight (API 26+): out of touch mode Android draws a translucent grey over
     // the focused view, which here is GPUI's whole frame (white read 224 of 255). GPUI draws its own
     // focus.
@@ -359,8 +361,7 @@ final class ParallaxSurfaceView extends SurfaceView
   public boolean onTouchEvent(MotionEvent event) {
     // As FlutterView.onTouchEvent: deliver moves as they arrive, not batched to vsync.
     requestUnbufferedDispatch(event);
-    // GPUI gets every touch unless a native view takes the gesture exclusively
-    // (TouchForwarding::Exclusive).
+    // GPUI gets every touch but those that are a native view's alone.
     if (nativeViewTouches.handleTouchEvent(event)) {
       return true;
     }

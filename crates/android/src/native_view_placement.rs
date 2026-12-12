@@ -2,7 +2,13 @@
 //! tested on any host; `native_view.rs` holds one per attached view and takes the visible part and the background
 //! from GPUI's core `native_view_placement` (docs/native-view-android.md).
 
-use gpui::{Bounds, Rgba, ScaledPixels, point, size};
+// The scene's side runs on Android alone; the host's tests read the records.
+#![cfg_attr(not(target_os = "android"), allow(dead_code))]
+
+use gpui::{
+    Bounds, NativeViewTouches, PaintNativeView, Point, Rgba, ScaledPixels,
+    native_view_placement::{GroupPlace, Stacked, ViewPlace, place, stacking},
+};
 
 /// The underlay's colour as an Android colour int (ARGB) from the core's `background` (the last shown view's that
 /// asks for one), drawn opaque as macOS paints its window; transparent for none, so the Activity's own window
@@ -15,81 +21,205 @@ pub(crate) fn argb(background: Option<Rgba>) -> i32 {
     (0xff00_0000 | byte(r) << 16 | byte(g) << 8 | byte(b)) as i32
 }
 
-/// Where Java last placed a view, in GPUI surface pixels.
+/// Where Java last placed a view, in GPUI surface pixels, or in its group's content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Placement {
     Hidden,
     Shown {
+        /// The scroll group whose content `bounds` is in.
+        group: Option<u64>,
         bounds: Bounds<i32>,
         /// The part GPUI's content mask lets show, in the view's own pixels.
         clip: Bounds<i32>,
-        /// Paint order among the frame's `n` views: -n (painted first, bottom) to -1 (last, top). Java stacks
-        /// SurfaceControls by it (`setLayer`, under GPUI's buffer at 0) and Views by Z.
+        /// Paint order among the `n` views and groups beside it: -n (painted first, bottom) to -1 (last, top). Java
+        /// stacks SurfaceControls by it (`setLayer`, under GPUI's buffer at 0) and Views by Z.
         layer: i32,
+        /// Java's `NativeViews.TOUCHES_*` ([`touches`]).
+        touches: i32,
     },
 }
 
 impl Placement {
-    /// Where a scene shows the view: painted at position `rank` of `count` views, at `bounds` with `visible` the part
-    /// its content mask leaves (core `visible`, both whole device pixels); hidden when the scene doesn't show it.
-    pub(crate) fn of(
-        shown_at: Option<(usize, Bounds<ScaledPixels>, Bounds<ScaledPixels>)>,
-        count: usize,
-    ) -> Self {
-        let Some((rank, bounds, visible)) = shown_at else {
-            return Placement::Hidden;
-        };
-        let pixels = |bounds: Bounds<ScaledPixels>| Bounds {
-            origin: point(
-                bounds.origin.x.0.round() as i32,
-                bounds.origin.y.0.round() as i32,
-            ),
-            size: size(
-                bounds.size.width.0.round() as i32,
-                bounds.size.height.0.round() as i32,
-            ),
-        };
-        let (bounds, visible) = (pixels(bounds), pixels(visible));
+    /// `place` (core `place`: whole device pixels, but for a paint transform's) at `layer`.
+    pub(crate) fn of(place: ViewPlace, layer: i32, input: NativeViewTouches) -> Self {
+        let (bounds, clip) = (pixels(place.bounds), pixels(place.clip));
         Placement::Shown {
+            group: place.group.map(|group| group.id),
             bounds,
             clip: Bounds {
-                origin: visible.origin - bounds.origin,
-                size: visible.size,
+                origin: clip.origin - bounds.origin,
+                size: clip.size,
             },
-            layer: rank as i32 - count as i32,
+            layer,
+            touches: touches(input),
         }
     }
 
-    /// `NativeViews.place`'s record for view `handle` (`NativeViews.RECORD` ints): {handle, shown, x, y, width,
-    /// height, layer, clip left, top, right, bottom}.
-    pub(crate) fn record(self, handle: i32) -> [i32; 11] {
+    /// `NativeViews.place`'s record for view `handle` (`NativeViews.RECORD` ints): {handle, shown (0 no, 1 on the
+    /// surface, 2 in a group), x, y, width, height, layer, clip left, top, right, bottom, touches, group id (low,
+    /// high)}.
+    pub(crate) fn record(self, handle: i32) -> [i32; 14] {
         match self {
-            Placement::Hidden => [handle, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            Placement::Hidden => [handle, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             Placement::Shown {
+                group,
                 bounds,
                 clip,
                 layer,
-            } => [
-                handle,
-                1,
-                bounds.origin.x,
-                bounds.origin.y,
-                bounds.size.width,
-                bounds.size.height,
-                layer,
-                clip.origin.x,
-                clip.origin.y,
-                clip.origin.x + clip.size.width,
-                clip.origin.y + clip.size.height,
-            ],
+                touches,
+            } => {
+                let [low, high] = halves(group.unwrap_or(0));
+                [
+                    handle,
+                    if group.is_some() { 2 } else { 1 },
+                    bounds.origin.x,
+                    bounds.origin.y,
+                    bounds.size.width,
+                    bounds.size.height,
+                    layer,
+                    clip.origin.x,
+                    clip.origin.y,
+                    clip.origin.x + clip.size.width,
+                    clip.origin.y + clip.size.height,
+                    touches,
+                    low,
+                    high,
+                ]
+            }
         }
     }
+}
+
+/// Where a scene shows one scroll group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct GroupPlacement {
+    id: u64,
+    /// The part of the surface its content shows through.
+    viewport: Bounds<i32>,
+    /// Where its content's origin is on the surface.
+    origin: Point<i32>,
+    /// As a view's.
+    layer: i32,
+}
+
+impl GroupPlacement {
+    /// Its part of `NativeViews.place`'s groups (`NativeViewGroup.RECORD` ints): {id (low, high), viewport left, top,
+    /// right, bottom, content x, y, layer}.
+    pub(crate) fn record(self) -> [i32; 9] {
+        let [low, high] = halves(self.id);
+        let Bounds { origin, size } = self.viewport;
+        [
+            low,
+            high,
+            origin.x,
+            origin.y,
+            origin.x + size.width,
+            origin.y + size.height,
+            self.origin.x,
+            self.origin.y,
+            self.layer,
+        ]
+    }
+}
+
+/// Where a scene shows its groups, and its views by their place in `views` (`None`: the content mask leaves nothing).
+pub(crate) fn placements(
+    views: &[PaintNativeView],
+) -> (Vec<GroupPlacement>, Vec<Option<Placement>>) {
+    let places: Vec<Option<ViewPlace>> = views.iter().map(place).collect();
+    let stacked = stacking(
+        views
+            .iter()
+            .zip(&places)
+            .filter_map(|(view, place)| Some((view.id, place.as_ref()?.group))),
+    );
+    let layer = |of: Stacked| {
+        let rank = stacked.iter().position(|stacked| *stacked == of);
+        rank.map_or(-1, |rank| rank as i32 - stacked.len() as i32)
+    };
+    let groups = stacked.iter().filter_map(|stacked| {
+        let Stacked::Group(key) = stacked else {
+            return None;
+        };
+        let group = views
+            .iter()
+            .filter_map(GroupPlace::of)
+            .find(|group| group.key == *key)?;
+        Some(GroupPlacement {
+            id: key.id,
+            viewport: pixels(group.viewport),
+            origin: pixel(group.viewport.origin + group.offset),
+            layer: layer(*stacked),
+        })
+    });
+    let mut placed: Vec<Option<Placement>> = Vec::with_capacity(views.len());
+    for (view, place) in views.iter().zip(&places) {
+        let placement = place.map(|place| {
+            let layer = match place.group {
+                None => layer(Stacked::View(view.id)),
+                Some(_) => layer_in_group(&placed, &place),
+            };
+            Placement::of(place, layer, view.style.input)
+        });
+        placed.push(placement);
+    }
+    (groups.collect(), placed)
+}
+
+/// The layer of grouped view `view`, painted after `before`: above those of its group it overlaps. Rows overlap
+/// nothing and all get the lowest, so a row that scrolls in restacks no other.
+fn layer_in_group(before: &[Option<Placement>], view: &ViewPlace) -> i32 {
+    // Java's layers are negative: this many views may lie on top of each other.
+    const LOWEST: i32 = -1000;
+    let covered = before.iter().flatten().filter_map(|other| match other {
+        Placement::Shown {
+            group,
+            bounds,
+            layer,
+            ..
+        } => (*group == view.group.map(|group| group.id)
+            && bounds.intersects(&pixels(view.bounds)))
+        .then_some(*layer),
+        Placement::Hidden => None,
+    });
+    covered.max().map_or(LOWEST, |layer| (layer + 1).min(-1))
+}
+
+/// Java's `NativeViews.TOUCHES_*` for how a view's element paints it: GPUI's, or the view's (`TOUCHES_VIEW`) with the
+/// drag axes it claims as bits.
+fn touches(input: NativeViewTouches) -> i32 {
+    match input {
+        NativeViewTouches::Window => 0,
+        NativeViewTouches::View {
+            claims_horizontal,
+            claims_vertical,
+        } => 4 | i32::from(claims_horizontal) | i32::from(claims_vertical) << 1,
+    }
+}
+
+fn pixel(point: Point<ScaledPixels>) -> Point<i32> {
+    point.map(|length| length.0.round() as i32)
+}
+
+fn pixels(bounds: Bounds<ScaledPixels>) -> Bounds<i32> {
+    Bounds {
+        origin: pixel(bounds.origin),
+        size: bounds.size.map(|length| length.0.round() as i32),
+    }
+}
+
+/// `id` as Java's two ints, low first.
+fn halves(id: u64) -> [i32; 2] {
+    [id as i32, (id >> 32) as i32]
 }
 
 #[cfg(test)]
 mod tests {
     use super::{Placement, argb};
-    use gpui::{Bounds, Rgba, ScaledPixels, point, rgb, rgba, size};
+    use gpui::{
+        Bounds, NativeViewTouches, Rgba, ScaledPixels, native_view_placement::ViewPlace, point,
+        rgb, rgba, size,
+    };
 
     /// One row per case of turning the core's background into Java's colour int.
     #[test]
@@ -120,6 +250,7 @@ mod tests {
     #[test]
     fn placements_reach_java_only_when_they_change() {
         let shown = |x, y, width, height, layer| Placement::Shown {
+            group: None,
             bounds: Bounds {
                 origin: point(x, y),
                 size: size(width, height),
@@ -129,13 +260,14 @@ mod tests {
                 size: size(width, height),
             },
             layer,
+            touches: 0,
         };
         type Row = (
             &'static str,
             Placement,
             Option<(usize, Bounds<ScaledPixels>, Bounds<ScaledPixels>)>,
             usize,
-            Option<[i32; 11]>,
+            Option<[i32; 14]>,
         );
         let whole = |rank, x, y, width, height| {
             let bounds = scaled(x, y, width, height);
@@ -148,7 +280,7 @@ mod tests {
                 Placement::Hidden,
                 whole(0, 10., 20., 300., 200.),
                 1,
-                Some([7, 1, 10, 20, 300, 200, -1, 0, 0, 300, 200]),
+                Some([7, 1, 10, 20, 300, 200, -1, 0, 0, 300, 200, 0, 0, 0]),
             ),
             (
                 "same bounds: nothing",
@@ -162,21 +294,21 @@ mod tests {
                 shown(10, 20, 300, 200, -1),
                 whole(0, 14., 20., 300., 200.),
                 1,
-                Some([7, 1, 14, 20, 300, 200, -1, 0, 0, 300, 200]),
+                Some([7, 1, 14, 20, 300, 200, -1, 0, 0, 300, 200, 0, 0, 0]),
             ),
             (
                 "resized",
                 shown(10, 20, 300, 200, -1),
                 whole(0, 10., 20., 320., 180.),
                 1,
-                Some([7, 1, 10, 20, 320, 180, -1, 0, 0, 320, 180]),
+                Some([7, 1, 10, 20, 320, 180, -1, 0, 0, 320, 180, 0, 0, 0]),
             ),
             (
                 "hidden",
                 shown(10, 20, 300, 200, -1),
                 None,
                 1,
-                Some([7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                Some([7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
             ),
             (
                 "clipped by a scroll container: the clip in the view's own pixels",
@@ -187,32 +319,39 @@ mod tests {
                     scaled(10., 70., 300., 150.),
                 )),
                 1,
-                Some([7, 1, 10, 20, 300, 200, -1, 0, 50, 300, 200]),
+                Some([7, 1, 10, 20, 300, 200, -1, 0, 50, 300, 200, 0, 0, 0]),
             ),
             (
                 "painted first of two: the bottom layer",
                 Placement::Hidden,
                 whole(0, 10., 20., 300., 200.),
                 2,
-                Some([7, 1, 10, 20, 300, 200, -2, 0, 0, 300, 200]),
+                Some([7, 1, 10, 20, 300, 200, -2, 0, 0, 300, 200, 0, 0, 0]),
             ),
             (
                 "painted last of two: the top layer, under GPUI's buffer",
                 Placement::Hidden,
                 whole(1, 10., 20., 300., 200.),
                 2,
-                Some([7, 1, 10, 20, 300, 200, -1, 0, 0, 300, 200]),
+                Some([7, 1, 10, 20, 300, 200, -1, 0, 0, 300, 200, 0, 0, 0]),
             ),
             (
                 "a view painted before it went: restacked",
                 shown(10, 20, 300, 200, -2),
                 whole(0, 10., 20., 300., 200.),
                 1,
-                Some([7, 1, 10, 20, 300, 200, -1, 0, 0, 300, 200]),
+                Some([7, 1, 10, 20, 300, 200, -1, 0, 0, 300, 200, 0, 0, 0]),
             ),
         ];
         for (name, current, shown_at, count, expected) in rows {
-            let next = Placement::of(shown_at, count);
+            let next = shown_at.map_or(Placement::Hidden, |(rank, bounds, clip)| {
+                let place = ViewPlace {
+                    group: None,
+                    bounds,
+                    clip,
+                };
+                Placement::of(place, rank as i32 - count as i32, NativeViewTouches::Window)
+            });
             let record = (next != current).then(|| next.record(7));
             assert_eq!(record, expected, "{name}");
         }
