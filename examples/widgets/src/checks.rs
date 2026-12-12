@@ -47,7 +47,7 @@ const STEPS: [(&str, Step); 7] = [
             cx.update(|window, cx| window.draw(cx).clear(cx));
         }
     }),
-    // A screenshot named by its argument (scripts/presets-checks.py takes it on a target, the goldens test renders
+    // A screenshot named by its argument (scripts/looks-checks.py takes it on a target, the goldens test renders
     // it, docs/looks-checks.md). The test platform has no pixels: it checks what a still screenshot needs, a
     // window that stops asking for frames within `SETTLE` (Playwright's stable rule, by frame requests).
     ("shot", |cx, args| {

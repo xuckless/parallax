@@ -1,4 +1,4 @@
-// Meet the presets (docs/site.md): a local preview page, not deployed. The design's motion (px/page.js), one island
+// Meet the looks (docs/site.md): a local preview page, not deployed. The design's motion (px/page.js), one island
 // per look, a compare island and the 0.6.1 widget gallery; every control only sets island attributes (islands.js).
 import { afterimage } from "./px/fx.js";
 import { appearanceToggles, page, roving } from "./px/page.js";
@@ -43,5 +43,5 @@ fetch("looks.json")
         + ROWS.map(([label, read]) => `<dt>${label}</dt><dd>${esc(read(look.dark))}</dd>`).join("");
     }
   })
-  .catch((error) => console.warn("Parallax presets: no looks.json (run scripts/gallery-preview.sh):", error));
+  .catch((error) => console.warn("Parallax looks: no looks.json (run scripts/gallery-preview.sh):", error));
 document.documentElement.classList.add("px-ran"); // the inline fail-safe in the page waits for this

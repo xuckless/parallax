@@ -29,7 +29,7 @@ wasm-bindgen = "0.2.120"
 js-sys = "0.3"
 web-sys = { version = "0.3", features = ["Element", "HtmlCanvasElement"] }
 
-# The presets page's 3D viewport (src/gallery.rs, scripts/gallery-preview.sh). Off in the deployed bundle, so the
+# The looks page's 3D viewport (src/gallery.rs, scripts/gallery-preview.sh). Off in the deployed bundle, so the
 # docs site's wasm never carries parallax-3d.
 [features]
 gallery = ["dep:parallax-3d"]

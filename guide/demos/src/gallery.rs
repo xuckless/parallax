@@ -1,4 +1,4 @@
-//! The widget gallery (docs/site.md): one demo per widget added or enhanced in 0.6.1, shown on the local presets
+//! The widget gallery (docs/site.md): one demo per widget added or enhanced in 0.6.1, shown on the local looks
 //! page (`viewport_3d` only with the `gallery` feature). Each demo reads its
 //! colours from the theme the page set, and keeps its state in `use_keyed_state` under a `gallery-` key (the host's
 //! one view holds every demo's keys).
@@ -8,7 +8,7 @@ use parallax::{prelude::*, widgets::*};
 
 use crate::host::Demo;
 
-/// Gallery demo id → demo. Add a row per widget; site/web/presets.html shows one island per row.
+/// Gallery demo id → demo. Add a row per widget; site/web/looks.html shows one island per row.
 pub const GALLERY: &[(&str, Demo)] = &[
     ("tab_bar_floating", tab_bar_floating),
     ("level_bar", level_bar),
@@ -576,7 +576,7 @@ fn buttons_new(window: &mut Window, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
-/// Everyday widgets in one card, for the presets page to show once per look: buttons, toggles, radios, slider and
+/// Everyday widgets in one card, for the looks page to show once per look: buttons, toggles, radios, slider and
 /// segmented control in one column; text field, progress, tabs and a list in the other. The columns sit side by side
 /// at about 900 wide and stack under about 700. Reuses the guide's demos (and so their state).
 fn look_tour(window: &mut Window, cx: &mut App) -> AnyElement {

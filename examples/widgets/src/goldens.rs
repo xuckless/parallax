@@ -1,9 +1,9 @@
 //! Gate 10 level 2 (docs/looks-checks.md): the Gallery screen rendered headless in every look and appearance
 //! (wgpu's headless renderer, Noto Sans only) and compared with the committed goldens of our own output in
 //! examples/widgets/goldens/, by Playwright's comparator rule (pixelmatch 0.1, at most 0.1 % of the pixels differ).
-//! Each render and its diff land in target/presets-checks/goldens/; `scripts/presets-checks.sh host --bless` copies
+//! Each render and its diff land in target/looks-checks/goldens/; `scripts/looks-checks.sh host --bless` copies
 //! the renders over the goldens after a change meant to alter them. Ignored by `cargo test`: the render depends on
-//! the Vulkan driver, so `scripts/presets-checks.sh host` runs it on lavapipe, as CI's essentials job does.
+//! the Vulkan driver, so `scripts/looks-checks.sh host` runs it on lavapipe, as CI's essentials job does.
 
 #![allow(
     clippy::expect_used,
@@ -84,9 +84,9 @@ fn render(look: usize, appearance: Appearance) -> Image {
 }
 
 #[test]
-#[ignore = "renders through Vulkan: scripts/presets-checks.sh host runs it on lavapipe"]
+#[ignore = "renders through Vulkan: scripts/looks-checks.sh host runs it on lavapipe"]
 fn gallery_goldens() {
-    let out = dir("../../target/presets-checks/goldens");
+    let out = dir("../../target/looks-checks/goldens");
     std::fs::create_dir_all(&out).expect("target/ is writable");
     let mut failed = Vec::new();
     for (look, (look_name, _)) in LOOKS.iter().enumerate() {
@@ -97,7 +97,7 @@ fn gallery_goldens() {
                 .expect("target/ is writable");
             let Ok(golden) = std::fs::read(dir("goldens").join(&name)) else {
                 failed.push(format!(
-                    "{name}: no golden yet (scripts/presets-checks.sh host --bless)"
+                    "{name}: no golden yet (scripts/looks-checks.sh host --bless)"
                 ));
                 continue;
             };

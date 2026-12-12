@@ -9,7 +9,7 @@ depth and ghosting.
 | Page | File | What it is |
 |---|---|---|
 | `/` | [home/index.html](../site/home/index.html), [site.tsx](../site/home/src/parallax/site.tsx), [parallax.css](../site/home/src/parallax/parallax.css) | The homepage, built by Vite and prerendered ([prerender.tsx](../site/home/src/parallax/prerender.tsx) writes its markup into `index.html`; the page hydrates it), so a fetch without script (curl, crawlers, AI agents) reads every word: the hero, platforms, how it works, code, features, start, footer |
-| `/presets.html` | [web/presets.html](../site/web/presets.html), [presets.js](../site/web/presets.js), [presets.css](../site/web/presets.css) | Meet the presets: one section per look (tokens as HTML, a live island), a compare strip, the 0.6.1 widget gallery. Local preview only, never deployed or linked until the looks reach parity (owner, 2026-12-04) |
+| `/looks.html` (`/presets.html` redirects to it) | [web/looks.html](../site/web/looks.html), [looks.js](../site/web/looks.js), [looks.css](../site/web/looks.css) | Meet the looks: one section per look (tokens as HTML, a live island), a compare strip, the 0.6.1 widget gallery. Local preview only, never deployed or linked until the looks reach parity (owner, 2026-12-04) |
 
 ## The motion language (the owner's design)
 
@@ -63,11 +63,11 @@ scripts/apply-patches.sh                                   # once per checkout
 cargo run -p docs-gen -- --guide guide --skill skills/parallax/SKILL.md --out target/site/parallax \
   --site-url https://xuckless.github.io/parallax/          # the homepage and docs (add the demos: docs-site.sh)
 cd target/site && python3 -m http.server 8080              # open http://127.0.0.1:8080/parallax/
-scripts/gallery-preview.sh                                 # everything with live islands and the presets page, on
-                                                           # http://127.0.0.1:8090/parallax/presets.html
+scripts/gallery-preview.sh                                 # everything with live islands and the looks page, on
+                                                           # http://127.0.0.1:8090/parallax/looks.html
 ```
 
-docs-gen's `ASSETS` table ships the homepage's files; add a row for a new one. The presets page is not in it: only
+docs-gen's `ASSETS` table ships the homepage's files; add a row for a new one. The looks page is not in it: only
 [docs-site.sh](../scripts/docs-site.sh) `--gallery` copies it (with `looks.json` from guide-demos' `look_tokens`
 example and the demos built with the `gallery` feature, which adds the 3D viewport); gallery-preview.sh runs that.
 

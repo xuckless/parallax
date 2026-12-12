@@ -1,5 +1,5 @@
 //! The GTK 4 + libadwaita reference app (docs/refapps.md): GTK's and libadwaita's stock widgets, every one under an
-//! id that AT-SPI reports as its accessible id, so scripts/presets-checks.py crops both apps the same way. The twin
+//! id that AT-SPI reports as its accessible id, so scripts/looks-checks.py crops both apps the same way. The twin
 //! for Donux. Our own code, Apache-2.0.
 //!
 //! Pages: `gallery` (examples/widgets' Gallery rows) and the catalogue (pages.rs: every stock widget and state of
