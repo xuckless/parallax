@@ -39,9 +39,9 @@ pub enum Error {
     #[error("{0} holds no .toml spec")]
     NoSpecs(PathBuf),
     /// Not TOML, or a key the format does not have; `reason` quotes the line.
-    #[error("{file}: {reason}")]
+    #[error("{file}: {reason}. The format: docs/inlay-specs.md")]
     Syntax { file: PathBuf, reason: String },
-    #[error("{file}: {key}: {reason}")]
+    #[error("{file}: {key}: {reason}. The format: docs/inlay-specs.md")]
     Spec {
         file: PathBuf,
         key: String,

@@ -450,7 +450,11 @@ fn factories(kind: &Kind) -> String {
                 member(RUST, &kind.name)
             )
         });
-    format!("cfg_select! {{\n{}\n_ => {{ None }}\n}}", lines(arms))
+    // Indented as it lands: rustfmt leaves a macro's arms alone.
+    fill(
+        "cfg_select! {\n            {arms}\n            _ => { None }\n        }",
+        &[("arms", &lines(arms))],
+    )
 }
 
 /// The trait that gives `Inlay<…>` one `on_…` method per event. A handler takes a `Copy` value itself, any other by

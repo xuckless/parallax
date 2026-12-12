@@ -176,7 +176,7 @@ pub enum CliError {
         "{plugin}: Info.plist key {key} is cargo parallax's own (templates/ios/Runner/Info.plist); a plugin cannot set it"
     )]
     PluginPlistKeyTaken { plugin: String, key: String },
-    #[error("{0}. The format: docs/inlay-specs.md")]
+    #[error(transparent)]
     Inlays(#[from] parallax_inlay_gen::Error),
     #[error(
         "not what inlays/*.toml generates: {0:?}. Run cargo parallax inlays and commit the result"

@@ -245,7 +245,7 @@ enum TypeOf {
 
 /// `{ <type> = <default> }`, one type; `default` goes with `enum`.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a prop, e.g. { bool = false }")]
 struct PropKey {
     bool: Option<bool>,
     i32: Option<i32>,
@@ -263,14 +263,17 @@ struct PropKey {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(
+    deny_unknown_fields,
+    expecting = "an event, {} or { value = <type>, echoes = <prop> }"
+)]
 struct EventKey {
     value: Option<TypeKey>,
     echoes: Option<String>,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a command, {} or { value = <type> }")]
 struct CommandKey {
     value: Option<TypeKey>,
 }
@@ -291,7 +294,7 @@ impl Source {
             .parse()
             .map_err(|e: toml_edit::TomlError| Error::Syntax {
                 file: file.clone(),
-                reason: e.to_string(),
+                reason: e.to_string().trim_end().to_owned(),
             })?;
         Ok((Self { file, document }, text))
     }
@@ -299,7 +302,7 @@ impl Source {
     fn keys<T: for<'de> Deserialize<'de>>(&self, text: &str) -> Result<T, Error> {
         toml_edit::de::from_str(text).map_err(|e| Error::Syntax {
             file: self.file.clone(),
-            reason: e.to_string(),
+            reason: e.to_string().trim_end().to_owned(),
         })
     }
 
