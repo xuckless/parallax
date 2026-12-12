@@ -60,6 +60,11 @@ key before AppKit looks at the press (Command held leaves it behind, as in AppKi
 with `MA_ACTIVATE`, and the browser, UIKit and Wayland deliver it anyway. Android's `focusableInTouchMode` buttons are
 the exception, and the view's own choice.
 
+## Tests
+
+`native_view_focus/tests.rs` in patch 0200 is the table above, one row per transition, on a view whose keys the app
+forwards; `NativeViewsTest` has Android's side ([android-tests.md](android-tests.md)).
+
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

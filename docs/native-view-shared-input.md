@@ -57,6 +57,13 @@ reporting it to GPUI.
 - A backend outside the fork reads the scene: `scene.native_views[i].style` is a public `PaintNativeViewStyle` in device
   pixels (`corner_radii`, `corner_shape`, `stacking`, `pointer_input`, `group`).
 
+## Tests
+
+In GPUI's lib tests ([patch-tests.md](patch-tests.md)): a press by policy and platform (patch 0180,
+`native_view/tests/window_input.rs`), a touch's one winner (0186, `native_view_touch/tests.rs`), and one scroll table run
+three ways, as a wheel the platform gives, as one the app passes on and as a finger (0197, `native_view_scroll/tests.rs`).
+Their steps have trackpad phases or explicit times, so no clock ends a scroll.
+
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
