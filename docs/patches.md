@@ -48,7 +48,7 @@ on those. Changing a patch between syncs means bumping [`patches/FORK_REVISION`]
 publishing a new fork version: [gpui-fork-crates.md](gpui-fork-crates.md).
 
 One row per patch: [patch-list.md](patch-list.md) (0001–0046), [patch-list-native-a11y.md](patch-list-native-a11y.md) (0047–0095)
-and [patch-list-motion.md](patch-list-motion.md) (0096 on).
+and [patch-list-motion.md](patch-list-motion.md) (0096–0179), [patch-list-native-views.md](patch-list-native-views.md) (0180 on).
 
 ---
 *Last updated: 2026-12-09 · Audited for Parallax 0.8.x*

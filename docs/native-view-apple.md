@@ -9,8 +9,8 @@ frame. The acceptance list: [native-view-gate.md](native-view-gate.md).
 |---|---|---|
 | Code | upstream's [native_views.rs](../upstream/gpui_platform_macos/src/window/native_views.rs) | patch [0062](../patches/0062-ios-native-view.patch): `ios/window/native_views.rs`, `ios/window/rotation.rs`, `ios/native_view_state.rs`, one-line hooks in upstream's files |
 | Where the view goes ([above it if its style asks](native-view-style.md#above-gpuis-content)) | a clipping container below GPUI's `NSView` | a clipping container below GPUI's `UIView`, in a host view inside the view controller's plain root view |
-| Pointer input over it | the page's, or the view's if its style says so (AppKit hit-tests it): `NativeViewInputSupport::DeliveredByPlatform` | GPUI's view stays on top and takes every touch, so the element's listeners hear it: `TouchesHandedOverByWindow`, unless the view [takes its own](#touches-on-ios) |
-| Keyboard | the view takes keys while its focus handle is focused (upstream) | the same, GPUI makes the view's part first responder ([below](#keyboard-on-ios)) |
+| Pointer input over it | the page's, or the view's if its style says so (AppKit hit-tests it): `NativeViewInputSupport::DeliveredByPlatform` | GPUI's view stays on top and takes every touch, so the element's listeners hear it: `TouchesHandedOverByWindow`, unless the view [takes its own](native-view-ios.md#touches) |
+| Keyboard | the view takes keys while its focus handle is focused (upstream) | the same, GPUI makes the view's part first responder ([native-view-ios.md](native-view-ios.md#keyboard)) |
 | Gap colour | `NativeView::set_background` colours the window behind the views | the same, on the host view right behind GPUI's view |
 
 Shared, patches [0059](../patches/0059-apple-native-view-placement.patch)–[0061](../patches/0061-apple-native-view-hole-inset.patch):
@@ -35,33 +35,7 @@ Who takes input over a view (`NativeViewPointerInput`) is patch
 and z-order on iOS follow Flutter's `FlutterPlatformViewsController.mm` (oracle only: Flutter draws over its views,
 Parallax draws under them, or over with patch [0184](../patches/0184-apple-native-views-over-and-in-groups.patch)).
 
-## Touches on iOS
-
-For a view painted with `NativeViewPointerInput::SharedWithPage` or `ViewOnly`
-([who wins what](native-view-style.md#touches-a-view-shares-with-gpui)), GPUI's `hitTest` answers nil where the view is
-topmost, so UIKit gives the touch to the view beneath. Its container (patch
-[0187](../patches/0187-ios-native-view-touches.patch), `ios/window/touch_intercepting_view.rs`, ported from Flutter's
-touch interceptor) has a recognizer that gives GPUI the same touch. Once GPUI wins, it recognizes: UIKit cancels the
-view's touch, and the recognizers inside the view are reset. Unlike Flutter's, nothing delays the view's touches. The
-back swipe's recognizer is on the host view, so it starts over native views too; a trackpad's scroll over a view stays
-GPUI's unless the view claims an axis.
-
-**Rotation on iOS** (`rotation.rs`). UIKit lays the root view out inside its rotation animation. The host takes the
-new size at once (only its centre follows the turn) and GPUI draws the new size in that same transaction, so GPUI's
-content, the holes and the views turn as one picture; nothing stretches. (Flutter's `FlutterViewController.mm` only
-delays its update to mid-turn, which halves the stretch.) The nesting exists from the window's start, views or not:
-GPUI's `CAMetalLayer` is its view's backing layer, so a view can only go beneath it as a sibling, and nesting GPUI's
-view later would move it, and the text input view that holds the keyboard, between superviews of a live window.
-
-## Keyboard on iOS
-
-Focusing the view's handle (`window.focus(&native_view.focus_handle(cx), cx)`) makes the part of it that had the
-keyboard last, else its first, first responder; focusing anything else, dropping the last handle or hiding the view
-takes it back. A view whose own field was tapped gets its handle focused (patch
-[0202](../patches/0202-ios-native-view-focus.patch), [native-view-focus.md](native-view-focus.md)). While the handle is
-focused GPUI's text input never becomes first responder (`KeyboardInput`, one transition table in
-`native_view_state.rs`).
-Keys the app's view leaves come up the responder chain to GPUI.
+iOS alone, touches, rotation and the keyboard: [native-view-ios.md](native-view-ios.md).
 
 ## The example
 

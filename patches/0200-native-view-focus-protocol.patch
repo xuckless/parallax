@@ -39,7 +39,7 @@ index c63aebe..6c1a3f1 100644
              || style.mouse_cursor.is_some()
              || self.group.is_some()
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index 9d08ae0..e194996 100644
+index e7efa51..7177d7b 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
 @@ -1460,9 +1460,14 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
@@ -60,7 +60,7 @@ index 9d08ae0..e194996 100644
      /// Registers the callback that decides whether a mouse event at a
      /// position belongs to a native view instead of the window's content.
      fn on_hit_test_native_view(
-@@ -1479,6 +1484,13 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1500,6 +1505,13 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
      /// Registers the callback invoked when the user moves keyboard input to
      /// a native view through the platform, such as by clicking in it.
      fn on_native_view_focused(&self, _callback: Box<dyn FnMut(crate::NativeViewId)>) {}
@@ -94,7 +94,7 @@ index e40d00b..20ba6f5 100644
  
      fn on_key_down_before_native_view(&self, callback: Box<dyn FnMut(KeyDownEvent) -> bool>) {
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 8115814..78de1e0 100644
+index b51757a..8928b4d 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -93,8 +93,13 @@ pub use native_view::{InvalidGraft, NativeView, NativeViewA11yNode, NativeViewId
@@ -110,8 +110,8 @@ index 8115814..78de1e0 100644
 +};
  use native_view_input::Occlusion;
  pub use native_view_input::NativeViewInputSupport;
- mod native_view_style;
-@@ -887,6 +892,8 @@ pub struct Hitbox {
+ mod native_view_scroll;
+@@ -892,6 +897,8 @@ pub struct Hitbox {
      pub(crate) space: HitSpace,
      /// Set for a native view with rounded corners, which the mouse must be inside too.
      pub(crate) native_view_style: Option<NativeViewStyle>,
@@ -120,7 +120,7 @@ index 8115814..78de1e0 100644
  }
  
  impl Hitbox {
-@@ -1664,8 +1671,7 @@ pub struct Window {
+@@ -1687,8 +1694,7 @@ pub struct Window {
      next_hitbox_id: HitboxId,
      native_views: Vec<std::rc::Weak<NativeViewState>>,
      next_native_view_id: u64,
@@ -130,7 +130,7 @@ index 8115814..78de1e0 100644
      pub(crate) next_tooltip_id: TooltipId,
      pub(crate) tooltip_bounds: Option<TooltipBounds>,
      pub(crate) next_frame_callbacks: Rc<RefCell<Vec<FrameCallback>>>,
-@@ -2866,6 +2872,17 @@ impl Window {
+@@ -2899,6 +2905,17 @@ impl Window {
                      .log_err();
              })
          });
@@ -148,7 +148,7 @@ index 8115814..78de1e0 100644
          platform_window.on_move_tab_to_new_window({
              let mut cx = cx.to_async();
              Box::new(move || {
-@@ -2985,7 +3002,7 @@ impl Window {
+@@ -3018,7 +3035,7 @@ impl Window {
              next_hitbox_id: HitboxId(0),
              native_views: Vec::new(),
              next_native_view_id: 0,
@@ -157,7 +157,7 @@ index 8115814..78de1e0 100644
              next_tooltip_id: TooltipId::default(),
              tooltip_bounds: None,
              dirty_views: FxHashSet::default(),
-@@ -3294,7 +3311,8 @@ impl Window {
+@@ -3328,7 +3345,8 @@ impl Window {
  
          self.end_composition_before_focusing_native_view(handle.id, cx);
          self.focus = Some(handle.id);
@@ -167,7 +167,7 @@ index 8115814..78de1e0 100644
          self.focus_generation = self.focus_generation.wrapping_add(1);
          self.clear_pending_keystrokes(cx);
  
-@@ -3313,7 +3331,7 @@ impl Window {
+@@ -3347,7 +3365,7 @@ impl Window {
              self.focus_generation = self.focus_generation.wrapping_add(1);
          }
          self.focus = None;
@@ -176,7 +176,7 @@ index 8115814..78de1e0 100644
          self.refresh();
      }
  
-@@ -3329,9 +3347,7 @@ impl Window {
+@@ -3363,9 +3381,7 @@ impl Window {
              return;
          }
  
@@ -187,7 +187,7 @@ index 8115814..78de1e0 100644
      }
  
      /// Move focus to previous tab stop.
-@@ -3340,9 +3356,7 @@ impl Window {
+@@ -3374,9 +3390,7 @@ impl Window {
              return;
          }
  
@@ -198,7 +198,7 @@ index 8115814..78de1e0 100644
      }
  
      /// Accessor for the text system.
-@@ -4633,7 +4647,7 @@ impl Window {
+@@ -4667,7 +4681,7 @@ impl Window {
          if self.platform_window.prepare_frame() {
              self.refresh();
          }
@@ -207,7 +207,7 @@ index 8115814..78de1e0 100644
          // A field that focus left (blur, another element) ends its IME composition before this
          // draw drops its input handler, so its marked text becomes plain text and no stale composing
          // range reaches the next input session; the platform then ends its IME's side. A tap's
-@@ -5072,6 +5086,8 @@ impl Window {
+@@ -5106,6 +5120,8 @@ impl Window {
                  paint: Instant::now().duration_since(paint_start),
              });
  
@@ -216,7 +216,7 @@ index 8115814..78de1e0 100644
          // a11y may have been activated/deactivated halfway through the frame
          let a11y_active_start_of_frame = self.a11y.is_active();
          self.a11y.sync_active_flag();
-@@ -7001,6 +7017,7 @@ impl Window {
+@@ -7035,6 +7051,7 @@ impl Window {
              dispatch_node: self.next_frame.dispatch_tree.active_node_id(),
              space: self.hit_space(),
              native_view_style: None,
@@ -224,7 +224,7 @@ index 8115814..78de1e0 100644
          };
          self.next_frame.hitboxes.push(hitbox.clone());
          hitbox
-@@ -7970,7 +7987,9 @@ impl Window {
+@@ -8009,7 +8026,9 @@ impl Window {
          // Where the window gets a focused native view's keys, the view's element
          // hears each first, as the view itself does on macOS, and key bindings
          // get what it leaves (`native_view_key_order`).
@@ -236,19 +236,20 @@ index 8115814..78de1e0 100644
              && self.native_view_key_order(&keystroke, cx) == Some(native_view::KeyOrder::ViewFirst)
          {
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index fd59f20..a057be2 100644
+index 70839b1..3e6b98d 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
-@@ -3,7 +3,7 @@ use crate::{
+@@ -3,7 +3,8 @@ use crate::{
      AnyWindowHandle, App, Bounds, Element, ElementId, FocusHandle, FocusId, Focusable,
      GlobalElementId, Hitbox, HitboxBehavior, HitboxId, Hsla, InspectorElementId,
      InteractiveElement, IntoElement, LayoutId, PaintNativeView, ParentElement, Pixels, Point,
--    Corners, NativeViewInputSupport, NativeViewPointerInput, NativeViewStyle, Style, Styled, Window, div,
-+    Corners, NativeViewInputSupport, NativeViewPointerInput, NativeViewStyle, NativeViewTabStops, Style, Styled, Window, div,
+-    Corners, NativeViewInputSupport, NativeViewPointerInput, NativeViewStyle, ScrollTowards, Style, Styled, Window, div,
++    Corners, NativeViewInputSupport, NativeViewPointerInput, NativeViewStyle, NativeViewTabStops, ScrollTowards, Style,
++    Styled, Window, div,
  };
  use anyhow::{Context as _, Result};
  
-@@ -32,7 +32,7 @@ pub(crate) enum KeyOrder {
+@@ -32,7 +33,7 @@ pub(crate) enum KeyOrder {
  
  /// Identifies a [`NativeView`] within its window.
  #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -257,16 +258,9 @@ index fd59f20..a057be2 100644
  
  #[cfg(any(test, feature = "test-support"))]
  impl NativeViewId {
-@@ -115,12 +115,14 @@ impl NativeViewId {
- /// nothing as an element of any other window, so showing the same platform
- /// view in another window takes dropping this handle and creating one there.
- #[derive(Clone)]
--pub struct NativeView(Rc<NativeViewState>);
-+pub struct NativeView(pub(super) Rc<NativeViewState>);
- 
+@@ -120,7 +121,9 @@ pub struct NativeView(pub(super) Rc<NativeViewState>);
  pub(crate) struct NativeViewState {
--    id: NativeViewId,
-+    pub(super) id: NativeViewId,
+     pub(super) id: NativeViewId,
      window: AnyWindowHandle,
 -    focus_handle: FocusHandle,
 +    pub(super) focus_handle: FocusHandle,
@@ -275,7 +269,7 @@ index fd59f20..a057be2 100644
      background: Cell<Hsla>,
      /// The hitbox of the occurrence that shows the view, which is the one
      /// painted first in a frame that paints the view more than once.
-@@ -176,6 +178,8 @@ impl NativeView {
+@@ -178,6 +181,8 @@ impl NativeView {
              id,
              window: window.handle,
              focus_handle: cx.focus_handle(),
@@ -284,7 +278,7 @@ index fd59f20..a057be2 100644
              background: Cell::new(Hsla::transparent_black()),
              shown_hitbox: Cell::new(None),
              unheard: Cell::new(false),
-@@ -235,8 +239,9 @@ impl NativeView {
+@@ -238,8 +243,9 @@ impl NativeView {
      /// input its own. The handle itself is the element of the default style. Style is part of a paint, so a view can change
      /// it from one frame to the next.
      pub fn styled(&self, style: NativeViewStyle) -> crate::Div {
@@ -295,7 +289,7 @@ index fd59f20..a057be2 100644
              .size_full()
              .child(NativeViewElement {
                  view: self.clone(),
-@@ -395,20 +400,6 @@ impl Element for NativeViewElement {
+@@ -400,20 +406,6 @@ impl Element for NativeViewElement {
  }
  
  impl Window {
@@ -316,7 +310,7 @@ index fd59f20..a057be2 100644
      /// Ends an unfinished composition in the window's own content when keyboard
      /// input is about to move to a native view.
      ///
-@@ -432,7 +423,7 @@ impl Window {
+@@ -437,7 +429,7 @@ impl Window {
          });
      }
  
@@ -325,7 +319,7 @@ index fd59f20..a057be2 100644
          self.native_views
              .iter()
              .filter_map(Weak::upgrade)
-@@ -560,7 +551,8 @@ impl Window {
+@@ -565,7 +557,8 @@ impl Window {
              };
              // The first key of a longer binding is reserved too, or the view
              // could keep that key and the binding would never begin.
@@ -335,7 +329,7 @@ index fd59f20..a057be2 100644
                  || dispatch_tree
                      .possible_next_bindings_for_input(input, &context_stack)
                      .iter()
-@@ -575,18 +567,6 @@ impl Window {
+@@ -580,18 +573,6 @@ impl Window {
              (false, false) => KeyOrder::ViewFirst,
          })
      }

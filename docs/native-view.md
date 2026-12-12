@@ -14,9 +14,8 @@ page is what every target shares. Per target: [native-view-wayland.md](native-vi
 `NativeView::new(view, window, cx)` takes the platform's own view as a pointer, as upstream's macOS one takes an
 `NSView`: a `UIView` on iOS, DirectComposition content (or a visual on GPUI's device, as WebView2 wants) on Windows, the app's `wl_surface` on Wayland (owner
 decision, 2026-11-27), a JNI reference to a `View` or `SurfaceControl` on Android, a DOM element (`web_sys::HtmlElement`)
-on the web. The handle is an element: paint it
-where the view goes, and elements painted after it cover it. `NativeView::bounds(window)` gives where it showed in the
-last frame: the whole view, so pointer positions stay view-relative when a clip cuts it. A view its element's clip
+on the web. The handle is an element: paint it where the view goes, and elements painted after it cover it.
+`NativeView::bounds(window)` gives where it showed in the last frame: the whole view, so pointer positions stay view-relative when a clip cuts it. A view its element's clip
 cuts (scrolled partly out of a container) shows only the part the clip leaves, at its full size and position, on
 every target (a clipping container on Apple, a clip visual on Windows, a crop on Wayland, `setClipBounds` or a
 `SurfaceControl` crop on Android, API 33+ for the crop; the slot's clip on the web); clipped away entirely, it
@@ -58,8 +57,7 @@ To hear the input yourself, add listeners to the view's element (`view.clone().i
 `view.bounds(window)`'s origin for view-relative positions. The hit test skips every hitbox behind the view whose
 element is not on the view's dispatch path (`Occlusion` in gpui's `window/native_view_input.rs`). Keys while the
 view's `FocusHandle` is focused follow macOS's rule for its views: `reserve_action` bindings and the rest of a pending
-binding first, then the view's element's key listeners (forward the key to the view and stop its propagation), then
-key bindings with what the element leaves.
+binding first, then the view's element's key listeners (forward the key and stop it), then the other key bindings.
 
 Tab goes through a view and out, and a view under a dialog takes no input: [native-view-focus.md](native-view-focus.md).
 

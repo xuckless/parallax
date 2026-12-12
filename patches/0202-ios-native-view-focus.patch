@@ -32,7 +32,7 @@ index 4568c5f..1aa654e 100644
          }
  
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index cb3deca..c782a23 100644
+index a2d56ec..857a311 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
 @@ -14,6 +14,7 @@ use super::events::*;
@@ -60,7 +60,7 @@ index cb3deca..c782a23 100644
      /// Whether UIKit is turning the window (`viewWillTransitionToSize:…` to its completion).
      rotation: Cell<Rotation>,
      /// The accessibility host GPUI's view forwards to (a11y.rs).
-@@ -650,6 +652,7 @@ impl IosWindow {
+@@ -649,6 +651,7 @@ impl IosWindow {
              key_repeat_timer: RefCell::default(),
              renderer: Mutex::new(renderer),
              native_views: RefCell::default(),
@@ -68,7 +68,7 @@ index cb3deca..c782a23 100644
              rotation: Cell::new(Rotation::Settled),
              a11y: RefCell::new(a11y::WindowA11y::new(platform.a11y_host.borrow().clone())),
              status_bar,
-@@ -716,7 +719,19 @@ impl IosWindowState {
+@@ -715,7 +718,19 @@ impl IosWindowState {
                  )
              }
          });
@@ -89,7 +89,7 @@ index cb3deca..c782a23 100644
      }
  
      // Ported from flutter/flutter engine/src/flutter/shell/platform/darwin/ios/framework/Source/
-@@ -727,6 +742,7 @@ impl IosWindowState {
+@@ -726,6 +741,7 @@ impl IosWindowState {
      // Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
      /// Turns a keyboard notification into the inset's target and starts the animation toward it.
      fn handle_keyboard_notification(&self, name: NotificationName, notification: &NSNotification) {
@@ -97,7 +97,7 @@ index cb3deca..c782a23 100644
          let user_info = notification.userInfo();
          let value = |key: &NSString| user_info.as_ref().and_then(|info| info.objectForKey(key));
          let rect = |key: &NSString| {
-@@ -1187,6 +1203,7 @@ impl IosWindowState {
+@@ -1188,6 +1204,7 @@ impl IosWindowState {
  
      /// Notify the window when its UIKit scene becomes active or inactive.
      pub fn notify_active_status_change(&self, is_active: bool) {
@@ -105,7 +105,7 @@ index cb3deca..c782a23 100644
          log::info!("GPUI iOS: Window active status changed to: {}", is_active);
  
          if !is_active && self.key_responder.borrow().repeating_key().is_some() {
-@@ -1417,7 +1434,7 @@ impl PlatformWindow for IosWindow {
+@@ -1418,7 +1435,7 @@ impl PlatformWindow for IosWindow {
      }
  
      fn is_active(&self) -> bool {
@@ -114,7 +114,7 @@ index cb3deca..c782a23 100644
      }
  
      fn is_hovered(&self) -> bool {
-@@ -1530,9 +1547,22 @@ impl PlatformWindow for IosWindow {
+@@ -1540,9 +1557,22 @@ impl PlatformWindow for IosWindow {
          gpui::NativeViewInputSupport::TouchesHandedOverByWindow
      }
  
@@ -379,7 +379,7 @@ index 0000000..2fc111a
 +    view.subviews().iter().find_map(|subview| first_responder_in(&subview))
 +}
 diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
-index f88a4e9..5986f2b 100644
+index dac19da..8026601 100644
 --- a/gpui_platform_ios/src/ios/window/native_views.rs
 +++ b/gpui_platform_ios/src/ios/window/native_views.rs
 @@ -29,7 +29,7 @@ use std::{any::Any, ffi::c_void, ptr::NonNull, rc::Weak};
@@ -391,7 +391,7 @@ index f88a4e9..5986f2b 100644
  use gpui_platform_apple::{
      native_view_layer,
      native_view_placement::{Layout, Placement, YAxis, group_frame, plan_layout, stacking_of},
-@@ -37,7 +37,7 @@ use gpui_platform_apple::{
+@@ -38,7 +38,7 @@ use gpui_platform_apple::{
  
  #[derive(Default)]
  pub(super) struct NativeViews {
@@ -400,7 +400,7 @@ index f88a4e9..5986f2b 100644
      /// A clip view per group of a scene, until the last container inside goes.
      groups: Vec<Group>,
      /// The views the last scene showed, from back to front.
-@@ -54,7 +54,7 @@ impl NativeViews {
+@@ -55,7 +55,7 @@ impl NativeViews {
      }
  
      /// Where the view attached as `id` is placed, or `None` while it is hidden.
@@ -409,7 +409,7 @@ index f88a4e9..5986f2b 100644
          self.views.iter().find(|attached| attached.id == id)?.placement
      }
  
-@@ -74,13 +74,15 @@ struct Group {
+@@ -75,13 +75,15 @@ struct Group {
      clip: Retained<GroupView>,
  }
  
@@ -428,7 +428,7 @@ index f88a4e9..5986f2b 100644
  }
  
  /// Adds `view` beneath GPUI's view, hidden until a scene shows it.
-@@ -108,6 +110,7 @@ pub(super) unsafe fn attach(
+@@ -109,6 +111,7 @@ pub(super) unsafe fn attach(
          view,
          container,
          placement: None,
@@ -436,7 +436,7 @@ index f88a4e9..5986f2b 100644
      });
      Some(Box::new(Attachment {
          window: std::rc::Rc::downgrade(window),
-@@ -238,6 +241,7 @@ pub(super) fn draw(window: &IosWindow, scene: &Scene) {
+@@ -295,6 +298,7 @@ pub(super) fn draw(window: &IosWindow, scene: &Scene) {
      if presented {
          let group_frame = |group: &ScrollGroupPlacement| group_frame(group, scale_factor, gpui_frame, YAxis::Down);
          apply_layout(window, &window.view, layout, group_frame, background);
@@ -444,7 +444,7 @@ index f88a4e9..5986f2b 100644
      }
  }
  
-@@ -355,7 +359,10 @@ fn apply_layout(
+@@ -412,7 +416,10 @@ fn apply_layout(
                      native_view_layer::clip(&container.layer(), placement, YAxis::Down);
                      container.setHidden(false);
                  }

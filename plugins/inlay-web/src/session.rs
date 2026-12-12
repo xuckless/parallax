@@ -21,6 +21,12 @@ pub fn address(url: &str) -> String {
     Url::from_file_path(url).map_or_else(|()| url.to_owned(), String::from)
 }
 
+/// The page's word on which ways it can still scroll, as `ScrollableEdges`'s edges; kept where macOS's Swift has it too.
+pub fn scrollable_edges_script() -> &'static str {
+    let file = include_str!("../apple/ScrollableEdgesScript.swift");
+    file.split("\"\"\"").nth(1).unwrap_or_default()
+}
+
 /// Whether the app takes links with `url`'s scheme.
 pub fn external(schemes: &[SharedString], url: &str) -> bool {
     url.split_once(':').is_some_and(|(scheme, _)| {

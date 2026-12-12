@@ -69,6 +69,7 @@ For app developers, start here:
 | [plugins-android.md](plugins-android.md) | Android plugin Java: `ParallaxActivity` result and destroy listeners (Flutter's `ActivityPluginBinding` shape), request codes |
 | [plugins.md](plugins.md) | Writing a plugin: depend on `parallax` only, `cargo parallax new --plugin`, `[package.metadata.parallax]` native code (Java, Swift, manifest and Info.plist), the sample plugin's results |
 | [plugins-pilot.md](plugins-pilot.md) | The sample plugin's check on each target and its results |
+| [passkeys.md](passkeys.md) | Passkeys: the three calls, what the app's domain must serve (apple-app-site-association, assetlinks.json), the entitlement, each target's limits |
 | [api-stability.md](api-stability.md) | From 0.4.0: Tier A (Parallax's API) and Tier B (GPUI), semver per line, what counts as breaking, deprecation over two lines, `release/0.N` branches |
 | [compatibility.md](compatibility.md) | Each line's fork version, upstream commit, Rust toolchain and minimum iOS and Android |
 | [migration-template.md](migration-template.md) | The template every breaking line's `docs/migrations/0.N.md` starts from |
@@ -96,6 +97,7 @@ How the code works:
 | [patch-list.md](patch-list.md) | The patch table, 0001–0046: one row per patch (core, touch, gestures, text input, OS settings) |
 | [patch-list-native-a11y.md](patch-list-native-a11y.md) | The patch table, 0047–0095: native views and accessibility |
 | [patch-list-motion.md](patch-list-motion.md) | The patch table, 0096 on: motion hooks, the widgets' accessibility setters, later core fixes |
+| [patch-list-native-views.md](patch-list-native-views.md) | The patch table, 0180 on: native view shapes, input, scrolling and focus, islands |
 | [motion-layout-hooks.md](motion-layout-hooks.md) | Patches 0096–0098: bounds history (`record_bounds`, `previous_bounds`), the hero flight layer from upstream `deferred`, public subtree opacity, paint transforms (uniform scale and translation, no renderer change); how motion uses them, limits |
 | [paint-transform-affine.md](paint-transform-affine.md) | Patches 0176–0178: rotation, skew, non-uniform scale and mirroring for paint transforms, CSS/Tailwind `transform` methods on every `Styled` element, the per-renderer shader path, clipping and hitboxes that follow |
 | [os-dialogs.md](os-dialogs.md) | Patches 0128–0131: file-type filters on path prompts, the iOS alert, document picker and iPad menu bar; what each platform does with them |
@@ -121,6 +123,8 @@ How the code works:
 | [native-view-gate.md](native-view-gate.md) | The NativeView gate (0.1.10): every target's acceptance rows from issue #1, the check that proves each with its measured numbers, what the owner still owes, the verdict |
 | [native-view-placement.md](native-view-placement.md) | Patch 0050's `native_view_placement`: the one copy of what every backend shows of a painted view (visible part, rounding for a coarser grid, hole inset, background colour) and what shows when no view asks for a colour |
 | [native-view-style.md](native-view-style.md) | Patches 0180-0187: a native view's shape, its side of GPUI's content, who wins a touch on it, scroll groups |
+| [native-view-shared-input.md](native-view-shared-input.md) | Who gets a scroll or a finger over a native view that shares its input with the page |
+| [native-view-web-input.md](native-view-web-input.md) | Patches 0207–0208: who gets the wheel and the finger over an HTML element in an app, and what each browser allows |
 | [native-view-focus.md](native-view-focus.md) | Keyboard focus between GPUI and native views, one text input owner, views under a modal, the first press |
 | [native-view-wayland.md](native-view-wayland.md) | Patches 0053–0055: the app's `wl_surface` as a subsurface below the window (Chromium's port), every buffer committed through `NativeViewBuffers` (one lock with GPUI's crop), the underlay colour, stacking in paint order, sync only for placement frames, clipped views cropped |
 | [native-view-wayland-results.md](native-view-wayland-results.md) | What patches 0053–0055 was measured on: setups (GNOME/NVIDIA, headless mutter, Mesa), alpha modes, and its cost |
@@ -238,6 +242,7 @@ How the code works:
 | [native-view-android-hosting.md](native-view-android-hosting.md) | How each kind of Android native view is hosted (View, SurfaceControl, `in_surface`), stacking, clip, the growing edge, GL vs Vulkan |
 | [native-view-android-checks.md](native-view-android-checks.md) | `scripts/android-native-view-checks.sh`: the Android native view emulator checks (per-frame view, div and gap colours, frames/s, stacking, Back) and their results |
 | [native-view-apple.md](native-view-apple.md) | Patches 0059–0064: `NativeView` on macOS (upstream) and iOS: where the view goes, who takes input over it, presenting in step, the alpha log, the example on Apple targets |
+| [native-view-ios.md](native-view-ios.md) | Native views on iOS only: shared touches, rotation, the keyboard |
 | [native-view-apple-checks.md](native-view-apple-checks.md) | The iOS simulator checks for patches 0059–0064 (`apple-native-view-checks.sh`) and the per-frame recording counter (`apple-native-view-frames.py`): view, div and gap colours in every frame, input, keyboard after a dropped view |
 | [ios-keyboard.md](ios-keyboard.md) | Patches 0031–0033: iOS hardware keyboard presses → GPUI key events (Flutter's key responder, GPUI first then UIKit's text system), the keyboard inset's docked-frame maths and animation, layout-change notifications, the host tables and simulator checks |
 | [android-fonts.md](android-fonts.md) | Android system fonts: fonts.xml parser, fallback table, runtime locale changes, the FontSystem from patch 0002 |

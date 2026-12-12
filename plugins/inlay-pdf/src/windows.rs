@@ -9,9 +9,11 @@ use std::sync::mpsc;
 
 use ::windows::Win32::Graphics::Dxgi::IDXGISwapChain1;
 use ::windows::core::Interface as _;
-use parallax::gpui::{App, ClipboardItem, Pixels, PlatformInput, Size, Window};
+use parallax::gpui::{App, ClipboardItem, Pixels, PlatformInput, ScrollTowards, Size, Window};
 use parallax_inlay::WireReader;
-use parallax_inlay::{Error, InlayEventSender, InlayImplementedInRust, LiveInlays, windows};
+use parallax_inlay::{
+    Error, InlayEventSender, InlayImplementedInRust, LiveInlays, ScrollableEdges, windows,
+};
 
 use crate::PdfViewProps;
 use crate::hand;
@@ -32,6 +34,8 @@ pub fn pdf_view(
     let (orders, ordered) = mpsc::channel();
     let (tell, told) = async_channel::unbounded();
     let says = event_sender.clone();
+    let scrollable = ScrollableEdges::default();
+    let scrolls = scrollable.clone();
     std::thread::Builder::new()
         .name("parallax-pdf".into())
         .spawn(move || {
@@ -54,7 +58,7 @@ pub fn pdf_view(
             let copy = |text| {
                 tell.try_send(Told::Copied(text)).ok();
             };
-            viewer::run(says, &ordered, draw, copy);
+            viewer::run(says, &ordered, &scrolls, draw, copy);
         })
         .map_err(|error| Error::CreationFailed("pdf_view", error.to_string()))?;
     let view = Rc::new(View {
@@ -63,6 +67,7 @@ pub fn pdf_view(
         orders,
         props: RefCell::default(),
         scale: Cell::new(1.),
+        scrollable,
     });
     let alive = Rc::downgrade(&view);
     cx.spawn(async move |cx| {
@@ -90,6 +95,7 @@ struct View {
     orders: mpsc::Sender<Order>,
     props: RefCell<PdfViewProps>,
     scale: Cell<f32>,
+    scrollable: ScrollableEdges,
 }
 
 impl View {
@@ -126,6 +132,10 @@ impl InlayImplementedInRust for View {
         let size =
             [size.width, size.height].map(|length| (f32::from(length) * scale).round() as u32);
         self.tell(Order::Size(size, f64::from(scale)));
+    }
+
+    fn can_scroll_towards(&self, towards: ScrollTowards) -> bool {
+        self.scrollable.contains(towards)
     }
 
     fn handle_input(&self, input: &PlatformInput) -> bool {

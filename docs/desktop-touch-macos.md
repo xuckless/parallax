@@ -23,7 +23,8 @@ main bundle's Info.plist).
 ## The glue
 
 `GPUITouchRecognizer` (`gpui_platform_macos/src/window/touch_recognizer.rs`) is an `NSGestureRecognizer` subclass on
-every GPUIView, added only when `isOperatingSystemAtLeastVersion(27.0)`. AppKit calls each `touches…WithEvent:`
+every GPUI window's content view, around GPUI's view and the native ones beside it (patch
+[0199](../patches/0199-macos-touches-over-native-views.patch)), added only when `isOperatingSystemAtLeastVersion(27.0)`. AppKit calls each `touches…WithEvent:`
 callback that a touch of the event is in, all with the same event (a finger landing while another moves calls
 `touchesBegan` and `touchesMoved`), so each callback (`handle_touches::<PHASE>`) takes only the event's touches in
 its own phase (`TouchIds::track_callback`); read whole, the Sidecar check saw every landing finger start, cancel and
@@ -33,7 +34,7 @@ start again, and every other finger move twice. It sends, through the tables in 
 |---|---|
 | `phase` | `PHASES` table: Began → `Started`, Moved, Ended, Cancelled |
 | `id` | `TouchIds`: the next id (from 0 per window, wrapping) per live `NSTouch.identity` (`isEqual:`), given up when it ends; a move or end with no live begin is dropped, a begin of a live identity cancels the stale touch first |
-| `position` | `locationInView:` on GPUIView, y flipped like mouse events; a cancel is where the touch last was (AppKit puts one the system took at (0, -32)) |
+| `position` | `locationInView:` on the content view, y flipped like mouse events; a cancel is where the touch last was (AppKit puts one the system took at (0, -32)) |
 | `device` | `Touch` (allowed types are Direct only) |
 | `time_stamp` | `NSEvent.timestamp` by its age against `systemUptime` (gpui_platform_apple `uptime_instant`, shared with iOS; [touch-time-stamps.md](touch-time-stamps.md)) |
 
@@ -46,6 +47,10 @@ events with `subtype` `NSEventSubtypeTouch`; scroll and magnify, which have no s
 GPUIView answers `mouseCancelled:` (macOS 26) with a mouse up, so no button stays down.
 
 Emulation and `NSIsTouchNative`: [desktop-touch-macos-emulation.md](desktop-touch-macos-emulation.md).
+
+A finger on a native view painted `SharedWithPage` is the view's recognizers' and GPUI's, until GPUI wins it
+([native-view-style.md](native-view-shared-input.md#touches-a-view-shares-with-gpui)): only then does the recognizer recognize,
+which ends theirs. One on a `ViewOnly` view is the view's.
 
 ## Limits
 
@@ -67,5 +72,5 @@ or is cancelled), `touch_queue` and `touch_copies` in `touch.rs`: `cargo test -p
 parallax-gpui-macos --features test-support --lib touch` inside `build/parallax-gpui/` on a Mac.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

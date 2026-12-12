@@ -1,0 +1,577 @@
+A scroll over a native view that shares its input goes to whoever can scroll that way, decided once.
+
+What (gpui core): new file `window/native_view_scroll.rs`.
+- `ScrollTowards` (top, bottom, left, right) names the edge a scroll goes towards.
+- A view painted `SharedWithPage` (patch 0180) has a scroll or a drag along an axis it keeps, and one its content can
+  still follow; the page around it has the rest, and a scroll that moves nothing there either is the view's after all
+  (`Window::dispatch_scroll`), so a web page's own map still zooms. Whether it can is the app's answer
+  (`NativeView::set_can_scroll_towards`) or else the platform's (`PlatformWindow::native_view_can_scroll_towards`).
+- A touch asks as it passes the slop (patch 0186's contest). A wheel's or trackpad's scroll asks on its first step that
+  moves, and `WheelScrollDecision` (patch 0196) holds the answer to its end, momentum included. Platforms that can give
+  a scroll to either side ask through `PlatformWindow::on_native_view_having_scroll`; where the view's element passes
+  its input on (Windows, Wayland), GPUI decides as it dispatches and the element reads `NativeView::owns_current_scroll`.
+- `HitboxBehavior::BlockMouseExceptScrollOfAncestors`, for such a view where the platform gives it its clicks (macOS,
+  the web): what scrolls around it hears the scrolls and touches left to it, and nothing around it clicks.
+
+Why a patch: the hit test, the scroll dispatch and the touch contest are GPUI's own. Hooks: the hit test's counts, the
+two calls that dispatch a scroll, one field on `Window`, one callback registered.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/gestures/native_view.rs b/gpui/src/gestures/native_view.rs
+index cc32802..2eec809 100644
+--- a/gpui/src/gestures/native_view.rs
++++ b/gpui/src/gestures/native_view.rs
+@@ -10,7 +10,7 @@ use crate::{Along as _, Axis, DragAxes, Pixels, Point, TouchEvent, TouchId};
+ use std::mem;
+ 
+ impl DragAxes {
+-    fn has(self, axis: Axis) -> bool {
++    pub(crate) fn has(self, axis: Axis) -> bool {
+         match axis {
+             Axis::Horizontal => self.horizontal,
+             Axis::Vertical => self.vertical,
+@@ -31,7 +31,7 @@ pub(crate) enum Contest {
+ 
+ /// One such touch, from its start to its end.
+ pub(crate) struct NativeViewTouch {
+-    start: Point<Pixels>,
++    pub(crate) start: Point<Pixels>,
+     keeps: DragAxes,
+     pub(crate) contest: Contest,
+ }
+@@ -87,12 +87,11 @@ impl TouchGestureRecognizer {
+         };
+     }
+ 
+-    /// Whether the touch's travel up to `event` makes it the view's drag: past the slop, most of it on an axis it keeps.
+-    pub(crate) fn view_drags(&self, event: &TouchEvent, touch: &NativeViewTouch) -> bool {
++    /// How far the touch travelled up to `event`, once that is past the slop: a drag of the view's, if it wants it.
++    pub(crate) fn drag_past_slop(&self, event: &TouchEvent, touch: &NativeViewTouch) -> Option<Point<Pixels>> {
+         let travel = event.position - touch.start;
+-        let axis = dominant_axis(travel);
+-        touch.keeps.has(axis)
+-            && travel.along(axis).abs() > slops(event.device, Some(self.tuning.touch_slop)).hit
++        let slop = slops(event.device, Some(self.tuning.touch_slop)).hit;
++        (travel.along(dominant_axis(travel)).abs() > slop).then_some(travel)
+     }
+ 
+     /// Who has the touch once GPUI heard an event of it.
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index 9d08ae0..e7efa51 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -1470,6 +1470,27 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+         _callback: Box<dyn FnMut(Point<Pixels>) -> Option<crate::NativeViewId>>,
+     ) {
+     }
++    /// Registers the callback that says which native view has a wheel's or
++    /// trackpad's scroll, from each of its steps, `None` for the window: it
++    /// decides by the first step that moves and holds that to the scroll's
++    /// end. Asked by a platform that can give a scroll to either side
++    /// ([`NativeViewInputSupport::DeliveredByPlatform`](crate::NativeViewInputSupport::DeliveredByPlatform), Android).
++    fn on_native_view_having_scroll(
++        &self,
++        _callback: Box<dyn FnMut(&crate::wheel_scroll_decision::WheelScrollStep) -> Option<crate::NativeViewId>>,
++    ) {
++    }
++    /// Whether the native view's own content under `position` can still scroll
++    /// `towards` that edge, where the platform can tell. The app may answer
++    /// instead ([`NativeView::set_can_scroll_towards`](crate::NativeView::set_can_scroll_towards)).
++    fn native_view_can_scroll_towards(
++        &self,
++        _id: crate::NativeViewId,
++        _position: Point<Pixels>,
++        _towards: crate::ScrollTowards,
++    ) -> bool {
++        false
++    }
+     /// Registers the callback that gives the regions over shown native views
+     /// where the window's own content takes mouse input: elements with a
+     /// hitbox painted after a view. A platform whose views take input
+diff --git a/gpui/src/wheel_scroll_decision.rs b/gpui/src/wheel_scroll_decision.rs
+index 2a97db2..7eff950 100644
+--- a/gpui/src/wheel_scroll_decision.rs
++++ b/gpui/src/wheel_scroll_decision.rs
+@@ -118,15 +118,25 @@ impl<T: Copy> WheelScrollDecision<T> {
+     }
+ 
+     /// Notes whether the scroll moved what it went to. Only the answer to its first step counts: a scroll
+-    /// without phases that moved nothing is decided again when it changes direction.
+-    pub fn note_whether_first_step_scrolled(&mut self, scrolled: bool) {
+-        if let Some(latched) = &mut self.latched
+-            && latched.first_scroll_update_ack_state == FirstScrollUpdateAckState::NotArrived
+-        {
+-            latched.first_scroll_update_ack_state = match scrolled {
+-                true => FirstScrollUpdateAckState::Consumed,
+-                false => FirstScrollUpdateAckState::NotConsumed,
+-            };
++    /// without phases that moved nothing is decided again when it changes direction. True when this is that answer and
++    /// nothing moved, so that another can have the scroll ([`give_scroll_to`](Self::give_scroll_to)).
++    pub fn note_whether_first_step_scrolled(&mut self, scrolled: bool) -> bool {
++        match &mut self.latched {
++            Some(latched) if latched.first_scroll_update_ack_state == FirstScrollUpdateAckState::NotArrived => {
++                latched.first_scroll_update_ack_state = match scrolled {
++                    true => FirstScrollUpdateAckState::Consumed,
++                    false => FirstScrollUpdateAckState::NotConsumed,
++                };
++                !scrolled
++            }
++            Some(_) | None => false,
++        }
++    }
++
++    /// Gives the rest of the scroll under way to `winner`.
++    pub fn give_scroll_to(&mut self, winner: T) {
++        if let Some(latched) = &mut self.latched {
++            latched.winner = winner;
+         }
+     }
+ }
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 8115814..b51757a 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -97,6 +97,9 @@ mod native_view_input;
+ pub mod native_view_placement;
+ use native_view_input::Occlusion;
+ pub use native_view_input::NativeViewInputSupport;
++mod native_view_scroll;
++use native_view_scroll::WheelScrollOwner;
++pub use native_view_scroll::ScrollTowards;
+ mod native_view_style;
+ mod native_view_touch;
+ pub use native_view_style::{
+@@ -784,6 +787,8 @@ pub(crate) struct CursorStyleRequest {
+ pub(crate) struct HitTest {
+     pub(crate) ids: SmallVec<[HitboxId; 8]>,
+     pub(crate) hover_hitbox_count: usize,
++    /// The hitboxes a touch reaches, the ones around a native view included that shares it with them.
++    pub(crate) touch_hitbox_count: usize,
+ }
+ 
+ /// A type of window control area that corresponds to the platform window.
+@@ -996,6 +1001,13 @@ pub enum HitboxBehavior {
+     /// reaches the window sets this (`NativeViewInputSupport::TouchesHandedOverByWindow`), so it occludes
+     /// like a solid element while its element's listeners hear the input.
+     BlockMouseExceptAncestors,
++
++    /// Like [`HitboxBehavior::BlockMouse`], except that the element's ancestors still hear
++    /// scrolls and touches: [`Hitbox::should_handle_scroll`] holds for them, and
++    /// [`Hitbox::is_hovered`] only while a touch is dispatched. A native view sets this that the
++    /// platform gives its clicks and that shares the rest with the page around it
++    /// ([`NativeViewPointerInput::SharedWithPage`] on macOS and the web).
++    BlockMouseExceptScrollOfAncestors,
+ }
+ 
+ /// An identifier for a tooltip.
+@@ -1228,6 +1240,7 @@ impl Frame {
+ 
+     pub(crate) fn hit_test(&self, position: Point<Pixels>) -> HitTest {
+         let mut set_hover_hitbox_count = false;
++        let mut hover_before_shared_view = None;
+         let mut hit_test = HitTest::default();
+         let mut occlusion = Occlusion::None;
+         for hitbox in self.hitboxes.iter().rev() {
+@@ -1247,6 +1260,12 @@ impl Frame {
+                     hit_test.hover_hitbox_count = hit_test.ids.len();
+                     set_hover_hitbox_count = true;
+                 }
++                if hitbox.behavior == HitboxBehavior::BlockMouseExceptScrollOfAncestors
++                    && hover_before_shared_view.is_none()
++                    && !set_hover_hitbox_count
++                {
++                    hover_before_shared_view = Some(hit_test.ids.len());
++                }
+                 if hitbox.behavior == HitboxBehavior::BlockMouse {
+                     break;
+                 }
+@@ -1255,6 +1274,10 @@ impl Frame {
+         if !set_hover_hitbox_count {
+             hit_test.hover_hitbox_count = hit_test.ids.len();
+         }
++        hit_test.touch_hitbox_count = hit_test.hover_hitbox_count;
++        if let Some(hovered) = hover_before_shared_view {
++            hit_test.hover_hitbox_count = hovered;
++        }
+         hit_test
+     }
+ 
+@@ -1708,6 +1731,7 @@ pub struct Window {
+     touch_routes: FxHashMap<TouchId, TouchRoute>,
+     /// The touches shared with a native view, each from its start to its end.
+     native_view_touches: FxHashMap<TouchId, NativeViewTouch>,
++    wheel_scroll: WheelScrollOwner,
+     /// Which touches the element pinching now has (Flutter's arena for its scale recognizer).
+     pinch: PinchArena,
+     long_press_timer: Option<Task<()>>,
+@@ -2837,6 +2861,15 @@ impl Window {
+                     .flatten()
+             })
+         });
++        platform_window.on_native_view_having_scroll({
++            let mut cx = cx.to_async();
++            Box::new(move |step| {
++                handle
++                    .update(&mut cx, |_, window, _| window.native_view_having_scroll(step))
++                    .ok()
++                    .flatten()
++            })
++        });
+         platform_window.on_native_view_occluders({
+             let mut cx = cx.to_async();
+             Box::new(move || {
+@@ -3018,6 +3051,7 @@ impl Window {
+             pointer_source: None,
+             touch_routes: FxHashMap::default(),
+             native_view_touches: FxHashMap::default(),
++            wheel_scroll: WheelScrollOwner::default(),
+             pinch: PinchArena::Idle,
+             long_press_timer: None,
+             long_press_capture: None,
+@@ -7455,7 +7489,9 @@ impl Window {
+             }
+         };
+ 
+-        if let Some(any_mouse_event) = event.mouse_event() {
++        if let PlatformInput::Scroll(scroll) = &event {
++            self.dispatch_scroll(scroll, cx);
++        } else if let Some(any_mouse_event) = event.mouse_event() {
+             self.dispatch_mouse_event(any_mouse_event, cx);
+         } else if let Some(any_key_event) = event.keyboard_event() {
+             self.dispatch_key_event(any_key_event, cx);
+@@ -7722,7 +7758,7 @@ impl Window {
+             RecognizedTouchGesture::Scroll(scroll_wheel) => {
+                 self.mouse_position = scroll_wheel.position;
+                 cx.propagate_event = true;
+-                self.dispatch_mouse_event(&scroll_wheel, cx);
++                self.dispatch_scroll(&scroll_wheel, cx);
+             }
+             RecognizedTouchGesture::Tap { down, up } => {
+                 self.mouse_position = up.position;
+@@ -7823,6 +7859,9 @@ impl Window {
+ 
+     fn dispatch_mouse_event(&mut self, event: &dyn Any, cx: &mut App) {
+         self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position());
++        if event.is::<TouchEvent>() || event.is::<crate::TouchDragEvent>() {
++            self.mouse_hit_test.hover_hitbox_count = self.mouse_hit_test.touch_hitbox_count;
++        }
+ 
+         #[cfg(any(feature = "inspector", debug_assertions))]
+         if self.is_inspector_picking(cx) {
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
+index fd59f20..70839b1 100644
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
+@@ -3,7 +3,7 @@ use crate::{
+     AnyWindowHandle, App, Bounds, Element, ElementId, FocusHandle, FocusId, Focusable,
+     GlobalElementId, Hitbox, HitboxBehavior, HitboxId, Hsla, InspectorElementId,
+     InteractiveElement, IntoElement, LayoutId, PaintNativeView, ParentElement, Pixels, Point,
+-    Corners, NativeViewInputSupport, NativeViewPointerInput, NativeViewStyle, Style, Styled, Window, div,
++    Corners, NativeViewInputSupport, NativeViewPointerInput, NativeViewStyle, ScrollTowards, Style, Styled, Window, div,
+ };
+ use anyhow::{Context as _, Result};
+ 
+@@ -115,10 +115,10 @@ impl NativeViewId {
+ /// nothing as an element of any other window, so showing the same platform
+ /// view in another window takes dropping this handle and creating one there.
+ #[derive(Clone)]
+-pub struct NativeView(Rc<NativeViewState>);
++pub struct NativeView(pub(super) Rc<NativeViewState>);
+ 
+ pub(crate) struct NativeViewState {
+-    id: NativeViewId,
++    pub(super) id: NativeViewId,
+     window: AnyWindowHandle,
+     focus_handle: FocusHandle,
+     background: Cell<Hsla>,
+@@ -128,6 +128,8 @@ pub(crate) struct NativeViewState {
+     /// The log was told that this platform gives the view no pointer input of its own.
+     unheard: Cell<bool>,
+     reserved_actions: RefCell<FxHashSet<TypeId>>,
++    /// Whether what it shows can still scroll that way, as the app says (native_view_scroll.rs).
++    pub(super) can_scroll_towards: RefCell<Option<Box<dyn Fn(ScrollTowards) -> bool>>>,
+     /// Its placeholder node and grafted tree (native_view/a11y.rs).
+     a11y: RefCell<a11y::NativeViewA11y>,
+     _attachment: Box<dyn Any>,
+@@ -180,6 +182,7 @@ impl NativeView {
+             shown_hitbox: Cell::new(None),
+             unheard: Cell::new(false),
+             reserved_actions: RefCell::default(),
++            can_scroll_towards: RefCell::default(),
+             a11y: RefCell::default(),
+             _attachment: attachment,
+         });
+@@ -342,8 +345,10 @@ impl Element for NativeViewElement {
+         let platform = window.platform_window.native_view_input_support();
+         if platform == NativeViewInputSupport::ForwardedByApp
+             && self.style.pointer_input != NativeViewPointerInput::PageOnly
++            && state.can_scroll_towards.borrow().is_none()
+             && !state.unheard.replace(true)
+         {
++            // An app that answers for its view's scrolls passes its input on, and knows this.
+             log::warn!(
+                 "native view {}: {:?} pointer input, but on this platform a view takes none of its own: its \
+                  element hears it, for the app to pass on",
+diff --git a/gpui/src/window/native_view_input.rs b/gpui/src/window/native_view_input.rs
+index 6f4f1a5..971ef60 100644
+--- a/gpui/src/window/native_view_input.rs
++++ b/gpui/src/window/native_view_input.rs
+@@ -29,14 +29,18 @@ impl NativeViewPointerInput {
+     ) -> HitboxBehavior {
+         match (self, platform, shows_view) {
+             (_, _, false) => HitboxBehavior::Normal,
++            // The view is given the press, and nothing around it clicks; what scrolls around it takes the
++            // scrolls and drags the view leaves.
++            (NativeViewPointerInput::SharedWithPage { .. }, NativeViewInputSupport::DeliveredByPlatform, true) => {
++                HitboxBehavior::BlockMouseExceptScrollOfAncestors
++            }
+             // The element and its ancestors hear the input, as a solid element's;
+             // elements painted behind it don't, elements painted after it keep theirs.
+             (NativeViewPointerInput::PageOnly, _, true)
+             | (NativeViewPointerInput::SharedWithPage { .. }, NativeViewInputSupport::TouchesHandedOverByWindow, true)
+             | (_, NativeViewInputSupport::ForwardedByApp, true) => HitboxBehavior::BlockMouseExceptAncestors,
+-            // The view is given the press, and nothing around it clicks.
+-            (NativeViewPointerInput::SharedWithPage { .. }, NativeViewInputSupport::DeliveredByPlatform, true)
+-            | (
++            // The view is given everything, and nothing around it hears it.
++            (
+                 NativeViewPointerInput::ViewOnly,
+                 NativeViewInputSupport::DeliveredByPlatform | NativeViewInputSupport::TouchesHandedOverByWindow,
+                 true,
+@@ -46,7 +50,8 @@ impl NativeViewPointerInput {
+ }
+ 
+ /// How far a hit test has got, front to back: past a
+-/// [`HitboxBehavior::BlockMouseExceptAncestors`] hitbox, only the dispatch
++/// [`HitboxBehavior::BlockMouseExceptAncestors`] hitbox, or one that lets
++/// scrolls through to its ancestors, only the dispatch
+ /// nodes on its path (its element's ancestors) are still hit.
+ pub(super) enum Occlusion {
+     None,
+@@ -67,7 +72,10 @@ impl Occlusion {
+     /// The occlusion for the hitboxes behind `hitbox`, a hit one.
+     pub(super) fn behind(self, hitbox: &Hitbox, tree: &DispatchTree) -> Occlusion {
+         match (self, hitbox.behavior) {
+-            (Occlusion::None, HitboxBehavior::BlockMouseExceptAncestors) => {
++            (
++                Occlusion::None,
++                HitboxBehavior::BlockMouseExceptAncestors | HitboxBehavior::BlockMouseExceptScrollOfAncestors,
++            ) => {
+                 Occlusion::ExceptAncestors(
+                     hitbox
+                         .dispatch_node
+@@ -77,7 +85,10 @@ impl Occlusion {
+             }
+             // Already behind a view (its ancestors stay hit), or a hitbox that
+             // occludes no other way than before.
+-            (occlusion @ Occlusion::ExceptAncestors(_), HitboxBehavior::BlockMouseExceptAncestors)
++            (
++                occlusion @ Occlusion::ExceptAncestors(_),
++                HitboxBehavior::BlockMouseExceptAncestors | HitboxBehavior::BlockMouseExceptScrollOfAncestors,
++            )
+             | (
+                 occlusion,
+                 HitboxBehavior::Normal
+diff --git a/gpui/src/window/native_view_scroll.rs b/gpui/src/window/native_view_scroll.rs
+new file mode 100644
+index 0000000..e332100
+--- /dev/null
++++ b/gpui/src/window/native_view_scroll.rs
+@@ -0,0 +1,179 @@
++//! A scroll that starts over a native view: the view's while it can still scroll that way, else the page's around it,
++//! or, where nothing in the page moves by it either, the view's after all (a web page's own map, which zooms). It stays
++//! its owner's to the end.
++
++use super::Window;
++use crate::{
++    App, Axis, NativeView, NativeViewId, NativeViewInputSupport, NativeViewPointerInput, Pixels, Point, ScrollEvent, TouchPhase, px,
++    wheel_scroll_decision::{WheelScrollDecision, WheelScrollPhase, WheelScrollStep},
++};
++use gpui_scheduler::Instant;
++use std::mem;
++
++/// The edge of its content a scroll moves a view towards.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++pub enum ScrollTowards {
++    /// The content and the finger move down, the wheel turns away from the user.
++    Top,
++    /// The content and the finger move up.
++    Bottom,
++    /// The content and the finger move right.
++    Left,
++    /// The content and the finger move left.
++    Right,
++}
++
++impl ScrollTowards {
++    /// Where a finger that travelled by `travel`, or a wheel event of that delta, scrolls to: by its longer axis.
++    pub fn of(travel: Point<Pixels>) -> Self {
++        let zero = px(0.);
++        match (travel.x.abs() > travel.y.abs(), travel.x > zero, travel.y > zero) {
++            (true, true, _) => Self::Left,
++            (true, false, _) => Self::Right,
++            (false, _, true) => Self::Top,
++            (false, _, false) => Self::Bottom,
++        }
++    }
++
++    /// The axis it scrolls along.
++    pub fn axis(self) -> Axis {
++        match self {
++            Self::Top | Self::Bottom => Axis::Vertical,
++            Self::Left | Self::Right => Axis::Horizontal,
++        }
++    }
++}
++
++/// Who has the wheel's or trackpad's scroll under way.
++#[derive(Default)]
++pub(super) struct WheelScrollOwner {
++    decision: WheelScrollDecision<Option<NativeViewId>>,
++    /// The phase of the last step seen here, which says what one that only moved is.
++    last_phase: WheelScrollPhase,
++    /// The view that has the event being dispatched.
++    view: Option<NativeViewId>,
++}
++
++impl WheelScrollOwner {
++    /// `event` as a step of its scroll. GPUI's phases name no momentum: what moves after the fingers lifted is either
++    /// that or a new scroll, and the decision tells them apart by time.
++    fn step(&mut self, event: &ScrollEvent, line_height: Pixels) -> WheelScrollStep {
++        self.last_phase = match event.touch_phase {
++            TouchPhase::Started => WheelScrollPhase::Began,
++            TouchPhase::Moved => match self.last_phase {
++                WheelScrollPhase::Began | WheelScrollPhase::Changed | WheelScrollPhase::MomentumBegan => {
++                    WheelScrollPhase::Changed
++                }
++                WheelScrollPhase::NotReported | WheelScrollPhase::FingersLifted | WheelScrollPhase::Finished => {
++                    WheelScrollPhase::NotReported
++                }
++            },
++            TouchPhase::Ended => WheelScrollPhase::FingersLifted,
++            TouchPhase::Cancelled => WheelScrollPhase::Finished,
++        };
++        WheelScrollStep {
++            time_stamp: Instant::now(),
++            position: event.position,
++            delta: event.delta.pixel_delta(line_height),
++            modifiers: event.modifiers,
++            phase: self.last_phase,
++        }
++    }
++}
++
++impl NativeView {
++    /// Tells GPUI whether what the view shows can still scroll towards an edge, where the platform can't say itself.
++    /// It is asked once per scroll over the view, as the scroll starts, so `can` answers from what it knows already.
++    ///
++    /// A view painted with [`SharedWithPage`](NativeViewPointerInput::SharedWithPage) keeps a scroll or a drag it can
++    /// still follow and leaves the others to the page around it. The platform answers by itself for `NSScrollView`,
++    /// `UIScrollView` and every Android `View`; without an answer the page has the scroll.
++    pub fn set_can_scroll_towards(&self, can: impl Fn(ScrollTowards) -> bool + 'static) {
++        *self.0.can_scroll_towards.borrow_mut() = Some(Box::new(can));
++    }
++
++    /// Whether the scroll being dispatched is the view's, for its element's `on_scroll` where the app passes the
++    /// view its input on ([`ForwardedByApp`](crate::NativeViewInputSupport::ForwardedByApp)): the listener then gives
++    /// it to the view and stops it, and otherwise leaves it to the page. Decided once for the whole scroll.
++    pub fn owns_current_scroll(&self, window: &Window) -> bool {
++        window.wheel_scroll.view == Some(self.0.id)
++    }
++}
++
++impl Window {
++    /// The native view that has a wheel's or trackpad's scroll, decided by its first step that moves and held to its
++    /// end, momentum included. `None`: the window has it.
++    pub(super) fn native_view_having_scroll(&mut self, step: &WheelScrollStep) -> Option<NativeViewId> {
++        let mut decision = mem::take(&mut self.wheel_scroll.decision);
++        let view = decision
++            .decide_once_per_scroll(step, || {
++                let id = self.hit_test_native_view(step.position)?;
++                self.native_view_scrolls(id, step.position, step.delta).then_some(id)
++            })
++            .flatten();
++        if view.is_some() {
++            decision.note_whether_first_step_scrolled(true);
++        }
++        self.wheel_scroll.decision = decision;
++        view
++    }
++
++    pub(super) fn dispatch_scroll(&mut self, event: &ScrollEvent, cx: &mut App) {
++        // There the view's element passes on what is the view's (`NativeView::owns_current_scroll`). Elsewhere the platform has
++        // asked `native_view_having_scroll` already, and only the page's scrolls come here.
++        let forwarded =
++            self.platform_window.native_view_input_support() == NativeViewInputSupport::ForwardedByApp;
++        if forwarded {
++            let step = self.wheel_scroll.step(event, self.line_height());
++            self.wheel_scroll.view = self.native_view_having_scroll(&step);
++        }
++        self.dispatch_mouse_event(event, cx);
++        if self.give_unused_scroll_to_view(event.position, !cx.propagate_event) && forwarded {
++            cx.propagate_event = true;
++            self.dispatch_mouse_event(event, cx);
++        }
++    }
++
++    /// After a scroll was dispatched: one that moved nothing is decided again if it turns round, and where a view
++    /// shares the place it is the view's from here on. True then: the view has not had this step.
++    fn give_unused_scroll_to_view(&mut self, position: Point<Pixels>, scrolled: bool) -> bool {
++        if !self.wheel_scroll.decision.note_whether_first_step_scrolled(scrolled) {
++            return false;
++        }
++        let Some(view) = self.hit_test_native_view(position) else {
++            return false;
++        };
++        self.wheel_scroll.decision.give_scroll_to(Some(view));
++        self.wheel_scroll.view = Some(view);
++        true
++    }
++
++    /// Whether a scroll or drag by `travel` that started at `position`, on the view painted as `id`, is the view's.
++    pub(super) fn native_view_scrolls(
++        &self,
++        id: NativeViewId,
++        position: Point<Pixels>,
++        travel: Point<Pixels>,
++    ) -> bool {
++        let painted = (self.rendered_frame.scene.native_views.iter()).find(|view| view.id == id);
++        match painted.map(|view| view.style.pointer_input) {
++            None | Some(NativeViewPointerInput::PageOnly) => false,
++            Some(NativeViewPointerInput::ViewOnly) => true,
++            Some(NativeViewPointerInput::SharedWithPage {
++                drags_kept_by_view: keeps,
++            }) => {
++                let towards = ScrollTowards::of(travel);
++                keeps.has(towards.axis()) || self.native_view_can_scroll(id, position, towards)
++            }
++        }
++    }
++
++    /// The app's answer, or else the platform's.
++    fn native_view_can_scroll(&self, id: NativeViewId, position: Point<Pixels>, towards: ScrollTowards) -> bool {
++        (self.native_views.iter())
++            .filter_map(std::rc::Weak::upgrade)
++            .find(|view| view.id == id)
++            .and_then(|view| Some(view.can_scroll_towards.borrow().as_ref()?(towards)))
++            .unwrap_or_else(|| self.platform_window.native_view_can_scroll_towards(id, position, towards))
++    }
++}
+diff --git a/gpui/src/window/native_view_touch.rs b/gpui/src/window/native_view_touch.rs
+index 2b0e18d..0c68124 100644
+--- a/gpui/src/window/native_view_touch.rs
++++ b/gpui/src/window/native_view_touch.rs
+@@ -21,7 +21,11 @@ impl Window {
+         };
+         let over = matches!(event.phase, TouchPhase::Ended | TouchPhase::Cancelled);
+         let before = touch.contest;
+-        let view_drags = event.phase == TouchPhase::Moved && self.touch_gestures.view_drags(event, touch);
++        // The drag is the view's where it keeps that axis, or can still scroll that way.
++        let view_drags = event.phase == TouchPhase::Moved
++            && before == Contest::Open
++            && (event.also_given_to_native_view.zip(self.touch_gestures.drag_past_slop(event, touch)))
++                .is_some_and(|(id, travel)| self.native_view_scrolls(id, touch.start, travel));
+         match before {
+             Contest::Open if view_drags => {}
+             Contest::Open | Contest::Window => self.dispatch_touch_event(event, cx),

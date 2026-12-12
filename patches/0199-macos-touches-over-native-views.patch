@@ -1,0 +1,399 @@
+macOS 27: a finger on a native view with input of its own is the view's and GPUI's, and one of them wins it.
+
+What: `GPUITouchRecognizer` (patch 0026) moves from GPUI's view to the window's content view, around it and the native
+views' containers: AppKit gives a direct touch to the recognizers of the view it hit and of the views around that one
+(TN3212), so on GPUI's view it never saw a finger on a native view. GPUI gets the touch with
+`TouchEvent::also_given_to_native_view`, and patch 0186's contest decides it, as on iOS.
+- The recognizer recognizes only once GPUI has a touch, one on its own content or one it won, which ends the view's
+  recognizers; the ones already running are reset, as on iOS. None of theirs can prevent it.
+- A touch on a `ViewOnly` view stays the view's; on a `PageOnly` view, and everywhere else, nothing changes.
+- A press on a native view that is AppKit's copy of a finger's is not GPUI's too: it had the touch.
+
+Why a patch: the recognizer and the native views' hit test are the backend's own.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_macos/Cargo.toml b/gpui_platform_macos/Cargo.toml
+index 7eae678..b1d9e7c 100644
+--- a/gpui_platform_macos/Cargo.toml
++++ b/gpui_platform_macos/Cargo.toml
+@@ -155,6 +155,7 @@ features = [
+     "NSDragging",
+     "NSDraggingItem",
+     "NSEvent",
++    "NSGestureRecognizer",
+     "NSGraphics",
+     "NSImage",
+     "NSMenu",
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
+index 1fec675..d5f3199 100644
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
+@@ -1302,10 +1302,10 @@ impl MacWindow {
+             native_view,
+             setLayerContentsRedrawPolicy: NSViewLayerContentsRedrawPolicy::DuringViewResize
+             ];
+-            touch_recognizer::add_touch_recognizer(native_view);
+ 
+             let native_view: *mut AnyObject = msg_send![native_view, autorelease];
+             let _: () = msg_send![content_view, addSubview: native_view];
++            touch_recognizer::add_touch_recognizer(content_view);
+             let _: Bool = msg_send![native_window, makeFirstResponder: native_view];
+ 
+             let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
+index 0460e35..69162ad 100644
+--- a/gpui_platform_macos/src/window/native_views.rs
++++ b/gpui_platform_macos/src/window/native_views.rs
+@@ -17,7 +17,7 @@ use super::{
+ use crate::events::platform_input_from_native;
+ use gpui::{
+     KeyDownEvent, ModifiersChangedEvent, NativeViewId, NativeViewStacking, NativeViewPointerInput, Pixels,
+-    PlatformInput, Point, Rgba, Scene, ScrollTowards, WindowBackgroundAppearance,
++    PlatformInput, Point, Rgba, Scene, ScrollTowards, TouchId, WindowBackgroundAppearance,
+     native_view_placement::{self, ScrollGroupKey, ScrollGroupChange, ScrollGroupPlacement, StackedItem},
+ };
+ use gpui_platform_apple::{
+@@ -92,6 +92,8 @@ pub(super) struct NativeViews {
+     pub(super) background: Option<Rgba>,
+     pub(super) hit_test_callback: Option<HitTestCallback>,
+     pub(super) scrolls: NativeViewScrolls,
++    /// The direct touches that started on a view with input of its own.
++    pub(super) touches: Vec<(TouchId, NativeViewId)>,
+     pub(super) focused_callback: Option<Box<dyn FnMut(NativeViewId)>>,
+     pub(super) key_down_before_callback: Option<Box<dyn FnMut(KeyDownEvent) -> bool>>,
+ }
+@@ -155,16 +157,16 @@ impl NativeViews {
+         Some(group.clip.clone())
+     }
+ 
+-    /// Whether the point, in window coordinates, is on a view above GPUI's that takes input. The group's clip view is asked too, as a
+-    /// container in it can reach past its viewport.
+-    fn above_at(&self, position_in_window: NSPoint) -> bool {
++    /// The view above GPUI's that takes input at the point, in window coordinates. The group's clip view is asked too,
++    /// as a container in it can reach past its viewport.
++    fn above_at(&self, position_in_window: NSPoint) -> Option<NativeViewId> {
+         (self.views.iter())
+             .filter_map(|attached| Some((attached, attached.placement?)))
+             .filter(|(_, placement)| {
+                 placement.style.stacking == NativeViewStacking::AboveGpuiContent
+                     && placement.style.pointer_input != NativeViewPointerInput::PageOnly
+             })
+-            .any(|(attached, placement)| {
++            .find(|(attached, placement)| {
+                 // SAFETY: The container is live, and so is its superview while it is in it.
+                 let Some(superview) = (unsafe { attached.container.superview() }) else {
+                     return false;
+@@ -173,6 +175,7 @@ impl NativeViews {
+                 placement.contains([point.x, point.y], YAxis::Up)
+                     && (placement.group.is_none() || superview.mouse_inRect(point, superview.bounds()))
+             })
++            .map(|(attached, _)| attached.id)
+     }
+ 
+     pub(super) fn is_showing_any(&self) -> bool {
+@@ -911,19 +914,19 @@ fn window_superclass(this: &AnyObject) -> &'static AnyClass {
+     }
+ }
+ 
+-/// Which side of GPUI's view the native view is on that a point in window coordinates reaches, if it reaches one. A
++/// The native view with input of its own that a point in window coordinates reaches, and its side of GPUI's view. A
+ /// view above is in front of everything GPUI draws; for the ones beneath, GPUI is asked.
+ pub(super) fn hit_test_native_view(
+     window_state: &Rc<Mutex<MacWindowState>>,
+     position_in_window: NSPoint,
+-) -> Option<NativeViewStacking> {
++) -> Option<(NativeViewId, NativeViewStacking)> {
+     // AppKit can hit-test while the state is locked for another call into it.
+     let mut lock = window_state.try_lock()?;
+     if !lock.native_views.is_showing_any() || lock.native_views.delivering_press_kept_by_gpui {
+         return None;
+     }
+-    if lock.native_views.above_at(position_in_window) {
+-        return Some(NativeViewStacking::AboveGpuiContent);
++    if let Some(id) = lock.native_views.above_at(position_in_window) {
++        return Some((id, NativeViewStacking::AboveGpuiContent));
+     }
+     let position = convert_mouse_position(position_in_window, lock.content_size().height);
+     let mut callback = lock.native_views.hit_test_callback.take()?;
+@@ -931,8 +934,28 @@ pub(super) fn hit_test_native_view(
+     let id = callback(position);
+     let mut lock = window_state.lock();
+     lock.native_views.hit_test_callback = Some(callback);
+-    id.and_then(|id| lock.native_views.shown(id))
+-        .map(|attached| apple_placement::stacking_of(attached.placement))
++    let attached = lock.native_views.shown(id?)?;
++    Some((attached.id, apple_placement::stacking_of(attached.placement)))
++}
++
++/// Ends what the recognizers inside the view attached as `id` make of a touch GPUI has won: they recognize beside
++/// GPUI's, so AppKit leaves one that has recognized already running. Disabling one cancels it.
++pub(super) fn reset_recognizers_in(window_state: &Rc<Mutex<MacWindowState>>, id: NativeViewId) {
++    fn reset(view: &NSView) {
++        for recognizer in view.gestureRecognizers() {
++            if recognizer.isEnabled() {
++                recognizer.setEnabled(false);
++                recognizer.setEnabled(true);
++            }
++        }
++        for subview in view.subviews() {
++            reset(&subview);
++        }
++    }
++    let container = window_state.lock().native_views.shown(id).map(|attached| attached.container.clone());
++    if let Some(container) = container {
++        reset(&container);
++    }
+ }
+ 
+ /// Whether what the view attached as `id` shows at `position` can still scroll towards an edge, as AppKit has it.
+@@ -965,7 +988,7 @@ extern "C" fn hit_test(this: &AnyObject, _: Sel, point: NSPoint) -> *mut AnyObje
+             let position_in_window: NSPoint =
+                 msg_send![superview, convertPoint: point, toView: ptr::null::<AnyObject>()];
+             if hit_test_native_view(&window_state, position_in_window)
+-                == Some(NativeViewStacking::BelowGpuiContent)
++                .is_some_and(|(_, stacking)| stacking == NativeViewStacking::BelowGpuiContent)
+             {
+                 return ptr::null_mut();
+             }
+@@ -1081,8 +1104,12 @@ extern "C" fn send_event(this: &AnyObject, _: Sel, event: *mut AnyObject) {
+         };
+         // GPUI goes first, so that focus it moves in response, such as a dismissed
+         // popover restoring focus, doesn't take keyboard input back from the view.
+-        let kept_by_gpui = platform_input_from_native(event, Some(window_height))
+-            .is_some_and(|mouse_down| gpui_keeps_press(&window_state, mouse_down));
++        // It has had AppKit's copy of a finger's press as the touch itself.
++        let touching = window_state.lock().touch_ids.is_touching();
++        let is_copy = super::touch::is_touch_copy(event_type, touching, || msg_send![event, subtype]);
++        let kept_by_gpui = !is_copy
++            && platform_input_from_native(event, Some(window_height))
++                .is_some_and(|mouse_down| gpui_keeps_press(&window_state, mouse_down));
+         {
+             let mut lock = window_state.lock();
+             if kept_by_gpui {
+@@ -1090,7 +1117,7 @@ extern "C" fn send_event(this: &AnyObject, _: Sel, event: *mut AnyObject) {
+                 // gives the press, so the GPUI view has to be given this one.
+                 lock.native_views.clicked = None;
+                 lock.native_views.delivering_press_kept_by_gpui = true;
+-            } else {
++            } else if !is_copy {
+                 lock.native_views.note_button_pressed_in_view(button);
+             }
+         }
+diff --git a/gpui_platform_macos/src/window/touch_recognizer.rs b/gpui_platform_macos/src/window/touch_recognizer.rs
+index 40cf788..8ef389b 100644
+--- a/gpui_platform_macos/src/window/touch_recognizer.rs
++++ b/gpui_platform_macos/src/window/touch_recognizer.rs
+@@ -1,17 +1,22 @@
+ //! `GPUITouchRecognizer`: the AppKit glue that hands direct touches to GPUI, from macOS 27.
+ //!
+-//! AppKit hands direct touches to gesture recognizers only, never to a view's responder methods, so every
+-//! GPUIView carries one `GPUITouchRecognizer`: an `NSGestureRecognizer` subclass overriding
++//! AppKit hands direct touches to gesture recognizers only, never to a view's responder methods, and only to those on
++//! the view it hit and the views around that one (Apple's TN3212). So every window's content view, which holds GPUI's
++//! view and the native views beside it, carries one `GPUITouchRecognizer`: an `NSGestureRecognizer` subclass overriding
+ //! `touches…WithEvent:` and `reset`, Apple's custom-recognizer pattern (`NSGestureRecognizer (NSSubclassUse)` in
+ //! the SDK headers). Each callback reads the event's touches in its own phase and hands them to GPUI, whose own
+ //! recognizers (taps, pans, pinch) take it from there; the decisions are in `touch.rs`. Before macOS 27 no recognizer is added.
++//!
++//! A touch on a native view that takes input of its own is the view's recognizers' too, and GPUI is told so
++//! (`TouchEvent::also_given_to_native_view`). This recognizer recognizes, which ends theirs, only once GPUI has a touch:
++//! one that started on its own content, or one it won from the view.
+ 
+ use super::{
+-    MacWindowState, is_macos_version_at_least,
++    MacWindowState, is_macos_version_at_least, native_views,
+     touch::{BEGAN, CANCELLED, CHANGED, ENDED, Left, MOVED, RecognizerState, TOUCHING, next_state},
+     window_state_if_set,
+ };
+-use gpui::{PlatformInput, TouchEvent, TouchPhase, point, px};
++use gpui::{NativeViewId, PlatformInput, TouchEvent, TouchId, TouchPhase, point, px};
+ use gpui_platform_apple::process_info::uptime_instant;
+ use objc2::{
+     class, msg_send,
+@@ -21,7 +26,7 @@ use objc2::{
+ };
+ use objc2_foundation::{NSInteger, NSOperatingSystemVersion, NSPoint, NSUInteger};
+ use parking_lot::Mutex;
+-use std::{ptr, time::Instant};
++use std::{ptr, rc::Rc, time::Instant};
+ 
+ /// `NSTouchTypeMaskDirect` (NSTouch.h): a finger on a screen.
+ const TOUCH_TYPE_MASK_DIRECT: NSUInteger = 1 << 0;
+@@ -65,10 +70,22 @@ pub(super) unsafe fn register_touch_recognizer_class() {
+     }
+     // SAFETY: the signature matches `- (void)reset`.
+     unsafe { decl.add_method(sel!(reset), handle_reset as extern "C" fn(_, _)) };
++    // SAFETY: the signature matches `- (BOOL)canBePreventedByGestureRecognizer:(NSGestureRecognizer *)other`.
++    unsafe {
++        decl.add_method(
++            sel!(canBePreventedByGestureRecognizer:),
++            can_be_prevented as extern "C" fn(_, _, *mut AnyObject) -> Bool,
++        )
++    };
+     decl.register();
+ }
+ 
+-/// Gives `view` (a GPUIView) its direct-touch recognizer, on macOS 27 and later.
++/// A native view's own recognizer may be the first to recognize, as a scroll view's at its end does: GPUI can still win.
++extern "C" fn can_be_prevented(_: &AnyObject, _: Sel, _: *mut AnyObject) -> Bool {
++    Bool::NO
++}
++
++/// Gives `view`, a GPUI window's content view, its direct-touch recognizer, on macOS 27 and later.
+ pub(super) unsafe fn add_touch_recognizer(view: *mut AnyObject) {
+     if !is_macos_version_at_least(DIRECT_TOUCH_MACOS) {
+         return;
+@@ -91,24 +108,61 @@ pub(super) unsafe fn add_touch_recognizer(view: *mut AnyObject) {
+ }
+ 
+ /// Hands `event` to GPUI through `touch::TouchQueue`, so an end that arrives while GPUI's callback is busy still
+-/// reaches it.
+-fn dispatch_touch(window_state: &Mutex<MacWindowState>, event: TouchEvent) {
++/// reaches it. Returns whether GPUI has won a touch it shares with a native view.
++fn dispatch_touch(window_state: &Mutex<MacWindowState>, event: TouchEvent) -> bool {
+     let mut lock = window_state.lock();
+     let callback = lock.event_callback.take();
+     lock.touch_queue.push(event, callback.is_some());
+     drop(lock);
+     let Some(mut callback) = callback else {
+-        return;
++        return false;
+     };
++    let mut won = false;
+     // Every touch waiting, those queued while `callback` ran among them.
+     loop {
+         let next = window_state.lock().touch_queue.pop();
+         let Some(event) = next else {
+             break;
+         };
+-        callback(PlatformInput::Touch(event));
++        let shared = event.also_given_to_native_view.is_some();
++        won |= callback(PlatformInput::Touch(event)).default_prevented && shared;
+     }
+     window_state.lock().event_callback = Some(callback);
++    won
++}
++
++/// The window's state, from a recognizer on its content view.
++///
++/// # Safety
++///
++/// `recognizer` must be live, and called on the main thread.
++unsafe fn window_state_of(recognizer: &AnyObject) -> Option<Rc<Mutex<MacWindowState>>> {
++    // SAFETY: only a GPUI window's content view has this recognizer, and a window with the ivar holds its state.
++    unsafe {
++        let view: *mut AnyObject = msg_send![recognizer, view];
++        let window: *mut AnyObject = msg_send![view, window];
++        window_state_if_set(window.as_ref()?)
++    }
++}
++
++/// The native view a touch goes to as well: found where it starts, and the same to its end.
++fn native_view_of(
++    window_state: &Rc<Mutex<MacWindowState>>,
++    (id, phase, _): (TouchId, TouchPhase, gpui::Point<gpui::Pixels>),
++    started_at: NSPoint,
++) -> Option<NativeViewId> {
++    if phase == TouchPhase::Started {
++        let (view, _) = native_views::hit_test_native_view(window_state, started_at)?;
++        window_state.lock().native_views.touches.push((id, view));
++        return Some(view);
++    }
++    let mut lock = window_state.lock();
++    let touches = &mut lock.native_views.touches;
++    let index = touches.iter().position(|(touch, _)| *touch == id)?;
++    Some(match phase {
++        TouchPhase::Started | TouchPhase::Moved => touches[index].1,
++        TouchPhase::Ended | TouchPhase::Cancelled => touches.swap_remove(index).1,
++    })
+ }
+ 
+ fn touch_event(
+@@ -126,13 +180,12 @@ extern "C" fn handle_touches<const CALLBACK: NSUInteger>(
+     native_event: *mut AnyObject,
+ ) {
+     // SAFETY: AppKit calls this on the main thread with a live `NSEvent`, for a recognizer that
+-    // `add_touch_recognizer` put on a GPUIView, which owns the window-state ivar.
++    // `add_touch_recognizer` put on a GPUI window's content view.
+     unsafe {
+-        let view: *mut AnyObject = msg_send![this, view];
+-        let Some(view) = view.as_ref() else { return };
+-        let Some(window_state) = window_state_if_set(view) else {
++        let Some(window_state) = window_state_of(this) else {
+             return;
+         };
++        let view: *mut AnyObject = msg_send![this, view];
+         // `NSEvent.timestamp` counts seconds since boot, as Flutter's macOS embedder reads it (`uptime_instant`).
+         let time_stamp = uptime_instant(msg_send![native_event, timestamp]);
+         let changed: *mut AnyObject =
+@@ -149,7 +202,7 @@ extern "C" fn handle_touches<const CALLBACK: NSUInteger>(
+                 continue;
+             };
+             let location: NSPoint = msg_send![touch, locationInView: view];
+-            // GPUIView is not flipped: AppKit's y grows upward, as for mouse events.
++            // The content view is not flipped: AppKit's y grows upward, as for mouse events.
+             let position = point(px(location.x as f32), height - px(location.y as f32));
+             touches.push((TouchIdentity(identity), bit, position));
+         }
+@@ -157,8 +210,17 @@ extern "C" fn handle_touches<const CALLBACK: NSUInteger>(
+             .lock()
+             .touch_ids
+             .track_callback(CALLBACK, touches);
++        let mut gpui_has_one = false;
+         for touch in touches {
+-            dispatch_touch(&window_state, touch_event(touch, time_stamp));
++            let (_, _, position) = touch;
++            let in_window = NSPoint::new(position.x.into(), (height - position.y).into());
++            let native_view = native_view_of(&window_state, touch, in_window);
++            let event = touch_event(touch, time_stamp).with_also_given_to_native_view(native_view);
++            let won = dispatch_touch(&window_state, event);
++            gpui_has_one |= won || native_view.is_none();
++            if let Some(view) = native_view.filter(|_| won) {
++                native_views::reset_recognizers_in(&window_state, view);
++            }
+         }
+         let touching: *mut AnyObject =
+             msg_send![native_event, touchesMatchingPhase: TOUCHING, inView: view];
+@@ -169,9 +231,11 @@ extern "C" fn handle_touches<const CALLBACK: NSUInteger>(
+             (false, false) => Left::Lifted,
+         };
+         let state: NSInteger = msg_send![this, state];
+-        if let Some(next) =
+-            RecognizerState::from_raw(state).and_then(|state| next_state(state, left))
+-        {
++        // Until GPUI has a touch the native views' recognizers are left to theirs.
++        let next = RecognizerState::from_raw(state)
++            .filter(|state| gpui_has_one || (*state, left) != (RecognizerState::Possible, Left::Touching))
++            .and_then(|state| next_state(state, left));
++        if let Some(next) = next {
+             let _: () = msg_send![this, setState: next as NSInteger];
+         }
+     }
+@@ -180,20 +244,20 @@ extern "C" fn handle_touches<const CALLBACK: NSUInteger>(
+ /// AppKit resets the recognizer after it finishes, or when it drops it mid-sequence (its view leaves the window, a
+ /// system gesture takes over): GPUI's touches still live there are cancelled where they last were.
+ extern "C" fn handle_reset(this: &AnyObject, _: Sel) {
+-    // SAFETY: AppKit calls this on the main thread, for a recognizer that `add_touch_recognizer` put on a GPUIView,
+-    // which owns the window-state ivar; `super` is NSGestureRecognizer, whose `reset` the subclass must call.
++    // SAFETY: AppKit calls this on the main thread, for a recognizer that `add_touch_recognizer` put on a GPUI window's
++    // content view; `super` is NSGestureRecognizer, whose `reset` the subclass must call.
+     unsafe {
+         let _: () = msg_send![super(this, class!(NSGestureRecognizer)), reset];
+-        let view: *mut AnyObject = msg_send![this, view];
+-        let Some(view) = view.as_ref() else { return };
+-        let Some(window_state) = window_state_if_set(view) else {
++        let Some(window_state) = window_state_of(this) else {
+             return;
+         };
+         let cancelled = window_state.lock().touch_ids.cancel_all();
+         for (id, position) in cancelled {
++            let touch = (id, TouchPhase::Cancelled, position);
++            let native_view = native_view_of(&window_state, touch, NSPoint::ZERO);
+             dispatch_touch(
+                 &window_state,
+-                touch_event((id, TouchPhase::Cancelled, position), None),
++                touch_event(touch, None).with_also_given_to_native_view(native_view),
+             );
+         }
+     }

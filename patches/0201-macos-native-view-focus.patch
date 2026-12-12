@@ -12,18 +12,18 @@ Why: AppKit's key view loop knows nothing of GPUI's content, so Tab stayed in a 
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
-index 8fa59a4..adcaadb 100644
+index d5f3199..d5d44a1 100644
 --- a/gpui_platform_macos/src/window.rs
 +++ b/gpui_platform_macos/src/window.rs
-@@ -75,6 +75,7 @@ use std::{
-     time::Duration,
+@@ -76,6 +76,7 @@ use std::{
  };
  
+ mod native_view_scroll;
 +mod native_view_focus;
  mod native_views;
  mod prompt_buttons;
  mod touch;
-@@ -2313,8 +2314,11 @@ impl PlatformWindow for MacWindow {
+@@ -2314,8 +2315,11 @@ impl PlatformWindow for MacWindow {
          true
      }
  
@@ -37,7 +37,7 @@ index 8fa59a4..adcaadb 100644
      }
  
      fn on_hit_test_native_view(
-@@ -2328,6 +2332,13 @@ impl PlatformWindow for MacWindow {
+@@ -2342,6 +2346,13 @@ impl PlatformWindow for MacWindow {
          self.0.lock().native_views.focused_callback = Some(callback);
      }
  
@@ -309,14 +309,17 @@ index 0000000..0cf5eeb
 +    order
 +}
 diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
-index 9823bf4..8f659d4 100644
+index 69162ad..dedce72 100644
 --- a/gpui_platform_macos/src/window/native_views.rs
 +++ b/gpui_platform_macos/src/window/native_views.rs
-@@ -12,11 +12,13 @@
+@@ -11,12 +11,15 @@
+ //! receives the keys that no view used, as AppKit passes them back up.
  
  use super::{
-     MacWindowState, convert_mouse_position, current_capslock, current_modifiers,
+-    MacWindowState, native_view_scroll::{self, NativeViewScrolls}, convert_mouse_position, current_capslock, current_modifiers,
++    MacWindowState, convert_mouse_position, current_capslock, current_modifiers,
 +    native_view_focus::{self, FocusMoves},
++    native_view_scroll::{self, NativeViewScrolls},
      window_state_if_set, with_input_handler,
  };
  use crate::events::platform_input_from_native;
@@ -324,10 +327,10 @@ index 9823bf4..8f659d4 100644
 -    KeyDownEvent, ModifiersChangedEvent, NativeViewId, NativeViewStacking, NativeViewPointerInput, Pixels,
 +    KeyDownEvent, Modifiers, ModifiersChangedEvent, NativeViewFocusAnswer, NativeViewFocusEntry, NativeViewFocusExit,
 +    NativeViewId, NativeViewStacking, NativeViewPointerInput, Pixels,
-     PlatformInput, Point, Rgba, Scene, WindowBackgroundAppearance,
+     PlatformInput, Point, Rgba, Scene, ScrollTowards, TouchId, WindowBackgroundAppearance,
      native_view_placement::{self, ScrollGroupKey, ScrollGroupChange, ScrollGroupPlacement, StackedItem},
  };
-@@ -26,7 +28,7 @@ use gpui_platform_apple::{
+@@ -26,7 +29,7 @@ use gpui_platform_apple::{
  };
  use objc2::{
      class, msg_send,
@@ -336,7 +339,7 @@ index 9823bf4..8f659d4 100644
      runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel},
      sel,
  };
-@@ -57,6 +59,7 @@ pub(super) struct NativeViews {
+@@ -57,6 +60,7 @@ pub(super) struct NativeViews {
      /// asked again until it takes keyboard input itself or GPUI's focus moves,
      /// and the GPUI view has keyboard input in its place.
      declined: Option<NativeViewId>,
@@ -344,7 +347,7 @@ index 9823bf4..8f659d4 100644
      /// Set while first responder is being matched to GPUI's focus, so that
      /// the requests this makes don't each start matching it again.
      reconciling: bool,
-@@ -110,6 +113,8 @@ struct AttachedView {
+@@ -113,6 +117,8 @@ struct AttachedView {
      container: Retained<NSView>,
      /// Where the view was last placed, or `None` while it is hidden.
      placement: Option<Placement>,
@@ -353,7 +356,7 @@ index 9823bf4..8f659d4 100644
  }
  
  impl NativeViews {
-@@ -119,6 +124,13 @@ impl NativeViews {
+@@ -122,6 +128,13 @@ impl NativeViews {
              .find(|attached| attached.id == id && attached.placement.is_some())
      }
  
@@ -367,7 +370,7 @@ index 9823bf4..8f659d4 100644
      fn focused(&self) -> Option<FocusedNativeView> {
          self.focused.map(|id| FocusedNativeView {
              id,
-@@ -314,6 +326,7 @@ pub(super) unsafe fn attach(
+@@ -318,6 +331,7 @@ pub(super) unsafe fn attach(
          view,
          container,
          placement: None,
@@ -375,7 +378,7 @@ index 9823bf4..8f659d4 100644
      });
      Some(Box::new(Attachment {
          window_state: Rc::downgrade(window_state),
-@@ -771,17 +784,27 @@ fn may_take_input(
+@@ -775,17 +789,27 @@ fn may_take_input(
      }
  }
  
@@ -406,7 +409,7 @@ index 9823bf4..8f659d4 100644
  }
  
  /// Makes the window's first responder match the view GPUI has focused.
-@@ -820,9 +843,14 @@ fn request_first_responder_for_focus(window_state: &Rc<Mutex<MacWindowState>>) -
+@@ -824,9 +848,14 @@ fn request_first_responder_for_focus(window_state: &Rc<Mutex<MacWindowState>>) -
              let current: *mut AnyObject = msg_send![native_window, firstResponder];
              let views = &lock.native_views;
              let current = views.holder(current, native_window, gpui_view);
@@ -423,7 +426,7 @@ index 9823bf4..8f659d4 100644
                      None => return false,
                  },
                  Some(InputTarget::GpuiView) => None,
-@@ -830,10 +858,20 @@ fn request_first_responder_for_focus(window_state: &Rc<Mutex<MacWindowState>>) -
+@@ -834,10 +863,20 @@ fn request_first_responder_for_focus(window_state: &Rc<Mutex<MacWindowState>>) -
              };
              (native_window, target.ok_or(gpui_view))
          };
@@ -448,7 +451,7 @@ index 9823bf4..8f659d4 100644
          true
      }
  }
-@@ -862,6 +900,7 @@ unsafe fn give_up_first_responder(
+@@ -866,6 +905,7 @@ unsafe fn give_up_first_responder(
  pub(super) fn add_window_methods(decl: &mut ClassBuilder) {
      // SAFETY: The function signatures match the selectors' Objective-C signatures.
      unsafe {
@@ -456,7 +459,7 @@ index 9823bf4..8f659d4 100644
          decl.add_method(
              sel!(makeFirstResponder:),
              make_first_responder as extern "C" fn(_, Sel, *mut AnyObject) -> Bool,
-@@ -900,7 +939,7 @@ pub(super) fn add_view_methods(decl: &mut ClassBuilder) {
+@@ -904,7 +944,7 @@ pub(super) fn add_view_methods(decl: &mut ClassBuilder) {
  }
  
  /// GPUI windows subclass either `NSWindow` or `NSPanel`.
@@ -465,7 +468,7 @@ index 9823bf4..8f659d4 100644
      // SAFETY: `this` is a live window.
      let is_panel: bool = unsafe { msg_send![this, isKindOfClass: class!(NSPanel)] };
      if is_panel {
-@@ -1071,6 +1110,15 @@ extern "C" fn send_event(this: &AnyObject, _: Sel, event: *mut AnyObject) {
+@@ -1121,6 +1161,15 @@ extern "C" fn send_event(this: &AnyObject, _: Sel, event: *mut AnyObject) {
                  lock.native_views.note_button_pressed_in_view(button);
              }
          }
@@ -481,7 +484,7 @@ index 9823bf4..8f659d4 100644
          let _: () = msg_send![super(this, superclass), sendEvent: event];
          let mut lock = window_state.lock();
          lock.native_views.clicked = None;
-@@ -1204,10 +1252,18 @@ extern "C" fn make_first_responder(this: &AnyObject, _: Sel, responder: *mut Any
+@@ -1254,10 +1303,18 @@ extern "C" fn make_first_responder(this: &AnyObject, _: Sel, responder: *mut Any
              return Bool::NO;
          }
  
@@ -500,7 +503,7 @@ index 9823bf4..8f659d4 100644
  
          if let InputHolder::NativeView(requested) = requested {
              // AppKit reports success even when the view declines to become first
-@@ -1452,7 +1508,18 @@ unsafe fn native_view_with_keyboard_input(
+@@ -1502,7 +1559,18 @@ unsafe fn native_view_with_keyboard_input(
      Some(attached.view.clone())
  }
  
@@ -520,7 +523,7 @@ index 9823bf4..8f659d4 100644
  extern "C" fn window_key_down(this: &AnyObject, _: Sel, event: *mut AnyObject) {
      // SAFETY: `this` is a live GPUI window and `event` a live `NSEvent`.
      unsafe {
-@@ -1470,6 +1537,11 @@ extern "C" fn window_key_down(this: &AnyObject, _: Sel, event: *mut AnyObject) {
+@@ -1520,6 +1588,11 @@ extern "C" fn window_key_down(this: &AnyObject, _: Sel, event: *mut AnyObject) {
              .take();
          let already_passed_up =
              passed_up.is_some_and(|passed_up| ptr::eq(Retained::as_ptr(&passed_up), event));

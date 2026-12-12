@@ -290,6 +290,10 @@ a form row's help text and error, label/HelpText.tsx, label/Field.tsx and react-
 licensed under the Apache License 2.0 (LICENSE-REACT-ARIA in parallax-widgets, third_party/react-aria/LICENSE,
 third_party/react-aria/PORTED.md). Copyright 2020 Adobe.
 
+parallax-android includes code ported from AndroidX (https://github.com/androidx/androidx @ ce91ce1c: viewpager
+ViewPager.java canScroll), licensed under the Apache License 2.0 (LICENSE-ANDROIDX in parallax-android,
+third_party/androidx/LICENSE, third_party/androidx/PORTED.md). Copyright 2018 The Android Open Source Project.
+
 parallax-widgets includes code ported from AndroidX (https://github.com/androidx/androidx @
 5086ec67fb0ed9263046241f1efff502af9cf5ba: graphics/graphics-shapes' rounded polygons, cubics, measuring, feature
 mapping and morphs and their tests; compose/material3's MaterialShapes, LoadingIndicator and its tokens, and
@@ -524,3 +528,10 @@ the MIT License (LICENSE-PDF-VIEWER, third_party/pdf-viewer/), Copyright (c) 202
 
 parallax-inlay-pay's Android side ports Google Pay's quickstart (https://github.com/google-pay/android-quickstart
 @ fd898fe), licensed under the Apache License 2.0 (third_party/google-pay/), Copyright 2024 Google Inc.
+
+parallax-passkeys includes code ported from react-native-passkeys (https://github.com/peterferguson/react-native-passkeys,
+v0.4.2), Copyright (c) 2023-present Peter Ferguson, and from react-native-passkey
+(https://github.com/f-23/react-native-passkey, v3.7.1), Copyright (c) 2022 mtrx0, both licensed under the MIT License
+(LICENSE-REACT-NATIVE-PASSKEYS, LICENSE-REACT-NATIVE-PASSKEY), and from Chromium's device/fido/win @ 159.0.8154.59,
+licensed under the BSD 3-Clause License (LICENSE-CHROMIUM), Copyright The Chromium Authors. See
+third_party/react-native-passkeys, third_party/react-native-passkey and third_party/chromium.

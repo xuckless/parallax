@@ -12,7 +12,7 @@ use std::rc::{Rc, Weak};
 use ::windows::Win32::Foundation::{HWND, RECT};
 use parallax::gpui::{
     App, Edges, Modifiers, MouseButton, NavigationDirection, Pixels, PlatformInput, Point,
-    ScrollDelta, Size, Window,
+    ScrollDelta, ScrollTowards, Size, Window,
 };
 use parallax_inlay::WireReader;
 use parallax_inlay::{
@@ -166,6 +166,13 @@ impl InlayImplementedInRust for View {
 
     fn keyboard_focus_changed(&self, focused: bool) {
         self.with_session(|session| session.focus(self, focused));
+    }
+
+    fn can_scroll_towards(&self, towards: ScrollTowards) -> bool {
+        let session = self.session.borrow();
+        session
+            .as_ref()
+            .is_some_and(|session| session.scrollable.contains(towards))
     }
 
     /// Keys never come here while the page has them: WebView2 takes the window's keyboard focus and reads them itself.

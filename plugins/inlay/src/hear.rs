@@ -183,6 +183,7 @@ impl RenderOnce for Heard {
                 }
             }};
         }
+        let (scrolling, view) = (ear.clone(), self.view);
         let (down, moving, leaving) = (ear.clone(), ear.clone(), ear.clone());
         element
             .on_any_mouse_down(move |event: &MouseDownEvent, window, cx| {
@@ -207,7 +208,14 @@ impl RenderOnce for Heard {
                     }));
                 }
             })
-            .on_scroll(pass!(Scroll, ScrollEvent, alone))
+            .on_scroll(move |event: &ScrollEvent, window, cx| {
+                // GPUI says once per scroll whose it is. With Ctrl held it zooms what is under the pointer.
+                let passed = (view.owns_current_scroll(window) || event.modifiers.control)
+                    && scrolling.pass(PlatformInput::Scroll(event.clone()));
+                if passed || alone {
+                    cx.stop_propagation();
+                }
+            })
             .on_pinch(pass!(Pinch, PinchEvent, alone))
             .on_key_down(pass!(KeyDown, KeyDownEvent, false))
             .on_key_up(pass!(KeyUp, KeyUpEvent, false))

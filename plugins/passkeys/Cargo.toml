@@ -1,0 +1,74 @@
+[package]
+name = "parallax-passkeys"
+description = "Passkeys in a Parallax app: create one, sign in with one, with the OS's own sheet and WebAuthn's JSON."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+# Apache-2.0 (LICENSE); the Apple and Android glue ports react-native-passkeys and react-native-passkey (MIT,
+# LICENSE-REACT-NATIVE-PASSKEYS, LICENSE-REACT-NATIVE-PASSKEY), the Windows glue Chromium (BSD-3-Clause,
+# LICENSE-CHROMIUM). Ledgers: third_party/.
+license = "Apache-2.0 AND MIT AND BSD-3-Clause"
+repository.workspace = true
+readme = "README.md"
+keywords = ["parallax", "gpui", "passkey", "webauthn", "fido2"]
+categories = ["authentication", "gui"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The facade only (docs/plugins.md); scripts/check-facade-deps.sh checks it.
+parallax = { path = "../../crates/parallax", version = "0.8.0" }
+futures-channel = "0.3"
+futures-util = { version = "0.3", default-features = false }
+thiserror.workspace = true
+
+# WebAuthn's JSON ↔ bytes (src/webauthn_json.rs), where the OS or an older browser doesn't speak it itself.
+[target.'cfg(any(target_vendor = "apple", windows, target_family = "wasm"))'.dependencies]
+base64 = "0.22"
+ciborium = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# At the fork's objc2 versions (one objc2 in the build).
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2 = "0.6"
+objc2-authentication-services = { version = "0.3.2", default-features = false, features = [
+  "std", "ASAuthorization", "ASAuthorizationController", "ASAuthorizationCredential", "ASAuthorizationError",
+  "ASAuthorizationPlatformPublicKeyCredentialAssertion", "ASAuthorizationPlatformPublicKeyCredentialAssertionRequest",
+  "ASAuthorizationPlatformPublicKeyCredentialDescriptor", "ASAuthorizationPlatformPublicKeyCredentialProvider",
+  "ASAuthorizationPlatformPublicKeyCredentialRegistration",
+  "ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest", "ASAuthorizationProvider",
+  "ASAuthorizationPublicKeyCredentialAssertion", "ASAuthorizationPublicKeyCredentialAssertionRequest",
+  "ASAuthorizationPublicKeyCredentialConstants", "ASAuthorizationPublicKeyCredentialDescriptor",
+  "ASAuthorizationPublicKeyCredentialRegistration", "ASAuthorizationPublicKeyCredentialRegistrationRequest",
+  "ASAuthorizationRequest", "ASPublicKeyCredential",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+  "std", "NSArray", "NSData", "NSError", "NSObject", "NSString",
+] }
+raw-window-handle = "0.6"
+
+# At the fork's windows (one windows in the build).
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Networking_WindowsWebServices"] }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+  "AbortController", "AbortSignal", "CredentialCreationOptions", "CredentialRequestOptions", "CredentialsContainer",
+  "Navigator", "Window",
+] }
+
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md). Apple's side is
+# Rust over objc2, so it needs none.
+[package.metadata.parallax.android]
+kotlin = "android/kotlin"
+proguard = "android/proguard-rules.pro"
+dependencies = [
+  "androidx.credentials:credentials:1.6.0",
+  "androidx.credentials:credentials-play-services-auth:1.6.0",
+]

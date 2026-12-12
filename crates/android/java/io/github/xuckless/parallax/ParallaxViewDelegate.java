@@ -143,7 +143,8 @@ final class ParallaxViewDelegate
             nativeViews,
             (event, nativeView) ->
                 touchProcessor.onTouchEvent(
-                    event, AndroidTouchProcessor.IDENTITY_TRANSFORM, nativeView));
+                    event, AndroidTouchProcessor.IDENTITY_TRANSFORM, nativeView),
+            (x, y, deltaX, deltaY) -> nativeViewHavingScroll(activity, x, y, deltaX, deltaY));
     // No default focus highlight (API 26+): out of touch mode Android draws a translucent grey over
     // the focused view, which here is GPUI's whole frame (white read 224 of 255). GPUI draws its own
     // focus.
@@ -230,7 +231,8 @@ final class ParallaxViewDelegate
     if (nativeViewTouches.handleGenericMotionEvent(event)) {
       return true;
     }
-    return touchProcessor.onGenericMotionEvent(event, view.getContext());
+    boolean handled = touchProcessor.onGenericMotionEvent(event, view.getContext());
+    return nativeViewTouches.handleGenericMotionEvent(event) || handled;
   }
 
   void onAttachedToWindow() {

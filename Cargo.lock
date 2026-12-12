@@ -4253,6 +4253,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-authentication-services"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee6d6f7dab884a28adaec1012eb3889257a49cc145724e35f93ece2d209f8b25"
+dependencies = [
+ "bitflags 2.13.2",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+]
+
+[[package]]
 name = "objc2-core-data"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5406,6 +5418,29 @@ name = "parallax-native-ui"
 version = "0.8.0"
 dependencies = [
  "parallax-system",
+]
+
+[[package]]
+name = "parallax-passkeys"
+version = "0.8.0"
+dependencies = [
+ "base64 0.22.1",
+ "ciborium",
+ "futures-channel",
+ "futures-util",
+ "js-sys",
+ "objc2 0.6.5",
+ "objc2-authentication-services",
+ "objc2-foundation 0.3.2",
+ "parallax",
+ "raw-window-handle",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "windows 0.62.2",
 ]
 
 [[package]]
