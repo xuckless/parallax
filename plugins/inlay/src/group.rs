@@ -1,9 +1,9 @@
 //! Scroll groups: the inlays of one scrolled container move as one OS container, so a scroll step is one op whatever
 //! it holds, and no view is laid out again.
 //!
-//! The app only wraps its scroller ([`InlayGroup`]). The offset is read off the inlays themselves: each keeps its place
-//! in the content, and the first one of a frame that already has one says how far the content moved. So it works with
-//! any scroller, and an inlay whose place in the content changed (a row inserted above) simply gets a new place.
+//! The app only wraps its scroller ([`InlayGroup`]). The offset is read off the inlays themselves: each remembers
+//! where it stood last frame, and the first that does says how far the content moved. So it works with any scroller,
+//! and an inlay whose place in the content changed (a row inserted above) simply gets a new place.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -40,9 +40,11 @@ impl InlayGroup {
 /// A group's state between frames.
 pub(crate) struct Group {
     /// Stable for the container's life, and unique in the app.
-    pub id: u32,
-    pub viewport: Cell<Bounds<Pixels>>,
+    id: u32,
+    viewport: Cell<Bounds<Pixels>>,
     offset: Cell<Offset>,
+    /// Counts the group's layouts, so a [`Stand`] is only compared with the one right after it.
+    frame: Cell<u64>,
 }
 
 /// Where the content's origin is, from the viewport's.
@@ -50,32 +52,53 @@ pub(crate) struct Group {
 enum Offset {
     /// As last frame left it: no inlay has said otherwise yet.
     Carried(Point<Pixels>),
-    /// Read off this frame's first inlay.
+    /// Read off this frame's first inlay that was there last frame.
     Read(Point<Pixels>),
 }
 
-/// An inlay's place in a group's content.
+/// Where an inlay stood in a group's viewport in one frame.
 #[derive(Clone, Copy)]
-pub(crate) struct Place {
+pub(crate) struct Stand {
     group: u32,
+    frame: u64,
     at: Point<Pixels>,
 }
 
 impl Group {
-    /// An inlay laid out at `origin` that was at `before` in the content: its place now.
-    pub fn place(&self, before: Option<Place>, origin: Point<Pixels>) -> Place {
-        let from_viewport = origin - self.viewport.get().origin;
-        let offset = match (self.offset.get(), before) {
-            (Offset::Carried(_), Some(before)) if before.group == self.id => {
-                let offset = from_viewport - before.at;
-                self.offset.set(Offset::Read(offset));
-                offset
-            }
-            (Offset::Carried(offset) | Offset::Read(offset), _) => offset,
-        };
-        Place {
+    /// An inlay is laid out at `origin`, and stood at `before`. The first one with a `before` says how far the content
+    /// moved; a row just scrolled in has none, and may well be laid out first, so the offset is final only once the
+    /// whole group is laid out ([`Self::placed`]).
+    pub fn stand(&self, before: Option<Stand>, origin: Point<Pixels>) -> Stand {
+        let now = Stand {
             group: self.id,
-            at: from_viewport - offset,
+            frame: self.frame.get(),
+            at: origin - self.viewport.get().origin,
+        };
+        let before =
+            before.filter(|before| (before.group, before.frame + 1) == (now.group, now.frame));
+        if let (Offset::Carried(offset), Some(before)) = (self.offset.get(), before) {
+            self.offset.set(Offset::Read(offset + (now.at - before.at)));
+        }
+        now
+    }
+
+    fn begin(&self, viewport: Bounds<Pixels>) {
+        self.viewport.set(viewport);
+        self.frame.set(self.frame.get() + 1);
+        self.offset.set(Offset::Carried(self.offset()));
+    }
+
+    fn offset(&self) -> Point<Pixels> {
+        let (Offset::Carried(offset) | Offset::Read(offset)) = self.offset.get();
+        offset
+    }
+
+    /// What the group's views are painted with, once all of it is laid out.
+    fn placed(&self) -> NativeViewGroup {
+        NativeViewGroup {
+            id: self.id.into(),
+            viewport: self.viewport.get(),
+            offset: self.offset(),
         }
     }
 }
@@ -121,14 +144,13 @@ impl Element for InlayGroup {
                 Rc::new(Group {
                     id: engine.next_id(),
                     viewport: Cell::new(bounds),
-                    offset: Cell::new(Offset::Read(Point::default())),
+                    offset: Cell::new(Offset::Carried(Point::default())),
+                    frame: Cell::new(0),
                 })
             });
             (group.clone(), group)
         });
-        group.viewport.set(bounds);
-        let (Offset::Carried(offset) | Offset::Read(offset)) = group.offset.get();
-        group.offset.set(Offset::Carried(offset));
+        group.begin(bounds);
         // Inner groups win over outer ones: the stack's top is what an inlay moves with.
         engine.groups.borrow_mut().push(group.clone());
         self.child.prepaint(window, cx);
@@ -146,15 +168,7 @@ impl Element for InlayGroup {
         window: &mut Window,
         cx: &mut App,
     ) {
-        // Only now is the offset final: every inlay inside has been laid out.
-        let placed = self.group.as_ref().map(|group| {
-            let (Offset::Carried(offset) | Offset::Read(offset)) = group.offset.get();
-            NativeViewGroup {
-                id: group.id.into(),
-                viewport: group.viewport.get(),
-                offset,
-            }
-        });
+        let placed = self.group.as_ref().map(|group| group.placed());
         window.with_native_view_group(placed, |window| self.child.paint(window, cx));
     }
 }
