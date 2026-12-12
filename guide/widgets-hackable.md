@@ -1,10 +1,26 @@
-# Hackable widgets
+# Restyle ours
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-The generic widgets are a brand baseline: restyle them to the last pixel without forking. Every one works the same
-way; this page uses the slider (`ElasticSlider`) and switch (`ElasticSwitch`) as the example. The OS looks keep
-`Slider` and `Switch`.
+**In short:** every size, speed and stretch of our widgets is a named number you can change. Change one, or change the
+few they all come from and the rest follows. You never copy a widget's code to change it.
+
+## The story
+
+The usual widget library gives you a colour and three sizes. The day your designer wants the knob two pixels bigger,
+you copy the whole widget into your app, and from then on every fix we make passes you by.
+
+We turned it around. The widgets hold no fixed numbers at all. A knob's size comes from the track's, the track's from
+the touch target, the touch target from the size of a fingertip. So there are two ways in. Say "this knob is 32" and
+only the knob moves. Or say "fingers here are bigger" and the track, knob, travel and spacing all work themselves out,
+still centred and still on whole pixels.
+
+When no number gets you there, the widget you want isn't ours: [make your own](make-a-widget.md).
+
+## How the numbers hang together
+
+Every generic widget works the same way; this page uses the slider (`ElasticSlider`) and switch (`ElasticSwitch`) as
+the example. The OS looks keep `Slider` and `Switch`.
 
 - **Every number is a named field**: sizes, times, springs, contrast.
 - **Every default is derived** from a few base numbers: the grid unit `u` (2 px), the touch target (44), the golden
@@ -47,8 +63,8 @@ for the pickers, whose shared element `pickers::Picker` takes `.metrics(..)` and
 
 Reference: [hackable widgets](../docs/hackable-widgets.md), [theme](../docs/widgets-theme.md).
 
-Next: [Theming](theming.md). Up: [Widgets](widgets.md).
+Next: [Theming](theming.md). Up: [Make your own widget](make-a-widget.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

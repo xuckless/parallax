@@ -9,8 +9,8 @@ built-in lit cube. It keeps the plugin contract (docs/plugins.md): it depends on
 
 ```toml
 [dependencies]
-parallax = "0.8"
-parallax-3d = "0.8"
+parallax = "0.9"
+parallax-3d = "0.9"
 ```
 
 ```rust

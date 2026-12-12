@@ -1,7 +1,7 @@
 # Changelog
 
 All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-motion`,
-`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, from 0.4.1 the plugin `parallax-native-ui`, from 0.6.0 the plugin `parallax-presets`, from 0.6.1 the plugin `parallax-3d`, from 0.8.0 the plugin `parallax-style`, and from 0.7.0 `parallax-icons`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, from 0.4.1 the plugin `parallax-native-ui`, from 0.6.0 the plugin `parallax-presets`, from 0.6.1 the plugin `parallax-3d`, from 0.8.0 the plugin `parallax-style`, from 0.7.0 `parallax-icons`, and from 0.9.0 `parallax-inlay`, the `parallax-inlay-*` plugins and `parallax-inlay-gen`; from 0.9.0 `parallax-native-ui` is `parallax-system` and `parallax-presets` is `parallax-looks`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
@@ -66,11 +66,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   by URL load (`img("https://…")`, `Resource::Uri`); GPUI's default client refused every request. An app's own
   `set_http_client` in `launch` replaces it.
 - `parallax-widgets`: `ScaffoldTokens::title_bar_fill` (`TitleBarFill::Ground` or `Bar`): what a title bar the
-  Scaffold draws paints. `parallax-presets`' Donux look sets `Bar`, so a client-decorated GNOME window's title bar is
+  Scaffold draws paints. `parallax-looks`' Donux look sets `Bar`, so a client-decorated GNOME window's title bar is
   libadwaita's header bar colour (`theme.material.bar`), not the window's ground.
 
 - Web islands: `<parallax-island pointer-input>` says who gets the wheel and a finger's drags over an island:
   `page-only`, `shared-with-page` (the default) or `island-only` ([web-islands-input.md](docs/web-islands-input.md)).
+- Guide: how to make a widget (a live example with a shader of its own), how to make an inlay (worked example
+  `examples/inlay-wheel`), inlays, native islands, and which of them to use when. Feature pages open with a summary and
+  why the feature exists. The agent skill teaches the same steps before its reference.
 
 ### Changed
 
@@ -629,7 +632,7 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
   mapped to the window's headroom: highlights past white on an HDR window, rolled off onto white on an SDR one.
   AVIF now decodes (SDR too). New: `HdrImage` (`from_linear`, `render`, `size`), `RenderImage::from_hdr` and
   `hdr()`, `HeadroomStep`, `tone_map` (the BT.2390 EETF). 8-bit images keep today's atlas.
-- `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
+- `parallax-presets` (plugin crate, docs/looks.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
   `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
   `--look` takes its names.
 - `parallax-presets`: the liquid27 look (iOS 27, docs/looks-liquid27.md): UIKit's colours, Dynamic Type, Flutter's cupertino sizes, static glass rows from the owner's glass shader (private) for bars, sheets, menus, toasts and the control lens, a theme sheet for buttons, switch, slider and segmented control, and SwiftUI-style springs. Alerts, menus and popovers use continuous corners. The crate is now `Apache-2.0 AND BSD-3-Clause AND MIT` (ships `LICENSE-FLUTTER`, `LICENSE-FRAMEWORK7`).
@@ -745,7 +748,7 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 - Android follows the system dark mode: each Activity's window reports `Configuration.uiMode` as its appearance and
   GPUI's appearance observers run when it changes (before, Android was always light).
 - examples/widgets shows the system accent and label beside the theme switch and every role on the Colour screen.
-- Tooling: Gate 10's screenshot harness (docs/presets-checks.md). `crates/shot-diff` (dev-only) ports pixelmatch,
+- Tooling: Gate 10's screenshot harness (docs/looks-checks.md). `crates/shot-diff` (dev-only) ports pixelmatch,
   scikit-image's CIEDE2000 and SSIM, and Playwright's stable-screenshot rule and comparator; examples/widgets gains a
   Gallery screen (every widget in its static states) and `--look` / `--appearance` launch options (the web reads
   them from the page's query); the check tables gain a `shot` step; `scripts/presets-checks.sh host` compares the

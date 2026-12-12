@@ -10,7 +10,8 @@ cargo parallax inlays           # writes the files that differ, and names them
 cargo parallax inlays --check   # writes nothing; fails naming the stale files (CI)
 ```
 
-It runs in the plugin crate's directory and needs no `parallax.toml`. Every `.toml` in `inlays/` is read:
+It runs in the crate's directory, a plugin's or an app's own ([examples/inlay-wheel](../examples/inlay-wheel/)), and
+needs no `parallax.toml`. Every `.toml` in `inlays/` is read:
 
 | File | Written when |
 |---|---|

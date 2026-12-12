@@ -17,6 +17,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 parallax = { path = "../../crates/parallax" }
 parallax-looks = { path = "../../plugins/looks" }
+parallax-style = { path = "../../plugins/style" }
 log = "0.4"
 # The glass island's clock (std's Instant panics on the web).
 web-time = "1.1"

@@ -2,8 +2,19 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-A website does not have to be one big Parallax app. Write the page in HTML and CSS, and drop live Parallax views,
-islands, only where interaction or rendering matters: a widget, a motion, glass. These docs are built that way.
+**In short:** keep your website a website, and drop live Parallax views into it where they earn their place. These docs
+are built that way: the text is HTML, the demos are islands.
+
+## The story
+
+You can turn a whole site into one Parallax app. It will look right, and it will be a bad website. Search engines find
+an empty page, Ctrl+F finds nothing, and everybody waits for the app to load before they can read a word.
+
+A web page is already excellent at being a page. It just can't do what an app does. So let the page be the sea and put
+small islands in it: a live slider, a moving product, a piece of glass. The visitor reads straight away, and each
+island wakes up as they scroll to it and dozes off behind them.
+
+(The same idea in a Swift or Kotlin app: [native islands](native-islands.md).)
 
 | | A Parallax shell | HTML with islands |
 |---|---|---|
@@ -55,7 +66,7 @@ Each gesture goes to one of the two and stays there; when a list reaches its end
 Reference: [islands guide](../docs/web-islands-guide.md), [internals](../docs/web-islands.md).
 Your own views: build a wasm app that registers them and exports `mount` and `unmount` ([Platforms](platforms.md)).
 
-Next: [Platforms](platforms.md). Up: [Guide home](README.md).
+Next: [Platforms](platforms.md). Up: [Which way round?](which-way-round.md).
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
