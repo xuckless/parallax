@@ -1,0 +1,111 @@
+// The Swift end of src/host/apple.rs, which finds this class by name: an app built without it has no OS views.
+
+import Foundation
+import os
+
+private let log = Logger(subsystem: "parallax", category: "inlay")
+
+/// src/wire.rs's op codes.
+private enum Op: UInt8 {
+  case props = 1
+  case sight = 2
+  case command = 3
+  case renew = 4
+  case destroy = 5
+}
+
+@MainActor @objc(PLXInlayHost) public final class InlayHost: NSObject {
+  private let sink: Sink
+  private(set) var live: [UInt32: InlayObject] = [:]
+  /// One instance per kind that is only measured, so no live view is disturbed.
+  private var prototypes: [ObjectIdentifier: InlayObject] = [:]
+
+  @objc(initWithHear:context:)
+  init(hear: @escaping Sink.Hear, context: UnsafeMutableRawPointer?) {
+    sink = Sink(hear: hear, context: context)
+  }
+
+  private func make(_ factory: AnyClass) -> InlayObject? {
+    guard let factory = factory as? any InlayFactory.Type else {
+      log.error("\(NSStringFromClass(factory), privacy: .public) is not an InlayFactory")
+      return nil
+    }
+    let made = factory.make()
+    made.host = self
+    return made
+  }
+
+  /// Makes a view or object of `factory`'s kind, known by `id` from here on. False: that class makes none.
+  @objc(create:id:generation:)
+  func create(_ factory: AnyClass, id: UInt32, generation: UInt32) -> Bool {
+    guard let made = make(factory) else { return false }
+    made.address.route = Route(sink: sink, id: id, generation: generation)
+    live[id] = made
+    return true
+  }
+
+  /// One frame's changes.
+  @objc(apply:length:)
+  func apply(_ bytes: UnsafeRawPointer, length: Int) {
+    var reader = Reader(bytes, length)
+    while !reader.isEmpty {
+      guard op(&reader), !reader.failed else {
+        // A kind that reads other bytes than it was sent: nothing after it can be trusted.
+        log.error("a batch that does not decode; its remaining changes are lost")
+        return
+      }
+    }
+  }
+
+  private func op(_ reader: inout Reader) -> Bool {
+    let code = Op(rawValue: reader.u8())
+    let id = reader.u32()
+    guard let code, let inlay = live[id] else { return false }
+    switch code {
+    case .props:
+      inlay.apply(mask: reader.u64(), from: &reader)
+      inlay.applied()
+    case .sight:
+      guard let sight = Sight(rawValue: reader.u8()) else { return false }
+      inlay.isVisible = sight == .visible
+      inlay.sight(sight)
+    case .command:
+      inlay.command(reader.u16(), from: &reader)
+    case .renew:
+      let generation = reader.u32()
+      // First, so what `renew` itself sets off belongs to the new life.
+      inlay.address.route?.generation = generation
+      inlay.renew()
+    case .destroy:
+      inlay.address.route = nil
+      inlay.disconnect()
+      live[id] = nil
+    }
+    return true
+  }
+
+  /// The size a view of `factory`'s kind with exactly these props wants; an infinite limit is no limit, and a size
+  /// that isn't a number is no answer.
+  @objc(measure:props:length:width:height:)
+  func measure(_ factory: AnyClass, props: UnsafeRawPointer, length: Int, width: CGFloat, height: CGFloat) -> CGSize {
+    let none = CGSize(width: CGFloat.nan, height: CGFloat.nan)
+    let key = ObjectIdentifier(factory)
+    guard let prototype = (prototypes[key] ?? make(factory)) as? InlayView else { return none }
+    prototypes[key] = prototype
+    var reader = Reader(props, length)
+    prototype.apply(mask: .max, from: &reader)
+    prototype.applied()
+    guard !reader.failed else {
+      log.error("\(NSStringFromClass(factory), privacy: .public): props that do not decode")
+      return none
+    }
+    return prototype.measure(
+      Constraint(width: width.isFinite ? width : nil, height: height.isFinite ? height : nil))
+  }
+
+  /// The `UIView` or `NSView` of `id`, which this host keeps until the id's destroy op; nil for an object.
+  @objc(raw:)
+  func raw(_ id: UInt32) -> UnsafeMutableRawPointer? {
+    (live[id] as? InlayView).map { Unmanaged.passUnretained($0.view).toOpaque() }
+  }
+}
