@@ -109,8 +109,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Fixed
 
-- iOS: flinging again while a list still moves makes it go faster, as UIKit's lists do (GPUI fork, patch 0209:
-  `ScrollPhysics::carried_momentum`, Flutter's `carriedMomentum`). Android's flings don't add up, as on Android.
+- iOS: flinging again while a list still moves makes it go faster, by Flutter's rule (GPUI fork, patch 0209:
+  `ScrollPhysics::carried_momentum`, Flutter's `carriedMomentum`); UIKit's own lists build up more speed than that.
+  Android's flings don't add up, as on Android.
 - Android: `parallax::android::in_surface` shows its view again, an Activity with native views is freed when it
   closes, and native views hear the mouse's hover.
 - `parallax-widgets`: a text field or combobox whose view moves to another window hears focus and blur there.

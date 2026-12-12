@@ -15,6 +15,9 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
   in-range offset, [overscroll.md](overscroll.md)).
 - Touches are recognized per window: a fling over another list than the one still moving stops that one and, on iOS,
   adds its speed ([scroll-physics.md](scroll-physics.md)).
+- iOS flings repeated quickly build up less speed than UIKit's: ten in four seconds covered 232 rows of 56 pt where a
+  `UIScrollView` covered 868 (iPhone simulator, iOS 27.2, 2026-12-12). Flutter's rule drops the carried speed when the
+  next fling is under half of it. Needs measuring against UIKit.
 - Momentum's stop tolerance uses a fixed device pixel ratio of 2; `tolerance_for` already takes the window's scale.
 - Flutter's trackpad pan/zoom cases of `scale_test.dart` and its multi-pointer drag cases are not in the tables.
 - Behaviour-table values GPUI doesn't read yet: pan and scale slops (GPUI derives them from the touch slop),
