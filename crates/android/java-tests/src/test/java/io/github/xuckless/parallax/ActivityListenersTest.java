@@ -10,15 +10,19 @@
 // Parallax changes: package; the listeners sit on ParallaxActivity itself (no engine, registry or
 // binding to attach), built without onCreate. 1 of 6 cases:
 // canRemoveActivityResultListenerDuringOnActivityResult (FakeActivityResultListener kept). Dropped:
-// the plugin attach/detach, software rendering and engine cases. Parallax's own row, marked: the
-// destroy listeners. Ledger:
+// the plugin attach/detach, software rendering and engine cases. Parallax's own rows, marked: the
+// destroy listeners, each host. Ledger:
 // third_party/flutter/PORTED.md.
 package io.github.xuckless.parallax;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 
+import android.app.Activity;
 import android.content.Intent;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Test;
@@ -77,6 +81,40 @@ public class ActivityListenersTest {
     activity.onDestroy();
 
     assertEquals(2, calls.get());
+  }
+
+  // Parallax's own: a plugin hears results and the end the same in a ParallaxActivity and in
+  // someone else's Activity with islands in it.
+  @Test
+  public void eachHostHandsItsListenersWhatHappens() {
+    Activity parallax = Robolectric.buildActivity(ParallaxActivity.class).get();
+    Activity someoneElses = Robolectric.buildActivity(Activity.class).setup().get();
+    for (Activity activity : new Activity[] {parallax, someoneElses}) {
+      String name = activity.getClass().getSimpleName();
+      ParallaxActivityHost host = ParallaxActivityHost.of(activity);
+      assertSame(name + ": one host", host, ParallaxActivityHost.of(activity));
+      assertSame(name, activity, host.getActivity());
+      List<String> heard = new ArrayList<>();
+      ParallaxActivity.ActivityResultListener removed =
+          (request, result, data) -> heard.add("removed");
+      host.addActivityResultListener(removed);
+      host.removeActivityResultListener(removed);
+      host.addActivityResultListener(
+          (request, result, data) -> heard.add(request + " " + result + " " + data.getAction()));
+      host.addOnDestroyListener(() -> heard.add("destroyed"));
+
+      if (host instanceof ParallaxActivityHostFragment) {
+        ParallaxActivityHostFragment fragment = (ParallaxActivityHostFragment) host;
+        fragment.onActivityResult(7, Activity.RESULT_OK, new Intent("paid"));
+        activity.getFragmentManager().beginTransaction().remove(fragment).commitNow();
+      } else {
+        ((ParallaxActivity) activity)
+            .onActivityResult(7, Activity.RESULT_OK, new Intent("paid"));
+        ((ParallaxActivity) activity).onDestroy();
+      }
+
+      assertEquals(name, List.of("7 -1 paid", "destroyed"), heard);
+    }
   }
 
   private static class FakeActivityResultListener implements ParallaxActivity.ActivityResultListener {
