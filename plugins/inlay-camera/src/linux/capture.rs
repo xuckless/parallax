@@ -55,7 +55,12 @@ pub struct Screen {
 
 /// Where the pictures go: from GStreamer's thread to the preview, if one shows them, and to the scanner.
 #[derive(Default)]
-pub struct Stage(Mutex<Scene>);
+pub struct Stage {
+    /// Held while a picture is copied.
+    scene: Mutex<Scene>,
+    /// The last picture's. Apart, so a frame of the app's never waits for a copy. Set only with `scene` held.
+    size: Mutex<Option<Size<i32>>>,
+}
 
 /// The code scanner's inbox, and what it looks for.
 type Scanner = (SyncSender<(Frame, Vec<CodeFormat>)>, Vec<CodeFormat>);
@@ -64,7 +69,6 @@ type Scanner = (SyncSender<(Frame, Vec<CodeFormat>)>, Vec<CodeFormat>);
 struct Scene {
     /// The last one, for a preview that comes later and for photos.
     picture: Option<Sample>,
-    size: Option<Size<i32>>,
     /// A camera that faces the person shows them as a mirror does.
     mirrored: bool,
     /// The last preview to join.
@@ -77,11 +81,17 @@ struct Scene {
 impl Stage {
     fn scene(&self) -> MutexGuard<'_, Scene> {
         // Plain values: what a panic left is still whole.
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.scene.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn size(&self) -> Option<Size<i32>> {
-        self.scene().size
+        *self.size.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether it is another.
+    fn resize(&self, size: Option<Size<i32>>) -> bool {
+        let mut known = self.size.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut *known, size) != size
     }
 
     pub fn join(&self, screen: Screen) {
@@ -98,12 +108,10 @@ impl Stage {
     /// The next picture, on GStreamer's thread.
     fn hear(&self, picture: Sample) {
         let mut scene = self.scene();
-        let size = picture.size();
-        if scene.size != size {
-            scene.size = size;
-            if let Some(screen) = &scene.screen {
-                screen.wake.try_send(()).ok();
-            }
+        if self.resize(picture.size())
+            && let Some(screen) = &scene.screen
+        {
+            screen.wake.try_send(()).ok();
         }
         scene.picture = Some(picture);
         scene.show();
@@ -127,7 +135,7 @@ impl Scene {
         if !self.mirrored {
             return picture.show(&screen.frames);
         }
-        let Some(size) = self.size else {
+        let Some(size) = picture.size() else {
             return;
         };
         let row = size.width as usize * 4;
@@ -346,7 +354,8 @@ impl Thread {
         {
             let mut scene = self.stage.scene();
             // Not the last camera's.
-            (scene.picture, scene.size) = (None, None);
+            scene.picture = None;
+            self.stage.resize(None);
             scene.mirrored = camera.location.as_deref() != Some("back");
         }
         let stage = self.stage.clone();

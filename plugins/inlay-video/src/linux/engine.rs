@@ -63,14 +63,18 @@ pub struct Screen {
 
 /// Where a player's pictures go: from GStreamer's streaming threads to the view, if one shows it.
 #[derive(Default)]
-pub struct Stage(Mutex<Scene>);
+pub struct Stage {
+    /// Held while a picture is copied.
+    scene: Mutex<Scene>,
+    /// The last picture's, as it is to be shown. Apart, so a frame of the app's never waits for a copy. Set only with
+    /// `scene` held.
+    size: Mutex<Option<Size<f64>>>,
+}
 
 #[derive(Default)]
 struct Scene {
     /// The last picture, for a view that comes later.
     picture: Option<Sample>,
-    /// As it is to be shown.
-    size: Option<Size<f64>>,
     /// The views that show it. The last one has the picture; the one before gets it back.
     screens: Vec<Screen>,
 }
@@ -78,11 +82,17 @@ struct Scene {
 impl Stage {
     fn scene(&self) -> MutexGuard<'_, Scene> {
         // Plain values: what a panic left is still whole.
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.scene.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn size(&self) -> Option<Size<f64>> {
-        self.scene().size
+        *self.size.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether it is another.
+    fn resize(&self, size: Option<Size<f64>>) -> bool {
+        let mut known = self.size.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut *known, size) != size
     }
 
     pub fn join(&self, screen: Screen) {
@@ -107,8 +117,7 @@ impl Stage {
     fn show(&self, picture: Sample) -> Option<Size<f64>> {
         let size = picture.shown();
         let mut scene = self.scene();
-        let sized = scene.size != size;
-        scene.size = size;
+        let sized = self.resize(size);
         if let Some(screen) = scene.screens.last() {
             picture.show(&screen.frames);
             if sized {
@@ -122,7 +131,8 @@ impl Stage {
     /// Another source: the view keeps the last picture until the next one.
     fn clear(&self) {
         let mut scene = self.scene();
-        (scene.picture, scene.size) = (None, None);
+        scene.picture = None;
+        self.resize(None);
     }
 }
 
