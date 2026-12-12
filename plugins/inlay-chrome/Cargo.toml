@@ -19,6 +19,10 @@ workspace = true
 parallax = { path = "../../crates/parallax", version = "0.8.0" }
 parallax-inlay = { path = "../inlay", version = "0.8.0" }
 
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
+[package.metadata.parallax.apple]
+sources = "apple"
+
 # The kinds' generated Rust, Swift and Kotlin: `cargo parallax inlays` (docs/cli-inlays.md).
 [package.metadata.parallax.inlays]
 android_package = "io.github.xuckless.parallax.chrome"

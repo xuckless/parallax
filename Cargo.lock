@@ -4708,6 +4708,8 @@ version = "0.8.0"
 dependencies = [
  "async-channel",
  "log",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
  "parallax",
  "thiserror 2.0.21",
 ]
