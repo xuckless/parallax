@@ -18,7 +18,8 @@ pub struct Object<K: Kind>(Rc<Inner<K>>);
 struct Inner<K: Kind> {
     id: Id,
     engine: Rc<Engine>,
-    props: RefCell<K>,
+    /// What the OS object has: what was last sent, then what its events say it changed to.
+    props: Rc<RefCell<K>>,
     heard: Listeners<K>,
 }
 
@@ -36,12 +37,23 @@ impl<K: Kind> Object<K> {
         engine.host.create(&K::SPEC, id, 0, window, cx)?;
         let heard: Listeners<K> = Rc::default();
         let listeners = heard.clone();
+        engine
+            .batch
+            .borrow_mut()
+            .props(id, u64::MAX, |mask, out| props.put(mask, out));
+        let props = Rc::new(RefCell::new(props));
+        // Weak: props may hold handles of other objects, which must go with this one and not with its route.
+        let has = Rc::downgrade(&props);
         engine.route(
             id,
             Rc::new(move |index, bytes, cx| {
                 let Some(event) = K::event(index, &mut Reader::new(bytes)) else {
                     return log::error!("inlay: {}: event {index} does not decode", K::SPEC.name);
                 };
+                // So the next `set` compares with what the OS made of it: a player it paused is told to play again.
+                if let Some(has) = has.upgrade() {
+                    has.borrow_mut().absorb(&event);
+                }
                 // Cloned out: a listener may add one, or drop the object.
                 let listeners = listeners.borrow().clone();
                 for listener in listeners {
@@ -49,20 +61,16 @@ impl<K: Kind> Object<K> {
                 }
             }),
         );
-        engine
-            .batch
-            .borrow_mut()
-            .props(id, u64::MAX, |mask, out| props.put(mask, out));
         engine.flush_after(cx);
         Ok(Self(Rc::new(Inner {
             id,
             engine,
-            props: RefCell::new(props),
+            props,
             heard,
         })))
     }
 
-    /// Sends the props that differ.
+    /// Sends the props that differ from what the OS object has.
     pub fn set(&self, props: K, cx: &mut App) {
         let mask = props.changed(&self.0.props.borrow());
         if mask != 0 {
