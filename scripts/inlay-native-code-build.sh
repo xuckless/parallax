@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Compiles the Kotlin or Swift of every inlay plugin and of parallax-passkeys, which a plain cargo build never sees
+# (docs/inlay.md), by adding them all to an example and building that through cargo-parallax. On android and ios the
+# example is examples/native-islands, so the islands library and the host app that shows it compile too
+# (docs/native-islands.md); on macos it is the inlay example. Nothing runs, so no device. CI: the inlays' `plugin` row
+# (plugins/inlay/ci.sh) and plugins-apple-build (docs/ci.md). Locally it puts back the files it changes.
+#
+# Usage: scripts/inlay-native-code-build.sh <android|ios|macos>
+# Needs: cargo-parallax on PATH; for android ANDROID_HOME, the NDK and a JDK 17+, for ios and macos a Mac with Xcode.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd)
+target=${1:-}
+case $target in
+  android | ios) example=examples/native-islands ;;
+  macos) example=plugins/inlay/example ;;
+  *) sed -n 's/^# Usage: /usage: /p' "$0" >&2; exit 2 ;;
+esac
+cd "$repo"
+
+kept=$(mktemp -d)
+changed=(Cargo.lock "$example/Cargo.toml" "$example/parallax.toml")
+tar cf - "${changed[@]}" | tar xf - -C "$kept"
+trap 'cp -R "$kept/." "$repo"; rm -rf "$kept"' EXIT
+
+plugins=
+for manifest in plugins/inlay-*/Cargo.toml plugins/passkeys/Cargo.toml; do
+  name=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -1)
+  # One the example names already stays as it is.
+  grep -q "^$name = " "$example/Cargo.toml" || plugins+="$name = { path = \"$repo/$(dirname "$manifest")\" }"$'\n'
+done
+printf '\n[target."cfg(all())".dependencies]\n%s' "$plugins" >> "$example/Cargo.toml"
+
+case $target in
+  android)
+    # One ABI, the one the `plugin` row builds: the Kotlin is the same for all.
+    printf '\n[android]\nabis = ["arm64-v8a"]\n' >> "$example/parallax.toml"
+    (cd "$example" && cargo parallax build android --native-islands-package)
+    # The host app, by cargo-parallax's pinned Gradle (as scripts/java-test.sh).
+    "${JAVA_HOME:+$JAVA_HOME/bin/}java" -cp crates/cli/templates/android/gradle/wrapper/gradle-wrapper.jar \
+      org.gradle.wrapper.GradleWrapperMain --no-daemon --project-dir "$example/hosts/android" :app:assembleDebug ;;
+  ios)
+    (cd "$example" && cargo parallax build ios --native-islands-package)
+    # The host app, whose build compiles the package's Swift; for this Mac's CPU, the only simulator slice there is.
+    xcodebuild -project "$example/hosts/ios/Host.xcodeproj" -scheme Host -sdk iphonesimulator \
+      -destination "generic/platform=iOS Simulator" -derivedDataPath target/native-islands-host-ios \
+      ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO build -quiet ;;
+  macos)
+    (cd "$example" && cargo parallax build macos) ;;
+esac
+echo "inlay-native-code-build: ok: $target"

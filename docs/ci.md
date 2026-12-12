@@ -36,8 +36,9 @@ older one.
 | looks-winui, -swiftui, -gtk | looks (device; nightly, main, tags, its own paths) | windows-latest, macos-latest, ubuntu-latest (a Fedora container) | build the reference apps ([refapps.md](refapps.md)); gtk also measures its Gallery page. In `tier looks`: blocking where the jobs run, passing when skipped. The Android parity job against Compose was removed on 2026-12-09 ([known-flaky.md](known-flaky.md#removed-checks)); `looks-checks.sh android --ref compose` runs locally |
 | system-linux, -windows, -macos, -ios, -android, -web | plugin:system (device) | per target | parallax-system's check table per target ([system-checks.md](system-checks.md)) |
 | parallax-3d-linux, -web | plugin:3d (device) | ubuntu-latest | [3d-checks.sh](../scripts/3d-checks.sh) `wayland` (headless GNOME Shell, lavapipe) and `web` (Chrome, WebGL2 then WebGPU) ([plugin-3d-checks.md](plugin-3d-checks.md)) |
-| parallax-3d-windows-build, -apple-build | plugin:3d (device) | ubuntu-latest, macos-latest | clippy of `parallax-3d` and its example for `x86_64-pc-windows-msvc` (llvm-rc from apt `llvm`), and for macOS and `aarch64-apple-ios` |
-| plugin | plugins | ubuntu-latest | one row per plugin: the facade-only check, clippy, tests, Android clippy, wasm check, its `ci.sh` with JDK 21 (system: Robolectric, [system-android.md](system-android.md)) ([ci-tiers.md](ci-tiers.md#plugins)) |
+| plugins-windows-build | plugin-builds (device) | ubuntu-latest | clippy of `parallax-3d`, the inlay plugins and `parallax-passkeys` for `x86_64-pc-windows-msvc` (llvm-rc from apt `llvm`) |
+| plugins-apple-build | plugin-builds (device) | macos-latest | clippy of `parallax-3d` and its example for macOS and `aarch64-apple-ios`; then [inlay-native-code-build.sh](../scripts/inlay-native-code-build.sh) `macos` and `ios`: every inlay plugin's Swift, the [native islands](native-islands.md)' Swift package and its host app. No simulator |
+| plugin | plugins | ubuntu-latest | one row per plugin, the inlays and passkeys together: the facade-only check, clippy, tests, Android clippy, wasm check, its `ci.sh` with JDK 21 (system: Robolectric, [system-android.md](system-android.md); the inlays: `inlay-native-code-build.sh android`, all their Kotlin, the native islands' AAR and its host app) ([ci-tiers.md](ci-tiers.md#plugins)) |
 | docs | every change | ubuntu-latest | [ci-docs-check.py](../scripts/ci-docs-check.py): links, index, lean limit ([ci-tiers.md](ci-tiers.md#docs)) |
 | docs site | every change | ubuntu-latest | `cargo test -p guide-demos -p docs-gen` (demos match their pages), `cargo check -p guide-demos --target wasm32-unknown-unknown` (and with `--features gallery`, the local gallery), docs-gen over guide/, then the site built and its islands checked in headless Chrome (`islands-check.sh`, [web-islands.md](web-islands.md)) ([docs-site.md](docs-site.md)) |
 | tier core, tier essentials, tier plugins, tier docs | — | ubuntu-latest | the required checks: pass when their tier's jobs passed or were skipped ([ci-tiers.md](ci-tiers.md#required-checks)) |
@@ -75,5 +76,5 @@ The commands, the Android NDK setup and the desktop touch runs: [ci-local.md](ci
 3. Add a row to the table above in the same change.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
