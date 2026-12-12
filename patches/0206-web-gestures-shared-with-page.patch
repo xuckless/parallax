@@ -340,7 +340,7 @@ index 18afd10..b683f6b 100644
  mod focus_registry;
  #[cfg(any(target_family = "wasm", test))]
 +mod gestures_shared_with_page;
-+
++#[cfg(any(target_family = "wasm", test))]
  mod glyph_cache;
  #[cfg(target_family = "wasm")]
  mod http_client;
