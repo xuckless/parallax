@@ -5,6 +5,7 @@
 //! 7f8c5489e12a60171e63d2b6e505aec03a39c355. Copyright (c) 2023, MapLibre contributors; (c) 2020, Mapbox.
 //! BSD-3-Clause, see third_party/maplibre-gl-js/LICENSE.
 
+use std::sync::Weak;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
@@ -49,7 +50,9 @@ pub enum Order {
     /// It has drawn.
     Frame,
     Happened(RuntimeEventType, String),
-    End,
+    /// The compositor takes no dmabufs after all: the map starts over, and the screen copies it.
+    #[cfg(target_os = "linux")]
+    Anew,
 }
 
 /// What a drag does, by its button.
@@ -88,7 +91,8 @@ const LINES: &str = "parallax-lines";
 const AREAS: &str = "parallax-areas";
 const HERE: &str = "parallax-here";
 
-pub fn run(emitter: Emitter, screen: Screen, to: Sender<Order>, orders: &Receiver<Order>) {
+/// Runs a map until `orders` closes. `to` fills it too, for MapLibre's callbacks.
+pub fn run(emitter: Emitter, screen: Screen, to: Weak<Sender<Order>>, orders: &Receiver<Order>) {
     let mut thread = Thread {
         emitter,
         to,
@@ -114,21 +118,18 @@ pub fn run(emitter: Emitter, screen: Screen, to: Sender<Order>, orders: &Receive
                 order => order.ok(),
             },
         };
-        match order {
-            None | Some(Order::End) => return,
-            Some(order) => {
-                if let Err(error) = thread.hear(order) {
-                    log::warn!("inlay-map: {error}");
-                }
-            }
+        let Some(order) = order else {
+            return;
+        };
+        if let Err(error) = thread.hear(order) {
+            log::warn!("inlay-map: {error}");
         }
     }
 }
 
 struct Thread {
     emitter: Emitter,
-    /// For MapLibre's callbacks.
-    to: Sender<Order>,
+    to: Weak<Sender<Order>>,
     props: Option<MapViewProps>,
     size: [u32; 2],
     scale: f64,
@@ -181,21 +182,23 @@ impl Thread {
             }
             Order::Size(size, scale) => {
                 // A map keeps its scale for life.
-                if self.scale != scale
-                    && let Some(live) = self.live.take()
-                    && let Some(props) = &mut self.props
-                {
-                    props.camera = camera(&live)?;
+                if self.scale != scale {
+                    self.end()?;
                 }
                 (self.size, self.scale) = (size, scale);
                 match &self.live {
                     Some(live) if size.iter().all(|length| *length > 0) => {
                         let size = LogicalSize::new(size[0], size[1]);
-                        live.session.discarding().resize(size)?;
+                        self.screen.resize(&live.session, size)?;
                     }
                     Some(_) => {}
                     None => self.open(),
                 }
+            }
+            #[cfg(target_os = "linux")]
+            Order::Anew => {
+                self.end()?;
+                self.open();
             }
             Order::Here(here) => {
                 self.here = here;
@@ -258,13 +261,22 @@ impl Thread {
                 }
             }
             Order::Key(key) => self.key(key)?,
-            Order::End => {}
         }
         Ok(())
     }
 
     fn may(&self, what: impl Fn(&MapViewProps) -> bool) -> bool {
         self.props.as_ref().is_some_and(what)
+    }
+
+    /// Lets go of the map, for another where it was.
+    fn end(&mut self) -> Result<()> {
+        if let Some(live) = self.live.take()
+            && let Some(props) = &mut self.props
+        {
+            props.camera = camera(&live)?;
+        }
+        Ok(())
     }
 
     /// Makes the map once there is something to show and room for it.
@@ -288,7 +300,7 @@ impl Thread {
         let wake = |order: fn() -> Order| {
             let to = self.to.clone();
             Wake::new(move || {
-                to.send(order()).ok();
+                to.upgrade().map(|to| to.send(order()));
             })
         };
         let [width, height] = self.size;
@@ -297,7 +309,7 @@ impl Thread {
         let hear = RuntimeEventHandler::new(move |happened| {
             for event in happened {
                 let order = Order::Happened(event.r#type, event.message);
-                events.send(order).ok();
+                events.upgrade().map(|events| events.send(order));
             }
         });
         runtime

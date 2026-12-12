@@ -325,11 +325,11 @@ index f3d774a..2e29fc5 100644
              && let Some(touch_drag) = self.touch_gestures.offer_touch_drag(event.id)
          {
 diff --git a/gpui/src/window/native_view_style.rs b/gpui/src/window/native_view_style.rs
-index edc880e..e46bb02 100644
+index ad6ab9f..cbdbe11 100644
 --- a/gpui/src/window/native_view_style.rs
 +++ b/gpui/src/window/native_view_style.rs
-@@ -75,7 +75,8 @@ pub enum NativeViewTouches {
-     Window,
+@@ -78,7 +78,8 @@ pub enum NativeViewTouches {
+     PassThrough,
      /// The view. The window hears the touch too, but only a drag can take it back, for a scroll container around the
      /// view or an element that competes for touch drags, and only along an axis the view doesn't claim; the view's
 -    /// touch is then cancelled. Taps and long presses are the view's alone.
@@ -340,7 +340,7 @@ index edc880e..e46bb02 100644
          claims_horizontal: bool,
 diff --git a/gpui/src/window/native_view_touch.rs b/gpui/src/window/native_view_touch.rs
 new file mode 100644
-index 0000000..04b903d
+index 0000000..17b1627
 --- /dev/null
 +++ b/gpui/src/window/native_view_touch.rs
 @@ -0,0 +1,66 @@
@@ -399,7 +399,7 @@ index 0000000..04b903d
 +        let id = event.native_view?;
 +        let painted = (self.rendered_frame.scene.native_views.iter()).find(|view| view.id == id)?;
 +        match painted.style.input {
-+            NativeViewTouches::Window => None,
++            NativeViewTouches::Window | NativeViewTouches::PassThrough => None,
 +            NativeViewTouches::View {
 +                claims_horizontal: horizontal,
 +                claims_vertical: vertical,

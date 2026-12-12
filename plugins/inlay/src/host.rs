@@ -19,7 +19,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use parallax::gpui::{Pixels, Point, SharedString, Size};
+use parallax::gpui::{
+    App, Bounds, FocusHandle, NativeView, Pixels, Point, SharedString, Size, Window,
+};
 
 use crate::life::Sight;
 use crate::value::{Reader, Value};
@@ -108,15 +110,23 @@ pub trait RustInlay: Any {
     fn view(&self) -> Option<NonNull<c_void>> {
         None
     }
+    /// GPUI took the view: on Wayland, where its buffers go. The handle is the engine's, so keep no clone.
+    fn attached(&self, _: &NativeView) {}
     /// A change's props, for `…Props::take`. `None` when they do not decode, which the engine logs.
     fn apply(&self, mask: u64, props: &mut Reader, peers: &Peers) -> Option<()>;
     /// For `…Command::take`; `None` as in [`apply`](Self::apply). A kind without commands is never sent one.
     fn command(&self, _index: u16, _arguments: &mut Reader, _: &Peers) -> Option<()> {
         None
     }
+    /// `Visible` comes again when GPUI shows a view it had left out of a frame.
     fn sight(&self, _: Sight) {}
     /// Forget what the last inlay left: scroll, focus, highlights.
     fn renew(&self) {}
+    /// Where the view goes in an element of size `room`: a picture that keeps its shape leaves bars, where the app's own
+    /// background shows. Called inside layout, before this frame's props: refresh the window when the answer changes.
+    fn place(&self, room: Size<Pixels>) -> Bounds<Pixels> {
+        Bounds::new(Point::default(), room)
+    }
     /// The view is about to leave the window for good: take out of it what must live on (the page of a session). It is
     /// dropped at the end of the frame.
     fn leave(&self) {}
@@ -127,6 +137,9 @@ pub trait RustInlay: Any {
     fn moved(&self, _: Point<Pixels>, _scale: f32) {}
     /// The view has the window's keyboard, or lost it.
     fn focus(&self, _: bool) {}
+    /// An `input = "os"` view's element is painted: the cursor over it and the input handler for its keyboard `focus`
+    /// go to GPUI here, each frame. Refresh the window when they change.
+    fn paint(&self, _focus: &FocusHandle, _: &mut Window, _: &mut App) {}
     /// Mouse (a button pressed on the view keeps it until the release, wherever the pointer goes), scroll, pinch and
     /// key events over or in an `input = "os"` view, positions relative to it. True when the view used it: what is
     /// around the view, key bindings included, then doesn't hear it.

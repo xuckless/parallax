@@ -372,7 +372,9 @@ impl<K: ViewKind> Inlay<K> {
                 .props(view.id, mask, |mask, out| self.props.put(mask, out));
             view.shows = Some(Box::new(self.props.clone()));
         }
-        if view.sight != sight {
+        // A view the last frame left out (its page was not painted) lost its picture: it hears that it shows again.
+        let back = sight == Sight::Visible && view.view.bounds(window).is_none();
+        if view.sight != sight || back {
             view.sight = sight;
             engine.batch.borrow_mut().sight(view.id, sight);
         }
@@ -552,7 +554,7 @@ impl<K: ViewKind> Element for Inlay<K> {
                 },
                 input: K::VIEW.input,
             };
-            paint::element(&view.view, shape, lease.engine.inlay(view.id))
+            paint::element(&view.view, shape, bounds.size, lease.engine.inlay(view.id))
         });
         let poster = match lease.phase.get() {
             Phase::Live => None,

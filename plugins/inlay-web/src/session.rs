@@ -1,0 +1,41 @@
+//! What a `web_session` is on the targets whose native code is Rust: the props that matter together, its page's links,
+//! padding and folder.
+
+use std::path::PathBuf;
+
+use parallax::gpui::{Edges, SharedString};
+
+use crate::WebSessionProps;
+
+/// The props that load another page.
+pub const PAGE: u64 = WebSessionProps::URL | WebSessionProps::HTML;
+/// The props that are the engine's settings.
+pub const SETTINGS: u64 = WebSessionProps::USER_AGENT
+    | WebSessionProps::JAVASCRIPT
+    | WebSessionProps::INSPECTABLE
+    | WebSessionProps::SWIPE_NAVIGATION;
+
+/// Whether the app takes links with `url`'s scheme.
+pub fn external(schemes: &[SharedString], url: &str) -> bool {
+    url.split_once(':').is_some_and(|(scheme, _)| {
+        schemes
+            .iter()
+            .any(|external| external.eq_ignore_ascii_case(scheme))
+    })
+}
+
+/// Neither engine has content insets, so the document gets them as padding.
+pub fn inset(insets: Edges<f64>) -> String {
+    let padding = [insets.top, insets.right, insets.bottom, insets.left]
+        .map(|side| format!("{side}px"))
+        .join(" ");
+    format!(
+        "{{ const s = document.documentElement?.style; if (s) {{ s.padding = s.scrollPadding = '{padding}'; }} }}"
+    )
+}
+
+/// The app's folder in `base`, by its executable's name: where its cookies, storage and caches are kept.
+pub fn folder(base: Option<PathBuf>) -> Option<PathBuf> {
+    let app = std::env::current_exe().ok()?;
+    Some(base?.join(app.file_stem()?))
+}

@@ -36,6 +36,16 @@ sources = "apple"
 # UIKit or AppKit links itself: the Swift objects name whichever their target has.
 frameworks = ["SwiftUI"]
 
+# Linux (src/linux.rs): the kinds' wl_surfaces on GPUI's own connection, on an event queue of their own, and
+# the system's GStreamer, opened at run time.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+libloading = "0.9"
+raw-window-handle = "0.6"
+wayland-backend = { version = "0.3.15", features = ["client_system"] }
+wayland-client = "0.31.11"
+wayland-protocols = { version = "0.32", features = ["client"] }
+
 # Windows (src/windows.rs): the kinds' visuals on GPUI's DirectComposition device, on the windows crate gpui_windows uses.
 [target.'cfg(target_os = "windows")'.dependencies]
 raw-window-handle = "0.6"

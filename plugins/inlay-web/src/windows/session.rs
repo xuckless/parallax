@@ -29,13 +29,8 @@ use windows::Win32::UI::WindowsAndMessaging::{HCURSOR, PostMessageW, SetCursor, 
 use windows::core::{Error, HSTRING, IUnknown, Interface as _, PWSTR, Result};
 
 use super::View;
+use crate::session::{self, PAGE, SETTINGS};
 use crate::{WebResult, WebScript, WebSessionCommand, WebSessionEvent, WebSessionProps, WebState};
-
-/// The props that are WebView2's settings.
-const SETTINGS: u64 = WebSessionProps::USER_AGENT
-    | WebSessionProps::JAVASCRIPT
-    | WebSessionProps::INSPECTABLE
-    | WebSessionProps::SWIPE_NAVIGATION;
 
 /// `window.parallax.postMessage(text)`, as wry adds `window.ipc`.
 const BRIDGE: &str = "Object.defineProperty(window, 'parallax', { value: Object.freeze({ postMessage: s => window.chrome.webview.postMessage(s) }) });";
@@ -456,13 +451,7 @@ impl Session {
 
     /// True when the app takes links with `url`'s scheme, and was given this one.
     fn external(&self, url: &str) -> bool {
-        let external = url.split_once(':').is_some_and(|(scheme, _)| {
-            self.props
-                .borrow()
-                .external_schemes
-                .iter()
-                .any(|external| external.eq_ignore_ascii_case(scheme))
-        });
+        let external = session::external(&self.props.borrow().external_schemes, url);
         if external {
             WebSessionEvent::Opened(url.to_owned().into()).say(&self.emitter);
         }
@@ -751,15 +740,9 @@ impl Session {
         self.inset(view);
     }
 
-    /// WebView2 has no content insets, so the document gets them as padding.
     fn inset(&self, view: &View) {
         let insets = view.insets();
-        let padding = [insets.top, insets.right, insets.bottom, insets.left]
-            .map(|side| format!("{side}px"))
-            .join(" ");
-        let script = format!(
-            "{{ const s = document.documentElement?.style; if (s) {{ s.padding = s.scrollPadding = '{padding}'; }} }}"
-        );
+        let script = session::inset(insets);
         // Nothing set and nothing to take back: the page keeps its own style.
         if insets == Default::default() && !self.is_drawn() {
             return;
@@ -848,7 +831,7 @@ impl RustInlay for Session {
             if mask & SETTINGS != 0 {
                 self.set(page)?;
             }
-            let load = mask & (WebSessionProps::URL | WebSessionProps::HTML) != 0;
+            let load = mask & PAGE != 0;
             if mask & WebSessionProps::SCRIPTS != 0 {
                 self.add_scripts(page, load)?;
             } else if load {
@@ -882,10 +865,8 @@ impl Drop for Session {
 /// executable, is read-only for an installed app.
 fn data_folder() -> HSTRING {
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-    let app = std::env::current_exe().ok();
-    let app = app.as_ref().and_then(|path| path.file_stem());
-    match local.zip(app) {
-        Some((local, app)) => HSTRING::from(local.join(app).join("WebView2").as_path()),
+    match session::folder(local) {
+        Some(folder) => HSTRING::from(folder.join("WebView2").as_path()),
         None => HSTRING::new(),
     }
 }
