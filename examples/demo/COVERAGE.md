@@ -49,7 +49,7 @@ re-run the search when a screen changes. Most features without an everyday scree
 | map: `MapView` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
 | camera: `CameraSession`, `CameraPreview` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
 | pdf: `PdfView` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
-| video: `VideoControls` | **gap**: the app draws its own controls |
+| video: `VideoViewWithControls` | **gap**: the app draws its own controls |
 | pay: `PayButton` | **gap**: needs a merchant account with Apple and Google |
 
 ## Shell
