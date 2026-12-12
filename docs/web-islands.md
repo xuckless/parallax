@@ -71,7 +71,7 @@ focus changes happen inside GPUI updates, so windows hear them in a task of thei
   `focus` (10 rows), `view_with_focus`; in CI's patch-tests.
 - [islands-check.sh](../scripts/islands-check.sh) `<site dir>` (CI's `docs site` job, headless Chromium) runs
   [islands-check.mjs](../scripts/islands-check.mjs): overlays page, every island live in its own window, drawn at
-  once, a semantics tree each with unique ids, `touch-action` per island; sliders page, the spinner draws in view
+  once, a semantics tree each with unique ids, `touch-action` per island, `pointer-input` changed live; sliders page, the spinner draws in view
   and with every island out of view nothing draws and no animation frame runs; a written page of 24 islands,
   scrolled down and back: at most 8 windows, evicted islands wait and remount, no context lost in the page.
 

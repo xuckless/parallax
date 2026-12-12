@@ -137,6 +137,23 @@ const touch = await evaluate(`[...document.querySelectorAll("parallax-island")].
   getComputedStyle(island.querySelector("canvas")).touchAction,
 ])`);
 check("touch-action per island", touch.every(([want, got]) => want === got), JSON.stringify(touch));
+// `pointer-input` on an island that is live already: the drags its canvas leaves the browser, and whether the window takes
+// a wheel (its listener answers within the dispatch). What `shared-with-page` does with one is the content's answer:
+// patches 0205 and 0206 have its rows. `manipulation` is how Chromium reads back `pan-x pan-y pinch-zoom`.
+for (const [input, action, taken] of [["page-only", "manipulation", false], ["island-only", "none", true]]) {
+  const got = await evaluate(`(() => {
+    const island = document.querySelector("parallax-island"), canvas = island.querySelector("canvas");
+    const before = island.getAttribute("pointer-input");
+    island.setAttribute("pointer-input", "${input}");
+    const { left, top } = canvas.getBoundingClientRect();
+    const wheel = new WheelEvent("wheel", { deltaY: 20, clientX: left + 5, clientY: top + 5, bubbles: true, cancelable: true });
+    canvas.dispatchEvent(wheel);
+    const got = [getComputedStyle(canvas).touchAction, wheel.defaultPrevented];
+    before === null ? island.removeAttribute("pointer-input") : island.setAttribute("pointer-input", before);
+    return got;
+  })()`);
+  check(`pointer-input="${input}"`, got[0] === action && got[1] === taken, JSON.stringify(got));
+}
 
 // All in view: a resize redraws every window in the same moment.
 await evaluate("window.islandsCheck.reset()");
