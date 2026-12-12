@@ -75,6 +75,9 @@ enum Life {
     New,
     /// WebView2 is on its way; commands wait for it.
     Starting(Vec<Command>),
+    /// The page is there, and its first load waits for the scripts that run in it. Commands wait for that load, which
+    /// would undo theirs.
+    Opening(Page, Vec<Command>),
     Ready(Page),
     /// WebView2 could not start (no runtime); `failed` said why.
     Failed,
@@ -113,7 +116,7 @@ impl Session {
     fn page(&self, call: impl FnOnce(&Page) -> Result<()>) {
         let page = match &*self.life.borrow() {
             // Cloned out: a call may come back through a handler.
-            Life::Ready(page) => page.clone(),
+            Life::Opening(page, _) | Life::Ready(page) => page.clone(),
             Life::New | Life::Starting(_) | Life::Failed => return,
         };
         if let Err(error) = call(&page) {
@@ -219,7 +222,7 @@ impl Session {
     }
 
     fn give_up(&self, error: &Error) {
-        if let Life::Starting(waited) = self.life.replace(Life::Failed) {
+        if let Life::Starting(waited) | Life::Opening(_, waited) = self.life.replace(Life::Failed) {
             for command in waited {
                 if let Command::Evaluate(script) = command {
                     self.hold(script);
@@ -234,20 +237,29 @@ impl Session {
         });
     }
 
-    /// The page is there: everything that waited for it.
+    /// The page is there: its view, its scripts, then its first load.
     fn open(&self, page: Page) -> Result<()> {
         self.listen(&page)?;
         self.set(&page)?;
-        let waited = match self.life.replace(Life::Ready(page.clone())) {
+        let waited = match self.life.replace(Life::New) {
             Life::Starting(waited) => waited,
-            Life::New | Life::Ready(_) | Life::Failed => Vec::new(),
+            Life::New | Life::Opening(..) | Life::Ready(_) | Life::Failed => Vec::new(),
         };
+        self.life.replace(Life::Opening(page.clone(), waited));
         self.with_view(|view| self.show(view));
-        self.add_scripts(&page, true)?;
+        self.add_scripts(&page, true)
+    }
+
+    /// The first load has begun: everything that waited for it.
+    fn opened(&self) {
+        let (page, waited) = match &mut *self.life.borrow_mut() {
+            Life::Opening(page, waited) => (page.clone(), std::mem::take(waited)),
+            Life::New | Life::Starting(_) | Life::Ready(_) | Life::Failed => return,
+        };
+        self.life.replace(Life::Ready(page));
         for command in waited {
-            self.run(&page, command)?;
+            self.page(|page| self.run(page, command));
         }
-        Ok(())
     }
 
     /// As wry's `set_webview_settings`.
@@ -297,6 +309,7 @@ impl Session {
                     }
                     if load && index == last {
                         session.load();
+                        session.opened();
                     }
                     Ok(())
                 },
@@ -878,7 +891,7 @@ impl RustInlay for Session {
         let Some(command) = Command::take(index, from) else {
             return log::error!("inlay-web: command {index} does not decode");
         };
-        if let Life::Starting(waiting) = &mut *self.life.borrow_mut() {
+        if let Life::Starting(waiting) | Life::Opening(_, waiting) = &mut *self.life.borrow_mut() {
             return waiting.push(command);
         }
         self.page(|page| self.run(page, command));
