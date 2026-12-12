@@ -21,7 +21,8 @@ reaches its edge keeps the scroll it has, and the page gets the next one. Whethe
 - else the platform's: the `NSScrollView`s or `UIScrollView`s under the pointer (patch
   [0198](../patches/0198-apple-native-view-scroll.patch)), or an Objective-C `- (BOOL)gpuiCanScrollTowards:(NSInteger)`
   (0 top, 1 bottom, 2 left, 3 right) on a view that scrolls another way; Android's `canScrollVertically` and
-  `canScrollHorizontally`;
+  `canScrollHorizontally`. On iOS a drag on a web page's code block finds the page's own scroller too, which WebKit may
+  put beside the block's;
 - without either, no.
 
 On Windows and Wayland the element's `on_scroll` passes a scroll to the view and stops it when `view.owns_current_scroll(window)`,

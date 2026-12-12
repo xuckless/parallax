@@ -8,7 +8,9 @@ view's go through AppKit; the window's go to GPUI's own view even where AppKit's
 scrolls on under the pointer, momentum included. A scroll's start that moves nothing waits for the step that does, as no
 direction is known yet. A first step that moved nothing in the window goes to the view too, and so does the rest. AppKit's scroll copies of a finger's drag are not asked about.
 iOS: touches ask through patch 0186's contest. A trackpad's scroll is UIKit's to give before it moves, so the view has it
-where it keeps an axis or has a scroller with any room.
+where it keeps an axis or has a scroller with any room. WebKit puts a scroller within a scroller (a code block on a web
+page) beside the outer one when that makes no stacking context, so the superviews alone miss it: once a scroller was met,
+the others that show at the point are asked too.
 
 Why a patch: the window's event methods, the containers and the hit test are the backends' own.
 
@@ -99,7 +101,7 @@ index 8c87db2..a2d56ec 100644
          &self,
          callback: Box<dyn FnMut(Point<Pixels>) -> Option<gpui::NativeViewId>>,
 diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
-index f88a4e9..dac19da 100644
+index f88a4e9..2999cfe 100644
 --- a/gpui_platform_ios/src/ios/window/native_views.rs
 +++ b/gpui_platform_ios/src/ios/window/native_views.rs
 @@ -18,13 +18,13 @@
@@ -137,7 +139,7 @@ index f88a4e9..dac19da 100644
  }
  
  /// Whether a touch at `point` in the container of the view attached as `id` starts on that view and is its own.
-@@ -178,14 +181,67 @@ pub(super) fn takes_touch(
+@@ -178,14 +181,79 @@ pub(super) fn takes_touch(
          }
          NativeViewStacking::AboveGpuiContent => {
              let at = in_view(container.superview().as_deref());
@@ -150,7 +152,9 @@ index f88a4e9..dac19da 100644
  }
  
 +/// Whether what the view attached as `id` shows at `position` can still scroll towards an edge: the scrollers from
-+/// there up to its container are asked, so one at its end leaves it to the next one out.
++/// there up to its container are asked, so one at its end leaves it to the next one out. WebKit puts a scroller within a
++/// scroller (a web page's code block, its table) beside the outer one when that makes no stacking context, so once a
++/// scroller was met, the others that show there are asked too.
 +pub(super) fn can_scroll_towards(
 +    window: &IosWindowState,
 +    id: NativeViewId,
@@ -164,18 +168,28 @@ index f88a4e9..dac19da 100644
 +        container.convertPoint_fromView(CGPoint::new(position.x.into(), position.y.into()), Some(&window.view));
 +    let mut asked = (container.subviews().firstObject())
 +        .and_then(|view| view.hitTest_withEvent(container.convertPoint_toView(in_container, Some(&view)), None));
-+    while let Some(view) = asked {
-+        if std::ptr::eq(&*view, &*container) {
-+            return false;
-+        }
-+        let can = (view.downcast_ref::<UIScrollView>())
-+            .is_some_and(|scroller| scroller_has_room(scroller, towards));
-+        if can || answer_of(&view, towards) == Some(true) {
++    let mut met_scroller = false;
++    while let Some(view) = asked.filter(|view| !std::ptr::eq(&**view, &*container)) {
++        let scroller = view.downcast_ref::<UIScrollView>();
++        if scroller.is_some_and(|scroller| scroller_has_room(scroller, towards))
++            || answer_of(&view, towards) == Some(true)
++        {
 +            return true;
 +        }
++        met_scroller |= scroller.is_some_and(|scroller| scroller.isScrollEnabled());
 +        asked = view.superview();
 +    }
-+    false
++    met_scroller && shows_scroller_with_room(&container, in_container, towards)
++}
++
++/// Whether a scroller within `view` that shows at `position`, in `view`'s coordinates, can still scroll towards an edge.
++fn shows_scroller_with_room(view: &UIView, position: CGPoint, towards: ScrollTowards) -> bool {
++    view.subviews().iter().any(|inner| {
++        let position = view.convertPoint_toView(position, Some(&inner));
++        let shows = !inner.isHidden() && (!inner.clipsToBounds() || inner.pointInside_withEvent(position, None));
++        let has_room = || (inner.downcast_ref::<UIScrollView>()).is_some_and(|it| scroller_has_room(it, towards));
++        shows && (has_room() || shows_scroller_with_room(&inner, position, towards))
++    })
 +}
 +
 +fn scroller_has_room(scroller: &UIScrollView, towards: ScrollTowards) -> bool {
@@ -208,7 +222,7 @@ index f88a4e9..dac19da 100644
      match placement.style.pointer_input {
          NativeViewPointerInput::PageOnly => false,
          NativeViewPointerInput::ViewOnly => true,
-@@ -194,6 +250,7 @@ fn takes_input(placement: &Placement, event: Option<&UIEvent>) -> bool {
+@@ -194,6 +262,7 @@ fn takes_input(placement: &Placement, event: Option<&UIEvent>) -> bool {
          } => {
              keeps != DragAxes::default()
                  || event.is_none_or(|event| event.r#type() != UIEventType::Scroll)
