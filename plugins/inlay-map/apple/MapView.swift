@@ -371,5 +371,8 @@ extension MapViewInlay: MKMapViewDelegate {
   func mapViewDidFinishRenderingMap(_ mapView: MKMapView, fullyRendered: Bool) { drawn() }
 
   /// No network: the map still shows its grid, pins and what it has cached, and loads the rest later.
-  func mapViewDidFailLoadingMap(_ mapView: MKMapView, withError error: Error) { drawn() }
+  func mapViewDidFailLoadingMap(_ mapView: MKMapView, withError error: Error) {
+    drawn()
+    emitFailed(error.localizedDescription)
+  }
 }

@@ -226,51 +226,19 @@ pub struct Pixels<'a> {
     pub size: [u32; 2],
 }
 
-/// A composition swap chain that shows [`Pixels`], on a device of its own. Any one thread.
-#[derive(Default)]
-pub struct Canvas(Option<Screen>);
-
-struct Screen {
-    context: ID3D11DeviceContext,
-    swap_chain: IDXGISwapChain1,
+/// A swap chain for a [`View::show`], opaque 32-bit BGRA. Any one thread; `device` may be used by others.
+pub struct SwapChain {
+    pub chain: IDXGISwapChain1,
+    pub context: ID3D11DeviceContext,
     size: [u32; 2],
 }
 
-impl Canvas {
-    /// Presents `pixels`, at the next vertical sync. Returns the swap chain when it is a new one, for a [`View::show`]
-    /// on the main thread: at the first picture, and after a lost GPU.
+impl SwapChain {
+    /// As examples/native-view/src/windows/content.rs makes its own.
     ///
     /// # Errors
-    /// Direct3D's refusal, or pixels that don't fill their size.
-    pub fn draw(&mut self, pixels: Pixels) -> Result<Option<IDXGISwapChain1>> {
-        let [width, height] = pixels.size;
-        let row = width as usize * 4;
-        let filled = height.checked_sub(1).is_some_and(|last| {
-            row > 0
-                && row <= pixels.stride
-                && pixels.bytes.len() >= last as usize * pixels.stride + row
-        });
-        if !filled {
-            return Err(ComError::new(E_FAIL, "pixels that don't fill their size"));
-        }
-        if let Some(screen) = &mut self.0 {
-            match screen.draw(pixels) {
-                Err(error)
-                    if [DXGI_ERROR_DEVICE_REMOVED, DXGI_ERROR_DEVICE_RESET]
-                        .contains(&error.code()) => {}
-                drawn => return drawn.map(|()| None),
-            }
-        }
-        let screen = self.0.insert(Screen::new(pixels.size)?);
-        screen.draw(pixels)?;
-        Ok(Some(screen.swap_chain.clone()))
-    }
-}
-
-impl Screen {
-    /// As examples/native-view/src/windows/content.rs makes its own.
-    fn new(size: [u32; 2]) -> Result<Self> {
-        let device = direct3d_device()?;
+    /// DXGI's refusal: a size with no area, a lost device.
+    pub fn new(device: &ID3D11Device, size: [u32; 2]) -> Result<Self> {
         let desc = DXGI_SWAP_CHAIN_DESC1 {
             Width: size[0],
             Height: size[1],
@@ -283,7 +251,6 @@ impl Screen {
             BufferCount: 2,
             Scaling: DXGI_SCALING_STRETCH,
             SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-            // The content is opaque; GPUI's own swap chain is what blends over it.
             AlphaMode: DXGI_ALPHA_MODE_IGNORE,
             ..Default::default()
         };
@@ -291,37 +258,86 @@ impl Screen {
         unsafe {
             let factory: IDXGIFactory2 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0))?;
             Ok(Self {
-                swap_chain: factory.CreateSwapChainForComposition(&device, &desc, None)?,
+                chain: factory.CreateSwapChainForComposition(device, &desc, None)?,
                 context: device.GetImmediateContext()?,
                 size,
             })
         }
     }
 
-    fn draw(&mut self, pixels: Pixels) -> Result<()> {
-        // SAFETY: no reference to a back buffer lives past a call, so it can be resized; `draw`'s caller checked that
-        // the bytes hold every row `UpdateSubresource` reads.
+    /// The next picture, of this size, to write all of. Drop it before the next call.
+    ///
+    /// # Errors
+    /// DXGI's refusal: a lost device.
+    pub fn buffer(&mut self, size: [u32; 2]) -> Result<ID3D11Texture2D> {
+        // SAFETY: plain calls on a live swap chain; with a buffer still held the resize fails, and that is all.
         unsafe {
-            if self.size != pixels.size {
-                self.swap_chain.ResizeBuffers(
-                    0,
-                    pixels.size[0],
-                    pixels.size[1],
-                    DXGI_FORMAT_UNKNOWN,
-                    DXGI_SWAP_CHAIN_FLAG(0),
-                )?;
-                self.size = pixels.size;
+            if self.size != size {
+                let [width, height] = size;
+                let flags = DXGI_SWAP_CHAIN_FLAG(0);
+                self.chain
+                    .ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, flags)?;
+                self.size = size;
             }
-            let buffer: ID3D11Texture2D = self.swap_chain.GetBuffer(0)?;
-            self.context.UpdateSubresource(
-                &buffer,
-                0,
-                None,
-                pixels.bytes.as_ptr().cast(),
-                pixels.stride as u32,
-                0,
-            );
-            self.swap_chain.Present(1, DXGI_PRESENT(0)).ok()
+            self.chain.GetBuffer(0)
         }
     }
+
+    /// Shows the picture at the next vertical sync.
+    ///
+    /// # Errors
+    /// DXGI's refusal: a lost device.
+    pub fn present(&self) -> Result<()> {
+        // SAFETY: plain call on a live swap chain.
+        unsafe { self.chain.Present(1, DXGI_PRESENT(0)) }.ok()
+    }
+}
+
+/// A [`SwapChain`] that shows [`Pixels`], on a device of its own. Any one thread.
+#[derive(Default)]
+pub struct Canvas(Option<SwapChain>);
+
+impl Canvas {
+    /// Presents `pixels`. Returns the swap chain when it is a new one, for a [`View::show`] on the main thread: at the
+    /// first picture, and after a lost GPU.
+    ///
+    /// # Errors
+    /// Direct3D's refusal, or pixels that don't fill their size.
+    pub fn draw(&mut self, pixels: Pixels) -> Result<Option<IDXGISwapChain1>> {
+        let [width, height] = pixels.size;
+        let row = width as usize * 4;
+        let filled = height.checked_sub(1).is_some_and(|last| {
+            let needed = last as usize * pixels.stride + row;
+            row > 0 && row <= pixels.stride && pixels.bytes.len() >= needed
+        });
+        if !filled {
+            return Err(ComError::new(E_FAIL, "pixels that don't fill their size"));
+        }
+        if let Some(screen) = &mut self.0 {
+            match upload(screen, pixels) {
+                Err(error)
+                    if [DXGI_ERROR_DEVICE_REMOVED, DXGI_ERROR_DEVICE_RESET]
+                        .contains(&error.code()) => {}
+                drawn => return drawn.map(|()| None),
+            }
+        }
+        let screen = SwapChain::new(&direct3d_device()?, pixels.size)?;
+        let screen = self.0.insert(screen);
+        upload(screen, pixels)?;
+        Ok(Some(screen.chain.clone()))
+    }
+}
+
+/// `pixels` fill their size: [`Canvas::draw`] checked.
+fn upload(screen: &mut SwapChain, pixels: Pixels) -> Result<()> {
+    let buffer = screen.buffer(pixels.size)?;
+    let (bytes, stride) = (pixels.bytes.as_ptr().cast(), pixels.stride as u32);
+    // SAFETY: the bytes hold every row the call reads, and outlive it.
+    unsafe {
+        screen
+            .context
+            .UpdateSubresource(&buffer, 0, None, bytes, stride, 0);
+    }
+    drop(buffer);
+    screen.present()
 }

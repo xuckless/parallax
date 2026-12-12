@@ -5,7 +5,7 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
-license = "Apache-2.0 AND MIT AND BSD-2-Clause"
+license = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause"
 repository.workspace = true
 readme = "README.md"
 keywords = ["parallax", "gpui", "native", "views"]
@@ -22,6 +22,22 @@ parallax-inlay = { path = "../inlay", version = "0.8.0" }
 # The kinds' generated Rust, Swift and Kotlin: `cargo parallax inlays` (docs/cli-inlays.md).
 [package.metadata.parallax.inlays]
 android_package = "io.github.xuckless.parallax.map"
+
+# Windows (src/windows.rs): MapLibre Native, whose build script downloads the library for the target from MapLibre's
+# release, checked against a digest in the crate; its frames shown in a visual on GPUI's DirectComposition device
+# (docs/inlay-windows.md), on the windows crate gpui_windows uses.
+[target.'cfg(target_os = "windows")'.dependencies]
+async-channel = "2"
+log = "0.4"
+maplibre-native-ffi = "0.202611.0"
+serde_json = "1"
+windows = { version = "0.62", features = [
+    "Devices_Geolocation",
+    "Foundation",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi_Common",
+] }
 
 # The Android side (docs/inlay-media-android.md). The app gives the Maps SDK its key: `com.google.android.geo.API_KEY`.
 [package.metadata.parallax.android]

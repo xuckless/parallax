@@ -206,6 +206,8 @@ open class MapViewInlayBase: InlayView {
   public func emitMoved(_ value: MapCamera) { props.camera = value; emit(0) { value.put(into: &$0) } }
   nonisolated public func emitTapped(_ value: Place) { emit(1) { value.put(into: &$0) } }
   nonisolated public func emitMarker(_ value: String) { emit(2) { $0.string(value) } }
+  /// The map or its style could not load: no network, a bad style. Google Maps never says so.
+  nonisolated public func emitFailed(_ value: String) { emit(3) { $0.string(value) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.camera = MapCamera(from: &reader) }

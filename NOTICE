@@ -479,3 +479,23 @@ files in parallax-inlay-map, their ledgers under third_party/).
 parallax-inlay-video and parallax-inlay-camera port Expo's expo-video and expo-camera, and parallax-inlay-map, -camera
 and -pay port Expo Exact's, under the same MIT licences and copyrights as parallax-inlay's Apple runtime (the LICENSE-*
 files in each crate, third_party/expo/PORTED.md, third_party/exact/PORTED.md).
+
+parallax-inlay-video's Windows side (src/windows) ports Microsoft's Media Foundation samples
+(https://github.com/microsoft/media-foundation @ 3939189, samples/MediaEngineDCompWin32Sample), licensed under the MIT
+License (LICENSE-MEDIA-FOUNDATION, third_party/media-foundation/), Copyright (c) Microsoft Corporation; and souvlaki
+(https://github.com/Sinono3/souvlaki @ ba2b21e, src/platform/windows/mod.rs), licensed under the MIT License
+(LICENSE-SOUVLAKI, third_party/souvlaki/), Copyright (c) 2021 Aldo Acevedo.
+
+parallax-inlay-camera's Windows side (src/windows/capture.rs) ports Microsoft's Windows classic samples
+(https://github.com/microsoft/Windows-classic-samples @ 434f600, MFCaptureD3D), licensed under the MIT License
+(LICENSE-WINDOWS-SAMPLES, third_party/windows-classic-samples/), Copyright (c) Microsoft Corporation. It reads codes with
+rxing (Apache License 2.0), a Rust port of ZXing, as a dependency.
+
+parallax-inlay-map (src/map.rs, src/windows.rs) ports the input handling of MapLibre GL JS
+(https://github.com/maplibre/maplibre-gl-js @ 7f8c548, src/ui/handler), licensed under the BSD 3-Clause License
+(LICENSE-MAPLIBRE-GL-JS, third_party/maplibre-gl-js/), Copyright (c) 2023, MapLibre contributors; Copyright (c) 2020,
+Mapbox. It links MapLibre Native through maplibre-native-ffi, licensed under the BSD 2-Clause License
+(LICENSE-MAPLIBRE-NATIVE), Copyright (c) 2026, MapLibre contributors; an app that shows its maps ships that text.
+
+parallax-inlay-pdf uses pdfium-render (MIT or Apache License 2.0). PDFium itself (BSD 3-Clause and Apache License 2.0) is
+shipped by the app.
