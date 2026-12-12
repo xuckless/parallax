@@ -39,11 +39,18 @@ clamped to the tuning's `max_fling_velocity`, and a release flings only as Flutt
 first frame `is_done(elapsed)`. The stop tolerance is `tolerance_for(2.0)` (10 px/s, 0.5 px): the recognizer doesn't
 know the window's scale factor yet.
 
+## Repeated flings
+
+On iOS a fling over one that is still moving adds to its speed (patch
+[0209](../patches/0209-repeated-flings-carry-momentum.patch), Flutter's `carriedMomentum`): a touch that catches a
+fling keeps what `ScrollPhysics::carried_momentum` makes of its velocity and adds it to its own fling, if that goes the
+same way, at least half as fast, and the finger never stopped for more than 20 ms (`gestures/carried_momentum.rs`).
+`Clamping` carries nothing, so Android's flings don't add up.
+
 ## Not ported yet
 
 | Flutter behaviour | Where it would go |
 |---|---|
-| `carriedMomentum`: repeated iOS flings speed up | the recognizer's fling catch |
 | `toleranceFor` at the window's real device pixel ratio | passing the scale factor to the recognizer |
 | `PageScrollPhysics` and the other physics classes | a variant each, when a widget needs one |
 
@@ -52,10 +59,11 @@ know the window's scale factor yet.
 Flutter's tests are the spec ([AGENTS.md](../AGENTS.md#flutter-is-the-second-source-of-truth), rule 6), one row
 per Flutter test with its name: `FRICTION_CASES` and `SPRING_CASES` in physics.rs (friction_simulation_test.dart,
 newton_test.dart), `CLAMPING_CASES` and `BOUNCING_CASES` in scroll_simulation.rs (scroll_simulation_test.dart,
-newton_test.dart), and scroll_physics_tests.rs (scroll_physics_test.dart, one time-0 row over both physics). Run
+newton_test.dart), scroll_physics_tests.rs (scroll_physics_test.dart, one time-0 row over both physics) and
+carried_momentum_tests.rs (scrollable_test.dart). Run
 them with `scripts/patch-test.sh physics` and `scripts/patch-test.sh scroll_` ([patch-tests.md](patch-tests.md)).
 To port another Flutter case, add a row and a ledger note; the dropped cases are listed in the ledger.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-12 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
