@@ -67,7 +67,7 @@ pub struct State {
     glass: SharedString,
     rows: Vec<bool>,
     /// Made when the person opens it: the OS asks for the camera then.
-    pub(super) camera: Option<Result<Object<Camera>, Error>>,
+    camera: Option<Result<Object<Camera>, Error>>,
     /// What the camera last said: a code it read, or why it doesn't run.
     seen: SharedString,
     paper: SharedString,
@@ -452,10 +452,19 @@ pub fn camera(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                         .size_full(),
                 )
                 // The camera runs only while some of its card shows (its clip by every scroll container and the window).
+                // A card that isn't drawn (another section, tab or page) loses its element state, whose release stops
+                // the camera.
                 .child({
                     let camera = camera.clone();
                     canvas(
                         move |bounds: Bounds<Pixels>, window, cx| {
+                            window.use_keyed_state("labs-camera-drawn", cx, |_, cx| {
+                                let camera = camera.clone();
+                                cx.on_release(move |_, cx| {
+                                    camera.update(cx, |props| props.active = false);
+                                })
+                                .detach();
+                            });
                             let shown = bounds.intersect(&window.content_mask().bounds);
                             let on = shown.size.width > px(0.) && shown.size.height > px(0.);
                             if camera.props().active != on {
