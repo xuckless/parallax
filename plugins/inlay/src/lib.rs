@@ -8,6 +8,7 @@
 
 mod engine;
 mod host;
+mod icon;
 mod inlay;
 mod kind;
 mod life;
@@ -17,6 +18,7 @@ pub mod value;
 pub mod wire;
 
 pub use host::{Emitter, Peers, RustInlay};
+pub use icon::path_icon;
 pub use inlay::{Inlay, InlayRef};
 pub use kind::{Axes, Emit, Input, Keep, Kind, KindSpec, Layer, RustFactory};
 pub use life::Sight;
