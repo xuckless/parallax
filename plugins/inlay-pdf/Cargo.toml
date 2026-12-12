@@ -30,3 +30,8 @@ async-channel = "2"
 log = "0.4"
 pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_latest", "thread_safe"] }
 windows = { version = "0.62", features = ["Win32_Graphics_Dxgi"] }
+
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
+[package.metadata.parallax.apple]
+sources = "apple"
+frameworks = ["PDFKit"]

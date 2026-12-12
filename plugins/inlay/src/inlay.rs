@@ -10,7 +10,7 @@ use parallax::gpui::{
     AnyElement, App, AvailableSpace, Bounds, CornerShape, Corners, Element, ElementId,
     GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, ParentElement, Pixels,
     Refineable, SharedString, Size, Style, StyleRefinement, Styled, Window, WindowId, div, px,
-    size,
+    size, transparent_black,
 };
 
 use crate::Error;
@@ -193,7 +193,9 @@ impl<K: Kind> Inlay<K> {
         self
     }
 
-    /// Shown where the view has not caught up with its place (`NativeView::set_background`).
+    /// The colour of what the inlay sits on. The app's own pixels are cut away under a view, so this fills whatever the
+    /// view leaves see-through (round a switch, along a slider's track), and the gap while it catches up with its
+    /// place (`NativeView::set_background`).
     pub fn background(mut self, color: impl Into<Hsla>) -> Self {
         self.background = Some(color.into());
         self
@@ -358,8 +360,12 @@ impl<K: Kind> Inlay<K> {
             engine.batch.borrow_mut().sight(view.id, sight);
         }
         engine.rehear(view.id, self.hear(lease, window));
-        if let Some(color) = self.background {
-            view.view.set_background(color, cx);
+        // A view from the pool may have the last inlay's.
+        let background = self.background.unwrap_or_else(transparent_black);
+        if view.background != background {
+            view.background = background;
+            engine.batch.borrow_mut().background(view.id, background);
+            view.view.set_background(background, cx);
         }
         if let Some(label) = &self.label {
             view.view.set_accessibility_label(label.clone());

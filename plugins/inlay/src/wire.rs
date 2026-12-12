@@ -9,9 +9,12 @@
 //! | 3 | command | id `u32`, index `u16`, its arguments |
 //! | 4 | renew | id `u32`, generation `u32`: from the pool to another inlay; forget scroll, focus, highlights |
 //! | 5 | destroy | id `u32` |
+//! | 6 | background | id `u32`, colour: painted by the view behind itself; transparent is none |
 //!
 //! Props, commands and everything else of one id keep their order. Values are not length-prefixed: the kind's
 //! generated decoder reads exactly its own.
+
+use parallax::gpui::Hsla;
 
 use crate::life::Sight;
 use crate::value::Value;
@@ -52,6 +55,10 @@ impl Batch {
 
     pub fn destroy(&mut self, id: Id) {
         self.op(5, id);
+    }
+
+    pub fn background(&mut self, id: Id, color: Hsla) {
+        color.put(self.op(6, id));
     }
 
     /// The frame's bytes, or `None` when nothing changed, which costs no crossing.

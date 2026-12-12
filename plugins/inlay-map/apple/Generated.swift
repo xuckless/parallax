@@ -14,7 +14,7 @@ public enum MapStyle: UInt16 {
   case hybrid
 }
 
-public struct Place {
+public struct Place: Equatable {
   public var latitude: Double
   public var longitude: Double
 
@@ -34,7 +34,7 @@ public struct Place {
   }
 }
 
-public struct MapCamera {
+public struct MapCamera: Equatable {
   public var center: Place
   /// Web map zoom: 0 is the world, each level doubles it.
   public var zoom: Double
@@ -64,7 +64,7 @@ public struct MapCamera {
   }
 }
 
-public struct Marker {
+public struct Marker: Equatable {
   public var id: String
   public var at: Place
   public var title: String
@@ -92,7 +92,7 @@ public struct Marker {
   }
 }
 
-public struct MapLine {
+public struct MapLine: Equatable {
   public var id: String
   public var points: [Place]
   public var color: PlatformColor
@@ -120,7 +120,7 @@ public struct MapLine {
   }
 }
 
-public struct MapArea {
+public struct MapArea: Equatable {
   public var id: String
   public var points: [Place]
   public var fill: PlatformColor

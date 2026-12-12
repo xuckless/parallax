@@ -452,3 +452,15 @@ third_party/expo/PORTED.md). Copyright (c) 2015-present 650 Industries, Inc. (ak
 (Material.swift) is ported from Expo Exact (https://github.com/expo/exact @ dab9715, kernel/tables/schema.json),
 licensed under the MIT License (LICENSE-EXACT in parallax-inlay, third_party/exact/LICENSE,
 third_party/exact/PORTED.md). Copyright (c) 2026 650 Industries, Inc. (Expo).
+parallax-inlay's Android runtime (plugins/inlay/android: ComposeInlay.kt, Runtime.kt) ports Expo UI's HostView.kt
+(https://github.com/expo/expo @ 0252412) and Expo Exact's NativeViewSizing.kt (https://github.com/expo/exact @ dab9715),
+under the same MIT licences and copyrights as its Apple runtime.
+
+parallax-inlay-controls' date picker (DatePickerInlay.kt) ports Expo UI's DatePickerView.kt (https://github.com/expo/expo
+@ 0252412), licensed under the MIT License (third_party/expo/LICENSE), Copyright (c) 2015-present 650 Industries, Inc.
+(aka Expo); its colour picker (ColorPicker.kt) ports https://github.com/godaddy/compose-color-picker @ 709d85c, licensed
+under the MIT License (third_party/compose-color-picker/LICENSE), Copyright (c) 2021 GoDaddy Operating Company, LLC.
+
+parallax-gpui-ios's native view touches (patch 0187) port Flutter's FlutterPlatformViews.mm (its touch interceptor and
+forwarding recognizer, 3.50.1), licensed under the BSD 3-Clause License (LICENSE-FLUTTER in parallax-gpui-ios).
+Copyright 2014 The Flutter Authors.

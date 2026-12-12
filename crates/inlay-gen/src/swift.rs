@@ -110,7 +110,7 @@ fn record(model: &Model, name: &str, def: &Record) -> String {
 
 const RECORD: &str = r#"
 {doc}
-public struct {name} {
+public struct {name}: Equatable {
   {fields}
 
   public init({parameters}) {

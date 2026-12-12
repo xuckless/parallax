@@ -1,0 +1,59 @@
+package io.github.xuckless.parallax.chrome
+
+import android.content.Context
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.xuckless.parallax.inlay.ComposeInlay
+import io.github.xuckless.parallax.inlay.InlayTheme
+
+class TabBarInlay(context: Context) : TabBarInlayBase(context) {
+    /** The selected item's id. */
+    private var shown by mutableStateOf("")
+
+    override val view = ComposeInlay(this) {
+        InlayTheme(props.tint) {
+            val insets = WindowInsets(bottom = props.bottomInset.dp)
+            val current = props.items.find { it.id == shown }
+            if (props.minimized && current != null) {
+                FilledTonalIconButton(onClick = { tap(current) }, Modifier.windowInsetsPadding(insets)) {
+                    ItemIcon(current, label = current.title)
+                }
+            } else {
+                ShortNavigationBar(windowInsets = insets) {
+                    for (item in props.items) {
+                        ShortNavigationBarItem(
+                            selected = item.id == shown,
+                            onClick = { tap(item) },
+                            icon = { ItemIcon(item, label = null) },
+                            label = { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            enabled = item.enabled,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun tap(item: BarItem) {
+        if (item.id == shown) {
+            emitReselected(item.id)
+        } else {
+            shown = item.id
+            emitSelected(item.id)
+        }
+    }
+
+    override fun setSelected(selected: String) {
+        shown = selected
+    }
+}

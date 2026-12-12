@@ -29,7 +29,7 @@ public enum PayNetwork: UInt16 {
   case discover
 }
 
-public struct PayItem {
+public struct PayItem: Equatable {
   public var label: String
   /// A decimal string ("12.50"), never a float.
   public var amount: String
@@ -50,7 +50,7 @@ public struct PayItem {
   }
 }
 
-public struct PayRequest {
+public struct PayRequest: Equatable {
   /// Apple's merchant identifier; Google's merchant id.
   public var merchant: String
   public var merchantName: String

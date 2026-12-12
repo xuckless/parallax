@@ -66,6 +66,8 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
     window.request_animation_frame();
     let (fps, worst) = demo.rows.frame(Instant::now());
     let border = cx.theme().colors.border;
+    // Striped, so a switch that shows anything but its own row round its edges is easy to see.
+    let stripes = [cx.theme().colors.background, cx.theme().colors.muted];
     let rows = uniform_list(
         "rows",
         ROWS,
@@ -80,20 +82,21 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
                         .flex()
                         .items_center()
                         .justify_between()
+                        .bg(stripes[row % 2])
                         .border_b_1()
                         .border_color(border)
                         .child(format!("Row {}", row + 1))
                         .child(
-                            Inlay::new(("row", row), c::Switch::new(demo.rows.on[row])).on_event(
-                                move |event, _, cx| {
+                            Inlay::new(("row", row), c::Switch::new(demo.rows.on[row]))
+                                .background(stripes[row % 2])
+                                .on_event(move |event, _, cx| {
                                     me.update(cx, |demo, cx| {
                                         match event {
                                             c::SwitchEvent::Changed(on) => demo.rows.on[row] = *on,
                                         }
                                         cx.notify();
                                     });
-                                },
-                            ),
+                                }),
                         )
                 })
                 .collect()

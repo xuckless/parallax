@@ -54,6 +54,8 @@ pub(crate) enum Message {
 }
 
 impl Emitter {
+    // Swift and Kotlin send their own events; only the Rust host makes these.
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
     pub(crate) fn new(id: Id, events: async_channel::Sender<Message>) -> Self {
         Self {
             id,
@@ -63,6 +65,7 @@ impl Emitter {
     }
 
     /// The view goes from the pool to another inlay.
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
     pub(crate) fn renew(&self, generation: u32) {
         self.generation.store(generation, Ordering::Relaxed);
     }

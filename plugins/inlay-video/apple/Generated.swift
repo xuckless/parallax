@@ -27,7 +27,7 @@ public enum DrmScheme: UInt16 {
   case playReady
 }
 
-public struct Header {
+public struct Header: Equatable {
   public var name: String
   public var value: String
 
@@ -47,7 +47,7 @@ public struct Header {
   }
 }
 
-public struct Drm {
+public struct Drm: Equatable {
   public var scheme: DrmScheme
   public var licenseUrl: String
   /// FairPlay's certificate.
@@ -76,7 +76,7 @@ public struct Drm {
   }
 }
 
-public struct PlayerTime {
+public struct PlayerTime: Equatable {
   /// Seconds; `duration` is 0 for a live stream.
   public var at: Double
   public var duration: Double
@@ -101,7 +101,7 @@ public struct PlayerTime {
   }
 }
 
-public struct VideoSize {
+public struct VideoSize: Equatable {
   public var width: Double
   public var height: Double
 

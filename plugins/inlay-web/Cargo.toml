@@ -5,7 +5,7 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
-# The Windows side ports wry (MIT, LICENSE-WRY, third_party/wry/PORTED.md).
+# The Apple and Windows sides port wry (MIT, LICENSE-WRY, third_party/wry/PORTED.md).
 license = "Apache-2.0 AND MIT"
 repository.workspace = true
 readme = "README.md"
@@ -23,6 +23,11 @@ parallax-inlay = { path = "../inlay", version = "0.8.0" }
 # The kinds' generated Rust, Swift and Kotlin: `cargo parallax inlays` (docs/cli-inlays.md).
 [package.metadata.parallax.inlays]
 android_package = "io.github.xuckless.parallax.web"
+
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
+[package.metadata.parallax.apple]
+sources = "apple"
+frameworks = ["WebKit"]
 
 # Windows (src/windows.rs): WebView2 in a visual on GPUI's DirectComposition device (docs/inlay-windows.md).
 [target.'cfg(target_os = "windows")'.dependencies]

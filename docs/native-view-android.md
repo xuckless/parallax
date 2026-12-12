@@ -17,13 +17,20 @@ hosted, and what each costs: [native-view-android-hosting.md](native-view-androi
    - any parentless **`View`**: a `WebView`, a `MapView`, an ordinary `SurfaceView` (API 28's surface);
    - a `View` wrapped by **`parallax::android::in_surface(env, &view)`** (API 34+; an ordinary `View` below): drawn in
      a surface of its own that moves in step with GPUI's frame. For views without text input (video, a map).
-3. Touches: GPUI takes them all (`NativeViewInput::Window`): the view's element hears them, positions relative to
+3. Touches: GPUI takes them all (`NativeViewInput::Window`) unless the view's style or the app says otherwise: the view's element hears them, positions relative to
    `view.bounds(window)`. `parallax::android::forward_touches(window, &view, mode)` sends each gesture (and mouse wheel
    turn) that *starts* on the view, no GPUI element over it there, to the `View` too, offset into its coordinates, so
    a WebView scrolls and takes taps. `TouchForwarding::On` gives it to both, so a WebView inside a GPUI scroll
-   container scrolls both; `TouchForwarding::Exclusive` gives it to the `View` alone.
+   container scrolls both; `TouchForwarding::Exclusive` gives it to the `View` alone. What the app sets here wins over
+   the style.
+   `NativeViewStyle::input` `View { claims… }` shares the gesture: the `View` has it, taps included, while GPUI's core
+   (patch [0186](../patches/0186-native-view-touch-arena.patch)) decides each finger by what the view claims and what
+   scrolls around it. Once GPUI wins one, the `View` gets `ACTION_CANCEL`, for all its fingers, and the rest is GPUI's.
+   A `View` keeps its drag by `requestDisallowInterceptTouchEvent(true)`, as every Android scroller does: GPUI's
+   touches are then cancelled. A mouse's gesture is the `View`'s alone, and a wheel turn is along a claimed axis only.
 4. Focus follows GPUI's: Android focus (keys, the IME) moves into the `View` while the view's handle is focused —
-   GPUI focuses it when the view's element is tapped, or `window.focus(&view.focus_handle(cx), cx)` — and back to
+   GPUI focuses it when the view's element is tapped (not by a tap that is the `View`'s own, `View { claims… }`), or
+   `window.focus(&view.focus_handle(cx), cx)` — and back to
    GPUI's view when anything else is. The `View` never takes focus by itself (a WebView does on touch). Back always
    goes to GPUI first (`on_back_gesture`); unclaimed, the Activity's back follows.
 5. `view.set_background(colour)` paints the underlay: what shows where a view has not caught up with its hole.
@@ -36,21 +43,21 @@ this (`--es view control|view|hosted` picks the surface's kind, `--ez animate tr
 
 | Event | Java does |
 |---|---|
-| first `NativeView` attached | GPUI's `SurfaceView` goes `setZOrderOnTop(true)` + `TRANSLUCENT` (posted: the format change recreates GPUI's surface, and the renderer re-attaches as after Home); back to opaque and below the window when the last one goes |
+| first `NativeView` attached (or at creation, where the app's manifest has the `<meta-data>` `io.github.xuckless.parallax.NATIVE_VIEWS`) | GPUI's `SurfaceView` goes `setZOrderOnTop(true)` + `TRANSLUCENT` (posted: the format change recreates GPUI's surface, and the renderer re-attaches as after Home); back to opaque and below the window when the last one goes |
 | first frame showing a view on GL (API 30+) | the renderer is rebuilt on Vulkan, keeping its atlas: GL surfaces have no alpha ([hosting](native-view-android-hosting.md#gl-and-vulkan)) |
 | `View` attached | added `GONE` to the underlay, a `FrameLayout` under GPUI's view in the Activity's content, which blocks focus to its children |
 | `SurfaceControl` attached | reparented under GPUI's surface, under GPUI's buffer; again on every new GPUI surface |
-| a frame moves / resizes / restacks / shows / hides views | one JNI call before the renderer draws: `View`s get `FrameLayout` params, Z and clip bounds (laid out in this vsync's traversal) or `GONE`; `SurfaceControl`s get position, layer, crop (API 33+) and visibility in a transaction applied with GPUI's next buffer (`applyTransactionToFrame`, API 34+; at once on 29–33) and their buffer size at once |
+| a frame moves / resizes / restacks / shows / hides views | one JNI call before the renderer draws: `View`s get a translation, Z and clip bounds (and layout only for a new size) or `GONE`; a scroll group moves as one ([groups](native-view-android-groups.md)); `SurfaceControl`s get position, layer, crop (API 33+) and visibility in a transaction applied with GPUI's next buffer (`applyTransactionToFrame`, API 34+; at once on 29–33) and their buffer size at once |
 | GPUI focuses a view's handle, or something else | the underlay lets focus in and the `View` takes it; or blocks it again and GPUI's view takes it back |
 | Back while a `View` has focus | the underlay hands it to GPUI's view first (`KeyboardManager`, as without views) |
-| touch down, wheel turn | `NativeViewTouchDispatcher` (React Native's `JSTouchDispatcher`, ported) asks Rust's hit test (`on_hit_test_native_view`) and the view's touch mode; the gesture goes to that view until up or cancel, besides GPUI or instead of it |
+| touch down, wheel turn | `NativeViewTouchDispatcher` (React Native's `JSTouchDispatcher`, ported) asks Rust's hit test (`on_hit_test_native_view`) and the view's touch mode; the gesture goes to that view until up or cancel, besides GPUI or instead of it, or until GPUI wins it |
 
 Frames that change no placement call nothing, so the view's own frames never wake GPUI.
 
 ## Limits
 
 - A plain `View` moves with the window's frame, not GPUI's: while it moves every frame the hole may lead by a frame
-  (`in_surface` hosting moves in step, at the cost of focus and the IME).
+  (`in_surface` hosting and, on API 34+, scroll groups move in step, at the cost of focus and the IME).
 - A `SurfaceControl` clipped by a content mask shows whole on API 29–32 (no crop before 33).
 - While a `View` has focus, keys reach it directly: GPUI's key bindings don't see them (Back excepted).
 - Accessibility: a `View` is read in place by TalkBack; a `SurfaceControl` or an `in_surface` View only through a
@@ -66,5 +73,5 @@ renderer moves to Vulkan (host `cargo test -p parallax-android`). Robolectric ([
 stacking, clip and accessibility-importance rows.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -121,8 +121,10 @@ final class ParallaxSurfaceView extends SurfaceView
 
   // Flutter's pointer data packet (AndroidTouchProcessor): `position` bytes of a direct buffer,
   // read before the call returns. Named after FlutterJNI.nativeDispatchPointerDataPacket.
-  static native void nativeDispatchPointerDataPacket(
-      int activity, ByteBuffer buffer, int position);
+  // `nativeView`: the handle of the native view that has these touches too and competes with GPUI
+  // for them, or -1. Returns whether GPUI has won one of them.
+  static native boolean nativeDispatchPointerDataPacket(
+      int activity, ByteBuffer buffer, int position, int nativeView);
 
   // ParallaxActivity.onCreate: a new Activity, with its own GPUI window; returns its id for every
   // later event. `platformPlugin`: the Activity's, which Rust keeps for the clipboard.
@@ -284,7 +286,11 @@ final class ParallaxSurfaceView extends SurfaceView
     nativeViews = new NativeViews(context, this);
     nativeViewTouches =
         new NativeViewTouchDispatcher(
-            (x, y) -> nativeHitTestNativeView(activity, x, y), nativeViews);
+            (x, y) -> nativeHitTestNativeView(activity, x, y),
+            nativeViews,
+            (event, nativeView) ->
+                touchProcessor.onTouchEvent(
+                    event, AndroidTouchProcessor.IDENTITY_TRANSFORM, nativeView));
     // No default focus highlight (API 26+): out of touch mode Android draws a translucent grey over
     // the focused view, which here is GPUI's whole frame (white read 224 of 255). GPUI draws its own
     // focus.
@@ -359,8 +365,8 @@ final class ParallaxSurfaceView extends SurfaceView
   public boolean onTouchEvent(MotionEvent event) {
     // As FlutterView.onTouchEvent: deliver moves as they arrive, not batched to vsync.
     requestUnbufferedDispatch(event);
-    // GPUI gets every touch unless a native view takes the gesture exclusively
-    // (TouchForwarding::Exclusive).
+    // GPUI gets every touch here but those that are a native view's: it competes for some of them in
+    // the dispatcher.
     if (nativeViewTouches.handleTouchEvent(event)) {
       return true;
     }

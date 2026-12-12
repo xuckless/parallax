@@ -71,14 +71,15 @@ public class NativeViewTouchDispatcherTest {
     NativeViews nativeViews = surfaceView.nativeViews;
     nativeViews.attach(HANDLE, view);
     nativeViews.forwardTouches(view, mode);
-    nativeViews.place(0, new int[] {HANDLE, 1, LEFT, TOP, 300, 200, -1, 0, 0, 300, 200});
+    nativeViews.place(0, new int[0], new int[] {HANDLE, 1, LEFT, TOP, 300, 200, -1, 0, 0, 300, 200, 0, 0, 0});
     nativeViews.underlay.measure(
         View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
         View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY));
     nativeViews.underlay.layout(0, 0, 1080, 2400);
     return new NativeViewTouchDispatcher(
         (x, y) -> x >= LEFT && x < LEFT + 300 && y >= TOP && y < TOP + 200 ? HANDLE : -1,
-        nativeViews);
+        nativeViews,
+        (event, nativeView) -> false);
   }
 
   @Test
