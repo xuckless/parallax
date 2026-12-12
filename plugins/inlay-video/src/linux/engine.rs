@@ -292,6 +292,8 @@ impl Engine {
         self.props = props;
         if mask & (bit::SOURCE | bit::HEADERS | bit::DRM) != 0 {
             (self.start, self.turn) = (None, Turn::None);
+            // Stopped first: its threads may still bring a picture.
+            self.pipeline = None;
             self.stage.clear();
             return self.load();
         }
