@@ -41,7 +41,7 @@ fn natives() -> [NativeMethod; 5] {
             send as *mut _,
         ),
         row("nativeClose", "(I)V", closed as *mut _),
-        row("nativeMounted", "(II)V", mounted as *mut _),
+        row("nativeMounted", "(III)V", mounted as *mut _),
     ]
 }
 
@@ -56,14 +56,14 @@ pub(super) struct Place {
 impl Place {
     pub(super) fn tell(&self, tell: Tell) {
         // `ParallaxNativeIslandView.TOLD_*`, with what each carries.
-        let (code, name, json) = match tell {
-            Tell::Waiting => (0, "", ""),
-            Tell::Mount => (1, "", ""),
-            Tell::Live => (2, "", ""),
-            Tell::Failed(why) => (3, "", why),
-            Tell::Message { name, json } => (4, name, json),
-            Tell::Draw => (5, "", ""),
-            Tell::Rest => (6, "", ""),
+        let (code, mount, name, json) = match tell {
+            Tell::Waiting => (0, 0, "", ""),
+            Tell::Mount(mount) => (1, mount, "", ""),
+            Tell::Live => (2, 0, "", ""),
+            Tell::Failed(why) => (3, 0, "", why),
+            Tell::Message { name, json } => (4, 0, name, json),
+            Tell::Draw => (5, 0, "", ""),
+            Tell::Rest => (6, 0, "", ""),
         };
         let told = self.vm.get_env().and_then(|mut env| {
             framed(&mut env, |env| {
@@ -71,9 +71,10 @@ impl Place {
                 env.call_method(
                     &self.view,
                     "told",
-                    "(ILjava/lang/String;Ljava/lang/String;)V",
+                    "(IILjava/lang/String;Ljava/lang/String;)V",
                     &[
                         JValue::Int(code),
+                        JValue::Int(mount),
                         JValue::Object(&name),
                         JValue::Object(&json),
                     ],
@@ -190,17 +191,20 @@ extern "system" fn closed(_: JNIEnv, _: JClass, island: jint) {
     }
 }
 
-/// The host made the view of the island's window: its surface, when it comes, opens it.
-extern "system" fn mounted(_: JNIEnv, _: JClass, island: jint, activity: jint) {
+/// The host made the view `mount` asked for: its surface, when it comes, opens the island's window.
+extern "system" fn mounted(_: JNIEnv, _: JClass, island: jint, activity: jint, mount: jint) {
     let Some(host) = Host::current() else {
         return;
     };
     let Some(island) = host.island(island) else {
         return;
     };
-    if let Some(place) = &*island.place.borrow() {
+    if island.is_mounted(mount)
+        && let Some(place) = &*island.place.borrow()
+    {
         place.activity.set(Some(activity));
     }
+    // A view of an older mount too, which is about to go: its surface would ask for the app's own window.
     let opened = embedded::open_window_with(activity, {
         let island = island.clone();
         move |cx| {
@@ -208,16 +212,18 @@ extern "system" fn mounted(_: JNIEnv, _: JClass, island: jint, activity: jint) {
             if host.app.get().is_none() {
                 host.launched(cx);
             }
-            host.open(&island, cx);
+            host.open(&island, mount, cx);
         }
     });
-    if let Err(error) = opened {
+    if let Err(error) = opened
+        && island.is_mounted(mount)
+    {
         island.broke(&error.to_string());
     }
 }
 
-pub(super) fn mount(_: &Host, island: &Rc<State>) {
-    island.tell(Tell::Mount);
+pub(super) fn mount(_: &Host, island: &Rc<State>, mount: i32) {
+    island.tell(Tell::Mount(mount));
 }
 
 /// The window is open, in the view that asked for it.

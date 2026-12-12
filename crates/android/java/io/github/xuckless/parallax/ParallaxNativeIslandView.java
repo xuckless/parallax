@@ -75,8 +75,8 @@ public final class ParallaxNativeIslandView extends FrameLayout {
 
   private static native void nativeClose(int island);
 
-  // The window's view is made: `activity` is its nativeActivityCreated id.
-  private static native void nativeMounted(int island, int activity);
+  // The window's view is made, as `mount` asked: `activity` is its nativeActivityCreated id.
+  private static native void nativeMounted(int island, int activity, int mount);
 
   // Defined by the app's `parallax::native_islands!`, and found by this name: binds the ones above.
   private static native void nativeIslands();
@@ -167,6 +167,7 @@ public final class ParallaxNativeIslandView extends FrameLayout {
   private IslandListener listener = new IslandListener() {};
   private PointerInput pointerInput = PointerInput.SHARED_WITH_PAGE;
   private View placeholder;
+  private DisplayState displayState = DisplayState.PLACEHOLDER;
 
   /** The page's insets as they last came, and what of them the island was told. */
   private WindowInsets insets;
@@ -182,7 +183,7 @@ public final class ParallaxNativeIslandView extends FrameLayout {
     host = ParallaxActivityHostFragment.of(activity);
     island = nativeOpen(this, name, argumentsJson);
     if (island == 0) {
-      handler.post(() -> listener.onDisplayStateChange(DisplayState.PLACEHOLDER_AFTER_FAILURE));
+      handler.post(() -> show(DisplayState.PLACEHOLDER_AFTER_FAILURE));
     }
     host.add(this);
   }
@@ -207,6 +208,7 @@ public final class ParallaxNativeIslandView extends FrameLayout {
     this.placeholder = placeholder;
     if (placeholder != null) {
       addView(placeholder);
+      hideBehindIsland();
     }
   }
 
@@ -239,28 +241,27 @@ public final class ParallaxNativeIslandView extends FrameLayout {
         "ParallaxNativeIslandView needs an Activity's context, not " + context);
   }
 
-  // Called by Rust over JNI, from inside GPUI's updates: acted on in a turn of its own.
-  void told(int code, String name, String json) {
-    handler.post(() -> act(code, name, json));
+  // Called by Rust over JNI, from inside GPUI's updates: acted on in a turn of its own. `mount` is
+  // TOLD_MOUNT's, which nativeMounted gives back.
+  void told(int code, int mount, String name, String json) {
+    handler.post(() -> act(code, mount, name, json));
   }
 
-  private void act(int code, String name, String json) {
+  private void act(int code, int mount, String name, String json) {
     switch (code) {
       case TOLD_MOUNT:
-        mount();
+        mount(mount);
         break;
       case TOLD_WAITING:
         unmount();
-        showPlaceholder(true);
-        listener.onDisplayStateChange(DisplayState.PLACEHOLDER);
+        show(DisplayState.PLACEHOLDER);
         break;
       case TOLD_LIVE:
-        showPlaceholder(false);
-        listener.onDisplayStateChange(DisplayState.ISLAND);
+        show(DisplayState.ISLAND);
         break;
       case TOLD_FAILED:
         Log.e(TAG, json);
-        listener.onDisplayStateChange(DisplayState.PLACEHOLDER_AFTER_FAILURE);
+        show(DisplayState.PLACEHOLDER_AFTER_FAILURE);
         break;
       case TOLD_MESSAGE:
         listener.onMessageFromIsland(name, json);
@@ -278,19 +279,26 @@ public final class ParallaxNativeIslandView extends FrameLayout {
     }
   }
 
-  private void showPlaceholder(boolean shown) {
+  private void show(DisplayState state) {
+    displayState = state;
+    hideBehindIsland();
+    listener.onDisplayStateChange(state);
+  }
+
+  /** The placeholder is over the island, so it goes while the island shows. */
+  private void hideBehindIsland() {
     if (placeholder != null) {
-      placeholder.setVisibility(shown ? VISIBLE : GONE);
+      placeholder.setVisibility(displayState == DisplayState.ISLAND ? GONE : VISIBLE);
     }
   }
 
-  private void mount() {
+  private void mount(int mount) {
     if (island == 0 || window != null) {
       return;
     }
     window = new Window();
     // Before its surface, which asks for the GPUI window.
-    nativeMounted(island, window.id);
+    nativeMounted(island, window.id, mount);
     window.follow(stage);
     window.event(ParallaxActivity.EVENT_FOCUS, hasWindowFocus() ? 1 : 0);
     // The app's native views sit under GPUI's, which takes every touch, as ParallaxActivity has them.

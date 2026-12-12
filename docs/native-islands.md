@@ -12,8 +12,7 @@ an HTML page. iOS and Android; [macOS not yet](native-islands-macos.md).
 
 ## In the Parallax app
 
-One table, in the app crate's `lib.rs` ([native_island.rs](../crates/parallax/src/native_island.rs)); the crate is a
-`cdylib`:
+One table, in the `lib.rs` of the app's `cdylib` ([native_island.rs](../crates/parallax/src/native_island.rs)):
 
 ```rust
 parallax::native_islands!({ "feed" => Feed::new, "counter" => Counter::new });
@@ -37,11 +36,9 @@ Plugins work inside an island, inlays included: their Swift, Java and Kotlin are
 ## In the host app
 
 ```swift
-ParallaxNativeIsland(
-  "counter", argumentsJSON: #"{"from": 3}"#, messageSender: sender,
-  onMessageFromIsland: { name, payloadJSON in … }
-) { ProgressView() }
-.frame(height: 160)
+ParallaxNativeIsland("counter", argumentsJSON: #"{"from": 3}"#, messageSender: sender,
+                     onMessageFromIsland: { name, payloadJSON in … }) { ProgressView() }
+  .frame(height: 160)
 ```
 
 The trailing view is the `placeholder`, shown until the island draws. `messageSender` is a
@@ -60,19 +57,20 @@ The trailing view is the `placeholder`, shown until the island draws. `messageSe
 
 ## Life
 
-[visibility_lifecycle.rs](../crates/parallax/src/visibility_lifecycle.rs) is the one table, shared with the
-[inlays](inlay.md); its rows are the web islands' `STEPS`. The host view reports where it is and what the page shows;
-Rust decides:
+One table ([visibility_lifecycle.rs](../crates/parallax/src/visibility_lifecycle.rs)), shared with the
+[inlays](inlay.md), with the web islands' rows. The host view reports where it is; Rust decides:
 
 | The island is | It has |
 |---|---|
 | within 120 px of the visible page | a window: it opens, behind its placeholder, which goes with its first frame |
 | out of sight | its window, at rest: no frames |
 | out of sight the longest, with more than 8 windows open | no window, its placeholder. The Rust view stays, so the window that opens on the way back shows what it showed |
+| closed by the app (`remove_window`) | its placeholder, until it is scrolled away and back |
 | gone from the page (SwiftUI or Compose dropped it, `closeIsland()`) | nothing: the Rust view is dropped too |
 
-A lazy list drops what scrolls far off. Keep what must survive in the page (pass it back as arguments), or use a
-plain `VStack` or `Column`.
+A Rust view moves into a new window when its island comes back. Parallax's widgets follow; what the app took from the
+old window itself (focus and window observers, a `Viewport3d`) it must take again. A lazy list drops what scrolls far
+off: keep what must survive in the page (pass it back as arguments), or use a plain `VStack` or `Column`.
 
 ## Example
 

@@ -14,7 +14,7 @@ impl Place {
     }
 }
 
-pub(super) fn mount(_: &Host, _: &Rc<State>) {}
+pub(super) fn mount(_: &Host, _: &Rc<State>, _: i32) {}
 
 pub(super) fn opened(_: &Rc<State>, _: AnyWindowHandle, _: &mut App) {}
 

@@ -24,8 +24,9 @@ use std::{
 };
 
 use gpui::{
-    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Entity, IntoElement,
-    Pixels, QuitMode, Render, Size, Subscription, Window, WindowBounds, WindowOptions,
+    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Empty, Entity,
+    IntoElement, Pixels, QuitMode, Render, Size, Subscription, Window, WindowBounds, WindowId,
+    WindowOptions,
 };
 
 use crate::{
@@ -133,9 +134,9 @@ enum Tell<'a> {
     /// Its window's view controller, to add to the host's.
     #[cfg(target_os = "ios")]
     Place(std::ptr::NonNull<std::ffi::c_void>),
-    /// It is to make its window's view.
+    /// It is to make its window's view, for this mount.
     #[cfg(target_os = "android")]
-    Mount,
+    Mount(i32),
     /// Its window's frames run, or stop.
     #[cfg(target_os = "android")]
     Draw,
@@ -161,9 +162,9 @@ struct State {
     unseen: Cell<Option<Instant>>,
     /// The host view's size, which its window opens at.
     size: Cell<Size<Pixels>>,
-    /// Which of its windows is the current one: a window opens over several turns, and its island may have closed it
-    /// or asked for another by then.
-    mount: Cell<u32>,
+    /// The number of its last mount, taken as the window is asked for ([`State::is_mounted`]).
+    mount: Cell<i32>,
+    /// The current mount's window, from its first build until Parallax closes it.
     window: Cell<Option<AnyWindowHandle>>,
     /// Built once; a closed window leaves it here for the next.
     view: RefCell<Option<AnyView>>,
@@ -173,6 +174,12 @@ struct State {
 }
 
 impl State {
+    /// Whether `mount` is the current one, and still wanted: a window opens over several turns, and its island may have
+    /// let it go or asked for another by then.
+    fn is_mounted(&self, mount: i32) -> bool {
+        self.mount.get() == mount && matches!(self.phase.get(), Phase::Warming | Phase::Live)
+    }
+
     fn tell(&self, tell: Tell) {
         if let Some(place) = &*self.place.borrow() {
             place.tell(tell);
@@ -232,7 +239,7 @@ impl Host {
     }
 
     /// Once GPUI runs, before any window: what [`run`](crate::run) and [`app`](crate::app) set up, then the app's own.
-    fn launched(&self, cx: &mut App) {
+    fn launched(self: &Rc<Self>, cx: &mut App) {
         // The host app's life is not ours to end, and an island's window closes as it scrolls away.
         cx.set_quit_mode(QuitMode::Explicit);
         crate::apply_platform_behaviour(cx);
@@ -242,6 +249,25 @@ impl Host {
             self.look.set(Look::App);
         }
         self.app.set(cx.to_async()).ok();
+        let host = Rc::downgrade(self);
+        cx.on_window_closed(move |_, id| {
+            if let Some(host) = host.upgrade() {
+                host.window_closed(id);
+            }
+        })
+        .detach();
+    }
+
+    /// The window `id` is gone. An island that still has it did not close it, the app did: its placeholder shows, and
+    /// the island's next way into the screen, or near it, makes another.
+    fn window_closed(&self, id: WindowId) {
+        let closed = self.islands.borrow().values().find_map(|island| {
+            let window = island.window.get()?;
+            (window.window_id() == id).then(|| island.clone())
+        });
+        if let Some(island) = closed {
+            self.send(&island, Event::Lost);
+        }
     }
 
     /// Runs `f` in the app on a later turn: the host app calls from inside its own layout, scrolling and events, some
@@ -353,8 +379,9 @@ impl Host {
             Action::None => {}
             Action::Mount => {
                 self.make_room(island);
-                island.mount.update(|mount| mount + 1);
-                os::mount(self, island);
+                let mount = island.mount.get().wrapping_add(1);
+                island.mount.set(mount);
+                os::mount(self, island, mount);
             }
             // An island has no pool: both close its window.
             Action::Release | Action::Discard => {
@@ -395,9 +422,12 @@ impl Host {
         }
     }
 
-    /// Opens `island`'s window. Its host view is placed (Android) or will be, once it has opened (Apple: [`os::opened`]).
-    fn open(&self, island: &Rc<State>, cx: &mut App) {
-        let mount = island.mount.get();
+    /// Opens the window `mount` asked for. Its host view is placed (Android) or will be, once it has opened (Apple:
+    /// [`os::opened`]).
+    fn open(&self, island: &Rc<State>, mount: i32, cx: &mut App) {
+        if !island.is_mounted(mount) {
+            return;
+        }
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds {
                 origin: Default::default(),
@@ -416,13 +446,9 @@ impl Host {
         cx.spawn(async move |cx| {
             let opened = opening.await;
             cx.update(|cx| {
-                let current = island.mount.get() == mount
-                    && matches!(island.phase.get(), Phase::Warming | Phase::Live);
+                let current = island.is_mounted(mount);
                 match opened {
-                    Ok(window) if current => {
-                        island.window.set(Some(window.into()));
-                        os::opened(&island, window.into(), cx);
-                    }
+                    Ok(window) if current => os::opened(&island, window.into(), cx),
                     // It closed while its window opened.
                     Ok(window) => close(window.into(), cx),
                     Err(error) if current => {
@@ -455,13 +481,17 @@ fn close(window: AnyWindowHandle, cx: &mut App) {
 
 /// What an island's window holds: its view, and the neutral look's hold on the OS's light or dark setting.
 struct Shell {
-    view: AnyView,
+    /// `None` in a window that is about to close: its island let it go while it opened.
+    view: Option<AnyView>,
     _appearance: Option<Subscription>,
 }
 
 impl Render for Shell {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        self.view.clone()
+        match &self.view {
+            Some(view) => view.clone().into_any_element(),
+            None => Empty.into_any_element(),
+        }
     }
 }
 
@@ -469,7 +499,7 @@ impl Render for Shell {
 fn fill(
     island: &Rc<State>,
     look: Look,
-    mount: u32,
+    mount: i32,
     window: &mut Window,
     cx: &mut App,
 ) -> Entity<widgets::Root> {
@@ -485,17 +515,20 @@ fn fill(
             None
         }
     };
-    let kept = island.view.borrow().clone();
-    let view = kept.unwrap_or_else(|| {
-        let view = (island.row.build)(NativeIsland(island.clone()), window, cx);
-        island.view.replace(Some(view.clone()));
-        view
+    let view = island.is_mounted(mount).then(|| {
+        island.window.set(Some(window.window_handle()));
+        let kept = island.view.borrow().clone();
+        kept.unwrap_or_else(|| {
+            let view = (island.row.build)(NativeIsland(island.clone()), window, cx);
+            island.view.replace(Some(view.clone()));
+            view
+        })
     });
     // A frame's callbacks run as it starts: by the second, the first is on screen.
     let drawn = {
         let island = island.clone();
         move |_: &mut Window, _: &mut App| {
-            if island.mount.get() == mount
+            if island.is_mounted(mount)
                 && let Some(host) = island.host.upgrade()
             {
                 host.send(&island, Event::Drawn);

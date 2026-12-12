@@ -154,11 +154,11 @@ extern "C" fn closed(island: i32) {
     }
 }
 
-pub(super) fn mount(host: &Host, island: &Rc<State>) {
+pub(super) fn mount(host: &Host, island: &Rc<State>, mount: i32) {
     let island = island.clone();
     host.later(move |cx| {
         if let Some(host) = island.host.upgrade() {
-            host.open(&island, cx);
+            host.open(&island, mount, cx);
         }
     });
 }
