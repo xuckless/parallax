@@ -685,20 +685,17 @@ impl Room {
                             palette.ground,
                             Switch::new(self.muted).tint(palette.accent),
                         )
-                        .on_changed({
-                            let room = cx.entity();
-                            move |muted, window, cx| {
-                                room.update(cx, |room, cx| {
-                                    room.muted = muted;
-                                    cx.notify();
-                                });
+                        .on_changed(cx.processor(
+                            |room, muted, window, cx| {
+                                room.muted = muted;
+                                cx.notify();
                                 state::toast(
                                     if muted { "Room muted" } else { "Sound on" },
                                     window,
                                     cx,
                                 );
-                            }
-                        }),
+                            },
+                        )),
                     ),
             )
             .into_any_element()
@@ -962,16 +959,11 @@ impl Render for Room {
                                             .max(100.)
                                             .tint(palette.accent),
                                     )
-                                    .on_changed({
-                                        let room = cx.entity();
-                                        move |volume, _, cx| {
-                                            room.update(cx, |room, cx| {
-                                                room.volume = volume;
-                                                room.muted = false;
-                                                cx.notify();
-                                            });
-                                        }
-                                    })
+                                    .on_changed(cx.processor(|room, volume, _, cx| {
+                                        room.volume = volume;
+                                        room.muted = false;
+                                        cx.notify();
+                                    }))
                                     .w_full(),
                                 ),
                             ),

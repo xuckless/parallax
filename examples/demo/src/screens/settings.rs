@@ -289,20 +289,12 @@ impl Settings {
                 .step(0.05)
                 .tint(palette.accent),
         )
-        .on_changed({
-            let page = cx.entity();
-            move |scale, _, cx| page.update(cx, |page, _| page.sizing = Some(scale))
-        })
-        .on_released({
-            let page = cx.entity();
-            move |scale, window, cx| {
-                page.update(cx, |page, cx| {
-                    page.sizing = None;
-                    page.app
-                        .update(cx, |app, cx| app.set_text_scale(scale as f32, window, cx));
-                })
-            }
-        });
+        .on_changed(cx.processor(|page, scale, _, _| page.sizing = Some(scale)))
+        .on_released(cx.processor(|page, scale, window, cx| {
+            page.sizing = None;
+            page.app
+                .update(cx, |app, cx| app.set_text_scale(scale as f32, window, cx));
+        }));
         let mode_at = APPEARANCES
             .iter()
             .position(|(mode, _, _)| *mode == choice.mode);

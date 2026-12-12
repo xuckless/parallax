@@ -942,22 +942,19 @@ impl Money {
                             palette.ground,
                             Switch::new(frozen).tint(palette.accent),
                         )
-                        .on_changed({
-                            let money = cx.entity();
-                            move |on, window, cx| {
-                                money.update(cx, |money, cx| {
-                                    if let Some(slot) = money.frozen.get_mut(i) {
-                                        *slot = on;
-                                    }
-                                    cx.notify();
-                                });
+                        .on_changed(cx.processor(
+                            move |money, on, window, cx| {
+                                if let Some(slot) = money.frozen.get_mut(i) {
+                                    *slot = on;
+                                }
+                                cx.notify();
                                 state::toast(
                                     if on { "Card frozen" } else { "Card unfrozen" },
                                     window,
                                     cx,
                                 );
-                            }
-                        }),
+                            },
+                        )),
                     )
                     .into_any_element()
             })
