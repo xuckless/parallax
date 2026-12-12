@@ -44,7 +44,7 @@ topmost, so UIKit gives the touch to the view beneath. Its container (patch
 touch interceptor) has a recognizer that gives GPUI the same touch. Once GPUI wins, it recognizes: UIKit cancels the
 view's touch, and the recognizers inside the view are reset. Unlike Flutter's, nothing delays the view's touches. The
 back swipe's recognizer is on the host view, so it starts over native views too; a trackpad's scroll over a view stays
-GPUI's unless the view claims an axis.
+GPUI's unless the view keeps an axis or has a scroller with room.
 
 **Rotation on iOS** (`rotation.rs`). UIKit lays the root view out inside its rotation animation. The host takes the
 new size at once (only its centre follows the turn) and GPUI draws the new size in that same transaction, so GPUI's

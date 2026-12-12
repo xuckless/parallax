@@ -8,7 +8,8 @@ kind = "switch"                  # unique in an app; names everything below
 doc = "An on/off switch."
 new = ["on"]                     # props the Rust constructor takes, in order
 input = "os"                     # "os": touches inside the shape are the view's; "app": all pointer input is the app's, everywhere
-claims = ["horizontal"]          # drag axes the view keeps from scroll views around it
+claims = ["horizontal"]          # drag axes the view keeps from scroll views around it, at its edge too (a map both); without
+                                 # them it has what its content can still follow (a web page, a PDF)
 layer = "under"                  # or "over"
 intrinsic = true                 # the OS view sizes it
 pool = 12                        # views made ahead; or `asleep = 8`: kept with their state, at most 8
