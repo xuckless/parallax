@@ -12,7 +12,7 @@ use parallax::gpui::{
     Refineable, SharedString, Size, Style, StyleRefinement, Styled, Window, WindowId, div, px,
     size, transparent_black,
 };
-use parallax::widgets::Root;
+use parallax::widgets::{ActiveTheme as _, Root, Theme};
 
 use crate::Error;
 use crate::engine::{Engine, Evict, Measured, OsView};
@@ -370,6 +370,12 @@ impl<K: Kind> Inlay<K> {
             view.background = background;
             engine.batch.borrow_mut().background(view.id, background);
             view.view.set_background(background, cx);
+        }
+        // The app's theme, not the OS's setting: a dark app on a light phone has dark controls.
+        let appearance = Theme::try_global(cx).ok().map(|_| cx.theme().appearance);
+        if let Some(appearance) = appearance.filter(|_| view.appearance != appearance) {
+            view.appearance = Some(appearance);
+            engine.batch.borrow_mut().appearance(view.id, appearance);
         }
         if let Some(label) = &self.label {
             view.view.set_accessibility_label(label.clone());
