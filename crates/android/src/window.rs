@@ -177,10 +177,7 @@ impl PlatformWindow for AndroidWindow {
     }
 
     fn visibility(&self) -> WindowVisibility {
-        self.shell
-            .lifecycle
-            .borrow()
-            .visibility(self.window.activity)
+        self.shell.visibility(&self.window)
     }
 
     fn is_hovered(&self) -> bool {

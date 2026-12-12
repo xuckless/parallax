@@ -1,5 +1,5 @@
 //! GPUI's prompt, `open_url` and file prompts on Android: the Rust end of Java's `DialogModule` (React Native's),
-//! `UrlLauncher` (Flutter's) and `FilePicker` (Tauri's and Expo's), which each `ParallaxActivity` holds. Answers come
+//! `UrlLauncher` (Flutter's) and `FilePicker` (Tauri's and Expo's), which each `ParallaxHost` holds. Answers come
 //! back later, on their own looper turns, through `nativeDialogResult` / `nativePathsResult` with the token the request
 //! was opened under (docs/android-dialogs.md).
 
@@ -59,21 +59,20 @@ impl Requests {
     }
 }
 
-/// Runs `f` on the `ParallaxActivity` field `field` (of JNI type `class`) of `window`'s Activity. A Java exception
-/// becomes an error and is cleared.
+/// Runs `f` on the field `field` (of JNI type `class`) of `window`'s `ParallaxHost` (both its kinds have the same). A
+/// Java exception becomes an error and is cleared.
 fn call_module<T>(
     window: &ActivityWindow,
     field: &str,
     class: &str,
     f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>,
 ) -> Result<T, Error> {
-    crate::native_view::with_activity_of(window, |env, activity| {
+    window.native_views.with_parallax_host(|env, host| {
         framed(env, |env| {
-            let module = env.get_field(activity, field, class)?.l()?;
+            let module = env.get_field(host, field, class)?.l()?;
             f(env, &module)
         })
-    })?
-    .map_err(Error::Jni)
+    })
 }
 
 /// `PlatformWindow::prompt`: an alert on `window`'s Activity. `None` (GPUI draws its own) for no answers or when Java

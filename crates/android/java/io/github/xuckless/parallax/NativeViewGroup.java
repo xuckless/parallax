@@ -11,6 +11,7 @@ import android.graphics.Region;
 import android.view.AttachedSurfaceControl;
 import android.view.SurfaceControl;
 import android.view.SurfaceControlViewHost;
+import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
 
@@ -116,7 +117,7 @@ final class NativeViewGroup {
     /** The margin on each side, as a part of the viewport: more scrolls longer between redraws, and holds more memory. */
     private static final float MARGIN = 0.25f;
 
-    private final ParallaxSurfaceView surfaceView;
+    private final SurfaceView surfaceView;
     private final SurfaceControlViewHost host;
 
     /** The content: its origin is the content's, its crop the viewport. Moves with GPUI's buffer. */
@@ -128,7 +129,7 @@ final class NativeViewGroup {
     /** The part of the content `drawn` holds. */
     private final Rect held = new Rect();
 
-    InSurface(ParallaxSurfaceView surfaceView, NativeViewSlots slots) {
+    InSurface(SurfaceView surfaceView, NativeViewSlots slots) {
       super(slots);
       this.surfaceView = surfaceView;
       slots.addOnAttachStateChangeListener(

@@ -7,6 +7,7 @@
 // (docs/android-a11y.md#native-views). How it fits together: docs/native-view-android.md.
 package io.github.xuckless.parallax;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.PixelFormat;
@@ -21,13 +22,15 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceControl;
 import android.view.SurfaceControlViewHost;
+import android.view.SurfaceView;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityManager;
 import java.util.ArrayList;
 
 /**
- * The app's native views of one Activity, shown below GPUI's {@link ParallaxSurfaceView} through
+ * The app's native views of one Activity, shown below GPUI's view through
  * the holes GPUI cuts (parallax-android, crates/android/src/native_view.rs, decides where; this
  * class only acts). Main thread only.
  *
@@ -159,7 +162,8 @@ final class NativeViews {
         return;
       }
       if (Build.VERSION.SDK_INT >= 34) {
-        surfaceView.applyTransactionToFrame(withFrame);
+        // Only what is placed on GPUI's surface asks for this transaction.
+        surface.applyTransactionToFrame(withFrame);
       } else {
         withFrame.apply();
       }
@@ -295,7 +299,7 @@ final class NativeViews {
 
     /** Under GPUI's buffer (a negative layer among its surface's children), hidden. */
     private SurfaceControl.Transaction reparented(SurfaceControl.Transaction transaction) {
-      SurfaceControl parent = surfaceView.getSurfaceControl();
+      SurfaceControl parent = surface.getSurfaceControl();
       if (parent == null || !parent.isValid() || !control.isValid()) {
         return transaction;
       }
@@ -329,7 +333,7 @@ final class NativeViews {
       this.source = source;
       host =
           new SurfaceControlViewHost(
-              context(), surfaceView.getDisplay(), surfaceView.getHostToken());
+              context(), surface.getDisplay(), surface.getHostToken());
       // A size before the first placement: setView lays the view out at once.
       host.setView(view, 1, 1);
       control =
@@ -380,7 +384,11 @@ final class NativeViews {
   /** The views' parent, the Activity's content view's first child: under GPUI's surface view. */
   final NativeViewSlots underlay;
 
-  private final ParallaxSurfaceView surfaceView;
+  /** GPUI's view. */
+  private final View view;
+
+  /** {@link #view} with a surface of its own; null when GPUI draws into a texture of the window. */
+  private final SurfaceView surface;
 
   /** Attached views by the handle Rust gave them. */
   private final SparseArray<Hosted> views = new SparseArray<>();
@@ -409,8 +417,9 @@ final class NativeViews {
    */
   static final String READY = "io.github.xuckless.parallax.NATIVE_VIEWS";
 
-  NativeViews(Context context, ParallaxSurfaceView surfaceView) {
-    this.surfaceView = surfaceView;
+  NativeViews(Context context, View view, SurfaceView surface) {
+    this.view = view;
+    this.surface = surface;
     ready = declaresReady(context);
     underlay =
         new NativeViewSlots(context, this::viewTookDrag) {
@@ -420,7 +429,7 @@ final class NativeViews {
           @Override
           public boolean dispatchKeyEvent(KeyEvent event) {
             if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-              return surfaceView.dispatchKeyEvent(event);
+              return view.dispatchKeyEvent(event);
             }
             return super.dispatchKeyEvent(event);
           }
@@ -438,12 +447,12 @@ final class NativeViews {
     underlay.addOnAttachStateChangeListener(
         new View.OnAttachStateChangeListener() {
           @Override
-          public void onViewAttachedToWindow(View view) {
+          public void onViewAttachedToWindow(View underlay) {
             accessibility.addAccessibilityStateChangeListener(rehost);
           }
 
           @Override
-          public void onViewDetachedFromWindow(View view) {
+          public void onViewDetachedFromWindow(View underlay) {
             accessibility.removeAccessibilityStateChangeListener(rehost);
           }
         });
@@ -464,41 +473,55 @@ final class NativeViews {
     }
   }
 
+  /** Whether a surface can be placed under GPUI's own (SurfacePackage.getSurfaceControl, API 34). */
+  private boolean hostsSurfaces() {
+    return Build.VERSION.SDK_INT >= 34
+        && surface != null
+        && surface.getDisplay() != null
+        && surface.getHostToken() != null;
+  }
+
+  /**
+   * What shows this Activity's dialogs, links and file prompts; Rust reads its modules
+   * (crates/android/src/services.rs).
+   */
+  ParallaxHost host() {
+    return ParallaxHost.of((Activity) context());
+  }
+
   /** The Activity: the app builds its views with it (parallax_android::with_activity). */
   Context context() {
-    return surfaceView.getContext();
+    return view.getContext();
   }
 
   /**
    * Adds the app's view, hidden until {@link #place} shows it. Returns false for an object no
    * {@link Hosted} takes. Rows in order: the first whose type and API level match hosts it.
    */
-  boolean attach(int handle, Object view) {
+  boolean attach(int handle, Object source) {
     Hosted hosted;
-    if (view instanceof InSurface
-        && ((InSurface) view).view != null
-        && ((InSurface) view).view.getParent() == null
-        && Build.VERSION.SDK_INT >= 34
-        && surfaceView.getDisplay() != null
-        && surfaceView.getHostToken() != null) {
-      hosted = new PackageHosted(view, ((InSurface) view).view);
-    } else if (view instanceof InSurface
-        && ((InSurface) view).view != null
-        && ((InSurface) view).view.getParent() == null) {
-      Log.w(TAG, "InSurface needs API 34 and an attached view: hosted as an ordinary View");
-      hosted = new ViewHosted(view, ((InSurface) view).view);
-    } else if (view instanceof View && ((View) view).getParent() == null) {
-      hosted = new ViewHosted(view, (View) view);
-    } else if (Build.VERSION.SDK_INT >= 29 && view instanceof SurfaceControl) {
-      hosted = new ControlHosted(view, (SurfaceControl) view, /* sizesBuffer= */ true);
+    if (source instanceof InSurface
+        && ((InSurface) source).view != null
+        && ((InSurface) source).view.getParent() == null
+        && hostsSurfaces()) {
+      hosted = new PackageHosted(source, ((InSurface) source).view);
+    } else if (source instanceof InSurface
+        && ((InSurface) source).view != null
+        && ((InSurface) source).view.getParent() == null) {
+      Log.w(TAG, "InSurface needs API 34 and GPUI's own surface: hosted as an ordinary View");
+      hosted = new ViewHosted(source, ((InSurface) source).view);
+    } else if (source instanceof View && ((View) source).getParent() == null) {
+      hosted = new ViewHosted(source, (View) source);
+    } else if (Build.VERSION.SDK_INT >= 29 && source instanceof SurfaceControl && surface != null) {
+      hosted = new ControlHosted(source, (SurfaceControl) source, /* sizesBuffer= */ true);
     } else {
-      Log.e(TAG, "not a native view: " + view);
+      Log.e(TAG, "not a native view here: " + source);
       return false;
     }
     views.put(handle, hosted);
     // Not now: a surface format change recreates GPUI's surface, whose callbacks reach GPUI, which
     // is mid-update here (NativeView::new).
-    surfaceView.post(this::followViews);
+    view.post(this::followViews);
     return true;
   }
 
@@ -512,7 +535,7 @@ final class NativeViews {
       hosted.detach();
     }
     dropEmptyGroups();
-    surfaceView.post(this::followViews);
+    view.post(this::followViews);
   }
 
   /**
@@ -585,13 +608,10 @@ final class NativeViews {
     if (group.container == null) {
       NativeViewSlots slots = new NativeViewSlots(context(), this::viewTookDrag);
       boolean inSurface =
-          Build.VERSION.SDK_INT >= 34
-              && surfaceView.getDisplay() != null
-              && surfaceView.getHostToken() != null
-              && !context().getSystemService(AccessibilityManager.class).isEnabled();
+          hostsSurfaces() && !context().getSystemService(AccessibilityManager.class).isEnabled();
       group.container =
           inSurface
-              ? new NativeViewGroup.InSurface(surfaceView, slots)
+              ? new NativeViewGroup.InSurface(surface, slots)
               : new NativeViewGroup.InWindow(underlay, slots);
     }
     return group.container;
@@ -716,7 +736,7 @@ final class NativeViews {
     View target = hosted == null ? null : hosted.view();
     if (target == null) {
       underlay.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-      surfaceView.requestFocus();
+      view.requestFocus();
     } else {
       underlay.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
       target.requestFocus();
@@ -771,10 +791,15 @@ final class NativeViews {
       return;
     }
     translucent = wanted;
+    if (surface == null) {
+      // In the window's own drawing order already, over the underlay.
+      ((TextureView) view).setOpaque(!wanted);
+      return;
+    }
     // The layer first, so the surface the format change recreates is made at it (API 28-29 read it
     // only then).
-    surfaceView.setZOrderOnTop(wanted);
-    surfaceView.getHolder().setFormat(wanted ? PixelFormat.TRANSLUCENT : PixelFormat.RGB_565);
+    surface.setZOrderOnTop(wanted);
+    surface.getHolder().setFormat(wanted ? PixelFormat.TRANSLUCENT : PixelFormat.RGB_565);
     Log.i(TAG, "GPUI's surface is " + (wanted ? "translucent, above the window" : "opaque"));
   }
 }

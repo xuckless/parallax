@@ -37,7 +37,11 @@ use crate::{
 #[path = "island/apple.rs"]
 #[doc(hidden)]
 pub mod os;
-#[cfg(not(target_os = "ios"))]
+#[cfg(target_os = "android")]
+#[path = "island/android.rs"]
+#[doc(hidden)]
+pub mod os;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[path = "island/none.rs"]
 mod os;
 
@@ -122,6 +126,14 @@ enum Tell<'a> {
     /// Its window's view controller, to add to the host's.
     #[cfg(target_os = "ios")]
     Place(std::ptr::NonNull<std::ffi::c_void>),
+    /// It is to make its window's view.
+    #[cfg(target_os = "android")]
+    Mount,
+    /// Its window's frames run, or stop.
+    #[cfg(target_os = "android")]
+    Draw,
+    #[cfg(target_os = "android")]
+    Rest,
     /// Its first frame is on screen: the poster goes.
     Live,
     Failed(&'a str),
@@ -186,6 +198,8 @@ enum Look {
 thread_local! {
     /// Why a thread-local: the host app reaches Parallax through C functions and static JNI methods that carry an
     /// island's id and nothing of Rust's. Set once, by the entry point the app's table expands to.
+    // Clippy flags even the `const` form here (a false positive on this toolchain).
+    #[allow(clippy::missing_const_for_thread_local)]
     static HOST: OnceCell<Rc<Host>> = const { OnceCell::new() };
 }
 
@@ -341,7 +355,10 @@ impl Host {
                 os::unmount(self, island);
                 island.tell(Tell::Waiting);
             }
-            Action::Unveil => island.tell(Tell::Live),
+            Action::Unveil => {
+                island.tell(Tell::Live);
+                os::show(self, island);
+            }
         }
     }
 
@@ -535,7 +552,23 @@ macro_rules! __island_entry {
     };
 }
 
-#[cfg(not(target_os = "ios"))]
+/// `ParallaxView`'s `nativeIslands`, which Java finds by this name (docs/native-islands-android.md).
+#[cfg(target_os = "android")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __island_entry {
+    ($launch:expr, $rows:expr) => {
+        #[unsafe(no_mangle)]
+        pub extern "system" fn Java_io_github_xuckless_parallax_ParallaxView_nativeIslands(
+            env: $crate::android::jni::JNIEnv,
+            view: $crate::android::jni::objects::JClass,
+        ) {
+            $crate::island::os::bind(env, view, $rows, $launch)
+        }
+    };
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __island_entry {

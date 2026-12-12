@@ -94,6 +94,25 @@ impl NativeViews {
         }
     }
 
+    /// Runs `f` on the Activity's `ParallaxHost`: itself, or what `ParallaxView` added to someone else's.
+    pub(crate) fn with_parallax_host<R>(
+        &self,
+        f: impl FnOnce(&mut JNIEnv, &JObject) -> Result<R, jni::errors::Error>,
+    ) -> Result<R, Error> {
+        let native_views = self.host.get().ok_or(Error::NoActivityForWindow)?;
+        with_env(|env| {
+            let host = env
+                .call_method(
+                    native_views.as_obj(),
+                    "host",
+                    "()Lio/github/xuckless/parallax/ParallaxHost;",
+                    &[],
+                )?
+                .l()?;
+            f(env, &host)
+        })
+    }
+
     /// `PlatformWindow::attach_native_view`: hands the app's object to Java, hidden until a frame places it.
     ///
     /// # Safety

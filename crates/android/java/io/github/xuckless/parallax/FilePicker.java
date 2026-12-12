@@ -48,7 +48,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** GPUI's file prompts through the storage access framework, for one {@link ParallaxActivity}. */
+/** GPUI's file prompts through the storage access framework, for one {@link ParallaxHost}. */
 final class FilePicker
     implements ParallaxActivity.ActivityResultListener, ParallaxActivity.OnDestroyListener {
   private static final String TAG = "parallax";
@@ -68,6 +68,7 @@ final class FilePicker
     }
   }
 
+  private final ParallaxHost host;
   private final Activity activity;
   private Pending pending;
 
@@ -77,10 +78,11 @@ final class FilePicker
    */
   final Map<String, WriteBack> saves = new HashMap<>();
 
-  FilePicker(ParallaxActivity activity) {
-    this.activity = activity;
-    activity.addActivityResultListener(this);
-    activity.addOnDestroyListener(this);
+  FilePicker(ParallaxHost host) {
+    this.host = host;
+    activity = host.getActivity();
+    host.addActivityResultListener(this);
+    host.addOnDestroyListener(this);
   }
 
   /** ACTION_OPEN_DOCUMENT; {@code false} while another prompt is open. */
@@ -127,7 +129,7 @@ final class FilePicker
   // Wear, kiosk builds) throws ActivityNotFoundException, which reaches Rust as the call's error
   // and answers the prompt there, and must not leave every later prompt busy.
   private boolean start(int token, Intent intent, int requestCode) {
-    activity.startActivityForResult(intent, requestCode);
+    host.startActivityForResult(intent, requestCode);
     pending = new Pending(token, requestCode);
     return true;
   }
