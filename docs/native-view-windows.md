@@ -3,7 +3,7 @@
 Patch [0057](../patches/0057-windows-native-view-tree.patch) shows an app's own content under GPUI's window through
 DirectComposition, which GPUI already presents with. No child window (no airspace: GPUI's `HWND` keeps all input), no
 copy of the app's frames, and the app's presents reach the screen with no GPUI frame. Input goes to the view's element
-([0049](../patches/0049-native-view-input-occlusion.patch), `NativeViewInput::Window`). Gate: [native-view-gate.md](native-view-gate.md).
+([0049](../patches/0049-native-view-input-occlusion.patch), `NativeViewInputSupport::ForwardedByApp`). Gate: [native-view-gate.md](native-view-gate.md).
 A WebView2 page is a NativeView too (patch 0071): [native-view-webview2.md](native-view-webview2.md).
 
 ## How an app uses it

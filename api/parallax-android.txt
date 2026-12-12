@@ -24,7 +24,6 @@ pub parallax_android::Error::NoFontList(&'static [&'static str])
 pub parallax_android::Error::NoLooper
 pub parallax_android::Error::NoSurface
 pub parallax_android::Error::NoSystemFont
-pub parallax_android::Error::NotANativeView
 pub parallax_android::Error::NotLoaded
 pub parallax_android::Error::NotYet(&'static str)
 pub parallax_android::Error::Os(&'static str, core::io::error::Error)
@@ -41,21 +40,7 @@ impl core::fmt::Debug for parallax_android::Error
 pub fn parallax_android::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for parallax_android::Error
 pub fn parallax_android::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub enum parallax_android::TouchForwarding
-pub parallax_android::TouchForwarding::Exclusive = 2
-pub parallax_android::TouchForwarding::Off = 0
-pub parallax_android::TouchForwarding::On = 1
-impl core::clone::Clone for parallax_android::TouchForwarding
-pub fn parallax_android::TouchForwarding::clone(&self) -> Self
-impl core::cmp::Eq for parallax_android::TouchForwarding
-impl core::cmp::PartialEq for parallax_android::TouchForwarding
-pub fn parallax_android::TouchForwarding::eq(&self, &Self) -> bool
-impl core::fmt::Debug for parallax_android::TouchForwarding
-pub fn parallax_android::TouchForwarding::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for parallax_android::TouchForwarding
-impl core::marker::StructuralPartialEq for parallax_android::TouchForwarding
 pub fn parallax_android::commit_saved_file(&gpui::window::Window, &std::path::Path) -> core::result::Result<(), parallax_android::Error>
-pub fn parallax_android::forward_touches(&gpui::window::Window, &jni::wrapper::objects::jobject::JObject<'_>, parallax_android::TouchForwarding) -> core::result::Result<(), parallax_android::Error>
 pub fn parallax_android::gpu_backends() -> [wgpu_types::backend::Backends; 2]
 pub fn parallax_android::in_surface<'local>(&mut jni::wrapper::jnienv::JNIEnv<'local>, &jni::wrapper::objects::jobject::JObject<'_>) -> core::result::Result<jni::wrapper::objects::jobject::JObject<'local>, parallax_android::Error>
 pub fn parallax_android::launch_args() -> core::result::Result<alloc::vec::Vec<alloc::string::String>, parallax_android::Error>

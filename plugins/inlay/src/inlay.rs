@@ -614,7 +614,7 @@ impl<K: InlayViewKind> Element for Inlay<K> {
             (Shown::Os(_), Some(content)) => match K::VIEW_SPEC.off_screen_policy {
                 OffScreenPolicy::ReturnToPool { .. } => content.paint(window, cx),
                 OffScreenPolicy::KeepState { .. } => {
-                    window.with_native_view_group(None, |window| content.paint(window, cx))
+                    window.with_native_view_scroll_group(None, |window| content.paint(window, cx))
                 }
             },
             (Shown::Os(_), None) => {}

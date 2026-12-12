@@ -45,9 +45,7 @@ final class NativeViewTouchDispatcher {
   private enum Gesture {
     /** GPUI's: none is under way, it started on no view that takes touches, or GPUI won it. */
     GPUI,
-    /** The view's and GPUI's, each on its own (TOUCHES_ON). */
-    BOTH,
-    /** The view's, while GPUI competes for it (TOUCHES_VIEW). */
+    /** The view's, while GPUI competes for it (TOUCHES_SHARED_WITH_PAGE). */
     SHARED,
     /** The view's: it asked to keep a SHARED one, and GPUI has yet to hear so. */
     HELD,
@@ -90,7 +88,6 @@ final class NativeViewTouchDispatcher {
     if (gesture == Gesture.GPUI) {
       return false;
     }
-    boolean toGpui = gesture == Gesture.BOTH;
     switch (action) {
       case MotionEvent.ACTION_DOWN:
       case MotionEvent.ACTION_MOVE:
@@ -109,19 +106,17 @@ final class NativeViewTouchDispatcher {
       default:
         Log.w(TAG, "Warning : touch event was ignored. Action=" + action + " Target=" + targetTag);
     }
-    return !toGpui;
+    return true;
   }
 
   private static Gesture started(int mode, MotionEvent ev) {
     switch (mode) {
-      case NativeViews.TOUCHES_OFF:
+      case NativeViews.TOUCHES_PAGE_ONLY:
         return Gesture.GPUI;
-      case NativeViews.TOUCHES_ON:
-        return Gesture.BOTH;
-      case NativeViews.TOUCHES_EXCLUSIVE:
+      case NativeViews.TOUCHES_VIEW_ONLY:
         return Gesture.VIEW;
       default:
-        // TOUCHES_VIEW and its claims. GPUI competes for touches; a mouse would click behind the view.
+        // TOUCHES_SHARED_WITH_PAGE and what it keeps. GPUI competes for touches; a mouse would click behind the view.
         return ev.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE ? Gesture.VIEW : Gesture.SHARED;
     }
   }
@@ -147,7 +142,6 @@ final class NativeViewTouchDispatcher {
         cancel.recycle();
         break;
       case GPUI:
-      case BOTH:
       case VIEW:
         break;
     }
@@ -160,8 +154,8 @@ final class NativeViewTouchDispatcher {
   }
 
   /**
-   * A wheel turn over a native view goes where a touch there would: to it as well, to it alone, or
-   * (TOUCHES_VIEW) to it alone along an axis it claims. Returns whether it is the view's alone.
+   * A wheel turn over a native view goes where a touch there would: to it alone, or (TOUCHES_SHARED_WITH_PAGE)
+   * to it along an axis it keeps, and else to GPUI. Returns whether it is the view's.
    */
   boolean handleGenericMotionEvent(MotionEvent ev) {
     if (ev.getActionMasked() != MotionEvent.ACTION_SCROLL) {
@@ -171,13 +165,13 @@ final class NativeViewTouchDispatcher {
     int mode = nativeViews.touches(hit);
     int axis =
         ev.getAxisValue(MotionEvent.AXIS_VSCROLL) != 0
-            ? NativeViews.CLAIMS_VERTICAL
-            : NativeViews.CLAIMS_HORIZONTAL;
-    boolean unclaimed = mode >= NativeViews.TOUCHES_VIEW && (mode & axis) == 0;
-    if (mode == NativeViews.TOUCHES_OFF || unclaimed) {
+            ? NativeViews.KEEPS_VERTICAL_DRAGS
+            : NativeViews.KEEPS_HORIZONTAL_DRAGS;
+    boolean left = mode >= NativeViews.TOUCHES_SHARED_WITH_PAGE && (mode & axis) == 0;
+    if (mode == NativeViews.TOUCHES_PAGE_ONLY || left) {
       return false;
     }
     nativeViews.dispatchGenericMotionEvent(hit, ev);
-    return mode != NativeViews.TOUCHES_ON;
+    return true;
   }
 }

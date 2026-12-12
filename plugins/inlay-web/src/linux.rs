@@ -347,12 +347,17 @@ impl InlayImplementedInRust for View {
         self.shown.screen_proximity_changed(proximity);
         // A hidden page stops painting and its timers slow down.
         self.look(|look| look.visible = proximity == ScreenProximity::Visible);
+        // Out of sight, the view before this one has the page; back, this one takes it again.
+        self.ask(match proximity {
+            ScreenProximity::Far => Ask::Leave(self.screen.clone()),
+            ScreenProximity::Near | ScreenProximity::Visible => {
+                Ask::Show(self.screen.clone(), self.look.get())
+            }
+        });
     }
 
     fn reset_for_next_inlay(&self) {
         self.shown.reset_for_next_inlay();
-        // The next inlay may show the same session, whose props it then doesn't hear.
-        self.ask(Ask::Show(self.screen.clone(), self.look.get()));
     }
 
     fn view_resized(&self, size: Size<Pixels>, scale: f32) {

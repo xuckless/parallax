@@ -1,5 +1,6 @@
 //! A Rust-hosted view's size, place, focus and input. The window hears the input over such a view (Windows, Wayland:
-//! `NativeViewInput::Window`), so the view's element passes it on, as examples/native-view does for WebView2.
+//! `NativeViewInputSupport::ForwardedByApp`), so the view's element passes it on, as examples/native-view does for
+//! WebView2.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};

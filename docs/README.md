@@ -28,6 +28,10 @@ For app developers, start here:
 | [widgets-choice.md](widgets-choice.md) | The generic checkbox, radio group, segmented control, button group, split button and spin button: shared kit, harness subjects |
 | [hackable-widgets.md](hackable-widgets.md) | The generic widgets as a brand baseline: every number a named field with a derived default (base, metrics, tuning), instance over theme over derived, the elastic slider and switch as examples |
 | [web-islands-guide.md](web-islands-guide.md) | Building a website with Parallax: an HTML shell with `<parallax-island>`s, why it beats a Parallax shell, the attributes, page settings, the live-window limit |
+| [native-islands.md](native-islands.md) | Parallax inside an existing app: `parallax::islands!`, `ParallaxIsland` in SwiftUI and Compose, messages, the library builds |
+| [native-islands-ios.md](native-islands-ios.md) | Islands on iOS: the Swift package, how a view hosts a GPUI window, patch 0189 |
+| [native-islands-android.md](native-islands-android.md) | Islands on Android: the AAR, `ParallaxView`, `ParallaxHost` for plugins |
+| [native-islands-macos.md](native-islands-macos.md) | Why macOS has no islands, and the route for later |
 | [motion.md](motion.md) | `parallax-motion` overview: its modules, what of GPUI it builds on, the rules every module keeps (no idle frames, reduce motion, ledgers) |
 | [native-views-guide.md](native-views-guide.md) | Native views for app code: what each target takes, using the handle, who gets the pointer, the example |
 | [looks.md](looks.md) | `parallax-looks`, the OS looks plugin: the `Look` enum, one theme module per look, how the demo's `--look` maps to it. |
@@ -111,7 +115,7 @@ How the code works:
 | [pointer-source.md](pointer-source.md) | Patch 0003: `Window::pointer_source()`, how core and each backend set the device and synthesized flag, the web pen limit |
 | [gesture-tuning.md](gesture-tuning.md) | Patches 0014 and 0019: `App::set_gesture_tuning` for new windows, `Window::set_gesture_tuning` retunes an open one (Android's device touch slop), their tests |
 | [velocity-tracking.md](velocity-tracking.md) | Patch 0011: Flutter's velocity trackers and least-squares solver ported into GPUI, the kinds, which platform gets which, the ported tests |
-| [native-view.md](native-view.md) | Native views on every target: one `NativeView` API, the renderer's hole (Metal, wgpu patch 0047), the alpha mode, who gets input (`NativeViewInput`, patch 0049), placement in step |
+| [native-view.md](native-view.md) | Native views on every target: one `NativeView` API, the renderer's hole (Metal, wgpu patch 0047), the alpha mode, who gets input (`NativeViewPointerInput`, patch 0180), placement in step |
 | [native-view-hole.md](native-view-hole.md) | How each renderer (Metal, Direct3D 11, wgpu patch 0047) cuts a native view's hole in paint order, when the surface blends and how the alpha mode is logged, the hole inset, the hole test |
 | [native-view-gate.md](native-view-gate.md) | The NativeView gate (0.1.10): every target's acceptance rows from issue #1, the check that proves each with its measured numbers, what the owner still owes, the verdict |
 | [native-view-placement.md](native-view-placement.md) | Patch 0050's `native_view_placement`: the one copy of what every backend shows of a painted view (visible part, rounding for a coarser grid, hole inset, background colour) and what shows when no view asks for a colour |
@@ -148,6 +152,7 @@ How the code works:
 | [web-text-input.md](web-text-input.md) | Patch 0034: the web IME mirror, Flutter's per-field attribute rules, the password element, keyboard layout and IME placement on the caret, the ported test rows, checking in Chromium and Firefox |
 | [web-history.md](web-history.md) | Patch 0101: the browser's back button as a back press (Flutter's single-entry browser history), the tests and web-back-check.mjs |
 | [web-islands.md](web-islands.md) | Patches 0164–0167: many GPUI windows on one page, `<parallax-island>` (islands.js, the stable page API: load margin, live-window cap), `window_canvas`, sleep out of view and focus tables, islands-check, measurements |
+| [web-islands-input.md](web-islands-input.md) | Patches 0205–0206: who has the wheel and a finger's drags over an island (pointer-input), and what each browser allows |
 | [web-lifecycle.md](web-lifecycle.md) | Patch 0035: the page lifecycle (focus, visibility, freeze, back/forward cache, unload) as `AppLifecyclePhase`s, the keyboard inset from the visual viewport, tests and web-checks.mjs |
 | [haptics.md](haptics.md) | Patch 0018 and Android: `Window::perform_haptic`, the long-press haptic from the behaviour table, each kind per platform (Android, iOS, web), the Android pull, the tests |
 | [desktop-touch-behaviour.md](desktop-touch-behaviour.md) | Desktop touch on the macOS, Windows and Linux rows: Flutter's slops per pointer kind, drag devices, physics, touch target, what is not ported, the tests |

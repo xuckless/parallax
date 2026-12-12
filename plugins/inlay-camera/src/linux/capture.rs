@@ -42,13 +42,18 @@ pub struct Remotes {
 #[derive(Clone)]
 pub struct Screen {
     pub frames: Frames,
-    /// The pictures have another size: the preview wants its part of them again.
+    /// The pictures have another size or zoom: the preview wants its part of them again.
     pub wake: async_channel::Sender<()>,
 }
 
 /// Where the pictures go: from GStreamer's thread to the preview, if one shows them, and to the scanner.
 #[derive(Default)]
-pub struct Stage(Mutex<Scene>);
+pub struct Stage {
+    /// Held while a picture is copied.
+    scene: Mutex<Scene>,
+    /// The last picture's. Apart, so a frame of the app's never waits for a copy. Set only with `scene` held.
+    size: Mutex<Option<Size<i32>>>,
+}
 
 /// The code scanner's inbox, and what it looks for.
 type Scanner = (SyncSender<(Frame, Vec<BarcodeFormat>)>, Vec<BarcodeFormat>);
@@ -57,11 +62,10 @@ type Scanner = (SyncSender<(Frame, Vec<BarcodeFormat>)>, Vec<BarcodeFormat>);
 struct Scene {
     /// The last one, for a preview that comes later and for photos.
     picture: Option<Sample>,
-    size: Option<Size<i32>>,
     /// A camera that faces the person shows them as a mirror does.
     mirrored: bool,
-    /// The last preview to join.
-    screen: Option<Screen>,
+    /// The previews. The last one has the picture; the one before gets it back.
+    screens: Vec<Screen>,
     zoom: f64,
     /// Nothing while no codes are wanted.
     scanner: Option<Scanner>,
@@ -70,33 +74,49 @@ struct Scene {
 impl Stage {
     fn scene(&self) -> MutexGuard<'_, Scene> {
         // Plain values: what a panic left is still whole.
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.scene.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn size(&self) -> Option<Size<i32>> {
-        self.scene().size
+        *self.size.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn join(&self, screen: Screen) {
+    /// Whether it is another.
+    fn resize(&self, size: Option<Size<i32>>) -> bool {
+        let mut known = self.size.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut *known, size) != size
+    }
+
+    /// Nothing new for a preview that is there.
+    pub fn join(&self, screen: &Screen) {
         let mut scene = self.scene();
-        scene.screen = Some(screen);
-        scene.show();
+        if !scene
+            .screens
+            .iter()
+            .any(|there| there.frames == screen.frames)
+        {
+            scene.screens.push(screen.clone());
+            scene.hand_over();
+        }
     }
 
     pub fn leave(&self, screen: &Screen) {
         let mut scene = self.scene();
-        scene.screen.take_if(|shown| shown.frames == screen.frames);
+        let had = scene
+            .screens
+            .pop_if(|last| last.frames == screen.frames)
+            .is_some();
+        match had {
+            true => scene.hand_over(),
+            false => scene.screens.retain(|there| there.frames != screen.frames),
+        }
     }
 
     /// The next picture, on GStreamer's thread.
     fn hear(&self, picture: Sample) {
         let mut scene = self.scene();
-        let size = picture.size();
-        if scene.size != size {
-            scene.size = size;
-            if let Some(screen) = &scene.screen {
-                screen.wake.try_send(()).ok();
-            }
+        if self.resize(picture.size()) {
+            scene.wake();
         }
         scene.picture = Some(picture);
         scene.show();
@@ -113,14 +133,26 @@ impl Stage {
 }
 
 impl Scene {
+    fn wake(&self) {
+        if let Some(screen) = self.screens.last() {
+            screen.wake.try_send(()).ok();
+        }
+    }
+
+    /// The last preview has the pictures from here on.
+    fn hand_over(&self) {
+        self.wake();
+        self.show();
+    }
+
     fn show(&self) {
-        let (Some(picture), Some(screen)) = (&self.picture, &self.screen) else {
+        let (Some(picture), Some(screen)) = (&self.picture, self.screens.last()) else {
             return;
         };
         if !self.mirrored {
             return picture.show(&screen.frames);
         }
-        let Some(size) = self.size else {
+        let Some(size) = picture.size() else {
             return;
         };
         let row = size.width as usize * 4;
@@ -167,6 +199,8 @@ enum Phase {
     Off,
     /// The portal asks the person.
     Asking,
+    /// Switched off while the portal asks: switched on again, that answer is the one to wait for.
+    Unwanted,
     On {
         _open: Open,
     },
@@ -247,8 +281,11 @@ impl Thread {
         let turned = props.facing != self.props.facing;
         self.props = props;
         self.aim();
-        if !self.props.running || turned && matches!(self.phase, Phase::On { .. }) {
-            self.phase = Phase::Off;
+        match (&self.phase, self.props.running) {
+            (Phase::Asking, false) => self.phase = Phase::Unwanted,
+            (Phase::Unwanted, true) => self.phase = Phase::Asking,
+            (Phase::On { .. }, active) if !active || turned => self.phase = Phase::Off,
+            (Phase::Off | Phase::Asking | Phase::Unwanted | Phase::On { .. }, _) => {}
         }
         if self.props.running && matches!(self.phase, Phase::Off) {
             self.phase = Phase::Asking;
@@ -268,6 +305,8 @@ impl Thread {
     fn aim(&self) {
         let mut scene = self.stage.scene();
         scene.zoom = zoom(&self.props);
+        // The part the preview shows.
+        scene.wake();
         let formats = self.props.scanned_barcode_formats.clone();
         scene.scanner = match (formats.is_empty(), scene.scanner.take()) {
             (true, _) => None,
@@ -294,8 +333,8 @@ impl Thread {
     }
 
     fn allowed(&mut self, remotes: Result<Remotes, ashpd::Error>) {
-        // Switched off before the answer came.
-        if !matches!(self.phase, Phase::Asking) {
+        if matches!(self.phase, Phase::Unwanted) {
+            self.phase = Phase::Off;
             return;
         }
         let opened = remotes
@@ -345,7 +384,8 @@ impl Thread {
         {
             let mut scene = self.stage.scene();
             // Not the last camera's.
-            (scene.picture, scene.size) = (None, None);
+            scene.picture = None;
+            self.stage.resize(None);
             scene.mirrored = camera.location.as_deref() != Some("back");
         }
         let stage = self.stage.clone();

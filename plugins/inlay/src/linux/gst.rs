@@ -31,6 +31,7 @@ crate::system_library! {
     g_object_set: unsafe extern "C" fn(Ptr, Text, ...);
     g_list_free: unsafe extern "C" fn(*mut GList);
     g_signal_connect_data: unsafe extern "C" fn(Ptr, Text, *const c_void, Ptr, Option<unsafe extern "C" fn(Ptr, Ptr)>, c_int) -> u64;
+    g_value_get_boxed: unsafe extern "C" fn(Ptr) -> Ptr;
     g_object_class_find_property: unsafe extern "C" fn(Ptr, Text) -> Ptr;
     gst_init_check: unsafe extern "C" fn(*mut c_int, *mut *mut *mut c_char, *mut *mut GError) -> c_int;
     gst_parse_launch: unsafe extern "C" fn(Text, *mut *mut GError) -> Ptr;
@@ -47,6 +48,7 @@ crate::system_library! {
     gst_query_parse_buffering_range: unsafe extern "C" fn(Ptr, *mut c_int, *mut i64, *mut i64, *mut i64);
     gst_query_add_allocation_meta: unsafe extern "C" fn(Ptr, usize, Ptr);
     gst_bus_set_sync_handler: unsafe extern "C" fn(Ptr, Option<unsafe extern "C" fn(Ptr, Ptr, Ptr) -> c_int>, Ptr, Option<unsafe extern "C" fn(Ptr)>);
+    gst_message_get_structure: unsafe extern "C" fn(Ptr) -> Ptr;
     gst_message_parse_error: unsafe extern "C" fn(Ptr, *mut *mut GError, *mut *mut c_char);
     gst_message_parse_buffering: unsafe extern "C" fn(Ptr, *mut c_int);
     gst_message_parse_tag: unsafe extern "C" fn(Ptr, *mut Ptr);
@@ -55,6 +57,8 @@ crate::system_library! {
     gst_mini_object_unref: unsafe extern "C" fn(Ptr);
     gst_caps_from_string: unsafe extern "C" fn(Text) -> Ptr;
     gst_caps_get_structure: unsafe extern "C" fn(Ptr, u32) -> Ptr;
+    gst_structure_get_name: unsafe extern "C" fn(Ptr) -> Text;
+    gst_structure_get_value: unsafe extern "C" fn(Ptr, Text) -> Ptr;
     gst_structure_get_int: unsafe extern "C" fn(Ptr, Text, *mut c_int) -> c_int;
     gst_structure_get_fraction: unsafe extern "C" fn(Ptr, Text, *mut c_int, *mut c_int) -> c_int;
     gst_structure_get_string: unsafe extern "C" fn(Ptr, Text) -> Text;
@@ -613,8 +617,54 @@ unsafe fn read(message: Ptr) -> Option<Message> {
                 (gst.gst_message_parse_buffering)(message, &mut percent);
                 Some(Message::Buffering(percent))
             }
+            0x8000 => missing(message),
             0x20_0000 => Some(Message::Settled),
             _ => None,
+        }
+    }
+}
+
+/// The message `decodebin3` drops a stream with when no plugin decodes it: an error only once no stream is left, so a
+/// video would go on as its sound alone. Without its sound or its subtitles one still shows.
+///
+/// # Safety
+/// `message` is a live element message.
+unsafe fn missing(message: Ptr) -> Option<Message> {
+    let gst = gst();
+    // SAFETY: the caller's; the structure, its strings and its caps live as long as the message, and `detail` is the
+    // missing decoder's caps, or the name of an element.
+    unsafe {
+        let said = (gst.gst_message_get_structure)(message);
+        let is = |field: &CStr, value: &CStr| {
+            let found = (gst.gst_structure_get_string)(said, field.as_ptr());
+            !found.is_null() && CStr::from_ptr(found) == value
+        };
+        if said.is_null()
+            || CStr::from_ptr((gst.gst_structure_get_name)(said)) != c"missing-plugin"
+            || !is(c"type", c"decoder")
+        {
+            return None;
+        }
+        let detail = (gst.gst_structure_get_value)(said, c"detail".as_ptr());
+        let caps = (gst.g_value_get_boxed)(detail);
+        let stream = CStr::from_ptr((gst.gst_structure_get_name)((gst.gst_caps_get_structure)(
+            caps, 0,
+        )));
+        let name = (gst.gst_structure_get_string)(said, c"name".as_ptr());
+        let name = match name.is_null() {
+            true => stream.to_string_lossy(),
+            false => CStr::from_ptr(name).to_string_lossy(),
+        };
+        match stream.to_bytes().starts_with(b"video/") {
+            true => Some(Message::Failed(format!(
+                "GStreamer has no plugin for it: {name}"
+            ))),
+            false => {
+                log::warn!(
+                    "inlay: GStreamer has no plugin for a stream, which is left out: {name}"
+                );
+                None
+            }
         }
     }
 }

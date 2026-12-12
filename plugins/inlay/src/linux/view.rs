@@ -262,6 +262,22 @@ impl Drop for View {
     }
 }
 
+/// Buffers of pictures that were still being made when the view went.
+impl Drop for Inner {
+    fn drop(&mut self) {
+        let state = self.state.get_mut().unwrap_or_else(PoisonError::into_inner);
+        if state.buffers.is_empty() {
+            return;
+        }
+        if let Line::Open(connection) = &*self.wire.line() {
+            for proxy in state.buffers.iter().filter_map(|it| it.proxy.as_ref()) {
+                proxy.destroy();
+            }
+            connection.flush().ok();
+        }
+    }
+}
+
 /// The same view.
 impl PartialEq for Frames {
     fn eq(&self, other: &Self) -> bool {
@@ -630,6 +646,9 @@ impl Dispatch<params::ZwpLinuxBufferParamsV1, Tag> for Events {
         _: &QueueHandle<Self>,
     ) {
         let Some(inner) = tag.inner.upgrade() else {
+            if let params::Event::Created { buffer } = event {
+                buffer.destroy();
+            }
             return made.destroy();
         };
         match event {

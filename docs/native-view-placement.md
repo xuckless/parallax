@@ -13,10 +13,10 @@ never rounds them again; only a coarser grid does.
 | `round_outwards(bounds, px_per_unit)` | whole units of a coarser grid, Chromium's overlay rule | Wayland (logical pixels) |
 | `hole_inset(resamples)` | 1 device pixel inside the view where the compositor resamples, else 0 | Wayland (fractional scale), iOS (Display Zoom, rotation) |
 | `background(views)` | the last painted shown view's `set_background` colour, `None` when none asks | every backend |
-| `holes(views, range)`, `hole_quad(view, inset)` | a batch's holes, each square or rounded; none for a view above the content | every renderer |
-| `place(view)` | a view's place: in the window, or in its scroll group's content | Apple, Windows, Android |
-| `group_ops(last, views)` | per group, place its clip again or only scroll it | Apple, Windows, Android |
-| `stacking(views)` | the siblings back to front, a group where its frontmost view is | Apple, Windows, Android |
+| `holes_in_batch(views, range)`, `hole_quad(view, inset)` | a batch's holes, each square or rounded; none for a view above the content | every renderer |
+| `view_bounds_and_clip(view)` | a view's place: in the window, or in its scroll group's content | Apple, Windows, Android |
+| `scroll_group_changes(last, views)` | per group, place its clip again or only scroll it | Apple, Windows, Android |
+| `back_to_front_order(views)` | the siblings back to front, a group where its frontmost view is | Apple, Windows, Android |
 
 The last four came with patch [0180](../patches/0180-native-view-style.patch) ([native-view-style.md](native-view-style.md)).
 

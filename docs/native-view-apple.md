@@ -8,8 +8,8 @@ frame. The acceptance list: [native-view-gate.md](native-view-gate.md).
 | | macOS | iOS |
 |---|---|---|
 | Code | upstream's [native_views.rs](../upstream/gpui_platform_macos/src/window/native_views.rs) | patch [0062](../patches/0062-ios-native-view.patch): `ios/window/native_views.rs`, `ios/window/rotation.rs`, `ios/native_view_state.rs`, one-line hooks in upstream's files |
-| Where the view goes ([above it for `Over`](native-view-style.md#over)) | a clipping container below GPUI's `NSView` | a clipping container below GPUI's `UIView`, in a host view inside the view controller's plain root view |
-| Pointer input over it | the view's (AppKit hit-tests it): `NativeViewInput::View` | GPUI's view stays on top and takes every touch, so the element's listeners hear it: `NativeViewInput::Window`, unless the view [takes its own](#touches-on-ios) |
+| Where the view goes ([above it if its style asks](native-view-style.md#above-gpuis-content)) | a clipping container below GPUI's `NSView` | a clipping container below GPUI's `UIView`, in a host view inside the view controller's plain root view |
+| Pointer input over it | the page's, or the view's if its style says so (AppKit hit-tests it): `NativeViewInputSupport::DeliveredByPlatform` | GPUI's view stays on top and takes every touch, so the element's listeners hear it: `TouchesHandedOverByWindow`, unless the view [takes its own](#touches-on-ios) |
 | Keyboard | the view takes keys while its focus handle is focused (upstream) | the app makes its view first responder ([below](#keyboard-on-ios)) |
 | Gap colour | `NativeView::set_background` colours the window behind the views | the same, on the host view right behind GPUI's view |
 
@@ -30,14 +30,14 @@ Shared, patches [0059](../patches/0059-apple-native-view-placement.patch)–[006
 - **Alpha mode logged:** `metal layer alpha: opaque` / `premultiplied, native views show through` (target
   `gpui_platform_apple`, info), each time a view shows or goes.
 
-Who takes input over a view (`NativeViewInput`, iOS's `Window`) is patch
-[0049](../patches/0049-native-view-input-occlusion.patch)'s: [native-view.md](native-view.md#input). Lifecycle, clipping
+Who takes input over a view (`NativeViewPointerInput`) is patch
+[0180](../patches/0180-native-view-style.patch)'s: [native-view.md](native-view.md#input). Lifecycle, clipping
 and z-order on iOS follow Flutter's `FlutterPlatformViewsController.mm` (oracle only: Flutter draws over its views,
 Parallax draws under them, or over with patch [0184](../patches/0184-apple-native-views-over-and-in-groups.patch)).
 
 ## Touches on iOS
 
-For a view painted with `NativeViewTouches::View`
+For a view painted with `NativeViewPointerInput::SharedWithPage` or `ViewOnly`
 ([who wins what](native-view-style.md#touches-a-view-shares-with-gpui)), GPUI's `hitTest` answers nil where the view is
 topmost, so UIKit gives the touch to the view beneath. Its container (patch
 [0187](../patches/0187-ios-native-view-touches.patch), `ios/window/touch_intercepting_view.rs`, ported from Flutter's

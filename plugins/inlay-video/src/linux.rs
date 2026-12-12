@@ -27,7 +27,12 @@ pub fn video_player(
 ) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     gst::available().map_err(|missing| {
         log::error!("inlay-video: no GStreamer on this system: {missing}");
-        Error::NotSupportedOnThisTarget("player")
+        Error::NotSupportedOnThisTarget("video_player")
+    })?;
+    // A player without a picture would go on as if it showed one.
+    linux::shows(window, cx).map_err(|why| {
+        log::error!("inlay-video: {why}");
+        Error::NotSupportedOnThisTarget("video_player")
     })?;
     let stage = Arc::<Stage>::default();
     let engine = {
@@ -38,7 +43,7 @@ pub fn video_player(
         })
     };
     Ok(Rc::new(Player {
-        engine: engine.map_err(|error| Error::CreationFailed("player", error))?,
+        engine: engine.map_err(|error| Error::CreationFailed("video_player", error))?,
         stage,
         props: RefCell::default(),
     }))
@@ -123,11 +128,18 @@ struct View {
     part: Cell<Bounds<f32>>,
 }
 
-impl Drop for View {
-    fn drop(&mut self) {
+impl View {
+    /// The player's view before this one gets the picture back.
+    fn let_go(&self) {
         if let Some(player) = self.player.take().upgrade() {
             player.stage.leave(&self.screen);
         }
+    }
+}
+
+impl Drop for View {
+    fn drop(&mut self) {
+        self.let_go();
     }
 }
 
@@ -153,12 +165,9 @@ impl InlayImplementedInRust for View {
         if mask & VideoViewProps::PLAYER == 0 {
             return Some(());
         }
-        let next = live_inlays.get::<Player>(self.props.borrow().player);
-        let to = next.as_ref().map(Rc::downgrade).unwrap_or_default();
-        if let Some(last) = self.player.replace(to).upgrade() {
-            last.stage.leave(&self.screen);
-        }
-        if let Some(next) = next {
+        self.let_go();
+        if let Some(next) = live_inlays.get::<Player>(self.props.borrow().player) {
+            self.player.replace(Rc::downgrade(&next));
             next.stage.join(self.screen.clone());
         }
         Some(())
@@ -169,16 +178,16 @@ impl InlayImplementedInRust for View {
         Some(())
     }
 
+    /// Far: it goes to the pool, and its next inlay sends all of its props.
     fn screen_proximity_changed(&self, proximity: ScreenProximity) {
         self.shown.screen_proximity_changed(proximity);
+        if proximity == ScreenProximity::Far {
+            self.let_go();
+        }
     }
 
     fn reset_for_next_inlay(&self) {
         self.shown.reset_for_next_inlay();
-        // The next inlay may show the same player, whose props it then doesn't hear.
-        if let Some(player) = self.player.borrow().upgrade() {
-            player.stage.join(self.screen.clone());
-        }
     }
 
     fn view_bounds_in_element(&self, room: Size<Pixels>) -> Bounds<Pixels> {

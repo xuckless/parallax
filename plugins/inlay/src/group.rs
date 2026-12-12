@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use parallax::gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
-    LayoutId, NativeViewGroup, Pixels, Point, Window,
+    LayoutId, NativeViewScrollGroup, Pixels, Point, Window,
 };
 
 use crate::engine::Engine;
@@ -94,8 +94,8 @@ impl Group {
     }
 
     /// What the group's views are painted with, once all of it is laid out.
-    fn placed(&self) -> NativeViewGroup {
-        NativeViewGroup {
+    fn placed(&self) -> NativeViewScrollGroup {
+        NativeViewScrollGroup {
             id: self.id.into(),
             viewport: self.viewport.get(),
             offset: self.offset(),
@@ -169,6 +169,6 @@ impl Element for InlayScrollGroup {
         cx: &mut App,
     ) {
         let placed = self.group.as_ref().map(|group| group.placed());
-        window.with_native_view_group(placed, |window| self.child.paint(window, cx));
+        window.with_native_view_scroll_group(placed, |window| self.child.paint(window, cx));
     }
 }

@@ -18,7 +18,9 @@ playback (patch 0018), parallax-gpui-web Flutter's web text-input rules (patch 0
 mapping and keyboard inset (patch 0035) and its text scale reading (patch 0078), parallax-gpui-apple the iOS and macOS embedders' touch time stamps
 (patch 0024, used by parallax-gpui-ios and parallax-gpui-macos), parallax-gpui-ios Flutter's
 pointer identifier per touch (patch 0027), and parallax-gpui-windows Flutter's Windows check for mouse messages made from touch and pen, and
-its pen hover (patch 0021).
+its pen hover (patch 0021). Native islands port Flutter's add-to-app code: FlutterTextureView (crates/android), the
+application lifecycle notifications of FlutterViewController (patch 0189, parallax-gpui-ios), and the XCFramework and AAR
+packaging of flutter_tools (crates/cli).
 
 parallax-gpui-ios includes the iOS keyboard's spring curve (patch 0032, spring_animation.rs), ported
 from Flutter's third_party/spring_animation, which Flutter derived from React Native
@@ -138,6 +140,10 @@ parallax-gpui-linux includes code ported from Chromium (https://chromium.googles
 its Wayland subsurface handling (patch 0053, ui/ozone/platform/wayland/host/wayland_subsurface.cc and
 wayland_frame_manager.cc, wayland/window/native_view.rs), licensed under the BSD 3-Clause License
 (LICENSE-CHROMIUM in parallax-gpui-linux, third_party/chromium/LICENSE). Copyright The Chromium Authors.
+
+parallax-gpui includes a port of Chromium's content/browser/renderer_host/input/mouse_wheel_phase_handler.{cc,h}
+@ 161.0.8215.1 (df88bb78) (patch 0196, wheel_scroll_decision.rs), licensed under the BSD 3-Clause License
+(LICENSE-CHROMIUM in parallax-gpui, third_party/chromium/LICENSE). Copyright The Chromium Authors.
 
 parallax-gpui-windows includes code adapted from Chromium (https://chromium.googlesource.com/chromium/src)
 @ 4fc26f32cd03f0e8443c4aa11d6859a901d90659: its DirectComposition overlay tree (ui/gl/dc_layer_tree.cc) and

@@ -39,7 +39,7 @@ pub fn video_player(
     let hwnd = windows::hwnd("player", window)?;
     let (notices, noticed) = async_channel::unbounded();
     let engine = Engine::start(event_sender, notices)
-        .map_err(|error| Error::CreationFailed("player", error.to_string()))?;
+        .map_err(|error| Error::CreationFailed("video_player", error.to_string()))?;
     let owners = cx.default_global::<Owners>().clone();
     let player = Rc::new_cyclic(|this| Player {
         this: this.clone(),

@@ -38,12 +38,26 @@ beside it. The element is a stable API, changed only additively.
 |---|---|
 | `demo` | Which view to show: a row of the host's demo table ([host.rs](../guide/demos/src/host.rs) `DEMOS`); changing it switches in place |
 | `data-look`, `data-appearance` | The island's own theme (a look name, `light` or `dark`); changing either mounts it again |
-| `touch="demo"` | The view keeps every touch (it scrolls inside). Without it a vertical swipe scrolls the page (`pan-y`), taps and sideways drags reach the view |
+| `pointer-input` | Who has the wheel and a finger's drags over the island; next section. Changing it applies from the next gesture |
+| `touch="demo"` | The old spelling of `pointer-input="island-only"`, for fingers only: the view keeps every touch |
 | size | Yours: set `display: block` and a height in CSS so nothing shifts when it mounts |
 | children | A poster, shown until the island is live |
 | `data-island` | `waiting`, `loading`, `live`, `failed` (no WebGPU or WebGL2): style each state |
 | `island-live`, `island-failed` | Bubbling events; `failed` carries the error |
 | `<meta name="parallax-islands">` | `margin`: how near the viewport an island mounts (default `120px`, so the first screen loads no wasm); `live`: most windows at once (default 8) |
+
+## Scrolling over an island
+
+| `pointer-input` | Wheel and trackpad | A finger's drag |
+|---|---|---|
+| `shared-with-page` (default) | The view's while something in it scrolls that way, the page's otherwise | Up or down: the same, and a vertical slider keeps its own. Sideways: the view's |
+| `page-only` | The page's | The page's |
+| `island-only` | The view's, always | The view's, always |
+
+Each gesture goes to one of the two, and stays there: a list that reaches its end mid-swipe keeps the swipe, and the
+page gets the next one. Taps, clicks, hover and mouse drags always reach the view. Use `page-only` for a view to look
+at and tap, `island-only` for one that needs every drag (a drawing, a map, a lens), and leave the page room to scroll
+beside that one. What each browser allows: [web-islands-input.md](web-islands-input.md).
 
 ## Limits to design around
 
@@ -64,5 +78,5 @@ views and exports `mount(id, element)` / `unmount(element)`, opening one window 
 next to the script after changing its `BUNDLE` constant.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

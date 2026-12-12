@@ -26,7 +26,7 @@ pub fn camera_session(
 ) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     gst::available().map_err(|missing| {
         log::error!("inlay-camera: no GStreamer on this system: {missing}");
-        Error::NotSupportedOnThisTarget("camera")
+        Error::NotSupportedOnThisTarget("camera_session")
     })?;
     let stage = Arc::<Stage>::default();
     let capture = {
@@ -36,10 +36,9 @@ pub fn camera_session(
         })
     };
     Ok(Rc::new(Camera {
-        capture: capture.map_err(|error| Error::CreationFailed("camera", error))?,
+        capture: capture.map_err(|error| Error::CreationFailed("camera_session", error))?,
         stage,
         props: RefCell::default(),
-        shown: RefCell::default(),
     }))
 }
 
@@ -55,8 +54,7 @@ pub fn camera_preview(
     })
     .map_err(Error::WindowRefusedView)?;
     let (wake, woken) = async_channel::unbounded();
-    let view = Rc::new_cyclic(|this| View {
-        this: this.clone(),
+    let view = Rc::new(View {
         screen: Screen {
             frames: shown.frames(),
             wake,
@@ -83,8 +81,6 @@ struct Camera {
     capture: Worker<Order>,
     stage: Arc<Stage>,
     props: RefCell<CameraSessionProps>,
-    /// The preview that shows it: the last one made.
-    shown: RefCell<Weak<View>>,
 }
 
 impl InlayImplementedInRust for Camera {
@@ -92,11 +88,6 @@ impl InlayImplementedInRust for Camera {
         self.props.borrow_mut().read_changed(mask, from)?;
         let props = Box::new(self.props.borrow().clone());
         self.capture.send(Order::Props(props));
-        // The zoom is the part the preview shows.
-        let view = self.shown.borrow().upgrade();
-        if let Some(view) = view {
-            view.place();
-        }
         Some(())
     }
 
@@ -109,7 +100,6 @@ impl InlayImplementedInRust for Camera {
 }
 
 struct View {
-    this: Weak<View>,
     screen: Screen,
     shown: linux::View,
     /// Its object owns it.
@@ -174,15 +164,21 @@ impl InlayImplementedInRust for View {
             last.stage.leave(&self.screen);
         }
         if let Some(next) = next {
-            next.shown.replace(self.this.clone());
             self.place();
-            next.stage.join(self.screen.clone());
+            next.stage.join(&self.screen);
         }
         Some(())
     }
 
+    /// Out of sight, the preview before this one has the picture; back, this one takes it again.
     fn screen_proximity_changed(&self, proximity: ScreenProximity) {
         self.shown.screen_proximity_changed(proximity);
+        if let Some(camera) = self.camera.borrow().upgrade() {
+            match proximity {
+                ScreenProximity::Far => camera.stage.leave(&self.screen),
+                ScreenProximity::Near | ScreenProximity::Visible => camera.stage.join(&self.screen),
+            }
+        }
     }
 
     fn view_resized(&self, size: Size<Pixels>, _: f32) {

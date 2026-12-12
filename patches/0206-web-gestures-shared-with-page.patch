@@ -1,0 +1,378 @@
+Web: a canvas in a page shares the wheel and the finger's drags with the page.
+
+What (gpui_platform_web): new file `gestures_shared_with_page.rs`. A canvas with `data-gpui-pointer-input` on itself or
+on an element around it says who has the wheel and the finger's drags over it:
+- `page-only`: the page; taps, clicks, hover and mouse drags stay the window's;
+- `shared-with-page`: the window has those its content uses, the page the others. A wheel is decided by whether the
+  dispatch of its first event was used (stopped or its default prevented), held to its end by `WheelScrollDecision`
+  (patch 0196). A finger's vertical drag is decided on its first moves by `VerticalDragsContentUses` (patch 0205): a
+  `touchmove` that is the window's is prevented, so the browser never scrolls by it; one left to the page ends with the
+  browser's `pointercancel`, which GPUI already unwinds;
+- `island-only`, and no attribute: everything is the window's, as before.
+
+Why: the `wheel` listener always called `preventDefault`, so a page never scrolled with the pointer over a canvas, and
+`touch-action` could only give a canvas every vertical drag or none.
+
+A canvas that shares needs `touch-action: pan-y pinch-zoom` from the page's CSS (docs/web-islands.md).
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_web/Cargo.toml b/gpui_platform_web/Cargo.toml
+index 88c541b..78cbb9e 100644
+--- a/gpui_platform_web/Cargo.toml
++++ b/gpui_platform_web/Cargo.toml
+@@ -174,6 +174,9 @@ features = [
+     "Screen",
+     "Storage",
+     "TextMetrics",
++    "Touch",
++    "TouchEvent",
++    "TouchList",
+     "VisualViewport",
+     "Headers",
+     "Request",
+diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
+index 6f41d52..73d37f0 100644
+--- a/gpui_platform_web/src/events.rs
++++ b/gpui_platform_web/src/events.rs
+@@ -186,6 +186,7 @@ impl WebWindowInner {
+             self.register_pointer_up(),
+             self.register_pointer_cancel(),
+             self.register_touch_end(),
++            self.register_touch_move(),
+             self.register_pointer_move(),
+             self.register_pointer_leave(),
+             self.register_wheel(),
+@@ -247,7 +248,7 @@ impl WebWindowInner {
+         EventListenerHandle::add(self.ime_mirror.event_target(), event_name, handler)
+     }
+ 
+-    fn listen_non_passive(
++    pub(crate) fn listen_non_passive(
+         self: &Rc<Self>,
+         event_name: &'static str,
+         handler: impl FnMut(JsValue) + 'static,
+@@ -255,7 +256,7 @@ impl WebWindowInner {
+         EventListenerHandle::add_non_passive(self.canvas.as_ref(), event_name, handler)
+     }
+ 
+-    fn dispatch_input(&self, input: PlatformInput) -> Option<DispatchEventResult> {
++    pub(crate) fn dispatch_input(&self, input: PlatformInput) -> Option<DispatchEventResult> {
+         self.with_callback(|callbacks| &mut callbacks.input, |callback| callback(input))
+     }
+ 
+@@ -308,6 +309,7 @@ impl WebWindowInner {
+                     TouchEvent::new(touch_id, TouchPhase::Started, position)
+                         .with_time_stamp(event_time_stamp(&event)),
+                 ));
++                this.share_finger(&event);
+                 // Keyboard and IME focus intentionally do not change here:
+                 // whether this touch is a tap or a pan is only known at
+                 // release, and only a tap may affect them (see
+@@ -682,7 +684,6 @@ impl WebWindowInner {
+         let this = Rc::clone(self);
+         self.listen_non_passive("wheel", move |event: JsValue| {
+             let event: web_sys::WheelEvent = event.unchecked_into();
+-            event.prevent_default();
+ 
+             let mouse_event: &web_sys::MouseEvent = event.as_ref();
+             let position = mouse_position_in_element(mouse_event);
+@@ -703,13 +704,16 @@ impl WebWindowInner {
+                 current_state.modifiers = modifiers;
+             }
+ 
+-            this.dispatch_input(PlatformInput::Scroll(ScrollEvent {
+-                position,
+-                delta,
+-                modifiers,
+-                touch_phase: TouchPhase::Moved,
+-                source: ScrollSource::Pointer,
+-            }));
++            this.share_wheel(
++                &event,
++                ScrollEvent {
++                    position,
++                    delta,
++                    modifiers,
++                    touch_phase: TouchPhase::Moved,
++                    source: ScrollSource::Pointer,
++                },
++            );
+         })
+     }
+ 
+@@ -1430,7 +1434,7 @@ extern "C" {
+ /// When the browser says `event` happened (`Event.timeStamp`, Flutter's
+ /// `PointerEvent.timeStamp` on the web), on GPUI's clock: `Instant` here is
+ /// `performance.now()`, so the event's age is taken off the current instant.
+-fn event_time_stamp(event: &web_sys::Event) -> Option<Instant> {
++pub(crate) fn event_time_stamp(event: &web_sys::Event) -> Option<Instant> {
+     let time_stamp = event.time_stamp();
+     if !time_stamp.is_finite() {
+         return None;
+diff --git a/gpui_platform_web/src/gestures_shared_with_page.rs b/gpui_platform_web/src/gestures_shared_with_page.rs
+new file mode 100644
+index 0000000..11b22c7
+--- /dev/null
++++ b/gpui_platform_web/src/gestures_shared_with_page.rs
+@@ -0,0 +1,215 @@
++//! Who has a wheel or a finger's drag over the canvas: the window's content, or the page around it. A canvas that
++//! fills its page keeps everything; one that is an island in a page that scrolls says so with
++//! [`POINTER_INPUT_ATTRIBUTE`], on itself or on an element around it.
++//!
++//! Each gesture is decided once. A wheel: whether the content used its first event (`WheelScrollDecision` holds the answer
++//! through the momentum; the browser keeps to its own answer too, and stops letting the rest be prevented). A finger:
++//! by what the content said it uses as the finger went down (`VerticalDragsContentUses`), because the first move
++//! must be prevented for a browser not to scroll by the touch, before GPUI's slop is passed. Only vertical drags: the
++//! page keeps sideways ones away from the browser with `touch-action: pan-y pinch-zoom` (docs/web-islands.md).
++
++use std::{cell::Cell, rc::Rc};
++
++use gpui::{
++    DispatchEventResult, Pixels, PlatformInput, Point, ScrollEvent, VerticalDragsContentUses,
++    point, px,
++    wheel_scroll_decision::{WheelScrollDecision, WheelScrollPhase, WheelScrollStep},
++};
++use wasm_bindgen::prelude::*;
++use web_time::Instant;
++
++use crate::events::{EventListenerHandle, event_time_stamp};
++use crate::window::WebWindowInner;
++
++/// Who the wheel and the finger's drags over a canvas go to: a name of [`POINTER_INPUT`].
++const POINTER_INPUT_ATTRIBUTE: &str = "data-gpui-pointer-input";
++
++/// Who has the gestures over a canvas. Taps, clicks, hover and mouse drags are always the window's.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum PointerInput {
++    /// The page has every wheel and every drag of a finger.
++    PageOnly,
++    /// The window has those its content uses, the page the others.
++    SharedWithPage,
++    /// The window has them all. The default: a canvas that fills its page, where a swipe left to the browser would
++    /// go back in its history.
++    IslandOnly,
++}
++
++/// The attribute's values. To add one, add its row.
++const POINTER_INPUT: [(&str, PointerInput); 3] = [
++    ("page-only", PointerInput::PageOnly),
++    ("shared-with-page", PointerInput::SharedWithPage),
++    ("island-only", PointerInput::IslandOnly),
++];
++
++/// Who has a gesture that both could.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum GestureOwner {
++    Window,
++    Page,
++}
++
++/// The finger that went down on the canvas first, over a canvas that shares with the page.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++enum Finger {
++    /// None, or its drag is the browser's to take (it cancels the pointer when it does).
++    #[default]
++    LeftToPage,
++    /// It went down at `start`; its drag is not decided.
++    Undecided {
++        start: Point<Pixels>,
++        content_uses: VerticalDragsContentUses,
++    },
++    /// Its drag is the window's, to its end.
++    KeptByWindow,
++}
++
++impl Finger {
++    /// The state after a move that left `fingers` down and the first one at `position`, `slop` being how far it
++    /// travels before it is a drag. Asked again up to there: the browsers that hold back no small moves let a later
++    /// one be prevented while they have not started to scroll.
++    fn moved(self, fingers: u32, position: Point<Pixels>, slop: Pixels) -> Self {
++        match self {
++            Finger::Undecided {
++                start,
++                content_uses,
++            } => {
++                let travel = position - start;
++                if fingers > 1 {
++                    // A pinch is the browser's zoom.
++                    Finger::LeftToPage
++                } else if content_uses.uses(travel) {
++                    Finger::KeptByWindow
++                } else if travel.magnitude() > f64::from(slop) {
++                    Finger::LeftToPage
++                } else {
++                    self
++                }
++            }
++            Finger::LeftToPage | Finger::KeptByWindow => self,
++        }
++    }
++}
++
++/// The gestures under way.
++#[derive(Default)]
++pub(crate) struct GesturesSharedWithPage {
++    wheel: Cell<WheelScrollDecision<GestureOwner>>,
++    finger: Cell<Finger>,
++    /// What the window's content said of the touch dispatched last.
++    pub(crate) content_uses: Cell<VerticalDragsContentUses>,
++}
++
++impl WebWindowInner {
++    /// What the page says of this canvas, read as each gesture starts.
++    fn pointer_input(&self) -> PointerInput {
++        self.canvas
++            .closest(&format!("[{POINTER_INPUT_ATTRIBUTE}]"))
++            .ok()
++            .flatten()
++            .and_then(|element| element.get_attribute(POINTER_INPUT_ATTRIBUTE))
++            .and_then(|value| {
++                let row = POINTER_INPUT.iter().find(|(name, _)| *name == value);
++                if row.is_none() {
++                    log::warn!(
++                        "{POINTER_INPUT_ATTRIBUTE}={value:?} is not one of its values: island-only"
++                    );
++                }
++                row.map(|(_, input)| *input)
++            })
++            .unwrap_or(PointerInput::IslandOnly)
++    }
++
++    /// Gives a wheel event to the window's content, to the page, or to whichever the gesture went to at its start.
++    pub(crate) fn share_wheel(&self, event: &web_sys::WheelEvent, scroll: ScrollEvent) {
++        match self.pointer_input() {
++            PointerInput::PageOnly => {}
++            PointerInput::IslandOnly => {
++                event.prevent_default();
++                self.dispatch_input(PlatformInput::Scroll(scroll));
++            }
++            PointerInput::SharedWithPage => {
++                let step = WheelScrollStep {
++                    time_stamp: event_time_stamp(event).unwrap_or_else(Instant::now),
++                    position: scroll.position,
++                    // Only its direction counts.
++                    delta: scroll.delta.pixel_delta(px(1.)),
++                    modifiers: scroll.modifiers,
++                    phase: WheelScrollPhase::NotReported,
++                };
++                let mut first = false;
++                let mut decision = self.gestures_shared_with_page.wheel.take();
++                // `note_whether_first_step_scrolled` is not told: a browser doesn't say whether the page moved.
++                let owner = decision.decide_once_per_scroll(&step, || {
++                    first = true;
++                    // The browser is scrolling by it already.
++                    if !event.cancelable() {
++                        return GestureOwner::Page;
++                    }
++                    match self.dispatch_input(PlatformInput::Scroll(scroll.clone())) {
++                        Some(DispatchEventResult {
++                            propagate: true,
++                            default_prevented: false,
++                        })
++                        | None => GestureOwner::Page,
++                        Some(_) => GestureOwner::Window,
++                    }
++                });
++                self.gestures_shared_with_page.wheel.set(decision);
++                match owner {
++                    Some(GestureOwner::Window) => {
++                        event.prevent_default();
++                        if !first {
++                            self.dispatch_input(PlatformInput::Scroll(scroll));
++                        }
++                    }
++                    Some(GestureOwner::Page) | None => {}
++                }
++            }
++        }
++    }
++
++    /// A finger went down and the window's content heard it.
++    pub(crate) fn share_finger(&self, event: &web_sys::PointerEvent) {
++        if !event.is_primary() {
++            return;
++        }
++        self.gestures_shared_with_page
++            .finger
++            .set(match self.pointer_input() {
++                PointerInput::SharedWithPage => Finger::Undecided {
++                    start: point(px(event.client_x() as f32), px(event.client_y() as f32)),
++                    content_uses: self.gestures_shared_with_page.content_uses.get(),
++                },
++                // The canvas's `touch-action` decides these alone.
++                PointerInput::PageOnly | PointerInput::IslandOnly => Finger::LeftToPage,
++            });
++    }
++
++    /// Keeps a drag the window's content uses from scrolling the page. Pointer events can't: only `touchmove` can
++    /// still be prevented once the finger is down, where `touch-action` is read as it goes down.
++    pub(crate) fn register_touch_move(self: &Rc<Self>) -> EventListenerHandle {
++        let this = Rc::clone(self);
++        self.listen_non_passive("touchmove", move |event: JsValue| {
++            let event: web_sys::TouchEvent = event.unchecked_into();
++            let touches = event.target_touches();
++            let Some(touch) = touches.get(0) else {
++                return;
++            };
++            let position = point(px(touch.client_x() as f32), px(touch.client_y() as f32));
++            let state = &this.gestures_shared_with_page.finger;
++            let finger = match event.cancelable() {
++                true => state
++                    .get()
++                    .moved(touches.length(), position, this.touch_slop.get()),
++                // The browser is scrolling by it.
++                false => Finger::LeftToPage,
++            };
++            state.set(finger);
++            if finger == Finger::KeptByWindow {
++                event.prevent_default();
++            }
++        })
++    }
++}
+diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
+index f2a5664..f26db92 100644
+--- a/gpui_platform_web/src/gpui_platform_web.rs
++++ b/gpui_platform_web/src/gpui_platform_web.rs
+@@ -22,6 +22,8 @@ mod events;
+ #[cfg(target_family = "wasm")]
+ mod focus_registry;
+ #[cfg(any(target_family = "wasm", test))]
++mod gestures_shared_with_page;
++
+ mod glyph_cache;
+ #[cfg(target_family = "wasm")]
+ mod http_client;
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
+index 1fbd4b6..1e9b2b0 100644
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
+@@ -98,6 +98,8 @@ pub(crate) struct WebWindowInner {
+     /// so the shadow above clears exactly when gpui's recognizer stops treating
+     /// the touch as a tap.
+     pub(crate) touch_slop: Cell<Pixels>,
++    /// The wheel and the finger the page around the canvas could have too.
++    pub(crate) gestures_shared_with_page: crate::gestures_shared_with_page::GesturesSharedWithPage,
+     /// DOM elements shown under the canvas (`NativeView`).
+     pub(crate) native_views: NativeViews,
+     /// The browser's back button trap, once the app handles back (url_strategy.rs).
+@@ -275,6 +277,7 @@ impl WebWindow {
+             gesture_start_visual_viewport_height: Cell::new(0.0),
+             touch_tap_candidate: Cell::new(None),
+             touch_slop: Cell::new(params.gesture_tuning.touch_slop),
++            gestures_shared_with_page: Default::default(),
+             native_views: NativeViews::default(),
+             browser_history: RefCell::new(None),
+             mql_handle: RefCell::new(None),
+@@ -952,6 +955,10 @@ impl PlatformWindow for WebWindow {
+         self.inner.touch_slop.set(tuning.touch_slop);
+     }
+ 
++    fn set_vertical_drags_content_uses(&self, used: gpui::VerticalDragsContentUses) {
++        self.inner.gestures_shared_with_page.content_uses.set(used);
++    }
++
+     // Flutter's Navigator selects the single-entry history; the app's answer to each back press decides whether the
+     // page leaves, so `false` keeps the trap (url_strategy.rs).
+     fn set_framework_handles_back(&self, framework_handles_back: bool) {

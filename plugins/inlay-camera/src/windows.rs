@@ -25,7 +25,7 @@ pub fn camera_session(
 ) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let (pictures, pictured) = async_channel::unbounded();
     let capture = Capture::start(event_sender, pictures)
-        .map_err(|error| Error::CreationFailed("camera", error.to_string()))?;
+        .map_err(|error| Error::CreationFailed("camera_session", error.to_string()))?;
     let camera = Rc::new(Camera {
         capture,
         props: RefCell::default(),

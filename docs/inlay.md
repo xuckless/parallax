@@ -33,7 +33,7 @@ Enums, records and events may grow in a patch release: build records with `new` 
 
 | Rule | Where |
 |---|---|
-| Pay for what is visible: views exist for inlays in sight or within 120 px of it | [life.rs](../crates/parallax/src/life.rs), the islands' lifecycle table |
+| Pay for what is visible: views exist for inlays in sight or within 120 px of it | [life.rs](../crates/parallax/src/life.rs), the lifecycle table native islands use too |
 | Create before you need: a pool per kind and window, warmed one view per 32 ms after the kind's first frame | `Engine::warm`, `lend`, `take_back` |
 | One crossing per frame: every inlay's changes are one byte batch | [wire.rs](../plugins/inlay/src/wire.rs) |
 | Measure synchronously inside layout, once per kind, props and size limits | `Engine::measure` |

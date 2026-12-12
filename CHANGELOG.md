@@ -19,6 +19,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   wgpu), can sit above GPUI's content (macOS, iOS), and takes its own touches while GPUI still wins a drag that scrolls
   (iOS, Android); native views in one scroll container move as one; the iOS back swipe starts over native views too; see
   [native-view-style.md](docs/native-view-style.md).
+- Native islands: parts of a Parallax app inside an existing SwiftUI, UIKit, Compose or Android Views app
+  (`parallax::islands!`, `ParallaxIsland`, `cargo parallax build ios --library`, `cargo parallax build android
+  --library`); see [native-islands.md](docs/native-islands.md).
 - `cargo-parallax`: `cargo parallax inlays [--check]` writes an inlay plugin's Rust, Swift and Kotlin from its specs
   (new crate `parallax-inlay-gen`); see [cli-inlays.md](docs/cli-inlays.md).
 - `cargo-parallax`: an Android app's Activity supports picture in picture, so a video can ask for it.
@@ -66,8 +69,19 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   Scaffold draws paints. `parallax-presets`' Donux look sets `Bar`, so a client-decorated GNOME window's title bar is
   libadwaita's header bar colour (`theme.material.bar`), not the window's ground.
 
+- Web islands: `<parallax-island pointer-input>` says who gets the wheel and a finger's drags over an island:
+  `page-only`, `shared-with-page` (the default) or `island-only` ([web-islands-input.md](docs/web-islands-input.md)).
+
 ### Changed
 
+- **Breaking:** who gets the pointer over a native view is its style's choice (`NativeViewStyle::pointer_input`), and
+  the page's by default on every target, so a page scrolls over a video on macOS too. Say `ViewOnly` or
+  `SharedWithPage` for what macOS and the web did before. `parallax::android::forward_touches` is gone. All the names:
+  [migrations/0.9.md](docs/migrations/0.9.md).
+- Web islands: the wheel scrolls the page unless the island's content uses it, and an inner list takes a vertical swipe
+  while it can scroll. `touch="demo"` covers fingers only.
+- Android plugins reach activity results and dialogs through `ParallaxHost.of(activity)`, so they also work in another
+  app's Activity. `ParallaxActivity` keeps its methods.
 - `cargo-parallax`: a plugin's `ios.sources` compiles its subdirectories' files too, and `android.permissions` must be
   full names (`android.permission.CAMERA`): Android ignores any other without a word.
 - `parallax-native-ui` is now `parallax-system` (plugins/system; paths `parallax_system`, example `system-example`),
@@ -77,6 +91,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Fixed
 
+- GPUI fork (patch 0195): a `list` inside a scrolling page no longer moves together with the page: a scroll moves the
+  list, and at its edge the page.
 - `parallax-android`: `parallax::android::launch_args()` also passes the `page`, `place`, `route`, `open` and
   `autoscroll` intent extras (`am start --es place explore`), so the widgets example opens a page and the demo a
   place or route on Android, as on the other targets; only `look` and `appearance` reached the app before.

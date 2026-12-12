@@ -483,7 +483,10 @@ impl Session {
             First::Shown => Vec::new(),
         };
         self.with_view(|view| {
-            self.inset(view);
+            // A new document has none, and may have a style of its own there.
+            if view.insets() != Default::default() {
+                self.inset(view);
+            }
             view.event_sender.first_frame_drawn();
         });
         for script in waiting {
