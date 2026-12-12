@@ -8,7 +8,7 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use parallax::gpui::{
-    App, Global, Hsla, NativeView, Pixels, Size, Window, WindowId, transparent_black,
+    App, Global, Hsla, NativeView, Pixels, SharedString, Size, Window, WindowId, transparent_black,
 };
 
 use crate::Error;
@@ -72,6 +72,7 @@ struct Kept {
 
 /// An inlay whose sleeping view the cap may take.
 pub(crate) trait Evict {
+    fn has_view(&self) -> bool;
     /// The engine's clock when it went out of sight; `None` while it is in sight.
     fn unseen_since(&self) -> Option<u64>;
     fn evict(&self);
@@ -95,6 +96,7 @@ pub(crate) struct OsView {
     /// The props it shows, a `K`: the next inlay to hold it sends only what differs.
     pub shows: Option<Box<dyn Any>>,
     pub sight: Sight,
+    pub label: Option<SharedString>,
     /// What it paints behind itself; transparent in a new view.
     pub background: Hsla,
 }
@@ -130,17 +132,20 @@ impl Engine {
         })
         .detach();
         let this = engine.clone();
-        cx.on_window_closed(move |_, closed| {
-            // Its views went with it; dropping the handles here frees the OS side too.
-            let gone: Vec<OsView> = this
-                .pools
-                .borrow_mut()
-                .extract_if(|(window, _), _| *window == closed)
-                .flat_map(|(_, views)| views)
-                .collect();
-            for view in gone {
-                this.destroy(view);
-            }
+        cx.on_window_closed(move |cx, closed| {
+            let this = this.clone();
+            // The window's elements are dropped after this observer, and their inlays give their views back then.
+            cx.defer(move |_| {
+                let gone: Vec<OsView> = this
+                    .pools
+                    .borrow_mut()
+                    .extract_if(|(window, _), _| *window == closed)
+                    .flat_map(|(_, views)| views)
+                    .collect();
+                for view in gone {
+                    this.destroy(view);
+                }
+            });
         })
         .detach();
         engine
@@ -242,6 +247,7 @@ impl Engine {
             view,
             shows: None,
             sight: Sight::Far,
+            label: None,
             background: transparent_black(),
         })
     }
@@ -291,6 +297,8 @@ impl Engine {
                 self.rehear(view.id, Rc::new(|_, _, _| {}));
                 view.sight = Sight::Far;
                 self.batch.borrow_mut().sight(view.id, Sight::Far);
+                // They may hold the last handle of an object (a player), which must not live on in a pool.
+                drop(view.shows.take());
                 self.pools
                     .borrow_mut()
                     .entry((window, spec.name))
@@ -317,6 +325,9 @@ impl Engine {
 
     pub fn destroy(&self, view: OsView) {
         let id = view.id;
+        if let Some(inlay) = self.inlay(id) {
+            inlay.leave();
+        }
         let route = self.routes.borrow_mut().remove(&id);
         drop((view, route));
         self.batch.borrow_mut().destroy(id);
@@ -367,31 +378,43 @@ impl Engine {
             return;
         };
         let mut kept = self.kept.borrow_mut();
-        kept.retain(|kept| kept.lease.strong_count() > 0);
+        // Its own entry from an earlier mount too.
+        kept.retain(|kept| kept.lease.strong_count() > 0 && !kept.lease.ptr_eq(&lease));
         kept.push(Kept {
             kind: spec.name,
             window,
             lease,
         });
-        let mut asleep: Vec<(u64, Rc<dyn Evict>)> = Vec::new();
-        let mut count = 0_usize;
-        for other in kept
-            .iter()
-            .filter(|kept| kept.kind == spec.name && kept.window == window)
-        {
-            let Some(lease) = other.lease.upgrade() else {
-                continue;
-            };
-            count += 1;
-            if let Some(since) = lease.unseen_since() {
-                asleep.push((since, lease));
-            }
-        }
         drop(kept);
+        let views = self.kept_views(spec, window);
+        let over = views.len().saturating_sub(live);
+        let mut asleep: Vec<(u64, Rc<dyn Evict>)> = views
+            .into_iter()
+            .filter_map(|lease| Some((lease.unseen_since()?, lease)))
+            .collect();
         asleep.sort_by_key(|(since, _)| *since);
-        for (_, lease) in asleep.into_iter().take(count.saturating_sub(live)) {
+        for (_, lease) in asleep.into_iter().take(over) {
             lease.evict();
         }
+    }
+
+    /// Whether one more view of `spec` takes none from another inlay.
+    pub fn has_room(&self, spec: &KindSpec, window: WindowId) -> bool {
+        match spec.keep {
+            Keep::Pool { .. } => true,
+            Keep::Asleep { live } => self.kept_views(spec, window).len() < live,
+        }
+    }
+
+    /// The window's inlays of `spec` that hold a view.
+    fn kept_views(&self, spec: &KindSpec, window: WindowId) -> Vec<Rc<dyn Evict>> {
+        self.kept
+            .borrow()
+            .iter()
+            .filter(|kept| kept.kind == spec.name && kept.window == window)
+            .filter_map(|kept| kept.lease.upgrade())
+            .filter(|lease| lease.has_view())
+            .collect()
     }
 
     /// The size the OS gives a `K` with these props, measured once per constraint; the key is for [`Self::resized`].
