@@ -223,7 +223,7 @@ index e058c97..a7b6992 100644
          self.close_callback.set(callback);
      }
 diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
-index b1b2731..1ddc58d 100644
+index abe7358..c516be3 100644
 --- a/gpui_platform_ios/src/ios/window/native_views.rs
 +++ b/gpui_platform_ios/src/ios/window/native_views.rs
 @@ -3,9 +3,9 @@
@@ -259,7 +259,7 @@ index b1b2731..1ddc58d 100644
  use super::{IosWindow, IosWindowState};
  use gpui_platform_apple::{
      native_view_layer,
-@@ -47,28 +49,33 @@ impl NativeViews {
+@@ -47,14 +49,19 @@ impl NativeViews {
      /// The clip view of the group, if `key` names one.
      fn group(&self, key: Option<GroupKey>) -> Option<Retained<UIView>> {
          let group = self.groups.iter().find(|group| Some(group.place.key) == key)?;
@@ -281,9 +281,10 @@ index b1b2731..1ddc58d 100644
      }
  }
  
- /// The views of a scroll container (`gpui::NativeViewGroup`) sit in one clip view, beside GPUI's view.
- struct Group {
+@@ -63,14 +70,14 @@ struct Group {
      place: GroupPlace,
+     /// The frame last set on `clip`.
+     frame: [f64; 4],
 -    clip: Retained<UIView>,
 +    clip: Retained<GroupView>,
  }
@@ -297,7 +298,7 @@ index b1b2731..1ddc58d 100644
      /// Where the view was last placed, or `None` while it is hidden.
      placement: Option<Placement>,
  }
-@@ -88,16 +95,11 @@ pub(super) unsafe fn attach(
+@@ -90,16 +97,11 @@ pub(super) unsafe fn attach(
      let view = unsafe { Retained::retain(view.as_ptr().cast::<UIView>()) }?;
      let gpui_view: &UIView = &window.view;
      let superview = gpui_view.superview()?;
@@ -318,7 +319,7 @@ index b1b2731..1ddc58d 100644
      window.native_views.borrow_mut().views.push(AttachedView {
          id,
          view,
-@@ -142,6 +144,58 @@ impl Drop for Attachment {
+@@ -144,6 +146,58 @@ impl Drop for Attachment {
      }
  }
  
@@ -362,7 +363,7 @@ index b1b2731..1ddc58d 100644
 +/// on GPUI's view, so it is the window's unless the view claims an axis of it.
 +fn takes_input(placement: &Placement, event: Option<&UIEvent>) -> bool {
 +    match placement.style.input {
-+        NativeViewTouches::Window => false,
++        NativeViewTouches::Window | NativeViewTouches::PassThrough => false,
 +        NativeViewTouches::View {
 +            claims_horizontal,
 +            claims_vertical,
@@ -377,7 +378,7 @@ index b1b2731..1ddc58d 100644
  /// Draws a scene: plans its placements, presents it in step with them when it
  /// places a view, then applies them.
  pub(super) fn draw(window: &IosWindow, scene: &Scene) {
-@@ -206,8 +260,7 @@ fn apply_layout(
+@@ -212,8 +266,7 @@ fn apply_layout(
                      group.clip.clone()
                  }
                  None => {
@@ -386,8 +387,8 @@ index b1b2731..1ddc58d 100644
 +                    let clip = GroupView::new(mtm);
                      native_views.groups.push(Group {
                          place,
-                         clip: clip.clone(),
-@@ -241,7 +294,7 @@ fn apply_layout(
+                         frame,
+@@ -248,7 +301,7 @@ fn apply_layout(
                  .collect();
              // Inside each group, back to front.
              let grouped: Vec<_> = (shown.iter())
@@ -396,7 +397,7 @@ index b1b2731..1ddc58d 100644
                  .collect();
              // Beside GPUI's view, back to front: what goes beneath it, then what goes above.
              let (above, beneath): (Vec<_>, Vec<_>) =
-@@ -251,7 +304,7 @@ fn apply_layout(
+@@ -258,7 +311,7 @@ fn apply_layout(
                          Stacked::Group(key) => Some((native_views.group(Some(key))?, key.layer)),
                          Stacked::View(id) => {
                              let (attached, _) = shown.iter().find(|(attached, _)| attached.id == id)?;

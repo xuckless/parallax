@@ -48,7 +48,8 @@ every backend, patch [0049](../patches/0049-native-view-input-occlusion.patch)):
 | `Window` | Wayland, Windows, iOS, Android | GPUI: the view's element occludes like a solid element (`HitboxBehavior::BlockMouseExceptAncestors`), so it and its ancestors hear the input, elements painted before it don't, elements painted after it keep theirs |
 
 On iOS and Android a view painted with `NativeViewTouches::View` gets the touches that start on it, and GPUI can win
-them back for a scroll ([native-view-style.md](native-view-style.md#touches-a-view-shares-with-gpui)).
+them back for a scroll ([native-view-style.md](native-view-style.md#touches-a-view-shares-with-gpui)). One painted
+with `NativeViewTouches::PassThrough` takes no pointer input on any target, macOS and the web included.
 
 With `Window`, add listeners to the view's element (`view.clone().into_element().on_mouse_move(…)`) and subtract
 `view.bounds(window)`'s origin for view-relative positions. The hit test skips every hitbox behind the view whose

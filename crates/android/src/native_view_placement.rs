@@ -189,7 +189,7 @@ fn layer_in_group(before: &[Option<Placement>], view: &ViewPlace) -> i32 {
 /// drag axes it claims as bits.
 fn touches(input: NativeViewTouches) -> i32 {
     match input {
-        NativeViewTouches::Window => 0,
+        NativeViewTouches::Window | NativeViewTouches::PassThrough => 0,
         NativeViewTouches::View {
             claims_horizontal,
             claims_vertical,

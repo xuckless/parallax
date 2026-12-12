@@ -9,7 +9,18 @@ touches. Inlays map their own `Shape` to it in [paint.rs](../plugins/inlay/src/p
 |---|---|---|
 | `corner_radii`, `corner_shape` | per corner, circular or continuous | every target cuts the hole to it ([native-view-hole.md](native-view-hole.md)); the mouse must be inside it too |
 | `layer` | `Under` (the hole), `Over` (above GPUI's content, no hole) | `Over`: macOS, iOS (`PlatformWindow::shows_native_views_over`). Elsewhere it is painted as `Under` |
-| `input` | `Window`, or `View { claims_horizontal, claims_vertical }` | iOS, Android. On macOS and the web the view always takes its input, on Windows and Wayland always the window |
+| `input` | `Window`, `PassThrough`, or `View { claims_horizontal, claims_vertical }` | [below](#input) |
+
+## Input
+
+| `input` | iOS, Android | macOS, web | Windows, Wayland |
+|---|---|---|---|
+| `Window` (default) | the window's | the view's | the window's |
+| `PassThrough` | the window's | the window's | the window's |
+| `View` | [shared](#touches-a-view-shares-with-gpui) | the view's | the window's |
+
+`PassThrough` is for a view that only shows something, such as a video or a camera preview: it takes no pointer input
+anywhere, so an `on_click` on its element or around it works on every target. Inlay kinds with `input = "app"` use it.
 
 ## Over
 
@@ -52,6 +63,7 @@ scroll step is one change however many views it holds: macOS and iOS (patch
 holes are always cut per view, from the frame's bounds. What to place and what only to scroll is decided once:
 [native-view-placement.md](native-view-placement.md).
 
+- On macOS a group's clip view is placed again when the window's height changes, as AppKit counts from the bottom.
 - Only changes of `offset` mean something, not its value.
 - A view keeps its group while it shows: changing it moves the view to another parent.
 - A group is stacked as a whole, where its frontmost view is.
