@@ -163,7 +163,7 @@ impl Engine {
                 index,
                 bytes,
             }) => {
-                if index == event::GRAPHICS_DEVICE_LOST {
+                if matches!(index, event::GRAPHICS_DEVICE_LOST | event::FAILED) {
                     self.forget_pooled(id);
                 }
                 // Cloned out, so a handler may mount, drop or re-render inlays.
@@ -326,7 +326,7 @@ impl Engine {
         self.flush_soon();
     }
 
-    /// A view waiting in its pool was lost: no inlay may get it.
+    /// A view waiting in its pool was lost or broke: no inlay may get it.
     fn forget_pooled(&self, id: InlayId) {
         let lost: Vec<OsView> = self
             .pools
