@@ -562,9 +562,9 @@ dependency.
   OS accent it draws Compose's baseline scheme (`ColorLightTokens`/`ColorDarkTokens`) instead of one generated from
   the baseline seed; buttons, chips, FABs, switches, sliders, cards, menus, dialogs, sheets, the navigation bar and
   list rows take the measured sizes and colours, and the switch and sheet the springs fitted to Compose's recorded
-  motion; a held button no longer morphs its corner ([presets-matter.md](docs/presets-matter.md)). It also styles
+  motion; a held button no longer morphs its corner ([looks-matter.md](docs/looks-matter.md)). It also styles
   the button group, split button, floating toolbar, contained loading indicator, carousel, search bar, navigation
-  drawer, bottom app bar, snackbar and time dial as measured ([presets-matter-expressive.md](docs/presets-matter-expressive.md)).
+  drawer, bottom app bar, snackbar and time dial as measured ([looks-matter-expressive.md](docs/looks-matter-expressive.md)).
 - `parallax-widgets`: a contained `Spinner`'s shape defaults to the `Container` part's text colour.
 - `parallax-widgets`: `FloatingToolbar` puts no gap between its buttons, as Compose's centred row (measured 160 wide
   for three).
@@ -573,10 +573,10 @@ dependency.
   1.10.0): buttons radius 9 with bold labels and GNOME's hover and press fills, the 46 × 26 switch, 20 check boxes
   and radios, 8 progress and level bars, 54 list rows, the 46 header bar, popovers and menus radius 15, the 300 wide
   alert, GNOME's scrim, toast and banner colours, the type ramp and libadwaita's springs
-  ([presets-donux.md](docs/presets-donux.md)).
+  ([looks-donux.md](docs/looks-donux.md)).
 - `parallax-presets`: the liquid27 (iOS 27) and laptop-liquid27 (macOS 27) looks are measured from the OS's own
-  controls: sizes, colours, corners, glass and motion ([presets-liquid27.md](docs/presets-liquid27.md),
-  [presets-laptop-liquid27.md](docs/presets-laptop-liquid27.md)). liquid27's tab bar is the floating glass capsule.
+  controls: sizes, colours, corners, glass and motion ([looks-liquid27.md](docs/looks-liquid27.md),
+  [looks-laptop-liquid27.md](docs/looks-laptop-liquid27.md)). liquid27's tab bar is the floating glass capsule.
 
 ### Fixed
 
@@ -598,7 +598,7 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 
 ### Added
 
-- `parallax-presets`: the Doors11 look (Windows 11): `Look::Doors11.theme_dynamic` (accent and high contrast), `doors11::on_mica`, `elevation_border`, `text_field_sides`; see [presets-doors11.md](docs/presets-doors11.md).
+- `parallax-presets`: the Doors11 look (Windows 11): `Look::Doors11.theme_dynamic` (accent and high contrast), `doors11::on_mica`, `elevation_border`, `text_field_sides`; see [looks-doors11.md](docs/looks-doors11.md).
 - HDR (fork patch 0160, docs/hdr.md): `WindowOptions::dynamic_range` (`DynamicRange::Standard` by default, or
   `High`) opts a window into a float surface. `Background::brightness(f32)` makes a fill brighter than white
   (linear light, 1.0 by default; an SDR window clamps it). `Window::hdr_headroom()` says how far past white the
@@ -612,10 +612,10 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
   DXGI's peak over SDR white. `WgpuSurfaceConfig` gains `dynamic_range`; test support:
   `WgpuHeadlessRenderer::new_with_range` and `render_scene_to_rgba_f32`. wgpu's fills now scale by
   `brightness^(1/2.2)` like Metal's and Direct3D's (patch 0160 scaled the encoded colour by `brightness`).
-- `Look::Donux` (docs/presets-donux.md): GNOME's look as solid theme data: libadwaita's published colours (light, dark, high contrast), the
+- `Look::Donux` (docs/looks-donux.md): GNOME's look as solid theme data: libadwaita's published colours (light, dark, high contrast), the
   nine accents (`Look::theme_dynamic` takes the portal's), Adwaita Sans with fallbacks, radii, sheets and ease-out-cubic motion. Values
   without a public source are `// measure:` constants.
-- `Look::Matter` (docs/presets-matter.md): Android's newest look, Material 3 Expressive, as theme data: an HCT colour scheme from a seed
+- `Look::Matter` (docs/looks-matter.md): Android's newest look, Material 3 Expressive, as theme data: an HCT colour scheme from a seed
   (the OS accent through `Look::theme_dynamic`, else the baseline seed), Compose's type ramp, sizes, shapes, parts and motion scheme.
 - Gate 10's reference apps for every look (docs/refapps.md): `refapps/swiftui` (iOS and macOS), `refapps/winui`
   (WinUI 3) and `refapps/gtk` (GTK 4 + libadwaita) show the Gallery's rows under its ids, as `refapps/compose` does.
@@ -632,8 +632,8 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 - `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
   `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
   `--look` takes its names.
-- `parallax-presets`: the liquid27 look (iOS 27, docs/presets-liquid27.md): UIKit's colours, Dynamic Type, Flutter's cupertino sizes, static glass rows from the owner's glass shader (private) for bars, sheets, menus, toasts and the control lens, a theme sheet for buttons, switch, slider and segmented control, and SwiftUI-style springs. Alerts, menus and popovers use continuous corners. The crate is now `Apache-2.0 AND BSD-3-Clause AND MIT` (ships `LICENSE-FLUTTER`, `LICENSE-FRAMEWORK7`).
-- `parallax-presets`: the laptop-liquid27 look (docs/presets-laptop-liquid27.md): palette, type ramp, desktop sizes, glass rows,
+- `parallax-presets`: the liquid27 look (iOS 27, docs/looks-liquid27.md): UIKit's colours, Dynamic Type, Flutter's cupertino sizes, static glass rows from the owner's glass shader (private) for bars, sheets, menus, toasts and the control lens, a theme sheet for buttons, switch, slider and segmented control, and SwiftUI-style springs. Alerts, menus and popovers use continuous corners. The crate is now `Apache-2.0 AND BSD-3-Clause AND MIT` (ships `LICENSE-FLUTTER`, `LICENSE-FRAMEWORK7`).
+- `parallax-presets`: the laptop-liquid27 look (docs/looks-laptop-liquid27.md): palette, type ramp, desktop sizes, glass rows,
   continuous corners, focus ring, popover arrow, stepper and the theme sheet; values from macos_ui (MIT, `LICENSE-MACOS-UI`).
 - parallax-widgets glass behaviours (docs/widgets-glass.md): `GlassTokens` on `MaterialTokens::glass` (merge radius,
   glow, morph, sheet material at the largest detent, scroll-edge fade, indicator stretch; every default keeps today's
