@@ -10,7 +10,8 @@ A wheel's or trackpad's scroll, and a drag past the slop, go to whoever can stil
 
 1. the view, along an axis it keeps (`drags_kept_by_view`) or towards an edge its content can still scroll to;
 2. else the page around it;
-3. else, where nothing in the page moves by a wheel either, the view after all: a web page's own map still zooms.
+3. else, where nothing in the page moves by a wheel either, the view after all: a web page's own map still zooms. A container
+   that turns a sideways wheel into its own axis has moved.
 
 The first step that moves decides for the whole scroll, momentum included (`gpui::wheel_scroll_decision`), so a view that
 reaches its edge keeps the scroll it has, and the page gets the next one. Whether the view can scroll is:

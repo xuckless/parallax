@@ -52,10 +52,10 @@ index 224acc9..7f45baa 100644
              let mut cx = cx.to_async();
              Box::new(move || {
 diff --git a/gpui/src/window/native_view_scroll.rs b/gpui/src/window/native_view_scroll.rs
-index e332100..b22d3b7 100644
+index a65e7fb..d37efa7 100644
 --- a/gpui/src/window/native_view_scroll.rs
 +++ b/gpui/src/window/native_view_scroll.rs
-@@ -87,7 +87,8 @@ impl NativeView {
+@@ -89,7 +89,8 @@ impl NativeView {
      ///
      /// A view painted with [`SharedWithPage`](NativeViewPointerInput::SharedWithPage) keeps a scroll or a drag it can
      /// still follow and leaves the others to the page around it. The platform answers by itself for `NSScrollView`,

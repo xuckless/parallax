@@ -14,10 +14,44 @@ What (gpui core): new file `window/native_view_scroll.rs`.
   the web): what scrolls around it hears the scrolls and touches left to it, and nothing around it clicks.
 
 Why a patch: the hit test, the scroll dispatch and the touch contest are GPUI's own. Hooks: the hit test's counts, the
-two calls that dispatch a scroll, one field on `Window`, one callback registered.
+two calls that dispatch a scroll, one field on `Window`, one callback registered, a line each in `Div` and `List` that
+says they moved.
 
 Upstream: not filed (patch rule 14).
 
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
+index c63aebe..75bb466 100644
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
+@@ -4027,6 +4027,7 @@ impl Interactivity {
+                     if *scroll_offset != old_scroll_offset {
+                         cx.notify(current_view);
+                     }
++                    window.note_scroll_container_moved(old_scroll_offset, *scroll_offset, max);
+                     // Scroll chaining (reveal.rs): the innermost view that moved within its range on the
+                     // scroll's main axis takes it; one at its edge (or only overscrolling) leaves it to the views
+                     // around it.
+diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
+index 5c250ae..22ca1fa 100644
+--- a/gpui/src/elements/list.rs
++++ b/gpui/src/elements/list.rs
+@@ -940,12 +940,10 @@ impl StateInner {
+         }
+ 
+         cx.notify(current_view);
+-        super::reveal::moved_within(
+-            event_delta,
+-            point(px(0.), -old_scroll_top),
+-            point(px(0.), -new_scroll_top),
+-            point(px(0.), scroll_max),
+-        )
++        let [old, new] = [old_scroll_top, new_scroll_top].map(|top| point(px(0.), -top));
++        let max = point(px(0.), scroll_max);
++        window.note_scroll_container_moved(old, new, max);
++        super::reveal::moved_within(event_delta, old, new, max)
+     }
+ 
+     fn logical_scroll_top(&self) -> ListOffset {
 diff --git a/gpui/src/gestures/native_view.rs b/gpui/src/gestures/native_view.rs
 index cc32802..2eec809 100644
 --- a/gpui/src/gestures/native_view.rs
@@ -375,10 +409,10 @@ index 6f4f1a5..971ef60 100644
                  HitboxBehavior::Normal
 diff --git a/gpui/src/window/native_view_scroll.rs b/gpui/src/window/native_view_scroll.rs
 new file mode 100644
-index 0000000..13789d4
+index 0000000..a65e7fb
 --- /dev/null
 +++ b/gpui/src/window/native_view_scroll.rs
-@@ -0,0 +1,182 @@
+@@ -0,0 +1,194 @@
 +//! A scroll that starts over a native view: the view's while it can still scroll that way, else the page's around it,
 +//! or, where nothing in the page moves by it either, the view's after all (a web page's own map, which zooms). It stays
 +//! its owner's to the end.
@@ -433,6 +467,8 @@ index 0000000..13789d4
 +    last_phase: WheelScrollPhase,
 +    /// The view that has the event being dispatched.
 +    view: Option<NativeViewId>,
++    /// Whether that event moved something in the page, along either axis.
++    page_moved: bool,
 +}
 +
 +impl WheelScrollOwner {
@@ -508,11 +544,21 @@ index 0000000..13789d4
 +            let step = self.wheel_scroll.step(event, self.line_height());
 +            self.wheel_scroll.view = self.native_view_having_scroll(&step);
 +        }
++        self.wheel_scroll.page_moved = false;
 +        self.dispatch_mouse_event(event, cx);
-+        if self.give_unused_scroll_to_view(event.position, !cx.propagate_event) && forwarded {
++        let scrolled = !cx.propagate_event || self.wheel_scroll.page_moved;
++        if self.give_unused_scroll_to_view(event.position, scrolled) && forwarded {
 +            cx.propagate_event = true;
 +            self.dispatch_mouse_event(event, cx);
 +        }
++    }
++
++    /// A scroll container's word that the event being dispatched moved its content from `old` to `new` within its range,
++    /// down to `-max`. The chain of containers (elements/reveal.rs) can't say it: one that turns a sideways wheel into
++    /// its own axis moves, and leaves the event to the views around it.
++    pub(crate) fn note_scroll_container_moved(&mut self, old: Point<Pixels>, new: Point<Pixels>, max: Point<Pixels>) {
++        let clamp = |offset: Point<Pixels>| offset.clamp(&-max, &Point::default());
++        self.wheel_scroll.page_moved |= clamp(old) != clamp(new);
 +    }
 +
 +    /// After a scroll was dispatched: one that moved nothing is decided again if it turns round, and where a view

@@ -15,7 +15,7 @@ Hooks: the call in `dispatch_event`, the room noted by the scroll listeners of `
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
-index 6c1a3f1..ee62990 100644
+index ac863a1..4a0d486 100644
 --- a/gpui/src/elements/div.rs
 +++ b/gpui/src/elements/div.rs
 @@ -3913,6 +3913,10 @@ impl Interactivity {
@@ -30,10 +30,10 @@ index 6c1a3f1..ee62990 100644
                  if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
                      let mut scroll_offset = scroll_offset.borrow_mut();
 diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
-index 5c250ae..beab160 100644
+index 22ca1fa..79cab3f 100644
 --- a/gpui/src/elements/list.rs
 +++ b/gpui/src/elements/list.rs
-@@ -1686,6 +1686,15 @@ impl Element for List {
+@@ -1684,6 +1684,15 @@ impl Element for List {
                  window.scroll_container_under_touch(event.id, false, true);
              }
          });

@@ -607,7 +607,7 @@ index 76c1657..ace2114 100644
  }
 diff --git a/gpui_platform_web/src/native_views/shared_input.rs b/gpui_platform_web/src/native_views/shared_input.rs
 new file mode 100644
-index 0000000..a7cefe1
+index 0000000..4c4f008
 --- /dev/null
 +++ b/gpui_platform_web/src/native_views/shared_input.rs
 @@ -0,0 +1,303 @@
