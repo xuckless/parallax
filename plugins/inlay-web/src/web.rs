@@ -549,6 +549,10 @@ impl RustInlay for View {
             return;
         }
         self.leave();
+        // Destroyed before this came: the frame would lose its page outside the document.
+        if !self.place.is_connected() {
+            return;
+        }
         let Some(session) = peers.get::<Session>(self.props.borrow().session) else {
             return;
         };
@@ -558,6 +562,11 @@ impl RustInlay for View {
     }
 
     fn command(&self, _: u16, _: &mut Reader, _: &Peers) {}
+
+    /// While the box is still in the document, which its frame must not leave.
+    fn leave(&self) {
+        View::leave(self);
+    }
 }
 
 impl Drop for View {
