@@ -33,7 +33,8 @@ colour fills that frame (white for most pages). With no colour the page behind t
   surface alpha mode PreMultiplied`. WebGL2: the context is premultiplied from creation (the browser's default, which
   wgpu keeps), logged as `native views: WebGL2 canvas, premultiplied alpha (the context's default)`.
 - **Input** (`NativeViewInputSupport::DeliveredByPlatform`, as macOS). A `PageOnly` view, the default, has
-  `pointer-events: none` on its slot; the rest is for the others. A capture listener on the document sees each pointer event first.
+  `pointer-events: none` on its slot; the rest is for the others, and what a `SharedWithPage` one leaves to GPUI is in
+  [native-view-web-input.md](native-view-web-input.md). A capture listener on the document sees each pointer event first.
   Events whose target is neither the canvas nor inside the layer (the rest of the page) are left alone. For the
   others it asks GPUI's hit test (`hit_test_native_view`) and sets the canvas's `pointer-events`
   (`native_view_layout::step`, one row per state × event × what the browser hit): `none` over an uncovered view, so
@@ -41,7 +42,7 @@ colour fills that frame (white for most pages). With no colour the page behind t
   elsewhere. Over a view, GPUI's hitboxes painted after it that block the mouse (`occlude`,
   `block_mouse_except_scroll`: the hitboxes that keep the mouse from a view on every target since Zed `48293a7`;
   `PlatformWindow::on_native_view_occluders`) get transparent shields, so the pointer leaving an iframe for a GPUI div lands on GPUI's side; an event the browser
-  gives a shield or the layer is copied to the canvas. One a shield takes where GPUI now hit-tests the view puts every
+  gives a shield or the layer is copied to the canvas (a wheel event is handed over itself). One a shield takes where GPUI now hit-tests the view puts every
   shield back and is copied to the element under it (a same-document element; an iframe's own document gets no
   copy). A drag stays with its press's target. Views that start to show, and every touch release, give the views the
   pointer, so a tap needs no hover; after each frame a still mouse that GPUI's content moved a view under is given to
@@ -66,5 +67,5 @@ that place nothing write no style; the shields are rebuilt only when GPUI's hitb
 [native-view-web-checks.md](native-view-web-checks.md).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
