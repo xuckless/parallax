@@ -2,14 +2,17 @@ Native views: rounded corners, a layer above the content, their own touches, scr
 
 What: `NativeView::styled(&self, NativeViewStyle)` paints a view with per-paint data (new file
 window/native_view_style.rs): `corner_radii` and `corner_shape`, `layer` (`NativeViewLayer::Under` or `Over`),
-`input` (`NativeViewTouches::Window`, or `View` with the drag axes it claims). The default is what a view was before,
-and `impl IntoElement for NativeView` still paints that. `Window::with_native_view_group` paints views in a scroll
+`input` (`NativeViewTouches::Window`, `PassThrough`, or `View` with the drag axes it claims). The default is what a
+view was before, and `impl IntoElement for NativeView` still paints that. `Window::with_native_view_group` paints views in a scroll
 group (`NativeViewGroup`: id, viewport, offset), set in paint because a container's offset is final only once it is
 all prepainted. `PaintNativeView::style` (`PaintNativeViewStyle`) carries both to the backends in device pixels, all
 fields public; a paint transform moves it with the view.
 
 A rounded view's hitbox tests its shape (`NativeViewStyle::contains`: the shaders' `quad_sdf` at most 0, both corner
-shapes), so a pointer in a cut-off corner is the window's. A platform says it can put a view above the window's
+shapes), so a pointer in a cut-off corner is the window's. A `PassThrough` view takes no
+pointer input on any platform: its element's hitbox lets its ancestors hear the pointer, GPUI's
+`hit_test_native_view` (macOS, iOS, the web, Android) never names it, and the web's slot is `pointer-events: none`.
+A platform says it can put a view above the window's
 content with `PlatformWindow::shows_native_views_over`; on any other, `Over` reaches the scene as `Under`. An `Over`
 view cuts no hole: it is out of the fallback for glass over a view (`Scene`), the backdrop reuse hash and the
 background colour.
@@ -199,7 +202,7 @@ index 6e49414..f3d774a 100644
          self.next_frame.hitboxes.push(hitbox.clone());
          hitbox
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index 864794a..9ac9731 100644
+index 864794a..5dc4f98 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
 @@ -3,7 +3,7 @@ use crate::{
@@ -207,7 +210,7 @@ index 864794a..9ac9731 100644
      GlobalElementId, Hitbox, HitboxBehavior, HitboxId, Hsla, InspectorElementId,
      InteractiveElement, IntoElement, LayoutId, PaintNativeView, ParentElement, Pixels, Point,
 -    Style, Styled, Window, div,
-+    Corners, NativeViewStyle, Style, Styled, Window, div,
++    Corners, NativeViewInput, NativeViewStyle, NativeViewTouches, Style, Styled, Window, div,
  };
  use anyhow::{Context as _, Result};
  
@@ -292,9 +295,21 @@ index 864794a..9ac9731 100644
          if state.window != window.handle {
              return None;
          }
-@@ -321,6 +336,11 @@ impl Element for NativeViewElement {
-             .native_view_input()
-             .hitbox_behavior(shows_view);
+@@ -316,11 +331,19 @@ impl Element for NativeViewElement {
+                 .any(|hitbox| hitbox.id == shown)
+         });
+         let shows_view = is_visible && !is_shown_elsewhere;
+-        let behavior = window
+-            .platform_window
+-            .native_view_input()
+-            .hitbox_behavior(shows_view);
++        let input = match self.style.input {
++            NativeViewTouches::PassThrough => NativeViewInput::Window,
++            NativeViewTouches::Window | NativeViewTouches::View { .. } => {
++                window.platform_window.native_view_input()
++            }
++        };
++        let behavior = input.hitbox_behavior(shows_view);
          let hitbox = window.insert_hitbox(bounds, behavior);
 +        if self.style.corner_radii != Corners::default()
 +            && let Some(inserted) = window.next_frame.hitboxes.last_mut()
@@ -304,7 +319,7 @@ index 864794a..9ac9731 100644
          if shows_view {
              state.shown_hitbox.set(Some(hitbox.id));
          }
-@@ -341,16 +361,18 @@ impl Element for NativeViewElement {
+@@ -341,16 +364,18 @@ impl Element for NativeViewElement {
          let Some(hitbox) = hitbox else {
              return;
          };
@@ -325,6 +340,24 @@ index 864794a..9ac9731 100644
          });
      }
  }
+@@ -450,7 +475,8 @@ impl Window {
+     }
+ 
+     /// The native view that a mouse event at this position reaches, which is
+-    /// the one whose hitbox is hovered there, as [`Hitbox::is_hovered`] has it.
++    /// the one whose hitbox is hovered there, as [`Hitbox::is_hovered`] has it,
++    /// unless it passes its input through to the window.
+     pub(super) fn hit_test_native_view(&self, position: Point<Pixels>) -> Option<NativeViewId> {
+         let hit_test = self.rendered_frame.hit_test(position);
+         let hovered = hit_test.ids.get(..hit_test.hover_hitbox_count)?;
+@@ -459,6 +485,7 @@ impl Window {
+             .native_views
+             .iter()
+             .find(|native_view| hovered.contains(&native_view.hitbox_id))
++            .filter(|native_view| native_view.style.input != NativeViewTouches::PassThrough)
+             .map(|native_view| native_view.id)
+     }
+ 
 diff --git a/gpui/src/window/native_view_input.rs b/gpui/src/window/native_view_input.rs
 index 861de8c..913b114 100644
 --- a/gpui/src/window/native_view_input.rs
@@ -557,10 +590,10 @@ index ff53d78..e8ac0ed 100644
  
 diff --git a/gpui/src/window/native_view_style.rs b/gpui/src/window/native_view_style.rs
 new file mode 100644
-index 0000000..edc880e
+index 0000000..ad6ab9f
 --- /dev/null
 +++ b/gpui/src/window/native_view_style.rs
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,164 @@
 +//! How one paint of a native view shows it: its shape, its side of the window's content, who hears its touches.
 +//! Plain values the element carries into the scene ([`crate::PaintNativeView::style`]), where every backend reads them.
 +
@@ -629,13 +662,16 @@ index 0000000..edc880e
 +    Over,
 +}
 +
-+/// Who hears a touch that starts on a native view, on a platform that can give it to either (iOS, Android). On macOS
-+/// and the web the view always takes its pointer input, on Windows and Wayland always the window.
++/// Who gets the pointer input that starts on a native view. On Windows and Wayland it is always the window; on macOS
++/// and the web it is the view's, except for [`PassThrough`](Self::PassThrough).
 +#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 +pub enum NativeViewTouches {
-+    /// The window: the view's element and its ancestors, as a solid element's.
++    /// The window's touches, as a solid element's: the view's element and its ancestors hear them (iOS, Android).
 +    #[default]
 +    Window,
++    /// The window's on every platform, macOS and the web too: the view takes no pointer input at all. For a view that
++    /// only shows something (a video, a camera preview), whose clicks are the app's.
++    PassThrough,
 +    /// The view. The window hears the touch too, but only a drag can take it back, for a scroll container around the
 +    /// view or an element that competes for touch drags, and only along an axis the view doesn't claim; the view's
 +    /// touch is then cancelled. Taps and long presses are the view's alone.
@@ -790,6 +826,69 @@ index 84ffc76..b343d13 100644
          }
      }
  
+diff --git a/gpui_platform_web/src/native_views.rs b/gpui_platform_web/src/native_views.rs
+index 9dee4df..0537503 100644
+--- a/gpui_platform_web/src/native_views.rs
++++ b/gpui_platform_web/src/native_views.rs
+@@ -28,7 +28,8 @@ use crate::events::{EventListenerHandle, Phase};
+ use crate::native_view_layout::{self, Hit, Over, Placement, PointerKind, PointerTarget, Send};
+ use crate::window::WebWindowInner;
+ use gpui::{
+-    Bounds, NativeViewId, Pixels, Point, Rgba, Scene, native_view_placement, point, px, size,
++    Bounds, NativeViewId, NativeViewTouches, Pixels, Point, Rgba, Scene, native_view_placement,
++    point, px, size,
+ };
+ use std::{
+     any::Any,
+@@ -110,8 +111,9 @@ struct Slot {
+     slot: web_sys::HtmlElement,
+     wrapper: web_sys::HtmlElement,
+     content: web_sys::HtmlElement,
+-    /// Where it was last placed, its rank in paint order and the CSS colour under it; `None` while hidden.
+-    placed: Option<(Placement, usize, String)>,
++    /// Where it was last placed, its rank in paint order, the CSS colour under it and its `pointer-events`; `None`
++    /// while hidden.
++    placed: Option<(Placement, usize, String, &'static str)>,
+ }
+ 
+ /// Removes its view's slot from the document when the last `NativeView` handle goes.
+@@ -460,7 +462,6 @@ impl WebWindowInner {
+         set_styles(
+             &slot,
+             &[
+-                ("pointer-events", "auto"),
+                 ("overflow", "hidden"),
+                 ("display", "none"),
+             ],
+@@ -621,14 +622,18 @@ impl WebWindowInner {
+                 .enumerate()
+                 .find(|(_, native_view)| native_view.id == slot.id)
+                 .and_then(|(rank, native_view)| {
++                    let pointer_events = match native_view.style.input {
++                        NativeViewTouches::Window | NativeViewTouches::View { .. } => "auto",
++                        NativeViewTouches::PassThrough => "none",
++                    };
+                     native_view_layout::placement(native_view, scale_factor)
+-                        .map(|placement| (placement, rank, background.clone()))
++                        .map(|placement| (placement, rank, background.clone(), pointer_events))
+                 });
+             if shown == slot.placed {
+                 continue;
+             }
+             match &shown {
+-                Some((placement, rank, background)) => {
++                Some((placement, rank, background, pointer_events)) => {
+                     place(&slot.slot, placement.slot);
+                     place(&slot.wrapper, placement.view);
+                     set_styles(
+@@ -637,6 +642,7 @@ impl WebWindowInner {
+                             ("display", ""),
+                             ("z-index", &rank.to_string()),
+                             ("background-color", background),
++                            ("pointer-events", pointer_events),
+                         ],
+                     );
+                 }
 diff --git a/gpui_renderer_d3d11/src/native_views.rs b/gpui_renderer_d3d11/src/native_views.rs
 index 1455dbf..456ae76 100644
 --- a/gpui_renderer_d3d11/src/native_views.rs

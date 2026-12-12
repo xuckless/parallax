@@ -7,11 +7,13 @@ square unclipped view, one `cornerRadius` with its `cornerCurve` for one radius,
 radii or a content mask through the shape, because glass inside (`UIGlassEffect`, `NSGlassEffectView`) samples GPUI's
 layer through a clip but not through a mask, an alpha or a rasterized group.
 On macOS the container's `hitTest:` leaves to GPUI's view a point outside the shape, one the view itself lets through
-and a press GPUI kept; a view above counts as hit before GPUI is asked about the ones beneath.
+and a press GPUI kept, and everything on a `PassThrough` view; a view above counts as hit before GPUI is asked about the ones beneath.
 
 A scene's groups (`Window::with_native_view_group`) each get one clip view beside GPUI's view, per layer; its views'
 containers move into it once, and a scroll step sets only its bounds' origin, as `UIScrollView` and `NSClipView` do. A
-group is stacked where its frontmost view is. It goes with its last container.
+group is stacked where its frontmost view is. It goes with its last container. `plan_layout` also places a clip view
+again whose frame would differ from the one last set: AppKit's counts from the bottom, so it goes stale as the window
+changes height, with the viewport where it was.
 
 Why a patch: the containers are placed and stacked inside the platform crates, in step with GPUI's own draw.
 
@@ -140,7 +142,7 @@ index 0000000..cc7d3e0
 +    mask
 +}
 diff --git a/gpui_platform_apple/src/native_view_placement.rs b/gpui_platform_apple/src/native_view_placement.rs
-index 5a5f5bb..8cfadf6 100644
+index 5a5f5bb..93fc0f1 100644
 --- a/gpui_platform_apple/src/native_view_placement.rs
 +++ b/gpui_platform_apple/src/native_view_placement.rs
 @@ -5,7 +5,10 @@
@@ -287,7 +289,7 @@ index 5a5f5bb..8cfadf6 100644
      /// The views the scene shows, from back to front, if that order changed.
      pub stacking: Option<Vec<NativeViewId>>,
  }
-@@ -74,15 +138,18 @@ impl Layout {
+@@ -74,15 +138,17 @@ impl Layout {
      /// Whether the scene moves, resizes, shows, hides or restacks a view, whose frame must then reach the screen with
      /// the scene that moves its opening (`MetalRenderer::draw_placing_native_views`).
      pub fn places_views(&self) -> bool {
@@ -299,17 +301,16 @@ index 5a5f5bb..8cfadf6 100644
 -/// Works out which attached views the scene moves, shows, hides, or restacks. `attached` is each attached view with
 -/// where it was last placed, `stacking` the order the last scene showed them in, back to front.
 +/// Works out which attached views the scene moves, shows, hides, or restacks; one that changes its [`layer`] counts as
-+/// restacked. `attached` is each attached view with
-+/// where it was last placed, `stacking` the order the last scene showed them in, back to front, `groups` the clip views
-+/// there are.
++/// restacked. `attached` is each attached view with where it was last placed, `stacking` the order the last scene
++/// showed them in, back to front, `groups` the clip views there are, each with the frame last set on it.
  pub fn plan_layout(
      attached: impl IntoIterator<Item = (NativeViewId, Option<Placement>)>,
      stacking: &[NativeViewId],
-+    groups: &[GroupPlace],
++    groups: &[(GroupPlace, [f64; 4])],
      scene: &Scene,
      scale_factor: f64,
      gpui_frame: [f64; 4],
-@@ -92,6 +159,8 @@ pub fn plan_layout(
+@@ -92,6 +158,8 @@ pub fn plan_layout(
      if attached.peek().is_none() {
          return Layout::default();
      }
@@ -318,7 +319,7 @@ index 5a5f5bb..8cfadf6 100644
      let placements = attached
          .filter_map(|(id, last)| {
              let placement = scene
-@@ -101,6 +170,9 @@ pub fn plan_layout(
+@@ -101,6 +169,9 @@ pub fn plan_layout(
                  .and_then(|native_view| {
                      Placement::new(native_view, scale_factor, gpui_frame, y_axis)
                  });
@@ -328,17 +329,25 @@ index 5a5f5bb..8cfadf6 100644
              (last != placement).then_some((id, placement))
          })
          .collect();
-@@ -114,7 +186,8 @@ pub fn plan_layout(
+@@ -112,9 +183,16 @@ pub fn plan_layout(
+             shown.push(native_view.id);
+         }
      }
++    // A clip view's frame can go stale with its viewport where it was: AppKit's counts from the bottom of GPUI's view,
++    // which a taller window moves. Such a one is left out, so it is placed again.
++    let groups: Vec<_> = (groups.iter())
++        .filter(|(place, last)| group_frame(place, scale_factor, gpui_frame, y_axis).0 == *last)
++        .map(|(place, _)| *place)
++        .collect();
      Layout {
          placements,
 -        stacking: (shown != stacking).then_some(shown),
-+        groups: group_ops(groups, &scene.native_views),
++        groups: group_ops(&groups, &scene.native_views),
 +        stacking: (shown != stacking || crosses).then_some(shown),
      }
  }
  
-@@ -146,8 +219,10 @@ mod tests {
+@@ -146,8 +224,10 @@ mod tests {
                  mac_frame,
                  YAxis::Up,
                  Some(Placement {
@@ -349,7 +358,7 @@ index 5a5f5bb..8cfadf6 100644
                  }),
              ),
              (
-@@ -159,8 +234,10 @@ mod tests {
+@@ -159,8 +239,10 @@ mod tests {
                  mac_frame,
                  YAxis::Up,
                  Some(Placement {
@@ -360,7 +369,7 @@ index 5a5f5bb..8cfadf6 100644
                  }),
              ),
              (
-@@ -180,8 +257,10 @@ mod tests {
+@@ -180,8 +262,10 @@ mod tests {
                  [0., 0., 500., 500.],
                  YAxis::Down,
                  Some(Placement {
@@ -371,7 +380,7 @@ index 5a5f5bb..8cfadf6 100644
                  }),
              ),
              (
-@@ -192,8 +271,10 @@ mod tests {
+@@ -192,8 +276,10 @@ mod tests {
                  [0., 0., 500., 500.],
                  YAxis::Down,
                  Some(Placement {
@@ -382,7 +391,7 @@ index 5a5f5bb..8cfadf6 100644
                  }),
              ),
              (
-@@ -204,8 +285,10 @@ mod tests {
+@@ -204,8 +290,10 @@ mod tests {
                  [5., 7., 100., 100.],
                  YAxis::Down,
                  Some(Placement {
@@ -393,7 +402,7 @@ index 5a5f5bb..8cfadf6 100644
                  }),
              ),
              (
-@@ -251,8 +334,10 @@ mod tests {
+@@ -251,8 +339,10 @@ mod tests {
          };
          let at = |x: f64| {
              Some(Placement {
@@ -404,7 +413,7 @@ index 5a5f5bb..8cfadf6 100644
              })
          };
          let one = NativeViewId::for_test(1);
-@@ -276,7 +361,7 @@ mod tests {
+@@ -276,7 +366,7 @@ mod tests {
          for (name, attached, stacking, shown, placements, restacked) in cases {
              let mut scene = Scene::default();
              scene.native_views = shown;
@@ -429,7 +438,7 @@ index 75cb68f..e058c97 100644
          gpui::NativeViewInput::Window
      }
 diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
-index c725921..b1b2731 100644
+index c725921..abe7358 100644
 --- a/gpui_platform_ios/src/ios/window/native_views.rs
 +++ b/gpui_platform_ios/src/ios/window/native_views.rs
 @@ -1,5 +1,6 @@
@@ -483,13 +492,15 @@ index c725921..b1b2731 100644
      /// The clipping container of the view attached as `id`: what VoiceOver reads in the view's place (a11y.rs). It
      /// is hidden while no frame paints the view, so VoiceOver skips it then.
      pub(super) fn container(&self, id: NativeViewId) -> Option<Retained<UIView>> {
-@@ -43,10 +58,16 @@ impl NativeViews {
+@@ -43,10 +58,18 @@ impl NativeViews {
      }
  }
  
 +/// The views of a scroll container (`gpui::NativeViewGroup`) sit in one clip view, beside GPUI's view.
 +struct Group {
 +    place: GroupPlace,
++    /// The frame last set on `clip`.
++    frame: [f64; 4],
 +    clip: Retained<UIView>,
 +}
 +
@@ -501,7 +512,7 @@ index c725921..b1b2731 100644
      container: Retained<UIView>,
      /// Where the view was last placed, or `None` while it is hidden.
      placement: Option<Placement>,
-@@ -125,17 +146,21 @@ impl Drop for Attachment {
+@@ -125,17 +148,23 @@ impl Drop for Attachment {
  /// places a view, then applies them.
  pub(super) fn draw(window: &IosWindow, scene: &Scene) {
      let CGRect { origin, size } = window.view.frame();
@@ -509,7 +520,9 @@ index c725921..b1b2731 100644
 +    let gpui_frame = [origin.x, origin.y, size.width, size.height];
      let (layout, background) = {
          let native_views = window.native_views.borrow();
-+        let groups: Vec<_> = native_views.groups.iter().map(|group| group.place).collect();
++        let groups: Vec<_> = (native_views.groups.iter())
++            .map(|group| (group.place, group.frame))
++            .collect();
          let layout = plan_layout(
              native_views
                  .views
@@ -525,7 +538,7 @@ index c725921..b1b2731 100644
              YAxis::Down,
          );
          // Core's rule, kept until a scene without native views: it covers any
-@@ -153,7 +178,8 @@ pub(super) fn draw(window: &IosWindow, scene: &Scene) {
+@@ -153,7 +182,8 @@ pub(super) fn draw(window: &IosWindow, scene: &Scene) {
      // A scene that never reached the screen has no opening for the views to
      // move to; the next one plans them again.
      if presented {
@@ -535,7 +548,7 @@ index c725921..b1b2731 100644
      }
  }
  
-@@ -164,30 +190,75 @@ fn apply_layout(
+@@ -164,30 +194,78 @@ fn apply_layout(
      window: &IosWindowState,
      gpui_view: &UIView,
      layout: Layout,
@@ -549,10 +562,12 @@ index c725921..b1b2731 100644
 +        let mut groups = Vec::new();
 +        for op in layout.groups {
 +            let (GroupOp::Place(place) | GroupOp::Scroll(place)) = op;
++            let (frame, _) = group_frame(&place);
 +            let known = (native_views.groups.iter_mut()).find(|group| group.place.key == place.key);
 +            let clip = match known {
 +                Some(group) => {
 +                    group.place = place;
++                    group.frame = frame;
 +                    group.clip.clone()
 +                }
 +                None => {
@@ -560,6 +575,7 @@ index c725921..b1b2731 100644
 +                    clip.setClipsToBounds(true);
 +                    native_views.groups.push(Group {
 +                        place,
++                        frame,
 +                        clip: clip.clone(),
 +                    });
 +                    clip
@@ -617,7 +633,7 @@ index c725921..b1b2731 100644
      };
      let to_rect = |[x, y, width, height]: [f64; 4]| {
          CGRect::new(CGPoint::new(x, y), CGSize::new(width, height))
-@@ -200,11 +271,28 @@ fn apply_layout(
+@@ -200,11 +278,28 @@ fn apply_layout(
      // layout, rotation.rs), which must not animate the views away from their
      // holes, nor the colour behind them.
      let place = block2::RcBlock::new(|| {
@@ -647,7 +663,7 @@ index c725921..b1b2731 100644
                      container.setHidden(false);
                  }
                  None => container.setHidden(true),
-@@ -214,17 +302,27 @@ fn apply_layout(
+@@ -214,17 +309,27 @@ fn apply_layout(
              colour_host(host, background.filter(|_| window.rotation.get().shows_background()));
          }
      });
@@ -699,7 +715,7 @@ index f082c15..3031044 100644
          native_views::set_focused(&self.0, id);
      }
 diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
-index edf6a6e..01dac38 100644
+index edf6a6e..b4a8d7c 100644
 --- a/gpui_platform_macos/src/window/native_views.rs
 +++ b/gpui_platform_macos/src/window/native_views.rs
 @@ -1,4 +1,5 @@
@@ -715,8 +731,8 @@ index edf6a6e..01dac38 100644
  use gpui::{
 -    KeyDownEvent, ModifiersChangedEvent, NativeViewId, Pixels, PlatformInput, Point, Rgba, Scene,
 -    WindowBackgroundAppearance, native_view_placement,
-+    KeyDownEvent, ModifiersChangedEvent, NativeViewId, NativeViewLayer, Pixels, PlatformInput,
-+    Point, Rgba, Scene, WindowBackgroundAppearance,
++    KeyDownEvent, ModifiersChangedEvent, NativeViewId, NativeViewLayer, NativeViewTouches, Pixels,
++    PlatformInput, Point, Rgba, Scene, WindowBackgroundAppearance,
 +    native_view_placement::{self, GroupKey, GroupOp, GroupPlace, Stacked},
 +};
 +use gpui_platform_apple::{
@@ -736,13 +752,15 @@ index edf6a6e..01dac38 100644
      /// The view GPUI has focused, which is the one that should be first responder.
      focused: Option<NativeViewId>,
      /// The view a mouse-down event is being delivered to, which may take
-@@ -88,10 +95,16 @@ pub(super) struct NativeViews {
+@@ -88,10 +95,18 @@ pub(super) struct NativeViews {
      pub(super) key_down_before_callback: Option<Box<dyn FnMut(KeyDownEvent) -> bool>>,
  }
  
 +/// The views of a scroll container (`gpui::NativeViewGroup`) sit in one clip view, beside the GPUI view.
 +struct Group {
 +    place: GroupPlace,
++    /// The frame last set on `clip`.
++    frame: [f64; 4],
 +    clip: Retained<NSView>,
 +}
 +
@@ -754,7 +772,7 @@ index edf6a6e..01dac38 100644
      container: Retained<NSView>,
      /// Where the view was last placed, or `None` while it is hidden.
      placement: Option<Placement>,
-@@ -133,6 +146,29 @@ impl NativeViews {
+@@ -133,6 +148,32 @@ impl NativeViews {
              .collect()
      }
  
@@ -764,12 +782,15 @@ index edf6a6e..01dac38 100644
 +        Some(group.clip.clone())
 +    }
 +
-+    /// Whether the point, in window coordinates, is on a view above GPUI's. The group's clip view is asked too, as a
++    /// Whether the point, in window coordinates, is on a view above GPUI's that takes input. The group's clip view is asked too, as a
 +    /// container in it can reach past its viewport.
 +    fn above_at(&self, position_in_window: NSPoint) -> bool {
 +        (self.views.iter())
 +            .filter_map(|attached| Some((attached, attached.placement?)))
-+            .filter(|(_, placement)| placement.style.layer == NativeViewLayer::Over)
++            .filter(|(_, placement)| {
++                placement.style.layer == NativeViewLayer::Over
++                    && placement.style.input != NativeViewTouches::PassThrough
++            })
 +            .any(|(attached, placement)| {
 +                // SAFETY: The container is live, and so is its superview while it is in it.
 +                let Some(superview) = (unsafe { attached.container.superview() }) else {
@@ -784,7 +805,7 @@ index edf6a6e..01dac38 100644
      fn is_showing_any(&self) -> bool {
          self.views
              .iter()
-@@ -295,6 +331,10 @@ fn container_class() -> &'static AnyClass {
+@@ -295,6 +336,10 @@ fn container_class() -> &'static AnyClass {
                  sel!(performKeyEquivalent:),
                  container_perform_key_equivalent as extern "C" fn(_, Sel, *mut AnyObject) -> Bool,
              );
@@ -795,12 +816,13 @@ index edf6a6e..01dac38 100644
          }
          decl.register()
      })
-@@ -307,6 +347,35 @@ extern "C" fn container_perform_key_equivalent(_: &AnyObject, _: Sel, _: *mut An
+@@ -307,6 +352,37 @@ extern "C" fn container_perform_key_equivalent(_: &AnyObject, _: Sel, _: *mut An
      Bool::NO
  }
  
 +/// Leaves to GPUI's view what a view above it doesn't take: a point in a cut-off corner, one the view itself lets
-+/// through, and a press GPUI kept. GPUI's own view already decides all this for the views beneath it.
++/// through, and a press GPUI kept. GPUI's own view already decides all this for the views beneath it. A view that
++/// passes its input through takes nothing, on either side.
 +extern "C" fn container_hit_test(this: &AnyObject, _: Sel, point: NSPoint) -> *mut AnyObject {
 +    // SAFETY: `this` is a live container, which is only ever in a GPUI window, or in none as it is detached.
 +    let (hit, window_state) = unsafe {
@@ -816,10 +838,11 @@ index edf6a6e..01dac38 100644
 +        let is_this = |view: &Retained<NSView>| ptr::eq(Retained::as_ptr(view).cast(), this);
 +        match (views.views.iter()).find(|attached| is_this(&attached.container)) {
 +            Some(container) => container.placement.is_some_and(|placement| {
-+                placement.style.layer == NativeViewLayer::Over
-+                    && (views.delivering_press_kept_by_gpui
-+                        || ptr::eq(hit, this)
-+                        || !placement.contains([point.x, point.y], YAxis::Up))
++                placement.style.input == NativeViewTouches::PassThrough
++                    || placement.style.layer == NativeViewLayer::Over
++                        && (views.delivering_press_kept_by_gpui
++                            || ptr::eq(hit, this)
++                            || !placement.contains([point.x, point.y], YAxis::Up))
 +            }),
 +            // A group's clip view takes nothing itself.
 +            None => ptr::eq(hit, this),
@@ -831,7 +854,7 @@ index edf6a6e..01dac38 100644
  /// Shows the scene's native view background behind the window's content.
  ///
  /// A view's frame change reaches the screen a frame or two before the scene
-@@ -344,10 +413,16 @@ fn background_color(color: Option<Rgba>) -> Retained<NSColor> {
+@@ -344,10 +420,18 @@ fn background_color(color: Option<Rgba>) -> Retained<NSColor> {
      NSColor::colorWithSRGBRed_green_blue_alpha(r as f64, g as f64, b as f64, 1.)
  }
  
@@ -846,11 +869,13 @@ index edf6a6e..01dac38 100644
  pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
 -    // SAFETY: The GPUI view is live for as long as the window state.
 -    let gpui_frame: NSRect = unsafe { msg_send![state.native_view.as_ptr(), frame] };
-+    let groups: Vec<_> = (state.native_views.groups.iter()).map(|group| group.place).collect();
++    let groups: Vec<_> = (state.native_views.groups.iter())
++        .map(|group| (group.place, group.frame))
++        .collect();
      apple_placement::plan_layout(
          state
              .native_views
-@@ -355,14 +430,10 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
+@@ -355,14 +439,10 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
              .iter()
              .map(|attached| (attached.id, attached.placement)),
          &state.native_views.stacking,
@@ -867,7 +892,7 @@ index edf6a6e..01dac38 100644
          YAxis::Up,
      )
  }
-@@ -370,11 +441,39 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
+@@ -370,11 +450,42 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
  /// Applies a planned layout. The window state must be unlocked, because AppKit
  /// calls back into it when a view's frame or first responder changes.
  pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Layout) {
@@ -883,11 +908,13 @@ index edf6a6e..01dac38 100644
 +        let mut groups = Vec::new();
 +        for op in layout.groups {
 +            let (GroupOp::Place(place) | GroupOp::Scroll(place)) = op;
++            let (frame, origin) = group_frame(&place, scale_factor, gpui_frame, YAxis::Up);
 +            let known = (lock.native_views.groups.iter_mut())
 +                .find(|group| group.place.key == place.key);
 +            let clip = match known {
 +                Some(group) => {
 +                    group.place = place;
++                    group.frame = frame;
 +                    group.clip.clone()
 +                }
 +                None => {
@@ -899,17 +926,18 @@ index edf6a6e..01dac38 100644
 +                    };
 +                    lock.native_views.groups.push(Group {
 +                        place,
++                        frame,
 +                        clip: clip.clone(),
 +                    });
 +                    clip
 +                }
 +            };
-+            groups.push((clip, op, group_frame(&place, scale_factor, gpui_frame, YAxis::Up)));
++            groups.push((clip, op, (frame, origin)));
 +        }
          let mut placements = Vec::new();
          for (id, placement) in layout.placements {
              if let Some(attached) = lock
-@@ -384,34 +483,61 @@ pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Lay
+@@ -384,34 +495,61 @@ pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Lay
                  .find(|attached| attached.id == id)
              {
                  attached.placement = placement;
@@ -955,14 +983,14 @@ index edf6a6e..01dac38 100644
 +            let above = (back_to_front.iter())
 +                .filter(|(_, layer)| *layer == NativeViewLayer::Over)
 +                .map(|(view, _)| Retained::as_ptr(view))
-                 .collect();
++                .collect();
 +            let front_to_back = (back_to_front.iter().rev())
 +                .map(|(view, _)| Retained::as_ptr(view))
 +                .collect();
 +            let attached = (views.views.iter().map(|attached| &attached.container))
 +                .chain(views.groups.iter().map(|group| &group.clip))
 +                .map(Retained::as_ptr)
-+                .collect();
+                 .collect();
 +            let superviews: Vec<_> = views.groups.iter().map(|group| group.clip.clone()).collect();
              lock.native_views.stacking = stacking;
 -            Stacking {
@@ -984,7 +1012,7 @@ index edf6a6e..01dac38 100644
              placements,
              stacking,
          )
-@@ -419,11 +545,37 @@ pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Lay
+@@ -419,11 +557,37 @@ pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Lay
      let to_rect = |[x, y, width, height]: [f64; 4]| {
          NSRect::new(NSPoint::new(x, y), NSSize::new(width, height))
      };
@@ -1023,7 +1051,7 @@ index edf6a6e..01dac38 100644
                  container.setHidden(false);
              }
              None => {
-@@ -433,27 +585,35 @@ pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Lay
+@@ -433,27 +597,35 @@ pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Lay
              }
          }
      }
@@ -1074,7 +1102,7 @@ index edf6a6e..01dac38 100644
      // A view that GPUI focused while it was hidden can take keyboard input now.
      reconcile_first_responder(window_state);
  }
-@@ -463,6 +623,8 @@ struct Stacking {
+@@ -463,6 +635,8 @@ struct Stacking {
      gpui_view: *const NSView,
      /// The containers of the views the scene shows, starting with the one painted last.
      front_to_back: Vec<*const NSView>,
@@ -1083,7 +1111,7 @@ index edf6a6e..01dac38 100644
      attached: Vec<*const NSView>,
      /// The subviews as they are ordered now, from the back. Those that aren't
      /// native views keep their places among themselves and their side of the
-@@ -477,8 +639,9 @@ impl Stacking {
+@@ -477,8 +651,9 @@ impl Stacking {
          if view == self.gpui_view {
              (3, 0)
          } else if let Some(index) = self.front_to_back.iter().position(|shown| *shown == view) {
@@ -1095,7 +1123,7 @@ index edf6a6e..01dac38 100644
          } else if self.attached.contains(&view) {
              (1, 0)
          } else if place(view) > place(self.gpui_view) {
-@@ -735,23 +898,28 @@ fn window_superclass(this: &AnyObject) -> &'static AnyClass {
+@@ -735,23 +910,28 @@ fn window_superclass(this: &AnyObject) -> &'static AnyClass {
      }
  }
  
@@ -1127,7 +1155,7 @@ index edf6a6e..01dac38 100644
  }
  
  /// Lets mouse events that GPUI routes to a native view fall through to it.
-@@ -766,7 +934,9 @@ extern "C" fn hit_test(this: &AnyObject, _: Sel, point: NSPoint) -> *mut AnyObje
+@@ -766,7 +946,9 @@ extern "C" fn hit_test(this: &AnyObject, _: Sel, point: NSPoint) -> *mut AnyObje
          {
              let position_in_window: NSPoint =
                  msg_send![superview, convertPoint: point, toView: ptr::null::<AnyObject>()];

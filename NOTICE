@@ -465,9 +465,9 @@ parallax-gpui-ios's native view touches (patch 0187) port Flutter's FlutterPlatf
 forwarding recognizer, 3.50.1), licensed under the BSD 3-Clause License (LICENSE-FLUTTER in parallax-gpui-ios).
 Copyright 2014 The Flutter Authors.
 
-parallax-inlay-web includes code ported from wry (https://github.com/tauri-apps/wry @ eb9c719: its WKWebView and
-WebView2 and Android WebView backends), licensed under the Apache License 2.0 or the MIT License, used under the MIT License (LICENSE-WRY in
-parallax-inlay-web, third_party/wry/LICENSE, third_party/wry/PORTED.md), Copyright (c) 2020-2023 Ngo Iok Ui & Tauri
+parallax-inlay-web includes code ported from wry (https://github.com/tauri-apps/wry @ eb9c719: its WKWebView,
+WebView2 and Android WebView backends), licensed under the Apache License 2.0 or the MIT License, used under the MIT
+License (LICENSE-WRY in parallax-inlay-web, third_party/wry/LICENSE, third_party/wry/PORTED.md), Copyright (c) 2020-2023 Ngo Iok Ui & Tauri
 Programme within The Commons Conservancy; and from react-native-webview
 (https://github.com/react-native-webview/react-native-webview @ 7b70587), licensed under the MIT License
 (LICENSE-REACT-NATIVE-WEBVIEW in parallax-inlay-web), Copyright (c) 2015-present, Facebook, Inc.
@@ -476,8 +476,8 @@ parallax-inlay-map includes code ported from apple_maps_flutter, licensed under 
 2019, Luis Thein, and from react-native-maps, licensed under the MIT License, Copyright (c) 2015 Airbnb (the LICENSE-*
 files in parallax-inlay-map, their ledgers under third_party/).
 
-parallax-inlay-video and parallax-inlay-camera port Expo's expo-video and expo-camera (Apple, Android and the web), and parallax-inlay-map, -camera
-and -pay port Expo Exact's, under the same MIT licences and copyrights as parallax-inlay's Apple runtime (the LICENSE-*
+parallax-inlay-video and parallax-inlay-camera port Expo's expo-video and expo-camera (Apple, Android and the web), and
+parallax-inlay-map, -camera and -pay port Expo Exact's, under the same MIT licences and copyrights as parallax-inlay's Apple runtime (the LICENSE-*
 files in each crate, third_party/expo/PORTED.md, third_party/exact/PORTED.md).
 
 parallax-inlay-video's Windows side (src/windows) ports Microsoft's Media Foundation samples
@@ -486,12 +486,20 @@ License (LICENSE-MEDIA-FOUNDATION, third_party/media-foundation/), Copyright (c)
 (https://github.com/Sinono3/souvlaki @ ba2b21e, src/platform/windows/mod.rs), licensed under the MIT License
 (LICENSE-SOUVLAKI, third_party/souvlaki/), Copyright (c) 2021 Aldo Acevedo.
 
+parallax-inlay-video's and parallax-inlay's Linux sides port iced_video_player
+(https://github.com/jazzfool/iced_video_player @ a822ce0), licensed under the Apache License 2.0
+(third_party/iced-video-player/).
+
+parallax-inlay (src/linux/library.rs) and parallax-inlay-web (src/linux) port Expo Exact's WPE WebKit host
+(https://github.com/expo/exact @ dab9715, host/linux/web), licensed under the MIT License (LICENSE-EXACT in each crate,
+third_party/exact/PORTED.md), Copyright (c) 2026 650 Industries, Inc. (Expo).
+
 parallax-inlay-camera's Windows side (src/windows/capture.rs) ports Microsoft's Windows classic samples
 (https://github.com/microsoft/Windows-classic-samples @ 434f600, MFCaptureD3D), licensed under the MIT License
 (LICENSE-WINDOWS-SAMPLES, third_party/windows-classic-samples/), Copyright (c) Microsoft Corporation. It reads codes with
 rxing (Apache License 2.0), a Rust port of ZXing, as a dependency.
 
-parallax-inlay-map (src/map.rs, src/windows.rs) ports the input handling of MapLibre GL JS
+parallax-inlay-map (src/map.rs, src/hand.rs) ports the input handling of MapLibre GL JS
 (https://github.com/maplibre/maplibre-gl-js @ 7f8c548, src/ui/handler), licensed under the BSD 3-Clause License
 (LICENSE-MAPLIBRE-GL-JS, third_party/maplibre-gl-js/), Copyright (c) 2023, MapLibre contributors; Copyright (c) 2020,
 Mapbox. It links MapLibre Native through maplibre-native-ffi, licensed under the BSD 2-Clause License

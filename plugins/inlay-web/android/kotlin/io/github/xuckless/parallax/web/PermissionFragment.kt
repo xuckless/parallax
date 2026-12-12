@@ -32,6 +32,14 @@ class PermissionFragment : Fragment() {
         answer(this.permissions.filter(activity::granted).toSet())
     }
 
+    /** The Activity goes before the person has answered: the page that asked may outlive it. */
+    override fun onDestroy() {
+        super.onDestroy()
+        val answer = this.answer ?: return
+        this.answer = null
+        answer(emptySet())
+    }
+
     private fun remove() = fragmentManager.beginTransaction().remove(this).commitAllowingStateLoss()
 
     companion object {

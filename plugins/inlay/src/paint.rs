@@ -38,7 +38,7 @@ pub(crate) fn element(
                 claims_horizontal: claims.horizontal,
                 claims_vertical: claims.vertical,
             },
-            Input::App => NativeViewTouches::Window,
+            Input::App => NativeViewTouches::PassThrough,
         },
     });
     match rust {

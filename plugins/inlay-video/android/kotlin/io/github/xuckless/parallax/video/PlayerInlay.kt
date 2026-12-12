@@ -29,6 +29,7 @@ import androidx.media3.cast.MediaItemConverter
 import androidx.media3.cast.RemoteCastPlayer
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -72,6 +73,9 @@ internal interface Screen {
 
     /** It started, stopped or took another shape. */
     fun changed() {}
+
+    /** The player went. */
+    fun gone() {}
 }
 
 @OptIn(UnstableApi::class)
@@ -161,6 +165,8 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
     private val app = object : DefaultLifecycleObserver {
         override fun onStop(owner: LifecycleOwner) {
             if (background != null || !player.playWhenReady) return
+            // A Cast device plays on without the app on screen.
+            if (player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) return
             held = true
             player.pause()
         }
@@ -376,7 +382,10 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
         background?.end()
         main.removeCallbacksAndMessages(null)
         player.removeListener(listener)
-        screens.toList().forEach(::detach)
+        screens.toList().forEach {
+            detach(it)
+            it.gone()
+        }
         session.release()
         // The Cast player releases the one it wraps.
         player.release()
