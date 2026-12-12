@@ -49,7 +49,7 @@ pub struct Remotes {
 #[derive(Clone)]
 pub struct Screen {
     pub frames: Frames,
-    /// The pictures have another size: the preview wants its part of them again.
+    /// The pictures have another size or zoom: the preview wants its part of them again.
     pub wake: async_channel::Sender<()>,
 }
 
@@ -71,8 +71,8 @@ struct Scene {
     picture: Option<Sample>,
     /// A camera that faces the person shows them as a mirror does.
     mirrored: bool,
-    /// The last preview to join.
-    screen: Option<Screen>,
+    /// The previews. The last one has the picture; the one before gets it back.
+    screens: Vec<Screen>,
     zoom: f64,
     /// Nothing while no codes are wanted.
     scanner: Option<Scanner>,
@@ -94,24 +94,32 @@ impl Stage {
         std::mem::replace(&mut *known, size) != size
     }
 
-    pub fn join(&self, screen: Screen) {
+    /// Nothing new for a preview that is there.
+    pub fn join(&self, screen: &Screen) {
         let mut scene = self.scene();
-        scene.screen = Some(screen);
-        scene.show();
+        if !scene.screens.iter().any(|there| there.frames == screen.frames) {
+            scene.screens.push(screen.clone());
+            scene.hand_over();
+        }
     }
 
     pub fn leave(&self, screen: &Screen) {
         let mut scene = self.scene();
-        scene.screen.take_if(|shown| shown.frames == screen.frames);
+        let had = scene
+            .screens
+            .pop_if(|last| last.frames == screen.frames)
+            .is_some();
+        match had {
+            true => scene.hand_over(),
+            false => scene.screens.retain(|there| there.frames != screen.frames),
+        }
     }
 
     /// The next picture, on GStreamer's thread.
     fn hear(&self, picture: Sample) {
         let mut scene = self.scene();
-        if self.resize(picture.size())
-            && let Some(screen) = &scene.screen
-        {
-            screen.wake.try_send(()).ok();
+        if self.resize(picture.size()) {
+            scene.wake();
         }
         scene.picture = Some(picture);
         scene.show();
@@ -128,8 +136,20 @@ impl Stage {
 }
 
 impl Scene {
+    fn wake(&self) {
+        if let Some(screen) = self.screens.last() {
+            screen.wake.try_send(()).ok();
+        }
+    }
+
+    /// The last preview has the pictures from here on.
+    fn hand_over(&self) {
+        self.wake();
+        self.show();
+    }
+
     fn show(&self) {
-        let (Some(picture), Some(screen)) = (&self.picture, &self.screen) else {
+        let (Some(picture), Some(screen)) = (&self.picture, self.screens.last()) else {
             return;
         };
         if !self.mirrored {
@@ -281,6 +301,8 @@ impl Thread {
     fn aim(&self) {
         let mut scene = self.stage.scene();
         scene.zoom = zoom(&self.props);
+        // The part the preview shows.
+        scene.wake();
         let formats = self.props.scan.clone();
         scene.scanner = match (formats.is_empty(), scene.scanner.take()) {
             (true, _) => None,
