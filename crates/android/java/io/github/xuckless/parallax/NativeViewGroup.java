@@ -131,6 +131,8 @@ final class NativeViewGroup {
     InSurface(ParallaxSurfaceView surfaceView, NativeViewSlots slots) {
       super(slots);
       this.surfaceView = surfaceView;
+      // Keys and the IME are the Activity's window's: a view focused in this one would get neither.
+      slots.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
       slots.addOnAttachStateChangeListener(
           new View.OnAttachStateChangeListener() {
             // Every touch is GPUI's view's, which hands a native view its own
