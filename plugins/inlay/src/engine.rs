@@ -245,6 +245,9 @@ impl Engine {
             self.flush_soon();
             Error::Attach(format!("{error:#}"))
         })?;
+        if let Some(rust) = self.inlay(id) {
+            rust.attached(&view);
+        }
         Ok(OsView {
             id,
             view,

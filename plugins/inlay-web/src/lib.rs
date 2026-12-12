@@ -4,6 +4,8 @@ mod fallback;
 mod generated;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod session;
 #[cfg(target_family = "wasm")]
 mod web;
 #[cfg(target_os = "windows")]

@@ -1,0 +1,92 @@
+Show a part of a Wayland native view's buffer over the whole view.
+
+What: `NativeViewBuffers::set_part(bounds)`: the part of every buffer (fractions) the view shows, stretched over it.
+0054's crop for the view's clip is taken within that part, through the same `wp_viewport.set_source` and lock.
+
+Why: a video that covers a view of another shape shows the middle of its picture. The viewport is GPUI's (a surface
+has only one), a view larger than its element would lose the element's rounded corners (0181 rounds the view's), and
+cropping a decoder's dmabuf any other way means copying it.
+
+Upstream PR: not filed (filing paused, patch rule 14).
+
+diff --git a/gpui_platform_linux/src/linux/wayland/window/native_view.rs b/gpui_platform_linux/src/linux/wayland/window/native_view.rs
+index 8ccd2d8..934e66c 100644
+--- a/gpui_platform_linux/src/linux/wayland/window/native_view.rs
++++ b/gpui_platform_linux/src/linux/wayland/window/native_view.rs
+@@ -286,6 +286,26 @@ fn shown(painted: &PaintNativeView, scale: f32) -> Option<Shown> {
+     })
+ }
+ 
++/// All of a buffer, as fractions.
++const WHOLE: Bounds<f32> = Bounds {
++    origin: point(0., 0.),
++    size: size(1., 1.),
++};
++
++/// `inner`, fractions of `outer`, as fractions of what `outer` is part of.
++fn within(outer: Bounds<f32>, inner: Bounds<f32>) -> Bounds<f32> {
++    Bounds {
++        origin: point(
++            outer.origin.x + inner.origin.x * outer.size.width,
++            outer.origin.y + inner.origin.y * outer.size.height,
++        ),
++        size: size(
++            inner.size.width * outer.size.width,
++            inner.size.height * outer.size.height,
++        ),
++    }
++}
++
+ /// The `wp_viewport` source for `part` of a `buffer`-sized buffer: whole buffer pixels, rounded
+ /// outwards, at least one pixel and never past the buffer's edge, which would be a protocol error.
+ fn source(part: Bounds<f32>, buffer: Size<i32>) -> Bounds<i32> {
+@@ -403,6 +423,7 @@ impl WaylandSubsurface {
+             surface: wayland_surface.clone(),
+             viewport,
+             crop: None,
++            part: WHOLE,
+             attached: None,
+             source: None,
+         })));
+@@ -573,6 +594,8 @@ struct Buffers {
+     viewport: wp_viewport::WpViewport,
+     /// What GPUI last placed: the part of the buffer to show, or `None` while the view isn't shown.
+     crop: Option<Crop>,
++    /// The part of its buffer the app shows in the whole view, as fractions (`set_part`).
++    part: Bounds<f32>,
+     /// The size of the buffer on the surface, `None` while there is none.
+     attached: Option<Size<i32>>,
+     /// The source last sent, `None` for unset (the whole buffer).
+@@ -611,6 +634,20 @@ impl NativeViewBuffers {
+         Committed::Attached
+     }
+ 
++    /// Shows `part` of every buffer (fractions of its width and height, inside 0 to 1) stretched over the whole view,
++    /// from now on: how a video covers a view of another shape. The view's clip crops that part.
++    pub fn set_part(&self, part: Bounds<f32>) {
++        let mut buffers = self.lock();
++        if buffers.part == part {
++            return;
++        }
++        buffers.part = part;
++        if buffers.crop.is_some() {
++            buffers.update_source();
++            buffers.surface.commit();
++        }
++    }
++
+     fn lock(&self) -> MutexGuard<'_, Buffers> {
+         // A panic while holding the lock leaves plain values behind; the next commit sets them again.
+         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+@@ -645,7 +682,10 @@ impl Buffers {
+     fn update_source(&mut self) {
+         // (crop, attached buffer) → source. `None` unsets it: the whole buffer.
+         let wanted = match (self.crop, self.attached) {
+-            (Some(Crop::Part(part)), Some(buffer)) => Some(source(part, buffer)),
++            (Some(Crop::Part(part)), Some(buffer)) => Some(source(within(self.part, part), buffer)),
++            (Some(Crop::Whole), Some(buffer)) if self.part != WHOLE => {
++                Some(source(self.part, buffer))
++            }
+             (Some(Crop::Whole) | None, _) | (Some(Crop::Part(_)), None) => None,
+         };
+         if wanted == self.source {
