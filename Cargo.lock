@@ -5197,12 +5197,16 @@ name = "parallax-inlay"
 version = "0.8.0"
 dependencies = [
  "async-channel",
+ "js-sys",
  "log",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "parallax",
  "raw-window-handle",
  "thiserror 2.0.21",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
  "windows 0.62.2",
  "windows-numerics 0.3.1",
 ]
