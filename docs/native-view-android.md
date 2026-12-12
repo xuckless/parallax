@@ -29,7 +29,8 @@ hosted, and what each costs: [native-view-android-hosting.md](native-view-androi
    A `View` keeps its drag by `requestDisallowInterceptTouchEvent(true)`, as every Android scroller does: GPUI's
    touches are then cancelled. A mouse's gesture is the `View`'s alone, and a wheel turn is along a claimed axis only.
 4. Focus follows GPUI's: Android focus (keys, the IME) moves into the `View` while the view's handle is focused —
-   GPUI focuses it when the view's element is tapped, or `window.focus(&view.focus_handle(cx), cx)` — and back to
+   GPUI focuses it when the view's element is tapped (not by a tap that is the `View`'s own, `View { claims… }`), or
+   `window.focus(&view.focus_handle(cx), cx)` — and back to
    GPUI's view when anything else is. The `View` never takes focus by itself (a WebView does on touch). Back always
    goes to GPUI first (`on_back_gesture`); unclaimed, the Activity's back follows.
 5. `view.set_background(colour)` paints the underlay: what shows where a view has not caught up with its hole.
