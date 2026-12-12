@@ -162,15 +162,25 @@ final class NativeViews {
       if (now != null) {
         now.apply();
       }
-      if (withFrame == null) {
-        return;
+      if (withFrame != null) {
+        applyWithFrame(withFrame);
       }
-      if (Build.VERSION.SDK_INT >= 34) {
-        // Only what is placed on GPUI's surface asks for this transaction.
-        surface.applyTransactionToFrame(withFrame);
-      } else {
-        withFrame.apply();
-      }
+    }
+  }
+
+  /**
+   * Applies `transaction` with GPUI's next buffer (API 34+) or at once (API 29-33). All that shows,
+   * hides or moves to GPUI's surface a child of it goes this way: SurfaceFlinger keeps the order
+   * only within a queue, and apply()'s is another than the buffers', so a child hidden by apply()
+   * could be hidden after the frame that shows it, and stay so.
+   */
+  private void applyWithFrame(SurfaceControl.Transaction transaction) {
+    SurfaceControl parent = surface == null ? null : surface.getSurfaceControl();
+    // Without a surface there is no frame to wait for, and nothing in `transaction` that shows.
+    if (Build.VERSION.SDK_INT >= 34 && parent != null && parent.isValid()) {
+      surface.applyTransactionToFrame(transaction);
+    } else {
+      transaction.apply();
     }
   }
 
@@ -220,7 +230,8 @@ final class NativeViews {
     @Override
     public void place(Placement placement, Frame frame) {
       if (placement.shown) {
-        (placement.grouped ? container(placement.group).slots : underlay).place(view, placement);
+        (placement.grouped ? container(placement.group, frame).slots : underlay)
+            .place(view, placement);
       } else {
         // Where it is: its next place is likely in the same group.
         view.setVisibility(View.GONE);
@@ -248,7 +259,7 @@ final class NativeViews {
     ControlHosted(SurfaceControl control, boolean sizesBuffer) {
       this.control = control;
       this.sizesBuffer = sizesBuffer;
-      reparented(new SurfaceControl.Transaction()).apply();
+      applyWithFrame(reparented(new SurfaceControl.Transaction()));
     }
 
     @Override
@@ -638,8 +649,8 @@ final class NativeViews {
     return group == null ? placement : new Placement(placement, group);
   }
 
-  /** The container of group `id`, which the frame lists, made for its first View. */
-  private NativeViewGroup.Container container(long id) {
+  /** The container of group `id`, which `frame` lists, made for its first View. */
+  private NativeViewGroup.Container container(long id, Frame frame) {
     NativeViewGroup group = groups.get(id);
     if (group.container == null) {
       NativeViewSlots slots = new NativeViewSlots(context(), this::viewTookDrag, this::focusLeftView);
@@ -647,7 +658,7 @@ final class NativeViews {
           hostsSurfaces() && !context().getSystemService(AccessibilityManager.class).isEnabled();
       group.container =
           inSurface
-              ? new NativeViewGroup.InSurface(surface, slots)
+              ? new NativeViewGroup.InSurface(surface, slots, frame.withFrame())
               : new NativeViewGroup.InWindow(underlay, slots);
     }
     return group.container;
@@ -712,7 +723,7 @@ final class NativeViews {
         groups.valueAt(i).container.reparent(transaction);
       }
     }
-    transaction.apply();
+    applyWithFrame(transaction);
   }
 
   /** The Activity's configuration changed (dark mode, font scale, density, locale): views in windows of their own follow. */

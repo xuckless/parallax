@@ -139,7 +139,8 @@ final class NativeViewGroup {
     /** The part of the content `drawn` holds. */
     private final Rect held = new Rect();
 
-    InSurface(SurfaceView surfaceView, NativeViewSlots slots) {
+    /** `transaction` is the frame's that shows the group first (NativeViews.Frame). */
+    InSurface(SurfaceView surfaceView, NativeViewSlots slots, SurfaceControl.Transaction transaction) {
       super(slots);
       this.surfaceView = surfaceView;
       // Keys and the IME are the Activity's window's: a view focused in this one would get neither.
@@ -164,10 +165,8 @@ final class NativeViewGroup {
       embedded = host.getSurfacePackage();
       drawn = embedded.getSurfaceControl();
       content = new SurfaceControl.Builder().setName("parallax native view group").build();
-      SurfaceControl.Transaction transaction = new SurfaceControl.Transaction();
       transaction.reparent(drawn, content).setVisibility(drawn, true);
       reparent(transaction);
-      transaction.apply();
     }
 
     @Override
