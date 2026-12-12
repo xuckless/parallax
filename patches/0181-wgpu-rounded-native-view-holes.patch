@@ -1,0 +1,211 @@
+wgpu: native view holes in the view's rounded shape.
+
+What: a second hole pipeline, for views with rounded corners. Its fragment gives the antialiased coverage of a quad
+with those corners (the shader's own `quad_sdf`, circular and continuous), blended as dst * (1 - coverage) for colour
+and alpha. Depth is as before: no write, and the test keeps opaque quads painted after the view. A square hole keeps
+its pipeline, which replaces the pixels without blending. A batch is drawn as `native_view_placement::holes`' runs,
+in paint order; the inset under a resampling compositor shrinks the radii with the bounds (`hole_quad`).
+
+Why a patch: patch 0047's hole is drawn inside GPUI's renderer.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_renderer_wgpu/src/shaders_native_view.wgsl b/gpui_renderer_wgpu/src/shaders_native_view.wgsl
+index 8367052..2378a19 100644
+--- a/gpui_renderer_wgpu/src/shaders_native_view.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_native_view.wgsl
+@@ -6,15 +6,30 @@
+ // the color, and its depth test keeps opaque quads painted after the view on top. Holes
+ // are passed as quads, so both instance transports already decode them.
+ 
++// A view with rounded corners shows through its shape instead: the pipeline multiplies what
++// was drawn by 1 - coverage, the antialiased inside of a quad with those corners (patch 0181).
++
++struct NativeViewHoleVarying {
++    @builtin(position) position: vec4<f32>,
++    @location(0) @interpolate(flat) hole_id: u32,
++}
++
+ @vertex
+-fn vs_native_view_hole(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) instance_id: u32) -> @builtin(position) vec4<f32> {
++fn vs_native_view_hole(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) instance_id: u32) -> NativeViewHoleVarying {
+     let hole = load_quad(instance_id);
+     let unit_vertex = vec2<f32>(f32(vertex_id & 1u), 0.5 * f32(vertex_id & 2u));
+     let clipped = clip_to_mask(unit_vertex, hole.bounds, hole.content_mask);
+-    return to_device_position_impl(clipped.position);
++    return NativeViewHoleVarying(to_device_position_impl(clipped.position), instance_id);
+ }
+ 
+ @fragment
+ fn fs_native_view_hole() -> @location(0) vec4<f32> {
+     return vec4<f32>(0.0);
+ }
++
++@fragment
++fn fs_rounded_native_view_hole(input: NativeViewHoleVarying) -> @location(0) vec4<f32> {
++    let hole = load_quad(input.hole_id);
++    let distance = quad_sdf(input.position.xy, hole.bounds, hole.corner_radii, hole.border_style >> 16u);
++    return vec4<f32>(0.0, 0.0, 0.0, saturate(0.5 - distance));
++}
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+index 03b0e60..b8d432d 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+@@ -3,7 +3,7 @@ use anyhow::{Context as _, Result};
+ use bytemuck::{Pod, Zeroable};
+ use gpui::{
+     AtlasTextureId, Bounds, DevicePixels, GpuSpecs, PaintedPath, PrimitiveBatch, ScaledPixels,
+-    Scene, Size, get_gamma_correction_ratios, quad_depth, quad_depth_scale,
++    Scene, Size, get_gamma_correction_ratios, native_view_placement, quad_depth, quad_depth_scale,
+ };
+ use gpui_util::collections::FxHashMap;
+ use log::warn;
+@@ -148,7 +148,7 @@ struct WgpuPipelines {
+     surfaces: wgpu::RenderPipeline,
+     /// Only while the window has native views attached, so a window without views never
+     /// builds it.
+-    native_view_holes: Option<wgpu::RenderPipeline>,
++    native_view_holes: Option<native_view_hole::HolePipelines>,
+     premultiplied_alpha: bool,
+     /// The alpha mode these pipelines were built for (`update_pipelines`).
+     alpha_mode: wgpu::CompositeAlphaMode,
+@@ -1121,18 +1121,24 @@ impl WgpuRendererCore {
+         );
+ 
+         let native_view_holes = native_views_attached.then(|| {
+-            create_pipeline(
+-                "native_view_holes",
+-                "vs_native_view_hole",
+-                "fs_native_view_hole",
+-                &layouts.globals,
+-                &layouts.instances,
+-                None,
+-                wgpu::PrimitiveTopology::TriangleStrip,
+-                &[Some(native_view_hole::color_target(surface_format))],
+-                false,
+-                &shader_module,
+-            )
++            native_view_hole::HolePipelines::new(|fs_entry, blend| {
++                create_pipeline(
++                    "native_view_holes",
++                    "vs_native_view_hole",
++                    fs_entry,
++                    &layouts.globals,
++                    &layouts.instances,
++                    None,
++                    wgpu::PrimitiveTopology::TriangleStrip,
++                    &[Some(wgpu::ColorTargetState {
++                        format: surface_format,
++                        blend,
++                        write_mask: wgpu::ColorWrites::ALL,
++                    })],
++                    false,
++                    &shader_module,
++                )
++            })
+         });
+ 
+         WgpuPipelines {
+@@ -1903,11 +1909,16 @@ impl WgpuRendererCore {
+                     // The platform composites the views beneath the window; the
+                     // renderer only cuts their holes, in paint order.
+                     PrimitiveBatch::NativeViews(range) => {
+-                        if let (Some(holes), Some(pipeline)) = (
++                        if let (Some(holes), Some(pipelines)) = (
+                             &instance_bindings.native_view_holes,
+                             &self.resources().pipelines.native_view_holes,
+                         ) {
+-                            self.draw_instances(holes, pipeline, instance_range(range), &mut pass);
++                            for (hole, range) in
++                                native_view_placement::holes(&scene.native_views, range)
++                            {
++                                let pipeline = pipelines.of(hole);
++                                self.draw_instances(holes, pipeline, instance_range(range), &mut pass);
++                            }
+                         }
+                     }
+                     PrimitiveBatch::Backdrops(range) => {
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/native_view_hole.rs b/gpui_renderer_wgpu/src/wgpu_renderer/native_view_hole.rs
+index 715851c..cf3e33a 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer/native_view_hole.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/native_view_hole.rs
+@@ -2,38 +2,56 @@
+ //! beneath the window (a Wayland subsurface, an Android SurfaceView, a DOM element under the
+ //! canvas); every wgpu target shares this hole.
+ 
+-use gpui::{Bounds, PaintNativeView, Quad, ScaledPixels, size};
++use gpui::{
++    PaintNativeView, Quad, ScaledPixels,
++    native_view_placement::{Hole, hole_quad},
++};
+ 
+ /// The holes of a scene's native views, as quads the hole shader reads with either instance
+ /// transport, each cut `inset` inside its view's bounds.
+ pub(super) fn holes(native_views: &[PaintNativeView], inset: ScaledPixels) -> Vec<Quad> {
+     native_views
+         .iter()
+-        .map(|native_view| {
+-            let inset_bounds = native_view.bounds.inset(inset);
+-            Quad {
+-                order: native_view.order,
+-                bounds: Bounds {
+-                    origin: inset_bounds.origin,
+-                    size: size(
+-                        inset_bounds.size.width.max(ScaledPixels(0.)),
+-                        inset_bounds.size.height.max(ScaledPixels(0.)),
+-                    ),
+-                },
+-                content_mask: native_view.content_mask,
+-                ..Quad::default()
+-            }
+-        })
++        .map(|native_view| hole_quad(native_view, inset))
+         .collect()
+ }
+ 
+-/// No blending, so a hole replaces what was drawn beneath it (Metal's native view pipeline does
+-/// the same).
+-pub(super) fn color_target(format: wgpu::TextureFormat) -> wgpu::ColorTargetState {
+-    wgpu::ColorTargetState {
+-        format,
+-        blend: None,
+-        write_mask: wgpu::ColorWrites::ALL,
++/// One pipeline per kind of hole.
++pub(super) struct HolePipelines {
++    square: wgpu::RenderPipeline,
++    rounded: wgpu::RenderPipeline,
++}
++
++impl HolePipelines {
++    /// `create` makes the pipeline of a fragment entry point and blend state.
++    pub(super) fn new(
++        create: impl Fn(&str, Option<wgpu::BlendState>) -> wgpu::RenderPipeline,
++    ) -> Self {
++        // What was drawn, times 1 - the hole's coverage.
++        let cut = wgpu::BlendComponent {
++            src_factor: wgpu::BlendFactor::Zero,
++            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
++            operation: wgpu::BlendOperation::Add,
++        };
++        Self {
++            // No blending, so a hole replaces what was drawn beneath it (Metal's native view
++            // pipeline does the same).
++            square: create("fs_native_view_hole", None),
++            rounded: create(
++                "fs_rounded_native_view_hole",
++                Some(wgpu::BlendState {
++                    color: cut,
++                    alpha: cut,
++                }),
++            ),
++        }
++    }
++
++    pub(super) fn of(&self, hole: Hole) -> &wgpu::RenderPipeline {
++        match hole {
++            Hole::Square => &self.square,
++            Hole::Rounded => &self.rounded,
++        }
+     }
+ }
+ 
