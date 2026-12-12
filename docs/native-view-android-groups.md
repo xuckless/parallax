@@ -40,8 +40,10 @@ window, and to each `in_surface` view's.
   does. Compose and the platform's widgets read only those coordinates.
 - **Focus and the IME** don't reach a `View` in a group's surface, so a kind that needs them says `StaysInWindow`, or
   is painted without a group.
-- **Popups** anchored to such a view throw (`BadTokenException`): the host's window token is not one `WindowManager`
-  knows. `StaysInWindow` again. Dialogs use the Activity's and work.
+- **Popups** anchored to such a view open where nobody can use them. `WindowManagerGlobal.addView` finds the host by the
+  popup's token and adds the popup to the host's surface: cut to the viewport, under GPUI's drawing, its touches GPUI's
+  view's. `StaysInWindow` again, which a view of somebody else's class carries as its tag. Dialogs use the Activity's
+  window and work.
 - **Accessibility** services read a `View` only in the Activity's window. While one runs, groups are `InWindow`, and
   TalkBack reads each view in its placeholder's place as always ([android-a11y.md](android-a11y.md#native-views)). A
   service that starts moves the groups there at once; one that stops changes only new groups.

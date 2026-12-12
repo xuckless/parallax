@@ -222,7 +222,8 @@ final class NativeViews {
 
     @Override
     public boolean ridesInGroup() {
-      return !(view instanceof StaysInWindow && ((StaysInWindow) view).staysInWindow());
+      Object says = view instanceof StaysInWindow ? view : view.getTag();
+      return !(says instanceof StaysInWindow && ((StaysInWindow) says).staysInWindow());
     }
 
     @Override

@@ -30,7 +30,6 @@ import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.findViewTreeSavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import io.github.xuckless.parallax.StaysInWindow
 
 /** A props change reruns everything that may read them: a static local's new value skips nothing under it. */
 private val LocalRevision = staticCompositionLocalOf { 0 }
@@ -52,7 +51,7 @@ class ComposeInlay(
     private val inlay: InlayView,
     private val wraps: Boolean = true,
     private val content: @Composable () -> Unit,
-) : AbstractComposeView(inlay.context), StaysInWindow {
+) : AbstractComposeView(inlay.context) {
     private var revision by mutableIntStateOf(0)
     private var life by mutableIntStateOf(0)
     private var lastDispatchedContentSize: IntSize? = null
@@ -65,8 +64,6 @@ class ComposeInlay(
         setParentCompositionContext(decor.compositionContext)
         setViewCompositionStrategy(DisposeWithInlay)
     }
-
-    override fun staysInWindow(): Boolean = inlay.staysInWindow
 
     // A view made ahead has no props to show yet.
     override val shouldCreateCompositionOnAttachedToWindow: Boolean get() = false

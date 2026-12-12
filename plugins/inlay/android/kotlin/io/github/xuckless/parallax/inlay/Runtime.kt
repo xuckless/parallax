@@ -8,6 +8,7 @@ import android.util.Log
 import android.util.Size
 import android.view.View
 import android.view.View.MeasureSpec
+import io.github.xuckless.parallax.StaysInWindow
 import java.lang.reflect.Constructor
 import java.nio.ByteBuffer
 
@@ -61,8 +62,8 @@ abstract class InlayView(context: Context) : InlayObject(context) {
 
     /**
      * True for a kind that takes text, or anchors a popup or a menu to itself: in a scroll group it stays in the
-     * Activity's window, up to a frame behind its hole, since the surface that moves with GPUI has neither. Dialogs
-     * are the Activity's and need nothing.
+     * Activity's window, up to a frame behind its hole, since the surface that moves with GPUI gets no keys and hides
+     * its popups under GPUI. Dialogs are the Activity's and need nothing.
      */
     open val staysInWindow: Boolean get() = false
 
@@ -175,7 +176,10 @@ internal class Host(private val engine: Long, private val application: Context) 
         inlay.id = id
         inlay.generation = generation
         inlays[id] = inlay
-        return (inlay as? InlayView)?.view
+        return (inlay as? InlayView)?.let { shown ->
+            // Any kind's view, whatever its class: NativeViews reads it.
+            shown.view.also { it.tag = StaysInWindow { shown.staysInWindow } }
+        }
     }
 
     /** One frame's changes (wire.rs). The ids it destroyed, or null for none. */
