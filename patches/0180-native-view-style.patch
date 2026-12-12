@@ -613,7 +613,7 @@ index 864794a..fd59f20 100644
              actions: Vec::new(),
              keys: Vec::new(),
 diff --git a/gpui/src/window/native_view/tests/window_input.rs b/gpui/src/window/native_view/tests/window_input.rs
-index 5882a72..54d2bdc 100644
+index 5882a72..c6d5465 100644
 --- a/gpui/src/window/native_view/tests/window_input.rs
 +++ b/gpui/src/window/native_view/tests/window_input.rs
 @@ -1,7 +1,8 @@
@@ -653,6 +653,59 @@ index 5882a72..54d2bdc 100644
              view.native_view.reserve_action::<Reserved>();
              window.focus(&view.native_view.focus_handle(cx), cx);
          })
+@@ -186,3 +189,52 @@ fn window_keys_reach_the_view_element_before_key_bindings(cx: &mut TestAppContex
+         assert_eq!(ran, actions, "{name}: key bindings");
+     }
+ }
++
++/// Who hears a mouse press on a native view, by who its input is for and what the platform can do with it. What is
++/// painted behind the view and is not around it ("under view") hears it nowhere.
++#[gpui::test]
++fn a_press_on_a_native_view_by_policy_and_platform(cx: &mut TestAppContext) {
++    use NativeViewInputSupport::{DeliveredByPlatform, ForwardedByApp, TouchesHandedOverByWindow};
++    use NativeViewPointerInput::{PageOnly, ViewOnly};
++    let shared = NativeViewPointerInput::SharedWithPage {
++        drags_kept_by_view: Default::default(),
++    };
++    // (who its input is for, the platform, whether the view's element and what is around it hear the press). Where
++    // they don't, the platform gives it to the view.
++    let rows = [
++        (PageOnly, DeliveredByPlatform, true),
++        (PageOnly, TouchesHandedOverByWindow, true),
++        (PageOnly, ForwardedByApp, true),
++        (shared, DeliveredByPlatform, false),
++        (shared, TouchesHandedOverByWindow, true),
++        (shared, ForwardedByApp, true),
++        (ViewOnly, DeliveredByPlatform, false),
++        (ViewOnly, TouchesHandedOverByWindow, false),
++        (ViewOnly, ForwardedByApp, true),
++    ];
++    for (pointer, support, window_hears) in rows {
++        let row = format!("{pointer:?}, {support:?}");
++        let window = open_window(cx);
++        cx.test_window(window.into()).set_native_view_input_support(support);
++        window
++            .update(cx, |view, _, cx| {
++                view.pointer = pointer;
++                view.paints_under_view = true;
++                cx.notify();
++            })
++            .unwrap();
++        cx.run_until_parked();
++        let mut cx = VisualTestContext::from_window(window.into(), cx);
++        cx.simulate_mouse_down(point(px(75.), px(75.)), MouseButton::Left, Modifiers::default());
++        window
++            .update(&mut cx, |view, _, _| {
++                let (element, around): (&[&str], &[&str]) = match window_hears {
++                    true => (&["down 75 65"], &["outside cover", "behind view"]),
++                    false => (&[], &["outside cover"]),
++                };
++                assert_eq!(view.view_events, element, "{row}: the view's element");
++                assert_eq!(view.presses, around, "{row}: the rest of the window");
++            })
++            .unwrap();
++    }
++}
 diff --git a/gpui/src/window/native_view_input.rs b/gpui/src/window/native_view_input.rs
 index 861de8c..6f4f1a5 100644
 --- a/gpui/src/window/native_view_input.rs
@@ -778,7 +831,7 @@ index 861de8c..6f4f1a5 100644
      }
  }
 diff --git a/gpui/src/window/native_view_placement.rs b/gpui/src/window/native_view_placement.rs
-index ff53d78..5f29141 100644
+index ff53d78..432b32e 100644
 --- a/gpui/src/window/native_view_placement.rs
 +++ b/gpui/src/window/native_view_placement.rs
 @@ -6,7 +6,11 @@
@@ -985,6 +1038,15 @@ index ff53d78..5f29141 100644
          .map(|view| Rgba::from(view.background))
          .find(|color| color.a > 0.)
  }
+@@ -55,7 +233,7 @@ pub fn background(views: &[PaintNativeView]) -> Option<Rgba> {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use crate::{ContentMask, HitboxId, Hsla, NativeViewId, hsla};
++    use crate::{ContentMask, HitboxId, Hsla, NativeViewId, NativeViewScrollGroup, hsla};
+ 
+     fn device(x: f32, y: f32, width: f32, height: f32) -> Bounds<ScaledPixels> {
+         Bounds {
 @@ -76,6 +254,7 @@ mod tests {
              bounds,
              content_mask: ContentMask { bounds: mask },
@@ -993,12 +1055,166 @@ index ff53d78..5f29141 100644
          }
      }
  
+@@ -209,9 +388,153 @@ mod tests {
+                 vec![shown(red), clipped_away(blue)],
+                 Some(red),
+             ),
++            (
++                "nor does one above the window's content: nothing shows under it",
++                vec![shown(red), above(shown(blue))],
++                Some(red),
++            ),
+         ];
+         for (name, views, expected) in rows {
+             assert_eq!(background(&views), expected.map(Rgba::from), "{name}");
+         }
+     }
++
++    fn above(mut view: PaintNativeView) -> PaintNativeView {
++        view.style.stacking = NativeViewStacking::AboveGpuiContent;
++        view
++    }
++
++    /// `view` in group `id`, whose viewport is 100 wide and high at (0, `viewport_top`).
++    fn grouped(mut view: PaintNativeView, id: u64, viewport_top: f32, offset_y: f32) -> PaintNativeView {
++        view.style.group = Some(NativeViewScrollGroup {
++            id,
++            viewport: device(0., viewport_top, 100., 100.),
++            offset: point(ScaledPixels(0.), ScaledPixels(offset_y)),
++        });
++        view
++    }
++
++    fn at(y: f32) -> PaintNativeView {
++        view(device(0., y, 50., 20.), device(0., 0., 800., 600.), Hsla::transparent_black())
++    }
++
++    #[test]
++    fn a_scroll_step_changes_only_what_moved() {
++        use ScrollGroupChange::{ClipAndContent, ContentOnly};
++        let place = |view: &PaintNativeView| ScrollGroupPlacement::of(view).expect("it has a group");
++        let (one, two) = (grouped(at(10.), 1, 0., 0.), grouped(at(30.), 1, 0., 0.));
++        let scrolled = grouped(at(0.), 1, 0., -10.);
++        let moved = grouped(at(60.), 1, 50., 0.);
++        let other = grouped(at(10.), 2, 0., 0.);
++        let last = [place(&one)];
++        // (row, the scene's views, changes since group 1 was placed at offset 0). To add one, add its row.
++        let rows = [
++            ("two views of it, nothing moved", vec![one, two], vec![]),
++            ("scrolled", vec![scrolled, scrolled], vec![ContentOnly(place(&scrolled))]),
++            ("its viewport moved", vec![moved], vec![ClipAndContent(place(&moved))]),
++            ("another group is new", vec![one, other], vec![ClipAndContent(place(&other))]),
++            (
++                "above the content it is another container",
++                vec![above(one)],
++                vec![ClipAndContent(place(&above(one)))],
++            ),
++            ("no view painted in it, or one in none", vec![at(0.)], vec![]),
++        ];
++        for (row, views, changes) in rows {
++            assert_eq!(scroll_group_changes(&last, &views), changes, "{row}");
++        }
++    }
++
++    #[test]
++    fn a_view_in_a_group_is_placed_in_its_content() {
++        let mask = |view: PaintNativeView, mask| PaintNativeView {
++            content_mask: ContentMask { bounds: mask },
++            ..view
++        };
++        let viewport = device(0., 100., 100., 100.);
++        let in_list = |y: f32, offset: f32| mask(grouped(at(y), 1, 100., offset), viewport);
++        // (row, view, its place's y and its clip's y and height). To add one, add its row.
++        let rows = [
++            ("alone, in the window", at(10.), Some((10., 10., 20.))),
++            (
++                "alone, cut by a scroller",
++                mask(at(10.), device(0., 20., 100., 100.)),
++                Some((10., 20., 10.)),
++            ),
++            ("in a list", in_list(110., 0.), Some((10., 10., 20.))),
++            ("the list scrolled: the same place", in_list(105., -5.), Some((10., 10., 20.))),
++            ("cut by the viewport alone: still whole", in_list(95., -15.), Some((10., 10., 20.))),
++            (
++                "a float's last bits are no move",
++                in_list(110.000_01, 0.),
++                Some((10., 10., 20.)),
++            ),
++            (
++                "cut by something inside the list too",
++                mask(in_list(110., 0.), device(0., 115., 100., 85.)),
++                Some((10., 15., 15.)),
++            ),
++            ("scrolled out of it", in_list(70., -40.), None),
++        ];
++        for (row, view, expected) in rows {
++            let placed = view_bounds_and_clip(&view)
++                .map(|placed| (placed.bounds.origin.y.0, placed.clip.origin.y.0, placed.clip.size.height.0));
++            assert_eq!(placed, expected, "{row}");
++        }
++    }
++
++    #[test]
++    fn a_group_stacks_where_its_last_view_is_painted() {
++        let id = NativeViewId::for_test;
++        let key = |group| ScrollGroupKey {
++            id: group,
++            stacking: NativeViewStacking::BelowGpuiContent,
++        };
++        let painted = [
++            (id(1), Some(key(7))),
++            (id(2), None),
++            (id(3), Some(key(7))),
++            (id(4), Some(key(8))),
++        ];
++        assert_eq!(
++            back_to_front_order(painted),
++            [
++                StackedItem::View(id(2)),
++                StackedItem::Group(key(7)),
++                StackedItem::Group(key(8)),
++            ]
++        );
++    }
++
++    #[test]
++    fn holes_are_cut_in_runs_of_one_shape() {
++        use HoleShape::{Rounded, Square};
++        let rounded = |mut view: PaintNativeView| {
++            view.style.corner_radii = Corners::all(ScaledPixels(4.));
++            view
++        };
++        let (square, round) = (at(0.), rounded(at(0.)));
++        let views = [square, square, round, above(round), above(square), round, square];
++        // (row, the batch, its runs)
++        let rows: [(&str, Range<usize>, &[(HoleShape, Range<usize>)]); 3] = [
++            (
++                "every view",
++                0..7,
++                &[(Square, 0..2), (Rounded, 2..3), (Rounded, 5..6), (Square, 6..7)],
++            ),
++            ("a batch from the middle", 1..3, &[(Square, 1..2), (Rounded, 2..3)]),
++            ("views above cut none", 3..5, &[]),
++        ];
++        for (row, batch, runs) in rows {
++            assert_eq!(holes_in_batch(&views, batch).collect::<Vec<_>>(), runs, "{row}");
++        }
++
++        // The quad the shaders read, cut one pixel inside.
++        let quad = hole_quad(&round, hole_inset(true));
++        assert_eq!(quad.bounds, device(1., 1., 48., 18.));
++        assert_eq!(quad.corner_radii, Corners::all(ScaledPixels(3.)));
++        let thin = view(device(0., 0., 50., 1.), device(0., 0., 800., 600.), Hsla::transparent_black());
++        let quad = hole_quad(&thin, hole_inset(true));
++        assert_eq!(quad.bounds.size.height, ScaledPixels(0.), "never inside out");
++    }
+ }
 diff --git a/gpui/src/window/native_view_style.rs b/gpui/src/window/native_view_style.rs
 new file mode 100644
-index 0000000..b769f50
+index 0000000..780cf76
 --- /dev/null
 +++ b/gpui/src/window/native_view_style.rs
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,272 @@
 +//! How one paint of a native view shows it: its shape, its side of the window's content, who gets its pointer input.
 +//! Plain values the element carries into the scene ([`crate::PaintNativeView::style`]), where every backend reads them.
 +
@@ -1172,6 +1388,103 @@ index 0000000..b769f50
 +            CornerShape::Circular => (radius.min(longest), 2),
 +            CornerShape::Continuous => ((radius * 1.528665).min(longest), 4),
 +        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::{AnyElement, App, Context, NativeView, Render, TestAppContext, canvas, div, point, prelude::*, size};
++    use std::ptr::NonNull;
++
++    #[test]
++    fn a_point_in_a_cut_off_corner_is_not_the_views() {
++        let bounds = Bounds::new(point(px(100.), px(100.)), size(px(100.), px(60.)));
++        // One rounded corner, so a mixed-up corner shows; 20 is more than half of neither side.
++        let one_corner = |shape| NativeViewStyle {
++            corner_radii: Corners {
++                top_right: px(20.),
++                ..Default::default()
++            },
++            corner_shape: shape,
++            ..Default::default()
++        };
++        let pill = NativeViewStyle {
++            corner_radii: Corners::all(px(500.)),
++            ..Default::default()
++        };
++        let square = NativeViewStyle::default();
++        // (row, style, point in the view, whether it is the view's). To add one, add its row.
++        let rows = [
++            ("square: its very corner", square, (0., 0.), true),
++            ("round: the corner", one_corner(CornerShape::Circular), (98., 2.), false),
++            ("round: on its curve's side", one_corner(CornerShape::Circular), (90., 10.), true),
++            ("the other corners are square", one_corner(CornerShape::Circular), (2., 58.), true),
++            ("continuous: the corner", one_corner(CornerShape::Continuous), (98., 2.), false),
++            ("continuous: near it", one_corner(CornerShape::Continuous), (90., 10.), true),
++            ("a pill is no rounder than half its height", pill, (30., 1.), true),
++            ("a pill's end", pill, (2., 10.), false),
++        ];
++        for (row, style, (x, y), inside) in rows {
++            let point = bounds.origin + point(px(x), px(y));
++            assert_eq!(style.contains_point(bounds, point), inside, "{row}");
++        }
++    }
++
++    /// The innermost group wins, and `None` takes a view out of every one.
++    #[gpui::test]
++    fn a_view_scrolls_with_the_group_painted_around_it(cx: &mut TestAppContext) {
++        struct Nested(Vec<NativeView>);
++        impl Render for Nested {
++            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++                let group = |id| {
++                    Some(NativeViewScrollGroup {
++                        id,
++                        ..Default::default()
++                    })
++                };
++                // Around each view, outermost first.
++                let around = [vec![], vec![group(1)], vec![group(1), group(2)], vec![group(1), None]];
++                div().flex().children(self.0.iter().zip(around).map(|(view, groups)| {
++                    let mut view = view.clone().into_any_element();
++                    canvas(
++                        move |bounds, window, cx| {
++                            view.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
++                            view
++                        },
++                        move |_, mut view, window, cx| paint_in(&groups, &mut view, window, cx),
++                    )
++                    .size(px(10.))
++                }))
++            }
++        }
++        fn paint_in(
++            groups: &[Option<NativeViewScrollGroup>],
++            view: &mut AnyElement,
++            window: &mut Window,
++            cx: &mut App,
++        ) {
++            match groups {
++                [] => view.paint(window, cx),
++                [outer, inner @ ..] => window
++                    .with_native_view_scroll_group(*outer, |window| paint_in(inner, view, window, cx)),
++            }
++        }
++        let window = cx.add_window(|window, cx| {
++            let new = |window: &mut Window, cx: &mut App| {
++                // SAFETY: The test platform never reads the view it is given.
++                unsafe { NativeView::new(NonNull::dangling(), window, cx) }.unwrap()
++            };
++            Nested((0..4).map(|_| new(window, cx)).collect())
++        });
++        cx.run_until_parked();
++        let groups = window
++            .update(cx, |_, window, _| {
++                let views = &window.rendered_frame.scene.native_views;
++                views.iter().map(|view| view.style.group.map(|group| group.id)).collect::<Vec<_>>()
++            })
++            .unwrap();
++        assert_eq!(groups, [None, Some(1), Some(2), None]);
 +    }
 +}
 diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
