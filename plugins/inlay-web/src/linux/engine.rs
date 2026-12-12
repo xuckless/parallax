@@ -294,6 +294,8 @@ struct Page {
     props: WebSession,
     load: Load,
     content: Content,
+    /// What the session was last told.
+    state: WebState,
     /// The view that shows it: the last one to ask.
     screen: Option<Screen>,
     look: Look,
@@ -315,11 +317,10 @@ enum Load {
     Done,
 }
 
-#[derive(Clone, Copy, PartialEq)]
 enum Content {
-    /// No page has come yet: what WebKit draws is blank.
-    None,
-    Some,
+    /// No page has come yet: what WebKit draws is blank, and scripts wait.
+    Blank(Vec<WebScript>),
+    Page,
 }
 
 /// How a picture reaches the compositor.
@@ -668,7 +669,8 @@ fn open_page(id: u32, emitter: Emitter, props: WebSession) {
         emitter,
         props,
         load: Load::Done,
-        content: Content::None,
+        content: Content::Blank(Vec::new()),
+        state: WebState::default(),
         screen: None,
         look: Look::default(),
         route: Route::Direct,
@@ -760,9 +762,18 @@ fn run_command(id: u32, web: Ptr, command: Command) {
             Command::Forward => (api.webkit_web_view_go_forward)(web),
             Command::Reload => (api.webkit_web_view_reload)(web),
             Command::Stop => (api.webkit_web_view_stop_loading)(web),
-            Command::Evaluate(WebScript { id: script, source }) => {
-                let asked = Box::into_raw(Box::new((id, script)));
-                evaluate(web, &source, Some(evaluated), asked.cast());
+            Command::Evaluate(script) => {
+                let now = page(id, |page| match &mut page.content {
+                    Content::Blank(waiting) => {
+                        waiting.push(script);
+                        None
+                    }
+                    Content::Page => Some(script),
+                });
+                if let Some(WebScript { id: script, source }) = now.flatten() {
+                    let asked = Box::into_raw(Box::new((id, script)));
+                    evaluate(web, &source, Some(evaluated), asked.cast());
+                }
             }
         }
     }
@@ -842,22 +853,35 @@ fn tell_state(id: u32) {
             loading: load == Load::Going,
         }
     };
-    tell(id, |emitter| emitter.say(say::STATE, &state));
+    // WebKit says one change in several ways.
+    let news = page(id, |page| {
+        let past = std::mem::replace(&mut page.state, state.clone());
+        past != state
+    });
+    if news == Some(true) {
+        tell(id, |emitter| emitter.say(say::STATE, &state));
+    }
 }
 
-unsafe extern "C" fn load_changed(_: Ptr, event: u32, data: Ptr) {
+unsafe extern "C" fn load_changed(web: Ptr, event: u32, data: Ptr) {
     let id = data as usize as u32;
-    page(id, |page| {
+    let waiting = page(id, |page| {
         page.load = match event {
             api::WEBKIT_LOAD_FINISHED => Load::Done,
             _ => Load::Going,
         };
-        if event == api::WEBKIT_LOAD_COMMITTED {
-            page.content = Content::Some;
+        match event {
+            api::WEBKIT_LOAD_COMMITTED => std::mem::replace(&mut page.content, Content::Page),
+            _ => Content::Page,
         }
     });
     if event == api::WEBKIT_LOAD_COMMITTED {
         inset(id);
+    }
+    if let Some(Content::Blank(scripts)) = waiting {
+        for script in scripts {
+            run_command(id, web, Command::Evaluate(script));
+        }
     }
     tell_state(id);
 }
@@ -913,7 +937,19 @@ unsafe extern "C" fn load_failed(
         ]
     };
     if !replaced.contains(&failure) {
-        say_text(data as usize as u32, say::FAILED, format!("{url}: {why}"));
+        let id = data as usize as u32;
+        let why = SharedString::from(format!("{url}: {why}"));
+        let waiting = page(id, |page| match &mut page.content {
+            Content::Blank(waiting) => std::mem::take(waiting),
+            Content::Page => Vec::new(),
+        });
+        tell(id, |emitter| {
+            emitter.say(say::FAILED, &why);
+            for WebScript { id, .. } in waiting.unwrap_or_default() {
+                let (value, ok) = (why.clone(), false);
+                emitter.say(say::EVALUATED, &WebResult { id, value, ok });
+            }
+        });
     }
     0
 }
@@ -1001,26 +1037,27 @@ unsafe extern "C" fn no_menu(_: Ptr, _: Ptr, _: Ptr, _: Ptr) -> c_int {
 /// The page's process ended. Before its first page it never started, which no page survives.
 unsafe extern "C" fn terminated(web: Ptr, reason: u32, data: Ptr) {
     let id = data as usize as u32;
-    let Some((content, screen)) = page(id, |page| (page.content, page.screen.clone())) else {
+    // Its view, when it had no page yet.
+    let blank = page(id, |page| match page.content {
+        Content::Blank(_) => Some(page.screen.clone()),
+        Content::Page => None,
+    });
+    let Some(screen) = blank.flatten() else {
+        say_text(
+            id,
+            say::FAILED,
+            "the page's process ended; it is loaded again".into(),
+        );
+        // SAFETY: the web view whose signal this is.
+        unsafe { (api().webkit_web_view_reload)(web) };
         return;
     };
-    match content {
-        Content::Some => {
-            let why = "the page's process ended; it is loaded again";
-            say_text(id, say::FAILED, why.into());
-            // SAFETY: the web view whose signal this is.
-            unsafe { (api().webkit_web_view_reload)(web) };
-        }
-        Content::None => {
-            let why = format!("the page's process did not start (reason {reason})");
-            if let Some(screen) = screen {
-                screen
-                    .emitter
-                    .say(event::BROKE, &SharedString::from(why.clone()));
-            }
-            say_text(id, say::FAILED, why);
-        }
+    let why = format!("the page's process did not start (reason {reason})");
+    if let Some(screen) = screen {
+        let why = SharedString::from(why.clone());
+        screen.emitter.say(event::BROKE, &why);
     }
+    say_text(id, say::FAILED, why);
 }
 
 /// The page takes its view's look.
@@ -1137,7 +1174,7 @@ pub fn rendered(view: Ptr, buffer: Ptr) {
     });
     let screen = page(id, |page| {
         page.unshown = Some(lent.clone());
-        if page.content == Content::None {
+        if matches!(page.content, Content::Blank(_)) {
             return None;
         }
         page.latest = Some(lent.clone());
