@@ -382,11 +382,12 @@ impl inlay::Kind for MapView {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::map_view(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::map_view(self, label, emit, window, cx)
     }
 }
 

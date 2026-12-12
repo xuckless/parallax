@@ -67,11 +67,13 @@ fn show<K: Kind>(
     }
     // The fallback has no id of its own: the inlay's is what keeps two of them apart, so the forced one gets it here.
     window.with_id(id, |window| {
-        props.fallback(
+        let drawn = props.fallback(
+            None,
             Rc::new(move |event, window, cx| on(&event, window, cx)),
             window,
             cx,
-        )
+        );
+        drawn.unwrap_or_else(|| div().into_any_element())
     })
 }
 

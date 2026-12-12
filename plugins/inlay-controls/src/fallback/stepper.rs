@@ -2,7 +2,7 @@
 //! buttons ask for `value ∓ step` held inside `min` and `max`, and are disabled at the ends.
 
 use parallax::gpui::{
-    AnyElement, App, IntoElement, ParentElement as _, Styled as _, Window, div, px,
+    AnyElement, App, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div, px,
 };
 use parallax::icons::icon;
 use parallax::widgets as w;
@@ -12,26 +12,30 @@ use crate::generated::{Stepper, StepperEvent};
 
 pub(crate) fn stepper(
     props: &Stepper,
+    label: Option<&SharedString>,
     emit: Emit<StepperEvent>,
     _: &mut Window,
     _: &mut App,
-) -> AnyElement {
+) -> Option<AnyElement> {
     // (button id, its icon, its label, the direction it steps)
     const BUTTONS: [(&str, &str, &str, f64); 2] = [
         ("stepper-minus", "minus", "Decrease", -1.),
         ("stepper-plus", "plus", "Increase", 1.),
     ];
-    div()
+    let buttons = div()
         .flex()
         .gap(px(2.))
-        .children(BUTTONS.map(|(id, name, label, direction)| {
+        .children(BUTTONS.map(|(id, name, does, direction)| {
             let next = (props.value + direction * props.step).clamp(props.min, props.max);
             let emit = emit.clone();
             w::Button::new(id)
                 .icon(icon(name))
-                .accessibility_label(label)
+                .accessibility_label(match label {
+                    Some(label) => SharedString::from(format!("{does}, {label}")),
+                    None => does.into(),
+                })
                 .disabled(!props.enabled || next == props.value)
                 .on_click(move |_, window, cx| emit(StepperEvent::Changed(next), window, cx))
-        }))
-        .into_any_element()
+        }));
+    Some(buttons.into_any_element())
 }

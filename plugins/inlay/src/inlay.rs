@@ -210,7 +210,8 @@ impl<K: Kind> Inlay<K> {
         self
     }
 
-    /// Shown while the inlay has no view, or one that has not drawn yet.
+    /// Shown while the inlay has no view, or one that has not drawn yet, and for good where the target has neither the
+    /// OS view nor a widget for the kind (a map on X11).
     pub fn poster(mut self, poster: impl IntoElement) -> Self {
         self.poster = Some(poster.into_any_element());
         self
@@ -420,7 +421,11 @@ impl<K: Kind> Element for Inlay<K> {
             let mut wrap = div();
             *wrap.style() = self.style.clone();
             let mut fallback = wrap
-                .child(self.props.fallback(self.emit(), window, cx))
+                .children(
+                    self.props
+                        .fallback(self.label.as_ref(), self.emit(), window, cx)
+                        .or_else(|| self.poster.take()),
+                )
                 .into_any_element();
             return (
                 fallback.request_layout(window, cx),

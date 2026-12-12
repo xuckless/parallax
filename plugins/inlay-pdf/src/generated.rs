@@ -132,11 +132,12 @@ impl inlay::Kind for PdfView {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::pdf_view(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::pdf_view(self, label, emit, window, cx)
     }
 }
 
