@@ -73,6 +73,11 @@ impl InlayEventSender {
         self.generation.store(generation, Ordering::Relaxed);
     }
 
+    /// The view's or object's number, never used again: what a kind whose own thread serves many names it by. Not 0.
+    pub fn inlay_id(&self) -> InlayId {
+        self.id
+    }
+
     pub fn first_frame_drawn(&self) {
         self.send_event(event::FIRST_FRAME_DRAWN, Vec::new());
     }

@@ -29,9 +29,6 @@ use parallax_inlay::{
 use crate::{WebSessionCommand, WebSessionProps, WebViewProps};
 use engine::{Ask, Input, Look, Order, Screen, Unit};
 
-/// Names pages to the engine's thread. No page is 0.
-static PAGES: AtomicU32 = AtomicU32::new(1);
-
 pub fn web_session(
     event_sender: InlayEventSender,
     window: &mut Window,
@@ -39,7 +36,7 @@ pub fn web_session(
 ) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     engine::start(linux::gpu(window, cx), cx);
     Ok(Rc::new(Session {
-        page: PAGES.fetch_add(1, Ordering::Relaxed),
+        page: event_sender.inlay_id(),
         life: RefCell::new(Life::New(event_sender.clone())),
         event_sender,
         props: RefCell::default(),
@@ -152,6 +149,7 @@ const CURSORS: [(&str, CursorStyle); 25] = [
 
 /// The main thread's end of a page.
 struct Session {
+    /// What the engine's thread knows it by: the session's own number.
     page: u32,
     event_sender: InlayEventSender,
     life: RefCell<Life>,
