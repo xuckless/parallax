@@ -12,12 +12,11 @@
 //! | option | `u8` 0 or 1, then the value |
 //! | array | `u32` count, then the values |
 //! | record | its fields in order |
-//! | point | `x`, `y` as `f64` |
 //! | insets | `top`, `right`, `bottom`, `left` as `f64` |
 //! | `Icon` (icon.rs) | its symbol and its path, strings |
 //! | object (a handle) | `u32` id |
 
-use parallax::gpui::{Edges, Hsla, Point, Rgba, SharedString, point};
+use parallax::gpui::{Edges, Hsla, Rgba, SharedString};
 
 /// A value with a wire form.
 pub trait Value: Sized {
@@ -118,16 +117,6 @@ impl<T: Value> Value for Vec<T> {
     }
     fn take(from: &mut Reader) -> Option<Self> {
         (0..u32::take(from)?).map(|_| T::take(from)).collect()
-    }
-}
-
-impl Value for Point<f64> {
-    fn put(&self, out: &mut Vec<u8>) {
-        self.x.put(out);
-        self.y.put(out);
-    }
-    fn take(from: &mut Reader) -> Option<Self> {
-        Some(point(f64::take(from)?, f64::take(from)?))
     }
 }
 

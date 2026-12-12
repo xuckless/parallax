@@ -251,7 +251,6 @@ struct PropKey {
     f64: Option<f64>,
     str: Option<String>,
     color: Option<String>,
-    point: Option<[f64; 2]>,
     insets: Option<[f64; 4]>,
     r#enum: Option<String>,
     default: Option<DefaultKey>,
@@ -509,7 +508,6 @@ impl Model {
             Type::F64 => Literal::F64(0.),
             Type::Str => Literal::Str(String::new()),
             Type::Color => Literal::Color([0; 4]),
-            Type::Point => Literal::Floats(vec![0.; 2]),
             Type::Insets => Literal::Floats(vec![0.; 4]),
             Type::Enum(name) => Literal::Variant(self.enums[name].variants[0].clone()),
             Type::Icon | Type::Record(_) | Type::Object(_) | Type::Option(_) | Type::Array(_) => {
@@ -700,8 +698,6 @@ impl Model {
             prop.color
                 .as_ref()
                 .map(|v| Ok((Type::Color, Some(Literal::Color(color(v)?))))),
-            prop.point
-                .map(|v| Ok((Type::Point, Some(Literal::Floats(v.to_vec()))))),
             prop.insets
                 .map(|v| Ok((Type::Insets, Some(Literal::Floats(v.to_vec()))))),
             prop.r#enum.as_ref().map(|name| {

@@ -61,7 +61,7 @@ pub const TAKEN_PROPS: &[&str] = &["new"];
 pub const TAKEN_VIEW_PROPS: &[&str] = &["background"];
 
 /// Events whose `on_…` method `Inlay` already has.
-pub const TAKEN_EVENTS: &[&str] = &["event"];
+pub const TAKEN_EVENTS: &[&str] = &["event", "view"];
 
 /// Commands that would override a runtime base class's or the language's own method (docs/inlay-specs.md's member
 /// table, `NSObject`, `java.lang.Object`). A new runtime member adds its name.
@@ -128,7 +128,6 @@ const TAKEN_TYPES: &[&str] = &[
     "PlatformColor",
     "PlatformInsets",
     "PlatformView",
-    "Point",
     "Protocol",
     "Reader",
     "Self",

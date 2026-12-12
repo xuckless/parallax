@@ -10,7 +10,7 @@ cargo parallax inlays           # writes the files that differ, and names them
 cargo parallax inlays --check   # writes nothing; fails naming the stale files (CI)
 ```
 
-It runs in the plugin crate's directory and needs no `parallax.toml`. Every `.toml` in the specs directory is read:
+It runs in the plugin crate's directory and needs no `parallax.toml`. Every `.toml` in `inlays/` is read:
 
 | File | Written when |
 |---|---|
@@ -21,14 +21,13 @@ It runs in the plugin crate's directory and needs no `parallax.toml`. Every `.to
 ```toml
 [package.metadata.parallax.inlays]
 android_package = "com.example.maps"   # the Kotlin package; needed once a kind has android = true
-specs = "inlays"                       # the default
 ```
 
 Commit the files: an app that depends on the plugin builds them as they are. Never edit them; change the spec and run
 the command again. The crate brings the rest:
 
 ```rust
-mod fallback;                                   // pub fn switch(props, emit, window, cx) -> AnyElement, one per view kind
+mod fallback;                                   // fn switch(props, label, emit, window, cx), for a kind with fallback = true
 mod generated;
 #[cfg(target_os = "windows")] mod windows;      // pub fn switch(emitter, window, cx), for a kind with rust = ["windows"]
 pub use generated::*;

@@ -11,7 +11,7 @@ use serde::Deserialize;
 use crate::error::CliError;
 use crate::plugin::Declared;
 
-/// Where a plugin's specs are unless its Cargo.toml says otherwise.
+/// Where a plugin's specs are.
 const SPECS: &str = "inlays";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -66,9 +66,11 @@ pub fn command(crate_dir: &Path, mode: Mode) -> Result<(), CliError> {
         reason: e.to_string(),
     })?;
     let declared = package.metadata.parallax.inlays.unwrap_or_default();
-    let specs = crate_dir.join(declared.specs.unwrap_or_else(|| SPECS.into()));
-    let files =
-        parallax_inlay_gen::generate(&specs, &package.name, declared.android_package.as_deref())?;
+    let files = parallax_inlay_gen::generate(
+        &crate_dir.join(SPECS),
+        &package.name,
+        declared.android_package.as_deref(),
+    )?;
 
     let mut stale: Vec<PathBuf> = Vec::new();
     for file in files {

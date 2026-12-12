@@ -7,9 +7,6 @@ import java.nio.BufferUnderflowException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** A point in logical pixels. */
-data class Point(val x: Double, val y: Double)
-
 /** The four sides of a box, in logical pixels. */
 data class Insets(val top: Double, val right: Double, val bottom: Double, val left: Double)
 
@@ -70,8 +67,6 @@ class Reader(bytes: ByteBuffer) {
     /** An Android colour int (ARGB); the wire's is 0xRRGGBBAA. */
     fun color(): Int = u32().rotateRight(8)
 
-    fun point(): Point = Point(f64(), f64())
-
     fun insets(): Insets = Insets(f64(), f64(), f64(), f64())
 
     inline fun <T> option(value: () -> T): T? = if (bool()) value() else null
@@ -106,11 +101,6 @@ class Writer {
 
     /** From an Android colour int (ARGB). */
     fun color(value: Int) = u32(value.rotateLeft(8))
-
-    fun point(value: Point) {
-        f64(value.x)
-        f64(value.y)
-    }
 
     fun insets(value: Insets) {
         f64(value.top)

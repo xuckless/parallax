@@ -47,11 +47,6 @@ public struct Reader {
 
   public mutating func color() -> PlatformColor { PlatformColor(rgba: u32()) }
 
-  public mutating func point() -> CGPoint {
-    let (x, y) = (f64(), f64())
-    return CGPoint(x: x, y: y)
-  }
-
   public mutating func insets() -> PlatformInsets {
     let (top, right, bottom, left) = (f64(), f64(), f64(), f64())
     return PlatformInsets(top: top, left: left, bottom: bottom, right: right)
@@ -93,11 +88,6 @@ public struct Writer {
   }
 
   public mutating func color(_ value: PlatformColor) { u32(value.rgba) }
-
-  public mutating func point(_ value: CGPoint) {
-    f64(value.x)
-    f64(value.y)
-  }
 
   public mutating func insets(_ value: PlatformInsets) {
     for side in [value.top, value.right, value.bottom, value.left] { f64(side) }

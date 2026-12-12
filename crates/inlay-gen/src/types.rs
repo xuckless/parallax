@@ -14,7 +14,6 @@ pub enum Type {
     F64,
     Str,
     Color,
-    Point,
     Insets,
     /// parallax-inlay's own.
     Icon,
@@ -27,13 +26,12 @@ pub enum Type {
 }
 
 /// The types a spec names by a word; any other name is an enum's or a record's.
-pub const SCALARS: [(&str, Type); 8] = [
+pub const SCALARS: [(&str, Type); 7] = [
     ("bool", Type::Bool),
     ("i32", Type::I32),
     ("f64", Type::F64),
     ("str", Type::Str),
     ("color", Type::Color),
-    ("point", Type::Point),
     ("insets", Type::Insets),
     ("Icon", Type::Icon),
 ];
@@ -47,7 +45,7 @@ pub enum Literal {
     Str(String),
     /// Red, green, blue, alpha.
     Color([u8; 4]),
-    /// A point's or insets' numbers, in wire order.
+    /// Insets' numbers, in wire order.
     Floats(Vec<f64>),
     Variant(String),
     /// What the type is without a value: no option, an empty array, a record of zeros.
@@ -127,12 +125,6 @@ fn row(ty: &Type) -> &'static Row {
                 literal: "PlatformColor(red: 0x{0} / 255, green: 0x{1} / 255, blue: 0x{2} / 255, alpha: 0x{3} / 255)",
             },
             kotlin: Words { ty: "Int", read: "{r}.color()", write: "{w}.color({v})", literal: "0x{3}{0}{1}{2}L.toInt()" },
-        },
-        Type::Point => &Row {
-            copy: true, taken: Taken::AsIs,
-            rust: ("gpui::Point<f64>", "gpui::point({0}, {1})"),
-            swift: Words { ty: "CGPoint", read: "{r}.point()", write: "{w}.point({v})", literal: "CGPoint(x: {0}, y: {1})" },
-            kotlin: Words { ty: "Point", read: "{r}.point()", write: "{w}.point({v})", literal: "Point({0}, {1})" },
         },
         Type::Insets => &Row {
             copy: true, taken: Taken::AsIs,
@@ -220,7 +212,6 @@ impl Type {
             | Type::F64
             | Type::Str
             | Type::Color
-            | Type::Point
             | Type::Insets
             | Type::Icon
             | Type::Enum(_)
@@ -364,7 +355,7 @@ fn float(language: Language, value: f64) -> String {
         _ if value.is_nan() => nan.to_owned(),
         f64::INFINITY => infinity.to_owned(),
         f64::NEG_INFINITY => format!("-{infinity}"),
-        // `{:?}`: always a point or an exponent, so no language reads an integer.
+        // `{:?}`: always a dot or an exponent, so no language reads an integer.
         _ => format!("{value:?}"),
     }
 }
