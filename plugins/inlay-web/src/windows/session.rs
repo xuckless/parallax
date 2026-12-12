@@ -38,10 +38,27 @@ use crate::{
 /// `window.parallax.postMessage(text)`, as wry adds `window.ipc`. A string always: numbers are the scroll script's.
 const BRIDGE: &str = "Object.defineProperty(window, 'parallax', { value: Object.freeze({ postMessage: s => window.chrome.webview.postMessage(String(s)) }) });";
 
-/// WebView2 says no more of a load's progress than these steps.
-const STARTED: f64 = 0.1;
-const CONTENT: f64 = 0.5;
-const COMPLETED: f64 = 1.0;
+/// The page's load.
+#[derive(Clone, Copy, PartialEq)]
+enum Load {
+    Idle,
+    Started,
+    /// The document has begun to come.
+    Content,
+    /// WebView2's page about an error comes, not the app's.
+    ErrorPage,
+}
+
+impl Load {
+    /// WebView2 says no more of a load's progress than these steps.
+    fn progress(self) -> f64 {
+        match self {
+            Load::Started => 0.1,
+            Load::Content | Load::ErrorPage => 0.5,
+            Load::Idle => 1.0,
+        }
+    }
+}
 
 pub struct Session {
     this: Weak<Session>,
@@ -52,10 +69,8 @@ pub struct Session {
     life: RefCell<Life>,
     /// The views that show it. The last one has the page; the one before gets it back.
     shown: RefCell<Vec<Weak<View>>>,
-    loading: Cell<bool>,
+    load: Cell<Load>,
     first: RefCell<First>,
-    /// What loads is WebView2's page about an error, not the app's.
-    refused: Cell<bool>,
     /// The pointer is over the page: its cursor is the one to show.
     over: Cell<bool>,
     /// The page has the window's keyboard.
@@ -105,9 +120,8 @@ impl Session {
             props: RefCell::default(),
             life: RefCell::new(Life::New),
             shown: RefCell::default(),
-            loading: Cell::new(false),
+            load: Cell::new(Load::Idle),
             first: RefCell::new(First::Coming(Vec::new())),
-            refused: Cell::new(false),
             over: Cell::new(false),
             focused: Cell::new(false),
             scripts: RefCell::default(),
@@ -466,7 +480,7 @@ impl Session {
                     title: read(|out| page.webview.DocumentTitle(out))?.into(),
                     can_go_back: back.as_bool(),
                     can_go_forward: forward.as_bool(),
-                    is_loading: self.loading.get(),
+                    is_loading: self.load.get() != Load::Idle,
                 }
             };
             WebSessionEvent::PageStateChanged(state).send_to_app(&self.event_sender);
@@ -474,9 +488,9 @@ impl Session {
         });
     }
 
-    fn loading(&self, loading: bool, progress: f64) {
-        self.loading.set(loading);
-        WebSessionEvent::LoadingProgressChanged(progress).send_to_app(&self.event_sender);
+    fn loads(&self, load: Load) {
+        self.load.set(load);
+        WebSessionEvent::LoadingProgressChanged(load.progress()).send_to_app(&self.event_sender);
         self.tell_state();
     }
 
@@ -549,9 +563,6 @@ impl Session {
                 let Some(args) = args else { return Ok(()) };
                 // SAFETY: plain calls on the event's live arguments.
                 let url = unsafe { read(|out| args.Uri(out)) }?;
-                if !frame {
-                    session.refused.set(false);
-                }
                 if session.external(&url) {
                     if !frame {
                         session.refuse_scripts("opened outside");
@@ -560,7 +571,7 @@ impl Session {
                     return unsafe { args.SetCancel(true) };
                 }
                 if !frame {
-                    session.loading(true, STARTED);
+                    session.loads(Load::Started);
                 }
                 Ok(())
             })
@@ -574,15 +585,17 @@ impl Session {
                     let Some(args) = args else { return Ok(()) };
                     let mut refused = Default::default();
                     args.IsErrorPage(&mut refused)?;
-                    session.refused.set(refused.as_bool());
-                    session.loading(true, CONTENT);
+                    session.loads(match refused.as_bool() {
+                        true => Load::ErrorPage,
+                        false => Load::Content,
+                    });
                     Ok(())
                 }),
                 &mut token,
             )?;
             webview.cast::<ICoreWebView2_2>()?.add_DOMContentLoaded(
                 &on!(DOMContentLoadedEventHandler, |session, _args| {
-                    if !session.refused.get() {
+                    if session.load.get() == Load::Content {
                         session.content();
                     }
                     Ok(())
@@ -591,7 +604,7 @@ impl Session {
             )?;
             webview.add_NavigationCompleted(
                 &on!(NavigationCompletedEventHandler, |session, args| {
-                    session.loading(false, COMPLETED);
+                    session.loads(Load::Idle);
                     let Some(args) = args else { return Ok(()) };
                     let (mut ok, mut status) = Default::default();
                     args.IsSuccess(&mut ok)?;
