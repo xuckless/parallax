@@ -53,10 +53,11 @@ Parallax's own: `HapticArgumentsTest` reads the argument match in [haptics.rs](.
 one list; build.gradle passes its path as `parallax.hapticsRs`) and checks every argument resolves through
 `HapticFeedbackType.fromValue`, one Android type each. `NativeViewTouchDispatcherTest` drives the ported
 `JSTouchDispatcher` with a fake hit test into a `View` that `NativeViews` laid out: one row per gesture rule
-([native-view-android.md](native-view-android.md)).
+([native-view-android.md](native-view-android.md)). `ActivityListenersTest` has a row per `ParallaxActivityHost`, and
+`NativeViewsTest` where GPUI's view is in the Activity's content, which an OS popup menu is placed by.
 
 Versions of the test stack and how to port the next Flutter test: [android-tests-porting.md](android-tests-porting.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -52,7 +52,7 @@ its lib tests, in the backend's own edition (read from its fork manifest). Today
 gpui_renderer_d3d11's `native_views.rs` ([native-view-windows.md](native-view-windows.md)), `directx_renderer/backdrop_plan.rs`
 ([material-directx.md](material-directx.md)) and `directx_renderer/hdr_plan.rs`; gpui_platform_web's `text_editing.rs`, `ime_edit_range.rs` and `key_char.rs`
 ([web-text-input.md](web-text-input.md)), `page_lifecycle.rs`, `window_sight.rs`, `window_focus.rs`, `keyboard_inset.rs` and `browser_history.rs` ([web-history.md](web-history.md))
-([web-lifecycle.md](web-lifecycle.md)), `native_view_layout.rs` ([native-view-web.md](native-view-web.md)); gpui_platform_ios's `ios/keyboard.rs`, `ios/keyboard_inset.rs` and `ios/spring_animation.rs`
+([web-lifecycle.md](web-lifecycle.md)), `native_view_layout.rs` ([native-view-web.md](native-view-web.md)), `finger_shared_with_page.rs` ([web-islands-input.md](web-islands-input.md)); gpui_platform_ios's `ios/keyboard.rs`, `ios/keyboard_inset.rs` and `ios/spring_animation.rs`
 ([ios-keyboard.md](ios-keyboard.md)) and `ios/native_view_state.rs` ([native-view-apple.md](native-view-apple.md)), `ios/alert.rs`, `ios/document_picker.rs` and `ios/app_menu.rs` ([os-dialogs.md](os-dialogs.md)); gpui_platform_apple's `native_view_placement.rs` ([native-view-apple.md](native-view-apple.md)) and `path_filter_types.rs` ([os-dialogs.md](os-dialogs.md)). A listed module must use only `gpui` and `std`.
 
 ## CI
@@ -61,5 +61,5 @@ The `patch-tests` job in [ci.yml](../.github/workflows/ci.yml) ([ci.md](ci.md)) 
 from the per-target build matrix.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

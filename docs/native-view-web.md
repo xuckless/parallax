@@ -62,7 +62,8 @@ that place nothing write no style; the shields are rebuilt only when GPUI's hitb
 
 ## Tests
 
-`native_view_layout::tests::placement_of_a_view` and `pointer_target_steps` run in
+`native_view_layout`'s tables (`placement_of_a_view`, `pointer_target_steps`, `a_fingers_touch_steps`,
+`a_scroll_container_has_room_up_to_its_last_pixel`) run in
 [patch-test.sh](../scripts/patch-test.sh)'s `web-pure` crate ([patch-tests.md](patch-tests.md));
 `native_view_occluders_are_the_hitboxes_painted_over_it` with GPUI's tests. In a browser:
 [native-view-web-checks.md](native-view-web-checks.md).
