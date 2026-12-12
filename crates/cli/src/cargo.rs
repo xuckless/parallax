@@ -232,6 +232,18 @@ impl App {
             .join(target)
             .join(&self.package.name)
     }
+
+    /// `path` in the `parallax` crate the app uses: source that goes into an island library.
+    pub fn facade(&self, path: &str) -> Result<PathBuf, CliError> {
+        self.metadata
+            .packages
+            .iter()
+            .find(|package| package.name == "parallax")
+            .and_then(|package| package.manifest_path.parent())
+            .map(|dir| dir.join(path))
+            .filter(|path| path.exists())
+            .ok_or_else(|| CliError::NoIslands(self.package.name.clone()))
+    }
 }
 
 impl MetaPackage {

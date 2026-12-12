@@ -85,7 +85,7 @@ const COMMANDS: [Command; 6] = [
         handler: android::command,
         flags: [
             "[--release] [--device <serial>]",
-            "[--release] [--apk|--aab]",
+            "[--release] [--apk|--aab|--library]",
         ],
     },
     Command {

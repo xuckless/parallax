@@ -65,14 +65,7 @@ pub fn command(
 ) -> Result<(), CliError> {
     let app = App::find(app_dir)?;
     let binary = format!("lib{}.dylib", app.package.cdylib()?);
-    let facade = app
-        .metadata
-        .packages
-        .iter()
-        .find(|package| package.name == "parallax")
-        .and_then(|package| package.manifest_path.parent())
-        .filter(|dir| dir.join(SWIFT).exists())
-        .ok_or_else(|| CliError::NoIslands(app.package.name.clone()))?;
+    let (swift, header) = (app.facade(SWIFT)?, app.facade(HEADER)?);
 
     let plugins = plugin::plugins(&app.metadata, &app.package)?;
     let native = plugin::apple(&plugins, library.os, &plugin::plist_keys(INFO_PLIST))?;
@@ -118,7 +111,7 @@ pub fn command(
         let files = [
             ("Info.plist", render(INFO_PLIST, &vars).into_bytes()),
             ("Modules/module.modulemap", MODULE_MAP.into()),
-            ("Headers/parallax_islands.h", read(&facade.join(HEADER))?),
+            ("Headers/parallax_islands.h", read(&header)?),
         ];
         for (path, bytes) in &files {
             write(&framework.join(path), bytes)?;
@@ -140,7 +133,7 @@ pub fn command(
 
     write(
         &package.join("Sources/ParallaxIslands/ParallaxIsland.swift"),
-        &read(&facade.join(SWIFT))?,
+        &read(&swift)?,
     )?;
     write(
         &package.join("Package.swift"),
