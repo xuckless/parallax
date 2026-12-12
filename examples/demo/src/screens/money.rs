@@ -942,14 +942,14 @@ impl Money {
                             palette.ground,
                             Switch::new(frozen).tint(palette.accent),
                         )
-                        .on_changed(cx.processor(
+                        .on_changed(cx.listener(
                             move |money, on, window, cx| {
                                 if let Some(slot) = money.frozen.get_mut(i) {
-                                    *slot = on;
+                                    *slot = *on;
                                 }
                                 cx.notify();
                                 state::toast(
-                                    if on { "Card frozen" } else { "Card unfrozen" },
+                                    if *on { "Card frozen" } else { "Card unfrozen" },
                                     window,
                                     cx,
                                 );

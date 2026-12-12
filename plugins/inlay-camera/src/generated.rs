@@ -6,6 +6,7 @@ use parallax_inlay as inlay;
 use parallax_inlay::value::{Reader, Value, same};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Facing {
     #[default]
     Back,
@@ -26,6 +27,7 @@ impl Value for Facing {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum CodeFormat {
     #[default]
     Qr,
@@ -57,10 +59,20 @@ impl Value for CodeFormat {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Code {
     pub format: CodeFormat,
     pub text: gpui::SharedString,
+}
+
+impl Default for Code {
+    fn default() -> Self {
+        Self {
+            format: CodeFormat::Qr,
+            text: "".into(),
+        }
+    }
 }
 
 impl Value for Code {
@@ -78,6 +90,7 @@ impl Value for Code {
 
 /// A camera session: photos and code scanning. Show it with `CameraPreview`. The OS asks the person for the permission when it is first used.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Camera {
     pub facing: Facing,
     pub active: bool,
@@ -131,6 +144,7 @@ impl PartialEq for Camera {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum CameraEvent {
     Scanned(Code),
     /// A JPEG or HEIC file in the app's temporary directory: move it to keep it.
@@ -139,6 +153,7 @@ pub enum CameraEvent {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum CameraCommand {
     Capture,
 }
@@ -147,17 +162,15 @@ impl inlay::Kind for Camera {
     type Event = CameraEvent;
     type Command = CameraCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "camera",
-        apple: Some(c"PLXMake_camera"),
-        android: Some("io.github.xuckless.parallax.camera.CameraInlay"),
-        rust: cfg_select! {
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("camera")
+        .apple(c"PLXMake_camera")
+        .android("io.github.xuckless.parallax.camera.CameraInlay")
+        .rust(cfg_select! {
             target_os = "windows" => { Some(crate::windows::camera) }
             target_os = "linux" => { Some(crate::linux::camera) }
             target_family = "wasm" => { Some(crate::web::camera) }
             _ => { None }
-        },
-    };
+        });
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.facing, &previous.facing)) << 0
@@ -297,6 +310,7 @@ impl CameraCommand {
 
 /// What a `Camera` sees, filling its element.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct CameraPreview {
     pub camera: inlay::Object<Camera>,
 }
@@ -320,26 +334,26 @@ impl PartialEq for CameraPreview {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum CameraPreviewEvent {}
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum CameraPreviewCommand {}
 
 impl inlay::Kind for CameraPreview {
     type Event = CameraPreviewEvent;
     type Command = CameraPreviewCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "camera_preview",
-        apple: Some(c"PLXMake_camera_preview"),
-        android: Some("io.github.xuckless.parallax.camera.CameraPreviewInlay"),
-        rust: cfg_select! {
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("camera_preview")
+        .apple(c"PLXMake_camera_preview")
+        .android("io.github.xuckless.parallax.camera.CameraPreviewInlay")
+        .rust(cfg_select! {
             target_os = "windows" => { Some(crate::windows::camera_preview) }
             target_os = "linux" => { Some(crate::linux::camera_preview) }
             target_family = "wasm" => { Some(crate::web::camera_preview) }
             _ => { None }
-        },
-    };
+        });
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.camera, &previous.camera)) << 0
@@ -367,15 +381,13 @@ impl inlay::Kind for CameraPreview {
 }
 
 impl inlay::ViewKind for CameraPreview {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::App,
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Asleep { live: 1 },
-        first_frame: true,
-        holds_objects: true,
-    };
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::App,
+        inlay::Keep::Asleep { live: 1 },
+    )
+    .first_frame()
+    .holds_objects();
 }
 
 /// The props [`CameraPreview`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.

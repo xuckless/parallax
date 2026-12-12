@@ -464,7 +464,7 @@ impl Render for EditProfile {
                     .min(seconds(civil::date(1920, 1, 1)))
                     .max(Timestamp::now().as_second() as f64),
             )
-            .on_changed(move |picked, _, cx| set_birthday(day(picked), cx))
+            .on_changed(move |picked, _, cx| set_birthday(day(*picked), cx))
             .into_any_element(),
             None => Button::new("edit-birthday-set")
                 .label("Set")

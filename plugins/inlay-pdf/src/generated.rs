@@ -7,6 +7,7 @@ use parallax_inlay::value::{Reader, Value, same};
 
 /// A PDF document the person scrolls, zooms and selects in.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct PdfView {
     /// A file path; a URL on the web; `asset:///…` for a file in an APK.
     pub path: gpui::SharedString,
@@ -48,6 +49,7 @@ impl PartialEq for PdfView {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum PdfViewEvent {
     /// Opened: how many pages.
     Opened(i32),
@@ -57,23 +59,22 @@ pub enum PdfViewEvent {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum PdfViewCommand {}
 
 impl inlay::Kind for PdfView {
     type Event = PdfViewEvent;
     type Command = PdfViewCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "pdf_view",
-        apple: Some(c"PLXMake_pdf_view"),
-        android: Some("io.github.xuckless.parallax.pdf.PdfViewInlay"),
-        rust: cfg_select! {
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("pdf_view")
+        .apple(c"PLXMake_pdf_view")
+        .android("io.github.xuckless.parallax.pdf.PdfViewInlay")
+        .rust(cfg_select! {
             target_os = "windows" => { Some(crate::windows::pdf_view) }
             target_os = "linux" => { Some(crate::linux::pdf_view) }
             target_family = "wasm" => { Some(crate::web::pdf_view) }
             _ => { None }
-        },
-    };
+        });
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.path, &previous.path)) << 0
@@ -122,27 +123,25 @@ impl inlay::Kind for PdfView {
 }
 
 impl inlay::ViewKind for PdfView {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: true,
                 vertical: true,
             },
         },
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Asleep { live: 2 },
-        first_frame: true,
-        holds_objects: false,
-    };
+        inlay::Keep::Asleep { live: 2 },
+    )
+    .first_frame();
 }
 
-/// [`PdfView`]'s events, by name.
+/// [`PdfView`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait PdfViewInlayExt: Sized {
     /// Opened: how many pages.
-    fn on_opened(self, handler: impl Fn(i32, &mut gpui::Window, &mut gpui::App) + 'static) -> Self;
-    fn on_page(self, handler: impl Fn(i32, &mut gpui::Window, &mut gpui::App) + 'static) -> Self;
+    fn on_opened(self, handler: impl Fn(&i32, &mut gpui::Window, &mut gpui::App) + 'static)
+    -> Self;
+    fn on_page(self, handler: impl Fn(&i32, &mut gpui::Window, &mut gpui::App) + 'static) -> Self;
     fn on_link(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
@@ -154,17 +153,20 @@ pub trait PdfViewInlayExt: Sized {
 }
 
 impl PdfViewInlayExt for inlay::Inlay<PdfView> {
-    fn on_opened(self, handler: impl Fn(i32, &mut gpui::Window, &mut gpui::App) + 'static) -> Self {
+    fn on_opened(
+        self,
+        handler: impl Fn(&i32, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self {
         self.on_event(move |event, window, cx| {
             if let PdfViewEvent::Opened(ref value) = *event {
-                handler(*value, window, cx);
+                handler(value, window, cx);
             }
         })
     }
-    fn on_page(self, handler: impl Fn(i32, &mut gpui::Window, &mut gpui::App) + 'static) -> Self {
+    fn on_page(self, handler: impl Fn(&i32, &mut gpui::Window, &mut gpui::App) + 'static) -> Self {
         self.on_event(move |event, window, cx| {
             if let PdfViewEvent::Page(ref value) = *event {
-                handler(*value, window, cx);
+                handler(value, window, cx);
             }
         })
     }

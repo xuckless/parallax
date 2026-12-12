@@ -76,7 +76,7 @@ data class MapLine(
     val id: String = "",
     val points: List<Place> = emptyList(),
     val color: Int = 0x00000000L.toInt(),
-    val width: Double = 0.0,
+    val width: Double = 3.0,
 ) {
     fun put(writer: Writer) {
         writer.string(this.id)
@@ -100,7 +100,7 @@ data class MapArea(
     val points: List<Place> = emptyList(),
     val fill: Int = 0x00000000L.toInt(),
     val stroke: Int = 0x00000000L.toInt(),
-    val width: Double = 0.0,
+    val width: Double = 1.0,
 ) {
     fun put(writer: Writer) {
         writer.string(this.id)

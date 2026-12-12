@@ -17,8 +17,8 @@ enabled = { bool = true }
 id = "str"
 title = "str"
 icon = { option = "Icon" }
-checked = "bool"
-destructive = "bool"
-enabled = "bool"
+checked = { bool = false }
+destructive = { bool = false }
+enabled = { bool = true }
 [events]
 chosen = { value = "str" }

@@ -98,7 +98,7 @@ public struct MapLine: Equatable {
   public var color: PlatformColor
   public var width: Double
 
-  public init(id: String = "", points: [Place] = [], color: PlatformColor = PlatformColor(red: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, alpha: 0x00 / 255), width: Double = 0.0) {
+  public init(id: String = "", points: [Place] = [], color: PlatformColor = PlatformColor(red: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, alpha: 0x00 / 255), width: Double = 3.0) {
     self.id = id
     self.points = points
     self.color = color
@@ -127,7 +127,7 @@ public struct MapArea: Equatable {
   public var stroke: PlatformColor
   public var width: Double
 
-  public init(id: String = "", points: [Place] = [], fill: PlatformColor = PlatformColor(red: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, alpha: 0x00 / 255), stroke: PlatformColor = PlatformColor(red: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, alpha: 0x00 / 255), width: Double = 0.0) {
+  public init(id: String = "", points: [Place] = [], fill: PlatformColor = PlatformColor(red: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, alpha: 0x00 / 255), stroke: PlatformColor = PlatformColor(red: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, alpha: 0x00 / 255), width: Double = 1.0) {
     self.id = id
     self.points = points
     self.fill = fill

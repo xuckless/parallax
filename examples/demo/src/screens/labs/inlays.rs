@@ -13,7 +13,7 @@ use parallax::icons::icon;
 use parallax::widgets::{Button, HStack, Space, Spacer, Text, VStack};
 use parallax_inlay::{Error, Inlay, InlayGroup, Object, icon_path};
 use parallax_inlay_camera::{Camera, CameraEvent, CameraPreview, CodeFormat, Facing};
-use parallax_inlay_chrome::{self as chrome, ToolbarInlayExt as _};
+use parallax_inlay_chrome::{self as chrome, FloatingButtonInlayExt as _, ToolbarInlayExt as _};
 use parallax_inlay_controls::{self as controls, *};
 use parallax_inlay_map::{MapCamera, MapView, MapViewInlayExt as _, Marker, Place};
 use parallax_inlay_pdf::{PdfView, PdfViewInlayExt as _};
@@ -76,19 +76,12 @@ pub struct State {
 /// A place of `PLACES`.
 fn at(place: usize) -> Place {
     let (_, latitude, longitude) = PLACES[place];
-    Place {
-        latitude,
-        longitude,
-    }
+    Place::new(latitude, longitude)
 }
 
 /// The map's camera over a place.
 fn over(place: usize) -> MapCamera {
-    MapCamera {
-        center: at(place),
-        zoom: 10.,
-        ..Default::default()
-    }
+    MapCamera::new(at(place), 10.)
 }
 
 impl Default for State {
@@ -157,10 +150,7 @@ pub fn web(labs: &mut Labs, window: &mut Window, cx: &mut Context<Labs>) -> AnyE
         page.on_event(hear(me, |state, event| match event {
             WebSessionEvent::State(now) => state.page_state = now.clone(),
             WebSessionEvent::Failed(why) => state.page_state.title = why.clone(),
-            WebSessionEvent::Progress(_)
-            | WebSessionEvent::Message(_)
-            | WebSessionEvent::Opened(_)
-            | WebSessionEvent::Evaluated(_) => {}
+            _ => {}
         }));
         Ok(page)
     });
@@ -192,19 +182,17 @@ pub fn web(labs: &mut Labs, window: &mut Window, cx: &mut Context<Labs>) -> AnyE
 
 pub fn map(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
     let palette = Palette::of(cx);
-    let markers = PLACES.iter().enumerate().map(|(i, row)| Marker {
-        id: row.0.into(),
-        at: at(i),
-        title: row.0.into(),
-        color: Some(palette.accent),
-    });
+    let markers = PLACES
+        .iter()
+        .enumerate()
+        .map(|(i, row)| Marker::new(row.0, at(i)).title(row.0).color(palette.accent));
     VStack::new(Space::Related)
         .child(frame(
             Inlay::new("labs-map", MapView::new(labs.inlays.view).markers(markers))
                 .label("Map")
                 .poster(poster(&palette, NO_MAP))
-                .on_moved(cx.processor(|labs, view, _, cx| {
-                    labs.inlays.view = view;
+                .on_moved(cx.listener(|labs, view, _, cx| {
+                    labs.inlays.view = *view;
                     cx.notify();
                 }))
                 .on_marker(cx.listener(|labs, id: &SharedString, _, cx| {
@@ -222,8 +210,8 @@ pub fn map(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                 palette.ground,
                 Segmented::new(PLACES.map(|row| row.0), labs.inlays.place as i32),
             )
-            .on_changed(cx.processor(|labs, place, _, cx| {
-                labs.inlays.place = place as usize;
+            .on_changed(cx.listener(|labs, place, _, cx| {
+                labs.inlays.place = *place as usize;
                 labs.inlays.view = over(labs.inlays.place);
                 cx.notify();
             }))
@@ -239,13 +227,8 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
     let ground = palette.ground;
     let state = &labs.inlays;
     let tint = state.tint.unwrap_or(palette.accent);
-    let sorts = ["Newest", "Loudest", "Kindest"].map(|title| controls::MenuItem {
-        id: title.into(),
-        title: title.into(),
-        checked: state.sort == title,
-        enabled: true,
-        ..Default::default()
-    });
+    let sorts = ["Newest", "Loudest", "Kindest"]
+        .map(|title| controls::MenuItem::new(title, title).checked(state.sort == title));
     // Their names for a screen reader say what they show.
     let pressed = format!("Pressed {}", state.presses);
     let sorted = format!("Sort: {}", state.sort);
@@ -257,7 +240,7 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
         (
             "Button",
             control("labs-os-button", pressed, ground, press)
-                .on_event(cx.listener(|labs, _, _, cx| {
+                .on_pressed(cx.listener(|labs, _, _, cx| {
                     labs.inlays.presses += 1;
                     cx.notify();
                 }))
@@ -275,8 +258,8 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
         (
             "Segments",
             control("labs-os-segments", "Span", ground, sizes)
-                .on_changed(cx.processor(|labs, at, _, cx| {
-                    labs.segment = at as usize;
+                .on_changed(cx.listener(|labs, at, _, cx| {
+                    labs.segment = *at as usize;
                     cx.notify();
                 }))
                 .into_any_element(),
@@ -289,8 +272,8 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                 ground,
                 Stepper::new(labs.count.into()).max(12.),
             )
-            .on_changed(cx.processor(|labs, count, _, cx| {
-                labs.count = count as i32;
+            .on_changed(cx.listener(|labs, count, _, cx| {
+                labs.count = *count as i32;
                 cx.notify();
             }))
             .into_any_element(),
@@ -298,8 +281,8 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
         (
             "Slider",
             control("labs-os-slider", "Level", ground, level)
-                .on_changed(cx.processor(|labs, level, _, cx| {
-                    labs.level = level as f32;
+                .on_changed(cx.listener(|labs, level, _, cx| {
+                    labs.level = *level as f32;
                     cx.notify();
                 }))
                 .w(px(160.))
@@ -313,8 +296,8 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                 ground,
                 Switch::new(labs.on).tint(tint),
             )
-            .on_changed(cx.processor(|labs, on, _, cx| {
-                labs.on = on;
+            .on_changed(cx.listener(|labs, on, _, cx| {
+                labs.on = *on;
                 cx.notify();
             }))
             .into_any_element(),
@@ -322,8 +305,8 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
         (
             "Colour",
             control("labs-os-colour", "Tint", ground, ColorWell::new(tint))
-                .on_changed(cx.processor(|labs, tint, _, cx| {
-                    labs.inlays.tint = Some(tint);
+                .on_changed(cx.listener(|labs, tint, _, cx| {
+                    labs.inlays.tint = Some(*tint);
                     cx.notify();
                 }))
                 .into_any_element(),
@@ -341,26 +324,13 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
 
 /// The OS's glass over a picture GPUI draws: it bends what is under it on iOS and macOS 26 and later.
 pub fn glass(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
-    let groups = GLASS.iter().enumerate().map(|(i, items)| chrome::BarGroup {
-        items: items
-            .iter()
-            .map(|(label, symbol, path)| chrome::BarItem {
-                id: (*label).into(),
-                title: (*label).into(),
-                icon: Some(chrome::Icon {
-                    symbol: (*symbol).into(),
-                    path: icon_path(path),
-                }),
-                badge: None,
-                enabled: true,
-            })
-            .collect(),
-        prominent: i + 1 == GLASS.len(),
+    let groups = GLASS.iter().enumerate().map(|(i, items)| {
+        let items = items.iter().map(|(label, symbol, path)| {
+            chrome::BarItem::new(*label, *label).icon(chrome::Icon::new(*symbol, icon_path(path)))
+        });
+        chrome::BarGroup::new(items).prominent(i + 1 == GLASS.len())
     });
-    let plus = chrome::Icon {
-        symbol: "plus".into(),
-        path: icon_path("plus"),
-    };
+    let plus = chrome::Icon::new("plus", icon_path("plus"));
     VStack::new(Space::Related)
         .child(frame(
             div()
@@ -389,7 +359,7 @@ pub fn glass(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                     .absolute()
                     .bottom(px(12.))
                     .right(px(12.))
-                    .on_event(cx.listener(|labs, _, _, cx| {
+                    .on_pressed(cx.listener(|labs, _, _, cx| {
                         labs.inlays.glass = "New pressed.".into();
                         cx.notify();
                     })),
@@ -420,9 +390,9 @@ pub fn rows(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                                 palette.ground,
                                 Switch::new(labs.inlays.rows[row]).tint(palette.accent),
                             )
-                            .on_changed(cx.processor(
+                            .on_changed(cx.listener(
                                 move |labs, on, _, cx| {
-                                    labs.inlays.rows[row] = on;
+                                    labs.inlays.rows[row] = *on;
                                     cx.notify();
                                 },
                             )),
@@ -471,7 +441,7 @@ pub fn camera(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                         camera.on_event(hear(cx.weak_entity(), |state, event| match event {
                             CameraEvent::Scanned(code) => state.seen = code.text.clone(),
                             CameraEvent::Failed(why) => state.seen = why.clone(),
-                            CameraEvent::Photo(_) => {}
+                            _ => {}
                         }));
                     }
                     labs.inlays.camera = Some(camera);
@@ -501,12 +471,12 @@ pub fn pdf(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                     &palette,
                     "Waiting for the document. Not every target shows PDFs yet.",
                 ))
-                .on_opened(cx.processor(|labs, pages, _, cx| {
+                .on_opened(cx.listener(|labs, pages, _, cx| {
                     labs.inlays.paper = format!("{pages} pages.").into();
                     cx.notify();
                 }))
-                .on_page(cx.processor(|labs, page, _, cx| {
-                    labs.inlays.paper_page = page;
+                .on_page(cx.listener(|labs, page, _, cx| {
+                    labs.inlays.paper_page = *page;
                     labs.inlays.paper = format!("On page {}.", page + 1).into();
                     cx.notify();
                 }))

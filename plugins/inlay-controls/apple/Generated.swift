@@ -63,7 +63,7 @@ public struct MenuItem: Equatable {
   public var destructive: Bool
   public var enabled: Bool
 
-  public init(id: String = "", title: String = "", icon: Icon? = nil, checked: Bool = false, destructive: Bool = false, enabled: Bool = false) {
+  public init(id: String = "", title: String = "", icon: Icon? = nil, checked: Bool = false, destructive: Bool = false, enabled: Bool = true) {
     self.id = id
     self.title = title
     self.icon = icon

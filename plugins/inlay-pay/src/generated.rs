@@ -6,6 +6,7 @@ use parallax_inlay as inlay;
 use parallax_inlay::value::{Reader, Value, same};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum PayLabel {
     #[default]
     Plain,
@@ -34,6 +35,7 @@ impl Value for PayLabel {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum PayLook {
     #[default]
     Automatic,
@@ -56,6 +58,7 @@ impl Value for PayLook {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum PayNetwork {
     #[default]
     Visa,
@@ -79,11 +82,33 @@ impl Value for PayNetwork {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct PayItem {
     pub label: gpui::SharedString,
     /// A decimal string ("12.50"), never a float.
     pub amount: gpui::SharedString,
+}
+
+impl Default for PayItem {
+    fn default() -> Self {
+        Self {
+            label: "".into(),
+            amount: "".into(),
+        }
+    }
+}
+
+impl PayItem {
+    pub fn new(
+        label: impl Into<gpui::SharedString>,
+        amount: impl Into<gpui::SharedString>,
+    ) -> Self {
+        Self {
+            label: label.into(),
+            amount: amount.into(),
+        }
+    }
 }
 
 impl Value for PayItem {
@@ -99,7 +124,8 @@ impl Value for PayItem {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct PayRequest {
     /// Apple's merchant identifier; Google's merchant id.
     pub merchant: gpui::SharedString,
@@ -114,6 +140,54 @@ pub struct PayRequest {
     pub google_gateway: gpui::SharedString,
     /// Google's test environment.
     pub test: bool,
+}
+
+impl Default for PayRequest {
+    fn default() -> Self {
+        Self {
+            merchant: "".into(),
+            merchant_name: "".into(),
+            currency: "".into(),
+            country: "".into(),
+            items: Vec::new(),
+            networks: Vec::new(),
+            google_gateway: "".into(),
+            test: false,
+        }
+    }
+}
+
+impl PayRequest {
+    pub fn new(
+        merchant: impl Into<gpui::SharedString>,
+        merchant_name: impl Into<gpui::SharedString>,
+        currency: impl Into<gpui::SharedString>,
+        country: impl Into<gpui::SharedString>,
+        items: impl IntoIterator<Item = impl Into<PayItem>>,
+        networks: impl IntoIterator<Item = impl Into<PayNetwork>>,
+    ) -> Self {
+        Self {
+            merchant: merchant.into(),
+            merchant_name: merchant_name.into(),
+            currency: currency.into(),
+            country: country.into(),
+            items: items.into_iter().map(Into::into).collect(),
+            networks: networks.into_iter().map(Into::into).collect(),
+            google_gateway: "".into(),
+            test: false,
+        }
+    }
+
+    /// The `parameters` of Google Pay's gateway tokenization, as JSON; unused on Apple.
+    pub fn google_gateway(mut self, google_gateway: impl Into<gpui::SharedString>) -> Self {
+        self.google_gateway = google_gateway.into();
+        self
+    }
+    /// Google's test environment.
+    pub fn test(mut self, test: bool) -> Self {
+        self.test = test;
+        self
+    }
 }
 
 impl Value for PayRequest {
@@ -143,6 +217,7 @@ impl Value for PayRequest {
 
 /// The OS wallet's own button, opening its payment sheet. Apple Pay on Apple, Google Pay on Android.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct PayButton {
     pub request: PayRequest,
     pub label: PayLabel,
@@ -192,6 +267,7 @@ impl PartialEq for PayButton {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum PayButtonEvent {
     /// The wallet's payment token, JSON, for the app's server; answer with `complete`.
     Authorized(gpui::SharedString),
@@ -202,6 +278,7 @@ pub enum PayButtonEvent {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum PayButtonCommand {
     /// Whether the server took the payment; closes the sheet.
     Complete(bool),
@@ -211,12 +288,9 @@ impl inlay::Kind for PayButton {
     type Event = PayButtonEvent;
     type Command = PayButtonCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "pay_button",
-        apple: Some(c"PLXMake_pay_button"),
-        android: Some("io.github.xuckless.parallax.pay.PayButtonInlay"),
-        rust: None,
-    };
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("pay_button")
+        .apple(c"PLXMake_pay_button")
+        .android("io.github.xuckless.parallax.pay.PayButtonInlay");
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.request, &previous.request)) << 0
@@ -274,32 +348,35 @@ impl inlay::Kind for PayButton {
 }
 
 impl inlay::ViewKind for PayButton {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: false,
                 vertical: false,
             },
         },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
-        holds_objects: false,
-    };
+        inlay::Keep::Pool { warm: 1 },
+    )
+    .intrinsic();
 }
 
-/// [`PayButton`]'s events, by name.
+/// [`PayButton`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait PayButtonInlayExt: Sized {
     /// The wallet's payment token, JSON, for the app's server; answer with `complete`.
     fn on_authorized(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
-    fn on_cancelled(self, handler: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> Self;
+    fn on_cancelled(
+        self,
+        handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
     /// The device has no wallet or no card: hide the button.
-    fn on_unavailable(self, handler: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> Self;
+    fn on_unavailable(
+        self,
+        handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
     fn on_failed(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
@@ -317,17 +394,23 @@ impl PayButtonInlayExt for inlay::Inlay<PayButton> {
             }
         })
     }
-    fn on_cancelled(self, handler: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> Self {
+    fn on_cancelled(
+        self,
+        handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self {
         self.on_event(move |event, window, cx| {
             if let PayButtonEvent::Cancelled = *event {
-                handler(window, cx);
+                handler(&(), window, cx);
             }
         })
     }
-    fn on_unavailable(self, handler: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> Self {
+    fn on_unavailable(
+        self,
+        handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self {
         self.on_event(move |event, window, cx| {
             if let PayButtonEvent::Unavailable = *event {
-                handler(window, cx);
+                handler(&(), window, cx);
             }
         })
     }

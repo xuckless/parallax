@@ -6,10 +6,29 @@ use parallax_inlay as inlay;
 use parallax_inlay::value::{Reader, Value, same};
 
 /// An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Icon {
     pub symbol: gpui::SharedString,
     pub path: gpui::SharedString,
+}
+
+impl Default for Icon {
+    fn default() -> Self {
+        Self {
+            symbol: "".into(),
+            path: "".into(),
+        }
+    }
+}
+
+impl Icon {
+    pub fn new(symbol: impl Into<gpui::SharedString>, path: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            symbol: symbol.into(),
+            path: path.into(),
+        }
+    }
 }
 
 impl Value for Icon {
@@ -25,7 +44,8 @@ impl Value for Icon {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct BarItem {
     /// What the bar's event carries.
     pub id: gpui::SharedString,
@@ -33,6 +53,43 @@ pub struct BarItem {
     pub icon: Option<Icon>,
     pub badge: Option<gpui::SharedString>,
     pub enabled: bool,
+}
+
+impl Default for BarItem {
+    fn default() -> Self {
+        Self {
+            id: "".into(),
+            title: "".into(),
+            icon: None,
+            badge: None,
+            enabled: true,
+        }
+    }
+}
+
+impl BarItem {
+    pub fn new(id: impl Into<gpui::SharedString>, title: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            icon: None,
+            badge: None,
+            enabled: true,
+        }
+    }
+
+    pub fn icon(mut self, icon: impl Into<Option<Icon>>) -> Self {
+        self.icon = icon.into();
+        self
+    }
+    pub fn badge(mut self, badge: impl Into<Option<gpui::SharedString>>) -> Self {
+        self.badge = badge.into();
+        self
+    }
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
 }
 
 impl Value for BarItem {
@@ -54,12 +111,37 @@ impl Value for BarItem {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct BarGroup {
     /// One capsule.
     pub items: Vec<BarItem>,
     /// The accent-filled one (Done, Send).
     pub prominent: bool,
+}
+
+impl Default for BarGroup {
+    fn default() -> Self {
+        Self {
+            items: Vec::new(),
+            prominent: false,
+        }
+    }
+}
+
+impl BarGroup {
+    pub fn new(items: impl IntoIterator<Item = impl Into<BarItem>>) -> Self {
+        Self {
+            items: items.into_iter().map(Into::into).collect(),
+            prominent: false,
+        }
+    }
+
+    /// The accent-filled one (Done, Send).
+    pub fn prominent(mut self, prominent: bool) -> Self {
+        self.prominent = prominent;
+        self
+    }
 }
 
 impl Value for BarGroup {
@@ -77,6 +159,7 @@ impl Value for BarGroup {
 
 /// The screen's main action, floating: a glass button on Apple, Material's FAB on Android.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct FloatingButton {
     pub icon: Icon,
     /// Empty: a round button, which then needs `label`.
@@ -128,23 +211,22 @@ impl PartialEq for FloatingButton {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum FloatingButtonEvent {
     Pressed,
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum FloatingButtonCommand {}
 
 impl inlay::Kind for FloatingButton {
     type Event = FloatingButtonEvent;
     type Command = FloatingButtonCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "floating_button",
-        apple: Some(c"PLXMake_floating_button"),
-        android: Some("io.github.xuckless.parallax.chrome.FloatingButtonInlay"),
-        rust: None,
-    };
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("floating_button")
+        .apple(c"PLXMake_floating_button")
+        .android("io.github.xuckless.parallax.chrome.FloatingButtonInlay");
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.icon, &previous.icon)) << 0
@@ -191,20 +273,18 @@ impl inlay::Kind for FloatingButton {
 }
 
 impl inlay::ViewKind for FloatingButton {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: false,
                 vertical: false,
             },
         },
-        layer: inlay::Layer::Over,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
-        holds_objects: false,
-    };
+        inlay::Keep::Pool { warm: 1 },
+    )
+    .over()
+    .intrinsic();
 
     fn fallback(
         &self,
@@ -217,16 +297,20 @@ impl inlay::ViewKind for FloatingButton {
     }
 }
 
-/// [`FloatingButton`]'s events, by name.
+/// [`FloatingButton`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait FloatingButtonInlayExt: Sized {
-    fn on_pressed(self, handler: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> Self;
+    fn on_pressed(self, handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static)
+    -> Self;
 }
 
 impl FloatingButtonInlayExt for inlay::Inlay<FloatingButton> {
-    fn on_pressed(self, handler: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> Self {
+    fn on_pressed(
+        self,
+        handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self {
         self.on_event(move |event, window, cx| {
             if let FloatingButtonEvent::Pressed = *event {
-                handler(window, cx);
+                handler(&(), window, cx);
             }
         })
     }
@@ -234,6 +318,7 @@ impl FloatingButtonInlayExt for inlay::Inlay<FloatingButton> {
 
 /// The app's tabs at the bottom: Liquid Glass on Apple's 26 and later, Material's navigation bar on Android.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct TabBar {
     pub items: Vec<BarItem>,
     /// An item's id.
@@ -292,6 +377,7 @@ impl PartialEq for TabBar {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum TabBarEvent {
     Selected(gpui::SharedString),
     /// The selected tab again: scroll to the top.
@@ -299,18 +385,16 @@ pub enum TabBarEvent {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum TabBarCommand {}
 
 impl inlay::Kind for TabBar {
     type Event = TabBarEvent;
     type Command = TabBarCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "tab_bar",
-        apple: Some(c"PLXMake_tab_bar"),
-        android: Some("io.github.xuckless.parallax.chrome.TabBarInlay"),
-        rust: None,
-    };
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("tab_bar")
+        .apple(c"PLXMake_tab_bar")
+        .android("io.github.xuckless.parallax.chrome.TabBarInlay");
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.items, &previous.items)) << 0
@@ -363,20 +447,18 @@ impl inlay::Kind for TabBar {
 }
 
 impl inlay::ViewKind for TabBar {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: true,
                 vertical: false,
             },
         },
-        layer: inlay::Layer::Over,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
-        holds_objects: false,
-    };
+        inlay::Keep::Pool { warm: 1 },
+    )
+    .over()
+    .intrinsic();
 
     fn fallback(
         &self,
@@ -389,7 +471,7 @@ impl inlay::ViewKind for TabBar {
     }
 }
 
-/// [`TabBar`]'s events, by name.
+/// [`TabBar`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait TabBarInlayExt: Sized {
     fn on_selected(
         self,
@@ -427,6 +509,7 @@ impl TabBarInlayExt for inlay::Inlay<TabBar> {
 
 /// A bar of grouped buttons: glass capsules on Apple's 26 and later, Material's floating toolbar on Android.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Toolbar {
     pub groups: Vec<BarGroup>,
     pub tint: Option<gpui::Hsla>,
@@ -458,23 +541,22 @@ impl PartialEq for Toolbar {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ToolbarEvent {
     Pressed(gpui::SharedString),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ToolbarCommand {}
 
 impl inlay::Kind for Toolbar {
     type Event = ToolbarEvent;
     type Command = ToolbarCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "toolbar",
-        apple: Some(c"PLXMake_toolbar"),
-        android: Some("io.github.xuckless.parallax.chrome.ToolbarInlay"),
-        rust: None,
-    };
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("toolbar")
+        .apple(c"PLXMake_toolbar")
+        .android("io.github.xuckless.parallax.chrome.ToolbarInlay");
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.groups, &previous.groups)) << 0
@@ -509,20 +591,18 @@ impl inlay::Kind for Toolbar {
 }
 
 impl inlay::ViewKind for Toolbar {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: false,
                 vertical: false,
             },
         },
-        layer: inlay::Layer::Over,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
-        holds_objects: false,
-    };
+        inlay::Keep::Pool { warm: 1 },
+    )
+    .over()
+    .intrinsic();
 
     fn fallback(
         &self,
@@ -535,7 +615,7 @@ impl inlay::ViewKind for Toolbar {
     }
 }
 
-/// [`Toolbar`]'s events, by name.
+/// [`Toolbar`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait ToolbarInlayExt: Sized {
     fn on_pressed(
         self,

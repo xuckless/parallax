@@ -57,6 +57,7 @@ pub trait ObjectKind: Kind {}
 
 /// A kind's name and where it is implemented, as its spec states them.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct KindSpec {
     /// Unique among an app's kinds.
     pub name: &'static str,
@@ -69,8 +70,36 @@ pub struct KindSpec {
     pub rust: Option<RustFactory>,
 }
 
+impl KindSpec {
+    pub const fn new(name: &'static str) -> Self {
+        Self {
+            name,
+            apple: None,
+            android: None,
+            rust: None,
+        }
+    }
+
+    pub const fn apple(mut self, class: &'static CStr) -> Self {
+        self.apple = Some(class);
+        self
+    }
+
+    pub const fn android(mut self, class: &'static str) -> Self {
+        self.android = Some(class);
+        self
+    }
+
+    /// `None` on a target the kind has no Rust for.
+    pub const fn rust(mut self, factory: Option<RustFactory>) -> Self {
+        self.rust = factory;
+        self
+    }
+}
+
 /// What a kind's view is like, as its spec states it.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct ViewSpec {
     pub kind: KindSpec,
     pub input: Input,
@@ -82,6 +111,40 @@ pub struct ViewSpec {
     pub first_frame: bool,
     /// A prop is an object's handle, so a view given back must not go on holding its props.
     pub holds_objects: bool,
+}
+
+impl ViewSpec {
+    pub const fn new(kind: KindSpec, input: Input, keep: Keep) -> Self {
+        Self {
+            kind,
+            input,
+            layer: Layer::Under,
+            intrinsic: false,
+            keep,
+            first_frame: false,
+            holds_objects: false,
+        }
+    }
+
+    pub const fn over(mut self) -> Self {
+        self.layer = Layer::Over;
+        self
+    }
+
+    pub const fn intrinsic(mut self) -> Self {
+        self.intrinsic = true;
+        self
+    }
+
+    pub const fn first_frame(mut self) -> Self {
+        self.first_frame = true;
+        self
+    }
+
+    pub const fn holds_objects(mut self) -> Self {
+        self.holds_objects = true;
+        self
+    }
 }
 
 /// Who gets the touches inside an inlay's shape.
@@ -112,6 +175,7 @@ pub enum Layer {
 
 /// What happens to a view whose inlay leaves the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Keep {
     /// It goes to the kind's pool at once, for the next row: `warm` views are made ahead on idle frames.
     Pool { warm: usize },

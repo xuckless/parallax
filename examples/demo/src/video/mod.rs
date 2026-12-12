@@ -159,9 +159,7 @@ impl Stage {
                     log::warn!("paraphrase: video: {why}");
                     reel.player.update(cx, |player| player.playing = false);
                 }
-                iv::PlayerEvent::Status(_)
-                | iv::PlayerEvent::Playing(_)
-                | iv::PlayerEvent::Sized(_) => {}
+                _ => {}
             }
             cx.notify();
         });

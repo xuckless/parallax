@@ -32,8 +32,8 @@ value = "str"
 scheme = "DrmScheme"
 license_url = "str"
 # FairPlay's certificate.
-certificate_url = "str"
-headers = { array = "Header" }
+certificate_url = { str = "" }
+headers = { array = "Header", default = [] }
 [records.PlayerTime]
 # Seconds; `duration` is 0 for a live stream.
 at = "f64"

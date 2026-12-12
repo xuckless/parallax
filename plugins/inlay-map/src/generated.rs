@@ -6,6 +6,7 @@ use parallax_inlay as inlay;
 use parallax_inlay::value::{Reader, Value, same};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum MapStyle {
     #[default]
     Standard,
@@ -29,10 +30,29 @@ impl Value for MapStyle {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Place {
     pub latitude: f64,
     pub longitude: f64,
+}
+
+impl Default for Place {
+    fn default() -> Self {
+        Self {
+            latitude: 0.0,
+            longitude: 0.0,
+        }
+    }
+}
+
+impl Place {
+    pub fn new(latitude: f64, longitude: f64) -> Self {
+        Self {
+            latitude: latitude,
+            longitude: longitude,
+        }
+    }
 }
 
 impl Value for Place {
@@ -48,7 +68,8 @@ impl Value for Place {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct MapCamera {
     pub center: Place,
     /// Web map zoom: 0 is the world, each level doubles it.
@@ -56,6 +77,38 @@ pub struct MapCamera {
     /// Degrees clockwise from north.
     pub bearing: f64,
     pub pitch: f64,
+}
+
+impl Default for MapCamera {
+    fn default() -> Self {
+        Self {
+            center: Place::default(),
+            zoom: 0.0,
+            bearing: 0.0,
+            pitch: 0.0,
+        }
+    }
+}
+
+impl MapCamera {
+    pub fn new(center: Place, zoom: f64) -> Self {
+        Self {
+            center: center,
+            zoom: zoom,
+            bearing: 0.0,
+            pitch: 0.0,
+        }
+    }
+
+    /// Degrees clockwise from north.
+    pub fn bearing(mut self, bearing: f64) -> Self {
+        self.bearing = bearing;
+        self
+    }
+    pub fn pitch(mut self, pitch: f64) -> Self {
+        self.pitch = pitch;
+        self
+    }
 }
 
 impl Value for MapCamera {
@@ -75,12 +128,44 @@ impl Value for MapCamera {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Marker {
     pub id: gpui::SharedString,
     pub at: Place,
     pub title: gpui::SharedString,
     pub color: Option<gpui::Hsla>,
+}
+
+impl Default for Marker {
+    fn default() -> Self {
+        Self {
+            id: "".into(),
+            at: Place::default(),
+            title: "".into(),
+            color: None,
+        }
+    }
+}
+
+impl Marker {
+    pub fn new(id: impl Into<gpui::SharedString>, at: Place) -> Self {
+        Self {
+            id: id.into(),
+            at: at,
+            title: "".into(),
+            color: None,
+        }
+    }
+
+    pub fn title(mut self, title: impl Into<gpui::SharedString>) -> Self {
+        self.title = title.into();
+        self
+    }
+    pub fn color(mut self, color: impl Into<Option<gpui::Hsla>>) -> Self {
+        self.color = color.into();
+        self
+    }
 }
 
 impl Value for Marker {
@@ -100,12 +185,44 @@ impl Value for Marker {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct MapLine {
     pub id: gpui::SharedString,
     pub points: Vec<Place>,
     pub color: gpui::Hsla,
     pub width: f64,
+}
+
+impl Default for MapLine {
+    fn default() -> Self {
+        Self {
+            id: "".into(),
+            points: Vec::new(),
+            color: gpui::rgba(0x00000000).into(),
+            width: 3.0,
+        }
+    }
+}
+
+impl MapLine {
+    pub fn new(
+        id: impl Into<gpui::SharedString>,
+        points: impl IntoIterator<Item = impl Into<Place>>,
+        color: impl Into<gpui::Hsla>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            points: points.into_iter().map(Into::into).collect(),
+            color: color.into(),
+            width: 3.0,
+        }
+    }
+
+    pub fn width(mut self, width: f64) -> Self {
+        self.width = width;
+        self
+    }
 }
 
 impl Value for MapLine {
@@ -125,13 +242,51 @@ impl Value for MapLine {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct MapArea {
     pub id: gpui::SharedString,
     pub points: Vec<Place>,
     pub fill: gpui::Hsla,
     pub stroke: gpui::Hsla,
     pub width: f64,
+}
+
+impl Default for MapArea {
+    fn default() -> Self {
+        Self {
+            id: "".into(),
+            points: Vec::new(),
+            fill: gpui::rgba(0x00000000).into(),
+            stroke: gpui::rgba(0x00000000).into(),
+            width: 1.0,
+        }
+    }
+}
+
+impl MapArea {
+    pub fn new(
+        id: impl Into<gpui::SharedString>,
+        points: impl IntoIterator<Item = impl Into<Place>>,
+        fill: impl Into<gpui::Hsla>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            points: points.into_iter().map(Into::into).collect(),
+            fill: fill.into(),
+            stroke: gpui::rgba(0x00000000).into(),
+            width: 1.0,
+        }
+    }
+
+    pub fn stroke(mut self, stroke: impl Into<gpui::Hsla>) -> Self {
+        self.stroke = stroke.into();
+        self
+    }
+    pub fn width(mut self, width: f64) -> Self {
+        self.width = width;
+        self
+    }
 }
 
 impl Value for MapArea {
@@ -155,6 +310,7 @@ impl Value for MapArea {
 
 /// The OS's map: MapKit on Apple, Google Maps on Android, MapLibre elsewhere.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct MapView {
     pub camera: MapCamera,
     pub style: MapStyle,
@@ -257,6 +413,7 @@ impl PartialEq for MapView {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum MapViewEvent {
     /// Moved by the person, at rest.
     Moved(MapCamera),
@@ -267,6 +424,7 @@ pub enum MapViewEvent {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum MapViewCommand {
     /// Animated.
     FlyTo(MapCamera),
@@ -276,17 +434,15 @@ impl inlay::Kind for MapView {
     type Event = MapViewEvent;
     type Command = MapViewCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "map_view",
-        apple: Some(c"PLXMake_map_view"),
-        android: Some("io.github.xuckless.parallax.map.MapViewInlay"),
-        rust: cfg_select! {
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("map_view")
+        .apple(c"PLXMake_map_view")
+        .android("io.github.xuckless.parallax.map.MapViewInlay")
+        .rust(cfg_select! {
             target_os = "windows" => { Some(crate::windows::map_view) }
             target_os = "linux" => { Some(crate::linux::map_view) }
             target_family = "wasm" => { Some(crate::web::map_view) }
             _ => { None }
-        },
-    };
+        });
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.camera, &previous.camera)) << 0
@@ -376,32 +532,29 @@ impl inlay::Kind for MapView {
 }
 
 impl inlay::ViewKind for MapView {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: true,
                 vertical: true,
             },
         },
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Asleep { live: 2 },
-        first_frame: true,
-        holds_objects: false,
-    };
+        inlay::Keep::Asleep { live: 2 },
+    )
+    .first_frame();
 }
 
-/// [`MapView`]'s events, by name.
+/// [`MapView`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait MapViewInlayExt: Sized {
     /// Moved by the person, at rest.
     fn on_moved(
         self,
-        handler: impl Fn(MapCamera, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&MapCamera, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
     fn on_tapped(
         self,
-        handler: impl Fn(Place, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&Place, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
     fn on_marker(
         self,
@@ -417,21 +570,21 @@ pub trait MapViewInlayExt: Sized {
 impl MapViewInlayExt for inlay::Inlay<MapView> {
     fn on_moved(
         self,
-        handler: impl Fn(MapCamera, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&MapCamera, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
             if let MapViewEvent::Moved(ref value) = *event {
-                handler(*value, window, cx);
+                handler(value, window, cx);
             }
         })
     }
     fn on_tapped(
         self,
-        handler: impl Fn(Place, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&Place, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
             if let MapViewEvent::Tapped(ref value) = *event {
-                handler(*value, window, cx);
+                handler(value, window, cx);
             }
         })
     }

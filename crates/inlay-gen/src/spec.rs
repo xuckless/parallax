@@ -41,6 +41,8 @@ pub struct Enum {
 pub struct Record {
     pub doc: String,
     pub fields: Vec<Field>,
+    /// An app makes them, for a prop or a command; the others only come in events.
+    pub built: bool,
 }
 
 /// A prop or a record's field.
@@ -49,7 +51,7 @@ pub struct Field {
     pub name: String,
     pub doc: String,
     pub ty: Type,
-    /// A prop's, unless the constructor must take it. Record fields have none.
+    /// None when the constructor must take it.
     pub default: Option<Literal>,
 }
 
@@ -169,7 +171,7 @@ struct KindFile {
     #[serde(default)]
     enums: IndexMap<String, Vec<String>>,
     #[serde(default)]
-    records: IndexMap<String, IndexMap<String, TypeKey>>,
+    records: IndexMap<String, IndexMap<String, FieldKey>>,
     #[serde(default)]
     events: IndexMap<String, EventKey>,
     #[serde(default)]
@@ -182,7 +184,7 @@ struct SharedFile {
     #[serde(default)]
     enums: IndexMap<String, Vec<String>>,
     #[serde(default)]
-    records: IndexMap<String, IndexMap<String, TypeKey>>,
+    records: IndexMap<String, IndexMap<String, FieldKey>>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -229,7 +231,18 @@ enum TypeOf {
     Array(Box<TypeKey>),
 }
 
-/// `{ <type> = <default> }`, one type; `default` goes with `enum`.
+/// A record's field: a type its constructor takes, or as a prop.
+#[derive(Deserialize)]
+#[serde(
+    untagged,
+    expecting = "expected a type's name, or a field as a prop, e.g. { bool = true }"
+)]
+enum FieldKey {
+    Type(String),
+    Prop(Box<PropKey>),
+}
+
+/// `{ <type> = <default> }`, one type; `default` goes with `enum`, and with a record's `array`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, expecting = "a prop, e.g. { bool = false }")]
 struct PropKey {
@@ -241,7 +254,7 @@ struct PropKey {
     point: Option<[f64; 2]>,
     insets: Option<[f64; 4]>,
     r#enum: Option<String>,
-    default: Option<String>,
+    default: Option<DefaultKey>,
     record: Option<String>,
     object: Option<String>,
     option: Option<TypeKey>,
@@ -262,6 +275,13 @@ struct EventKey {
 #[serde(deny_unknown_fields, expecting = "a command, {} or { value = <type> }")]
 struct CommandKey {
     value: Option<TypeKey>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, expecting = "expected a variant, or [] for an array")]
+enum DefaultKey {
+    Variant(String),
+    Empty([(); 0]),
 }
 
 /// One file being read: where its errors point, and its comments.
@@ -408,6 +428,7 @@ impl Model {
                     Record {
                         doc: source.doc(&["records", name]),
                         fields: Vec::new(),
+                        built: false,
                     },
                 );
             }
@@ -424,12 +445,17 @@ impl Model {
                 }
                 let fields = fields
                     .iter()
-                    .map(|(field, ty)| {
+                    .map(|(field, given)| {
+                        let key = format!("{table}.{field}");
+                        let (ty, default) = match given {
+                            FieldKey::Type(ty) => (model.named(source, &key, ty)?, None),
+                            FieldKey::Prop(prop) => model.prop(source, &key, prop)?,
+                        };
                         Ok(Field {
                             name: field.clone(),
                             doc: source.doc(&["records", name, field]),
-                            ty: model.resolve(source, &format!("{table}.{field}"), ty)?,
-                            default: None,
+                            ty,
+                            default,
                         })
                     })
                     .collect::<Result<_, Error>>()?;
@@ -453,7 +479,26 @@ impl Model {
         for ((source, _), kind) in kinds.iter().zip(&model.kinds) {
             model.check_objects(source, kind)?;
         }
+        model.mark_built();
         Ok(model)
+    }
+
+    fn mark_built(&mut self) {
+        let props = self.kinds.iter().flat_map(|kind| &kind.props);
+        let commands = self.kinds.iter().flat_map(|kind| &kind.commands);
+        let mut given: Vec<Type> = props
+            .map(|prop| prop.ty.clone())
+            .chain(commands.filter_map(|command| command.value.clone()))
+            .collect();
+        while let Some(ty) = given.pop() {
+            given.extend(ty.inner().cloned());
+            if let Type::Record(name) = ty {
+                let record = &mut self.records[&name];
+                if !std::mem::replace(&mut record.built, true) {
+                    given.extend(record.fields.iter().map(|field| field.ty.clone()));
+                }
+            }
+        }
     }
 
     /// The value of a type with no default given: the first variant, zero, empty.
@@ -472,27 +517,29 @@ impl Model {
     }
 
     fn resolve(&self, source: &Source, key: &str, ty: &TypeKey) -> Result<Type, Error> {
-        let name = match ty {
-            TypeKey::Name(name) => name,
-            TypeKey::Of(TypeOf::Option(inner)) => {
-                return self.option_of(source, key, inner);
-            }
+        match ty {
+            TypeKey::Name(name) => self.named(source, key, name),
+            TypeKey::Of(TypeOf::Option(inner)) => self.option_of(source, key, inner),
             TypeKey::Of(TypeOf::Array(inner)) => {
-                return Ok(Type::Array(Box::new(self.resolve(source, key, inner)?)));
+                Ok(Type::Array(Box::new(self.resolve(source, key, inner)?)))
             }
-        };
+        }
+    }
+
+    /// The type a word names.
+    fn named(&self, source: &Source, key: &str, name: &str) -> Result<Type, Error> {
         let scalar = SCALARS
             .iter()
-            .find(|(scalar, _)| scalar == name)
+            .find(|(scalar, _)| *scalar == name)
             .map(|(_, ty)| ty.clone());
         scalar
             .or_else(|| {
                 let named = self.enums.contains_key(name);
-                named.then(|| Type::Enum(name.clone()))
+                named.then(|| Type::Enum(name.to_owned()))
             })
             .or_else(|| {
                 let named = self.records.contains_key(name);
-                named.then(|| Type::Record(name.clone()))
+                named.then(|| Type::Record(name.to_owned()))
             })
             .ok_or_else(|| {
                 let scalars = SCALARS.map(|(name, _)| name).join(", ");
@@ -542,6 +589,9 @@ impl Model {
             .iter()
             .map(|(name, prop)| {
                 let (ty, default) = self.prop(source, &format!("props.{name}"), prop)?;
+                // A list a kind shows is empty unless `new` takes it.
+                let default =
+                    default.or_else(|| matches!(ty, Type::Array(_)).then_some(Literal::Empty));
                 Ok(Field {
                     name: name.clone(),
                     doc: source.doc(&["props", name]),
@@ -637,9 +687,9 @@ impl Model {
             color(text)
                 .ok_or_else(|| source.error(key, format!("{text:?} is not #rrggbb or #rrggbbaa")))
         };
-        let named = |name: &String, want: fn(String) -> Type, what: &str| {
+        let of = |name: &String, want: fn(String) -> Type, what: &str| {
             let ty = want(name.clone());
-            match self.resolve(source, key, &TypeKey::Name(name.clone()))? == ty {
+            match self.named(source, key, name)? == ty {
                 true => Ok(ty),
                 false => Err(source.error(key, format!("`{name}` is not {what}"))),
             }
@@ -660,19 +710,22 @@ impl Model {
             prop.insets
                 .map(|v| Ok((Type::Insets, Some(Literal::Floats(v.to_vec()))))),
             prop.r#enum.as_ref().map(|name| {
-                let ty = named(name, Type::Enum, "an enum")?;
-                let unknown = prop
-                    .default
-                    .as_ref()
-                    .filter(|default| !self.enums[name].variants.contains(default));
-                match unknown {
-                    Some(default) => Err(source.error(key, format!("{name} has no `{default}`"))),
-                    None => Ok((ty, prop.default.clone().map(Literal::Variant))),
+                let ty = of(name, Type::Enum, "an enum")?;
+                match &prop.default {
+                    Some(DefaultKey::Variant(default))
+                        if !self.enums[name].variants.contains(default) =>
+                    {
+                        Err(source.error(key, format!("{name} has no `{default}`")))
+                    }
+                    Some(DefaultKey::Variant(default)) => {
+                        Ok((ty, Some(Literal::Variant(default.clone()))))
+                    }
+                    Some(DefaultKey::Empty(_)) | None => Ok((ty, None)),
                 }
             }),
             prop.record
                 .as_ref()
-                .map(|name| Ok((named(name, Type::Record, "a record")?, Some(Literal::Empty)))),
+                .map(|name| Ok((of(name, Type::Record, "a record")?, Some(Literal::Empty)))),
             prop.object
                 .as_ref()
                 .map(|name| Ok((Type::Object(name.clone()), None))),
@@ -682,16 +735,21 @@ impl Model {
             prop.array.as_ref().map(|ty| {
                 Ok((
                     Type::Array(Box::new(self.resolve(source, key, ty)?)),
-                    Some(Literal::Empty),
+                    prop.default.as_ref().map(|_| Literal::Empty),
                 ))
             }),
         ];
+        let fits = match prop.default {
+            None => true,
+            Some(DefaultKey::Variant(_)) => prop.r#enum.is_some(),
+            Some(DefaultKey::Empty(_)) => prop.array.is_some(),
+        };
         let mut given = given.into_iter().flatten();
         match (given.next(), given.next()) {
-            (Some(one), None) if prop.default.is_none() || prop.r#enum.is_some() => one,
+            (Some(one), None) if fits => one,
             _ => Err(source.error(
                 key,
-                "a prop is one type and its default, e.g. { bool = false }, { option = \"color\" } or { enum = \"Size\", default = \"regular\" }",
+                "it is one type and its default, e.g. { bool = false }, { option = \"color\" } or { enum = \"Size\", default = \"regular\" }",
             )),
         }
     }

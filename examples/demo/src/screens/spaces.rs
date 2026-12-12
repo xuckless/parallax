@@ -685,12 +685,12 @@ impl Room {
                             palette.ground,
                             Switch::new(self.muted).tint(palette.accent),
                         )
-                        .on_changed(cx.processor(
+                        .on_changed(cx.listener(
                             |room, muted, window, cx| {
-                                room.muted = muted;
+                                room.muted = *muted;
                                 cx.notify();
                                 state::toast(
-                                    if muted { "Room muted" } else { "Sound on" },
+                                    if *muted { "Room muted" } else { "Sound on" },
                                     window,
                                     cx,
                                 );
@@ -959,8 +959,8 @@ impl Render for Room {
                                             .max(100.)
                                             .tint(palette.accent),
                                     )
-                                    .on_changed(cx.processor(|room, volume, _, cx| {
-                                        room.volume = volume;
+                                    .on_changed(cx.listener(|room, volume, _, cx| {
+                                        room.volume = *volume;
                                         room.muted = false;
                                         cx.notify();
                                     }))

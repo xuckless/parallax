@@ -11,7 +11,7 @@ use parallax::gpui::{
 };
 use parallax::widgets::ActiveTheme as _;
 use parallax_inlay::{Inlay, InlayGroup};
-use parallax_inlay_controls as c;
+use parallax_inlay_controls::{self as c, SwitchInlayExt as _};
 use web_time::Instant;
 
 use crate::Demo;
@@ -72,10 +72,8 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
         "rows",
         ROWS,
         cx.processor(move |demo: &mut Demo, range: Range<usize>, _, cx| {
-            let me = cx.entity();
             range
                 .map(|row| {
-                    let me = me.clone();
                     div()
                         .h(px(56.))
                         .px(px(16.))
@@ -89,14 +87,10 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
                         .child(
                             Inlay::new(("row", row), c::Switch::new(demo.rows.on[row]))
                                 .background(stripes[row % 2])
-                                .on_event(move |event, _, cx| {
-                                    me.update(cx, |demo, cx| {
-                                        match event {
-                                            c::SwitchEvent::Changed(on) => demo.rows.on[row] = *on,
-                                        }
-                                        cx.notify();
-                                    });
-                                }),
+                                .on_changed(cx.listener(move |demo, on, _, cx| {
+                                    demo.rows.on[row] = *on;
+                                    cx.notify();
+                                })),
                         )
                 })
                 .collect()

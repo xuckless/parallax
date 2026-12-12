@@ -15,6 +15,6 @@ tint = { option = "color" }
 # One capsule.
 items = { array = "BarItem" }
 # The accent-filled one (Done, Send).
-prominent = "bool"
+prominent = { bool = false }
 [events]
 pressed = { value = "str" }

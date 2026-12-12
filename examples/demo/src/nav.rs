@@ -558,18 +558,12 @@ fn os_tab_bar(
     let minimized = glass.update(cx, |glass, _| glass.follow(offset)) && floats;
     let state = app.read(cx);
     let items = PLACES.iter().filter_map(|r| {
-        Some(chrome::BarItem {
-            id: r.name.into(),
-            title: r.label.into(),
-            icon: Some(chrome::Icon {
-                symbol: r.phone_tab?.into(),
-                path: icon_path(r.icon),
-            }),
-            badge: badge(unread(r.place, state)),
-            enabled: true,
-        })
+        let item = chrome::BarItem::new(r.name, r.label)
+            .icon(chrome::Icon::new(r.phone_tab?, icon_path(r.icon)))
+            .badge(badge(unread(r.place, state)));
+        Some(item)
     });
-    let props = chrome::TabBar::new(items.collect::<Vec<_>>(), PLACES[state.place as usize].name)
+    let props = chrome::TabBar::new(items, PLACES[state.place as usize].name)
         .tint(Palette::of(cx).accent)
         .minimized(minimized)
         .bottom_inset(f64::from(window.insets().safe_area.bottom));
@@ -581,7 +575,10 @@ fn os_tab_bar(
         // The selected tab again goes to its place's root page, and makes a small bar whole.
         .on_event(move |event, window, cx| {
             let (chrome::TabBarEvent::Selected(name) | chrome::TabBarEvent::Reselected(name)) =
-                event;
+                event
+            else {
+                return;
+            };
             glass.update(cx, |glass, _| glass.minimized = false);
             if let Some(row) = PLACES.iter().find(|r| r.name == name.as_ref()) {
                 app.update(cx, |app, cx| app.select(row.place, window, cx));

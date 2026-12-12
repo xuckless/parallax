@@ -3,7 +3,7 @@
 
 use crate::names::{member, upper_camel};
 use crate::spec::{
-    Axis, Enum, Event, Field, Host, Input, Kind, Model, Record, RustTarget, Shape, View,
+    Axis, Enum, Event, Field, Host, Input, Kind, Layer, Model, Record, RustTarget, Shape, View,
 };
 use crate::template::{fill, lines};
 use crate::types::{Language, Type, doc, variant};
@@ -79,6 +79,7 @@ fn enumeration(name: &str, def: &Enum) -> String {
 const ENUM: &str = r#"
 {doc}
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum {name} {
     #[default]
     {variants}
@@ -104,9 +105,19 @@ fn record(model: &Model, name: &str, def: &Record) -> String {
         format!("{name}: {},", field.ty.read(model, RUST, "from"))
     });
     let puts = def.fields.iter().map(put);
+    let initials = def.fields.iter().map(|field| {
+        let initial = field.initial(model, RUST);
+        format!("{}: {initial},", member(RUST, &field.name))
+    });
+    let building = match def.built {
+        true => building(name, &def.fields),
+        false => String::new(),
+    };
     fill(
         RECORD,
         &[
+            ("initials", &lines(initials)),
+            ("building", &building),
             ("doc", &doc(RUST, &def.doc)),
             ("copy", if copy { ", Copy" } else { "" }),
             ("name", name),
@@ -119,10 +130,21 @@ fn record(model: &Model, name: &str, def: &Record) -> String {
 
 const RECORD: &str = r#"
 {doc}
-#[derive(Clone{copy}, Debug, Default, PartialEq)]
+#[derive(Clone{copy}, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct {name} {
     {fields}
 }
+
+impl Default for {name} {
+    fn default() -> Self {
+        Self {
+            {initials}
+        }
+    }
+}
+
+{building}
 
 impl Value for {name} {
     fn put(&self, out: &mut Vec<u8>) {
@@ -135,6 +157,78 @@ impl Value for {name} {
     }
 }
 "#;
+
+/// How an app makes a record: `new` takes the fields without a default, a method each the others. One whose `new`
+/// takes a lone string is also made from that.
+fn building(name: &str, fields: &[Field]) -> String {
+    let (optional, needed): (Vec<&Field>, Vec<&Field>) =
+        fields.iter().partition(|field| field.default.is_some());
+    let from = match &needed[..] {
+        [one] if one.ty == Type::Str => lines(
+            ["&'static str", "String", "gpui::SharedString"]
+                .map(|text| fill(FROM, &[("name", name), ("text", text)])),
+        ),
+        _ => String::new(),
+    };
+    fill(
+        BUILDING,
+        &[
+            ("name", name),
+            ("parameters", &parameters(&needed)),
+            ("inits", &inits(fields, |field| field.default.is_none())),
+            ("builders", &builders(optional)),
+            ("from", &from),
+        ],
+    )
+}
+
+const BUILDING: &str = r#"impl {name} {
+    pub fn new({parameters}) -> Self {
+        Self {
+            {inits}
+        }
+    }
+
+    {builders}
+}
+
+{from}"#;
+
+const FROM: &str = r#"impl From<{text}> for {name} {
+    fn from(text: {text}) -> Self {
+        Self::new(text)
+    }
+}
+"#;
+
+fn parameters(fields: &[&Field]) -> String {
+    let parameters = fields.iter().map(|field| {
+        let name = member(RUST, &field.name);
+        format!("{name}: {}", field.ty.taken(&name).0)
+    });
+    parameters.collect::<Vec<_>>().join(", ")
+}
+
+/// Each field's value in `new`: the parameter of one `needed` there, the others' defaults.
+fn inits(fields: &[Field], needed: impl Fn(&Field) -> bool) -> String {
+    lines(fields.iter().map(|field| {
+        let name = member(RUST, &field.name);
+        let value = match &field.default {
+            Some(default) if !needed(field) => field.ty.literal(RUST, default),
+            _ => field.ty.taken(&name).1,
+        };
+        format!("{name}: {value},")
+    }))
+}
+
+fn builders<'a>(fields: impl IntoIterator<Item = &'a Field>) -> String {
+    lines(fields.into_iter().map(|field| {
+        let name = member(RUST, &field.name);
+        let (taken, value) = field.ty.taken(&name);
+        let holes = [("name", &*name), ("taken", &taken), ("value", &value)];
+        documented(&field.doc, &fill(BUILDER, &holes))
+    }))
+}
 
 fn fields(fields: &[Field]) -> String {
     lines(fields.iter().map(|field| {
@@ -157,36 +251,11 @@ fn documented(text: &str, item: &str) -> String {
 
 fn kind(model: &Model, kind: &Kind, android_package: Option<&str>) -> String {
     let name = upper_camel(&kind.name);
-    let is_new = |field: &&Field| kind.new.contains(&field.name);
-    let parameters = kind
+    let needed: Vec<&Field> = kind
         .new
         .iter()
         .filter_map(|new| kind.props.iter().find(|prop| prop.name == *new))
-        .map(|prop| {
-            let name = member(RUST, &prop.name);
-            let (taken, _) = prop.ty.taken(&name);
-            format!("{name}: {taken}")
-        })
-        .collect::<Vec<_>>();
-    let inits = kind.props.iter().map(|prop| {
-        let name = member(RUST, &prop.name);
-        let value = match &prop.default {
-            Some(default) if !is_new(&prop) => prop.ty.literal(RUST, default),
-            _ => prop.ty.taken(&name).1,
-        };
-        format!("{name}: {value},")
-    });
-    let builders = kind.props.iter().map(|prop| {
-        let name = member(RUST, &prop.name);
-        let (taken, value) = prop.ty.taken(&name);
-        documented(
-            &prop.doc,
-            &fill(
-                BUILDER,
-                &[("name", &name), ("taken", &taken), ("value", &value)],
-            ),
-        )
-    });
+        .collect();
     let changed = kind.props.iter().enumerate().map(|(bit, prop)| {
         let name = member(RUST, &prop.name);
         format!("| u64::from(!same(&self.{name}, &previous.{name})) << {bit}")
@@ -229,7 +298,7 @@ fn kind(model: &Model, kind: &Kind, android_package: Option<&str>) -> String {
     let shape = match &kind.shape {
         // An app listens to an object through `Object::on_event`.
         Shape::Object => format!("impl inlay::ObjectKind for {name} {{}}"),
-        Shape::View(view) => self::view(model, kind, view, &name),
+        Shape::View(view) => self::view(kind, view, &name),
     };
     fill(
         KIND,
@@ -237,9 +306,12 @@ fn kind(model: &Model, kind: &Kind, android_package: Option<&str>) -> String {
             ("doc", &doc(RUST, &kind.doc)),
             ("name", &name),
             ("fields", &fields(&kind.props)),
-            ("parameters", &parameters.join(", ")),
-            ("inits", &lines(inits)),
-            ("builders", &lines(builders)),
+            ("parameters", &parameters(&needed)),
+            (
+                "inits",
+                &inits(&kind.props, |prop| kind.new.contains(&prop.name)),
+            ),
+            ("builders", &builders(&kind.props)),
             ("events", &variants(&kind.events)),
             ("commands", &variants(&kind.commands)),
             ("spec", &spec(kind, &name, android_package)),
@@ -269,6 +341,7 @@ const ABSORB: &str = r#"{pattern} => {
 const KIND: &str = r#"
 {doc}
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct {name} {
     {fields}
 }
@@ -291,11 +364,13 @@ impl PartialEq for {name} {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum {name}Event {
     {events}
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum {name}Command {
     {commands}
 }
@@ -341,7 +416,7 @@ impl inlay::Kind for {name} {
 "#;
 
 /// What only a kind with a view has: its facts, its fallback, and its events by name.
-fn view(model: &Model, kind: &Kind, view: &View, name: &str) -> String {
+fn view(kind: &Kind, view: &View, name: &str) -> String {
     let input = match &view.input {
         Input::App => "inlay::Input::App".to_owned(),
         Input::Os { claims } => format!(
@@ -350,28 +425,35 @@ fn view(model: &Model, kind: &Kind, view: &View, name: &str) -> String {
             claims.contains(&Axis::Vertical)
         ),
     };
-    let holds_objects = kind
-        .props
-        .iter()
-        .any(|prop| matches!(prop.ty, Type::Object(_)));
+    let mut props = kind.props.iter();
+    // A fact is stated when it is so. To add one: its row, and its method on `ViewSpec`.
+    let facts: Vec<&str> = [
+        (view.layer == Layer::Over, ".over()"),
+        (view.intrinsic, ".intrinsic()"),
+        (view.first_frame, ".first_frame()"),
+        (
+            props.any(|prop| matches!(prop.ty, Type::Object(_))),
+            ".holds_objects()",
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(so, fact)| so.then_some(fact))
+    .collect();
     let fallback = match view.fallback {
         true => fill(FALLBACK, &[("function", &member(RUST, &kind.name))]),
         false => String::new(),
     };
     let on = match kind.events.is_empty() {
         true => String::new(),
-        false => inlay_ext(model, kind, name),
+        false => inlay_ext(kind, name),
     };
     fill(
         VIEW,
         &[
             ("name", name),
             ("input", &input),
-            ("layer", &format!("{:?}", view.layer)),
-            ("intrinsic", &view.intrinsic.to_string()),
             ("keep", &format!("{:?}", view.keep)),
-            ("first_frame", &view.first_frame.to_string()),
-            ("holds_objects", &holds_objects.to_string()),
+            ("facts", &facts.concat()),
             ("fallback", &fallback),
             ("on", &on),
         ],
@@ -379,15 +461,8 @@ fn view(model: &Model, kind: &Kind, view: &View, name: &str) -> String {
 }
 
 const VIEW: &str = r#"impl inlay::ViewKind for {name} {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: {input},
-        layer: inlay::Layer::{layer},
-        intrinsic: {intrinsic},
-        keep: inlay::Keep::{keep},
-        first_frame: {first_frame},
-        holds_objects: {holds_objects},
-    };
+    const VIEW: inlay::ViewSpec =
+        inlay::ViewSpec::new(<Self as inlay::Kind>::SPEC, {input}, inlay::Keep::{keep}){facts};
 
     {fallback}
 }
@@ -551,34 +626,18 @@ fn variants(events: &[Event]) -> String {
 fn spec(kind: &Kind, name: &str, android_package: Option<&str>) -> String {
     let apple = kind
         .apple
-        .map(|_: Host| format!("Some(c\"PLXMake_{}\")", kind.name));
+        .map(|_: Host| format!(".apple(c\"PLXMake_{}\")", kind.name));
     let android = kind
         .android
         .then_some(android_package)
         .flatten()
-        .map(|package| format!("Some(\"{package}.{name}Inlay\")"));
-    fill(
-        SPEC,
-        &[
-            ("kind", &kind.name),
-            ("apple", &apple.unwrap_or_else(|| "None".to_owned())),
-            ("android", &android.unwrap_or_else(|| "None".to_owned())),
-            ("rust", &factories(kind)),
-        ],
-    )
+        .map(|package| format!(".android(\"{package}.{name}Inlay\")"));
+    let rust = (!kind.rust.is_empty()).then(|| format!(".rust({})", factories(kind)));
+    let ends: String = [apple, android, rust].into_iter().flatten().collect();
+    format!("inlay::KindSpec::new(\"{}\"){ends}", kind.name)
 }
 
-const SPEC: &str = r#"inlay::KindSpec {
-    name: "{kind}",
-    apple: {apple},
-    android: {android},
-    rust: {rust},
-}"#;
-
 fn factories(kind: &Kind) -> String {
-    if kind.rust.is_empty() {
-        return "None".to_owned();
-    }
     let arms = TARGETS
         .iter()
         .filter(|(target, ..)| kind.rust.contains(target))
@@ -597,16 +656,13 @@ fn factories(kind: &Kind) -> String {
 
 /// The trait that gives `Inlay<…>` one `on_…` method per event. A handler takes a `Copy` value itself, any other by
 /// reference.
-fn inlay_ext(model: &Model, kind: &Kind, name: &str) -> String {
+fn inlay_ext(kind: &Kind, name: &str) -> String {
     let signature = |event: &Event| {
-        let value = event.value.as_ref().map(|ty| {
-            let by = if ty.is_copy(model) { "" } else { "&" };
-            format!("{by}{}, ", ty.name(RUST))
-        });
+        let value = event.value.as_ref().map(|ty| ty.name(RUST));
         format!(
-            "fn on_{}(self, handler: impl Fn({}&mut gpui::Window, &mut gpui::App) + 'static) -> Self",
+            "fn on_{}(self, handler: impl Fn(&{}, &mut gpui::Window, &mut gpui::App) + 'static) -> Self",
             event.name,
-            value.unwrap_or_default()
+            value.as_deref().unwrap_or("()")
         )
     };
     let declared = kind
@@ -614,16 +670,13 @@ fn inlay_ext(model: &Model, kind: &Kind, name: &str) -> String {
         .iter()
         .map(|event| documented(&event.doc, &format!("{};", signature(event))));
     let defined = kind.events.iter().map(|event| {
-        let value = event.value.as_ref().map(|ty| {
-            let by = if ty.is_copy(model) { "*" } else { "" };
-            format!("{by}value, ")
-        });
+        let value = event.value.as_ref().map(|_| "value");
         fill(
             ON,
             &[
                 ("signature", &signature(event)),
                 ("pattern", &pattern(name, "Event", event)),
-                ("value", &value.unwrap_or_default()),
+                ("value", value.unwrap_or("&()")),
             ],
         )
     });
@@ -640,12 +693,12 @@ fn inlay_ext(model: &Model, kind: &Kind, name: &str) -> String {
 const ON: &str = r#"{signature} {
     self.on_event(move |event, window, cx| {
         if let {pattern} = *event {
-            handler({value}window, cx);
+            handler({value}, window, cx);
         }
     })
 }"#;
 
-const EXT: &str = r#"/// [`{name}`]'s events, by name.
+const EXT: &str = r#"/// [`{name}`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait {name}InlayExt: Sized {
     {declared}
 }

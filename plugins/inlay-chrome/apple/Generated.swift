@@ -36,7 +36,7 @@ public struct BarItem: Equatable {
   public var badge: String?
   public var enabled: Bool
 
-  public init(id: String = "", title: String = "", icon: Icon? = nil, badge: String? = nil, enabled: Bool = false) {
+  public init(id: String = "", title: String = "", icon: Icon? = nil, badge: String? = nil, enabled: Bool = true) {
     self.id = id
     self.title = title
     self.icon = icon

@@ -34,24 +34,24 @@ center = "Place"
 # Web map zoom: 0 is the world, each level doubles it.
 zoom = "f64"
 # Degrees clockwise from north.
-bearing = "f64"
-pitch = "f64"
+bearing = { f64 = 0.0 }
+pitch = { f64 = 0.0 }
 [records.Marker]
 id = "str"
 at = "Place"
-title = "str"
+title = { str = "" }
 color = { option = "color" }
 [records.MapLine]
 id = "str"
 points = { array = "Place" }
 color = "color"
-width = "f64"
+width = { f64 = 3.0 }
 [records.MapArea]
 id = "str"
 points = { array = "Place" }
 fill = "color"
-stroke = "color"
-width = "f64"
+stroke = { color = "#00000000" }
+width = { f64 = 1.0 }
 [events]
 # Moved by the person, at rest.
 moved = { value = "MapCamera", echoes = "camera" }

@@ -289,11 +289,11 @@ impl Settings {
                 .step(0.05)
                 .tint(palette.accent),
         )
-        .on_changed(cx.processor(|page, scale, _, _| page.sizing = Some(scale)))
-        .on_released(cx.processor(|page, scale, window, cx| {
+        .on_changed(cx.listener(|page, scale, _, _| page.sizing = Some(*scale)))
+        .on_released(cx.listener(|page, scale, window, cx| {
             page.sizing = None;
             page.app
-                .update(cx, |app, cx| app.set_text_scale(scale as f32, window, cx));
+                .update(cx, |app, cx| app.set_text_scale(*scale as f32, window, cx));
         }));
         let mode_at = APPEARANCES
             .iter()
@@ -380,7 +380,7 @@ impl Settings {
                 Switch::new(choice.reduce_motion == ReduceMotion::Always).tint(palette.accent),
             )
             .on_changed(move |on, window, cx| {
-                let reduce_motion = if on {
+                let reduce_motion = if *on {
                     ReduceMotion::Always
                 } else {
                     ReduceMotion::System
@@ -503,7 +503,7 @@ impl Settings {
             )
             .on_changed(move |on, _, cx| {
                 app.update(cx, |app, cx| {
-                    app.prefs.data_saver = on;
+                    app.prefs.data_saver = *on;
                     cx.notify();
                 })
             })

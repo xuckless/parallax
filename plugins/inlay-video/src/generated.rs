@@ -7,6 +7,7 @@ use parallax_inlay::value::{Reader, Value, same};
 
 /// How the picture fills its element.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum VideoFit {
     #[default]
     Contain,
@@ -29,6 +30,7 @@ impl Value for VideoFit {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum PlayerStatus {
     #[default]
     Loading,
@@ -53,6 +55,7 @@ impl Value for PlayerStatus {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum DrmScheme {
     #[default]
     FairPlay,
@@ -74,10 +77,29 @@ impl Value for DrmScheme {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Header {
     pub name: gpui::SharedString,
     pub value: gpui::SharedString,
+}
+
+impl Default for Header {
+    fn default() -> Self {
+        Self {
+            name: "".into(),
+            value: "".into(),
+        }
+    }
+}
+
+impl Header {
+    pub fn new(name: impl Into<gpui::SharedString>, value: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            name: name.into(),
+            value: value.into(),
+        }
+    }
 }
 
 impl Value for Header {
@@ -93,13 +115,46 @@ impl Value for Header {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Drm {
     pub scheme: DrmScheme,
     pub license_url: gpui::SharedString,
     /// FairPlay's certificate.
     pub certificate_url: gpui::SharedString,
     pub headers: Vec<Header>,
+}
+
+impl Default for Drm {
+    fn default() -> Self {
+        Self {
+            scheme: DrmScheme::FairPlay,
+            license_url: "".into(),
+            certificate_url: "".into(),
+            headers: Vec::new(),
+        }
+    }
+}
+
+impl Drm {
+    pub fn new(scheme: DrmScheme, license_url: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            scheme: scheme,
+            license_url: license_url.into(),
+            certificate_url: "".into(),
+            headers: Vec::new(),
+        }
+    }
+
+    /// FairPlay's certificate.
+    pub fn certificate_url(mut self, certificate_url: impl Into<gpui::SharedString>) -> Self {
+        self.certificate_url = certificate_url.into();
+        self
+    }
+    pub fn headers(mut self, headers: impl IntoIterator<Item = impl Into<Header>>) -> Self {
+        self.headers = headers.into_iter().map(Into::into).collect();
+        self
+    }
 }
 
 impl Value for Drm {
@@ -119,12 +174,23 @@ impl Value for Drm {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct PlayerTime {
     /// Seconds; `duration` is 0 for a live stream.
     pub at: f64,
     pub duration: f64,
     pub buffered: f64,
+}
+
+impl Default for PlayerTime {
+    fn default() -> Self {
+        Self {
+            at: 0.0,
+            duration: 0.0,
+            buffered: 0.0,
+        }
+    }
 }
 
 impl Value for PlayerTime {
@@ -142,10 +208,20 @@ impl Value for PlayerTime {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct VideoSize {
     pub width: f64,
     pub height: f64,
+}
+
+impl Default for VideoSize {
+    fn default() -> Self {
+        Self {
+            width: 0.0,
+            height: 0.0,
+        }
+    }
 }
 
 impl Value for VideoSize {
@@ -163,6 +239,7 @@ impl Value for VideoSize {
 
 /// A video or audio player. It plays on while its view sleeps, moves or is recycled, and while picture in picture is up.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Player {
     /// A file path, or an http(s) URL: a file, or HLS and DASH where the OS plays them.
     pub source: gpui::SharedString,
@@ -262,6 +339,7 @@ impl PartialEq for Player {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum PlayerEvent {
     Status(PlayerStatus),
     Time(PlayerTime),
@@ -272,6 +350,7 @@ pub enum PlayerEvent {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum PlayerCommand {
     /// Seconds.
     Seek(f64),
@@ -281,17 +360,15 @@ impl inlay::Kind for Player {
     type Event = PlayerEvent;
     type Command = PlayerCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "player",
-        apple: Some(c"PLXMake_player"),
-        android: Some("io.github.xuckless.parallax.video.PlayerInlay"),
-        rust: cfg_select! {
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("player")
+        .apple(c"PLXMake_player")
+        .android("io.github.xuckless.parallax.video.PlayerInlay")
+        .rust(cfg_select! {
             target_os = "windows" => { Some(crate::windows::player) }
             target_os = "linux" => { Some(crate::linux::player) }
             target_family = "wasm" => { Some(crate::web::player) }
             _ => { None }
-        },
-    };
+        });
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.source, &previous.source)) << 0
@@ -522,6 +599,7 @@ impl PlayerCommand {
 
 /// A `Player`'s picture, under the app's own controls.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Video {
     pub player: inlay::Object<Player>,
     pub fit: VideoFit,
@@ -561,11 +639,13 @@ impl PartialEq for Video {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum VideoEvent {
     PictureInPicture(bool),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum VideoCommand {
     EnterPictureInPicture,
     ExitPictureInPicture,
@@ -575,17 +655,15 @@ impl inlay::Kind for Video {
     type Event = VideoEvent;
     type Command = VideoCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "video",
-        apple: Some(c"PLXMake_video"),
-        android: Some("io.github.xuckless.parallax.video.VideoInlay"),
-        rust: cfg_select! {
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("video")
+        .apple(c"PLXMake_video")
+        .android("io.github.xuckless.parallax.video.VideoInlay")
+        .rust(cfg_select! {
             target_os = "windows" => { Some(crate::windows::video) }
             target_os = "linux" => { Some(crate::linux::video) }
             target_family = "wasm" => { Some(crate::web::video) }
             _ => { None }
-        },
-    };
+        });
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.player, &previous.player)) << 0
@@ -630,33 +708,31 @@ impl inlay::Kind for Video {
 }
 
 impl inlay::ViewKind for Video {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::App,
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Pool { warm: 2 },
-        first_frame: true,
-        holds_objects: true,
-    };
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::App,
+        inlay::Keep::Pool { warm: 2 },
+    )
+    .first_frame()
+    .holds_objects();
 }
 
-/// [`Video`]'s events, by name.
+/// [`Video`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait VideoInlayExt: Sized {
     fn on_picture_in_picture(
         self,
-        handler: impl Fn(bool, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
 impl VideoInlayExt for inlay::Inlay<Video> {
     fn on_picture_in_picture(
         self,
-        handler: impl Fn(bool, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
             if let VideoEvent::PictureInPicture(ref value) = *event {
-                handler(*value, window, cx);
+                handler(value, window, cx);
             }
         })
     }
@@ -728,6 +804,7 @@ impl VideoCommand {
 
 /// A `Player` with the OS's own controls: AirPlay or Cast, captions, full screen.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct VideoControls {
     pub player: inlay::Object<Player>,
     pub fit: VideoFit,
@@ -759,26 +836,26 @@ impl PartialEq for VideoControls {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum VideoControlsEvent {
     FullScreen(bool),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum VideoControlsCommand {}
 
 impl inlay::Kind for VideoControls {
     type Event = VideoControlsEvent;
     type Command = VideoControlsCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "video_controls",
-        apple: Some(c"PLXMake_video_controls"),
-        android: Some("io.github.xuckless.parallax.video.VideoControlsInlay"),
-        rust: cfg_select! {
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("video_controls")
+        .apple(c"PLXMake_video_controls")
+        .android("io.github.xuckless.parallax.video.VideoControlsInlay")
+        .rust(cfg_select! {
             target_family = "wasm" => { Some(crate::web::video_controls) }
             _ => { None }
-        },
-    };
+        });
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.player, &previous.player)) << 0
@@ -813,38 +890,36 @@ impl inlay::Kind for VideoControls {
 }
 
 impl inlay::ViewKind for VideoControls {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: true,
                 vertical: false,
             },
         },
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: true,
-        holds_objects: true,
-    };
+        inlay::Keep::Pool { warm: 1 },
+    )
+    .first_frame()
+    .holds_objects();
 }
 
-/// [`VideoControls`]'s events, by name.
+/// [`VideoControls`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait VideoControlsInlayExt: Sized {
     fn on_full_screen(
         self,
-        handler: impl Fn(bool, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
 impl VideoControlsInlayExt for inlay::Inlay<VideoControls> {
     fn on_full_screen(
         self,
-        handler: impl Fn(bool, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
             if let VideoControlsEvent::FullScreen(ref value) = *event {
-                handler(*value, window, cx);
+                handler(value, window, cx);
             }
         })
     }

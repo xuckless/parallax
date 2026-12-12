@@ -29,7 +29,7 @@ data class BarItem(
     val title: String = "",
     val icon: Icon? = null,
     val badge: String? = null,
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
 ) {
     fun put(writer: Writer) {
         writer.string(this.id)

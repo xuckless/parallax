@@ -5,13 +5,26 @@ use parallax::gpui;
 use parallax_inlay as inlay;
 use parallax_inlay::value::{Reader, Value, same};
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct WebState {
     pub url: gpui::SharedString,
     pub title: gpui::SharedString,
     pub can_go_back: bool,
     pub can_go_forward: bool,
     pub loading: bool,
+}
+
+impl Default for WebState {
+    fn default() -> Self {
+        Self {
+            url: "".into(),
+            title: "".into(),
+            can_go_back: false,
+            can_go_forward: false,
+            loading: false,
+        }
+    }
 }
 
 impl Value for WebState {
@@ -33,11 +46,30 @@ impl Value for WebState {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct WebScript {
     /// Comes back in `evaluated`.
     pub id: i32,
     pub source: gpui::SharedString,
+}
+
+impl Default for WebScript {
+    fn default() -> Self {
+        Self {
+            id: 0,
+            source: "".into(),
+        }
+    }
+}
+
+impl WebScript {
+    pub fn new(id: i32, source: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            id: id,
+            source: source.into(),
+        }
+    }
 }
 
 impl Value for WebScript {
@@ -53,12 +85,23 @@ impl Value for WebScript {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct WebResult {
     pub id: i32,
     /// The value as JSON, or the error's message.
     pub value: gpui::SharedString,
     pub ok: bool,
+}
+
+impl Default for WebResult {
+    fn default() -> Self {
+        Self {
+            id: 0,
+            value: "".into(),
+            ok: false,
+        }
+    }
 }
 
 impl Value for WebResult {
@@ -78,6 +121,7 @@ impl Value for WebResult {
 
 /// A web page and its history, cookies and scroll position, kept while any clone of it lives. Show it with `WebView`.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct WebSession {
     /// Loaded when it changes. Empty with `html` set.
     pub url: gpui::SharedString,
@@ -171,6 +215,7 @@ impl PartialEq for WebSession {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum WebSessionEvent {
     State(WebState),
     /// 0 to 1.
@@ -184,6 +229,7 @@ pub enum WebSessionEvent {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum WebSessionCommand {
     Load(gpui::SharedString),
     Back,
@@ -197,17 +243,15 @@ impl inlay::Kind for WebSession {
     type Event = WebSessionEvent;
     type Command = WebSessionCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "web_session",
-        apple: Some(c"PLXMake_web_session"),
-        android: Some("io.github.xuckless.parallax.web.WebSessionInlay"),
-        rust: cfg_select! {
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("web_session")
+        .apple(c"PLXMake_web_session")
+        .android("io.github.xuckless.parallax.web.WebSessionInlay")
+        .rust(cfg_select! {
             target_os = "windows" => { Some(crate::windows::web_session) }
             target_os = "linux" => { Some(crate::linux::web_session) }
             target_family = "wasm" => { Some(crate::web::web_session) }
             _ => { None }
-        },
-    };
+        });
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.url, &previous.url)) << 0
@@ -426,6 +470,7 @@ impl WebSessionCommand {
 
 /// Shows a `WebSession`. One view at a time shows a session: the last one made.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct WebView {
     pub session: inlay::Object<WebSession>,
     /// A clear page background shows `Inlay::background`.
@@ -472,26 +517,26 @@ impl PartialEq for WebView {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum WebViewEvent {}
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum WebViewCommand {}
 
 impl inlay::Kind for WebView {
     type Event = WebViewEvent;
     type Command = WebViewCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "web_view",
-        apple: Some(c"PLXMake_web_view"),
-        android: Some("io.github.xuckless.parallax.web.WebViewInlay"),
-        rust: cfg_select! {
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("web_view")
+        .apple(c"PLXMake_web_view")
+        .android("io.github.xuckless.parallax.web.WebViewInlay")
+        .rust(cfg_select! {
             target_os = "windows" => { Some(crate::windows::web_view) }
             target_os = "linux" => { Some(crate::linux::web_view) }
             target_family = "wasm" => { Some(crate::web::web_view) }
             _ => { None }
-        },
-    };
+        });
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.session, &previous.session)) << 0
@@ -527,20 +572,18 @@ impl inlay::Kind for WebView {
 }
 
 impl inlay::ViewKind for WebView {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: true,
                 vertical: true,
             },
         },
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Asleep { live: 4 },
-        first_frame: true,
-        holds_objects: true,
-    };
+        inlay::Keep::Asleep { live: 4 },
+    )
+    .first_frame()
+    .holds_objects();
 }
 
 /// The props [`WebView`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.

@@ -31,9 +31,9 @@ country = "str"
 items = { array = "PayItem" }
 networks = { array = "PayNetwork" }
 # The `parameters` of Google Pay's gateway tokenization, as JSON; unused on Apple.
-google_gateway = "str"
+google_gateway = { str = "" }
 # Google's test environment.
-test = "bool"
+test = { bool = false }
 [events]
 # The wallet's payment token, JSON, for the app's server; answer with `complete`.
 authorized = { value = "str" }

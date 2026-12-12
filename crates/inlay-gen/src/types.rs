@@ -203,7 +203,7 @@ impl Type {
         }
     }
 
-    fn inner(&self) -> Option<&Type> {
+    pub fn inner(&self) -> Option<&Type> {
         match self {
             Type::Option(inner) | Type::Array(inner) => Some(inner),
             Type::Bool

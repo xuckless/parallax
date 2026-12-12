@@ -40,7 +40,7 @@ data class MenuItem(
     val icon: Icon? = null,
     val checked: Boolean = false,
     val destructive: Boolean = false,
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
 ) {
     fun put(writer: Writer) {
         writer.string(this.id)

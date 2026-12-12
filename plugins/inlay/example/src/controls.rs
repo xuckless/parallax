@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use parallax::gpui::{
-    AnyElement, App, Context, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, hsla, px,
 };
 use parallax::widgets;
@@ -58,10 +58,14 @@ fn show<K: ViewKind>(
     id: &'static str,
     props: K,
     forced: bool,
-    on: impl Fn(&K::Event, &mut Window, &mut App) + 'static,
+    on: impl Fn(&mut State, &K::Event) + 'static,
     window: &mut Window,
-    cx: &mut App,
+    cx: &mut Context<Demo>,
 ) -> AnyElement {
+    let on = cx.listener(move |demo, event, _, cx| {
+        on(&mut demo.controls, event);
+        cx.notify();
+    });
     if !forced {
         return Inlay::new(id, props).on_event(on).into_any_element();
     }
@@ -93,21 +97,6 @@ fn line(label: &'static str, control: AnyElement, value: String) -> impl IntoEle
 pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
     let forced = demo.controls.forced;
     let me = cx.entity();
-    // One handler per kind: `$apply` takes the event into the state, and the page asks for a new frame.
-    macro_rules! hear {
-        ($state:ident, $event:ident { $($arm:tt)* }) => {{
-            let me = me.clone();
-            move |$event: &_, _: &mut Window, cx: &mut App| {
-                me.update(cx, |demo, cx| {
-                    let $state = &mut demo.controls;
-                    match $event {
-                        $($arm)*
-                    }
-                    cx.notify();
-                })
-            }
-        }};
-    }
     let state = &demo.controls;
     let mode = c::DateMode::DateAndTime;
 
@@ -115,9 +104,11 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
         "switch",
         c::Switch::new(state.on),
         forced,
-        hear!(state, event {
-            c::SwitchEvent::Changed(on) => state.on = *on,
-        }),
+        |state, event| {
+            if let c::SwitchEvent::Changed(on) = event {
+                state.on = *on;
+            }
+        },
         window,
         cx,
     );
@@ -125,9 +116,11 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
         "slider",
         c::Slider::new(state.slider),
         forced,
-        hear!(state, event {
-            c::SliderEvent::Changed(value) | c::SliderEvent::Released(value) => state.slider = *value,
-        }),
+        |state, event| {
+            if let c::SliderEvent::Changed(value) | c::SliderEvent::Released(value) = event {
+                state.slider = *value;
+            }
+        },
         window,
         cx,
     );
@@ -135,9 +128,11 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
         "stepper",
         c::Stepper::new(state.stepper).min(0.).max(10.),
         forced,
-        hear!(state, event {
-            c::StepperEvent::Changed(value) => state.stepper = *value,
-        }),
+        |state, event| {
+            if let c::StepperEvent::Changed(value) = event {
+                state.stepper = *value;
+            }
+        },
         window,
         cx,
     );
@@ -145,9 +140,11 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
         "segmented",
         c::Segmented::new(["Day", "Week", "Month"], state.segment),
         forced,
-        hear!(state, event {
-            c::SegmentedEvent::Changed(index) => state.segment = *index,
-        }),
+        |state, event| {
+            if let c::SegmentedEvent::Changed(index) = event {
+                state.segment = *index;
+            }
+        },
         window,
         cx,
     );
@@ -155,27 +152,28 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
         "button",
         c::Button::new("Press"),
         forced,
-        hear!(state, event {
-            c::ButtonEvent::Pressed => state.presses += 1,
-        }),
+        |state, event| {
+            if let c::ButtonEvent::Pressed = event {
+                state.presses += 1;
+            }
+        },
         window,
         cx,
     );
-    let items = ["Open", "Share", "Delete"].map(|title| c::MenuItem {
-        id: title.into(),
-        title: title.into(),
-        icon: None,
-        checked: state.chosen == title,
-        destructive: title == "Delete",
-        enabled: true,
+    let items = ["Open", "Share", "Delete"].map(|title| {
+        c::MenuItem::new(title, title)
+            .checked(state.chosen == title)
+            .destructive(title == "Delete")
     });
     let menu = show(
         "menu",
-        c::MenuButton::new("Menu", items.to_vec()),
+        c::MenuButton::new("Menu", items),
         forced,
-        hear!(state, event {
-            c::MenuButtonEvent::Chosen(id) => state.chosen = id.clone(),
-        }),
+        |state, event| {
+            if let c::MenuButtonEvent::Chosen(id) = event {
+                state.chosen = id.clone();
+            }
+        },
         window,
         cx,
     );
@@ -183,9 +181,11 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
         "date",
         c::DatePicker::new(state.date).mode(mode),
         forced,
-        hear!(state, event {
-            c::DatePickerEvent::Changed(seconds) => state.date = *seconds,
-        }),
+        |state, event| {
+            if let c::DatePickerEvent::Changed(seconds) = event {
+                state.date = *seconds;
+            }
+        },
         window,
         cx,
     );
@@ -193,9 +193,11 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
         "color",
         c::ColorWell::new(state.color),
         forced,
-        hear!(state, event {
-            c::ColorWellEvent::Changed(color) => state.color = *color,
-        }),
+        |state, event| {
+            if let c::ColorWellEvent::Changed(color) = event {
+                state.color = *color;
+            }
+        },
         window,
         cx,
     );

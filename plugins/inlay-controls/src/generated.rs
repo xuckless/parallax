@@ -7,6 +7,7 @@ use parallax_inlay::value::{Reader, Value, same};
 
 /// `glass` is the OS's glass button on Apple's 26 and later, its tonal one elsewhere.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum ButtonStyle {
     #[default]
     Filled,
@@ -33,6 +34,7 @@ impl Value for ButtonStyle {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum ButtonRole {
     #[default]
     Normal,
@@ -53,6 +55,7 @@ impl Value for ButtonRole {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum DateMode {
     #[default]
     Date,
@@ -76,6 +79,7 @@ impl Value for DateMode {
 
 /// compact: a field that opens the picker; inline: the calendar itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum DateStyle {
     #[default]
     Compact,
@@ -96,10 +100,29 @@ impl Value for DateStyle {
 }
 
 /// An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Icon {
     pub symbol: gpui::SharedString,
     pub path: gpui::SharedString,
+}
+
+impl Default for Icon {
+    fn default() -> Self {
+        Self {
+            symbol: "".into(),
+            path: "".into(),
+        }
+    }
+}
+
+impl Icon {
+    pub fn new(symbol: impl Into<gpui::SharedString>, path: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            symbol: symbol.into(),
+            path: path.into(),
+        }
+    }
 }
 
 impl Value for Icon {
@@ -115,7 +138,8 @@ impl Value for Icon {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct MenuItem {
     /// What `chosen` carries.
     pub id: gpui::SharedString,
@@ -124,6 +148,49 @@ pub struct MenuItem {
     pub checked: bool,
     pub destructive: bool,
     pub enabled: bool,
+}
+
+impl Default for MenuItem {
+    fn default() -> Self {
+        Self {
+            id: "".into(),
+            title: "".into(),
+            icon: None,
+            checked: false,
+            destructive: false,
+            enabled: true,
+        }
+    }
+}
+
+impl MenuItem {
+    pub fn new(id: impl Into<gpui::SharedString>, title: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            icon: None,
+            checked: false,
+            destructive: false,
+            enabled: true,
+        }
+    }
+
+    pub fn icon(mut self, icon: impl Into<Option<Icon>>) -> Self {
+        self.icon = icon.into();
+        self
+    }
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+    pub fn destructive(mut self, destructive: bool) -> Self {
+        self.destructive = destructive;
+        self
+    }
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
 }
 
 impl Value for MenuItem {
@@ -149,6 +216,7 @@ impl Value for MenuItem {
 
 /// The OS's push button.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Button {
     pub title: gpui::SharedString,
     pub icon: Option<Icon>,
@@ -210,23 +278,22 @@ impl PartialEq for Button {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ButtonEvent {
     Pressed,
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ButtonCommand {}
 
 impl inlay::Kind for Button {
     type Event = ButtonEvent;
     type Command = ButtonCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "button",
-        apple: Some(c"PLXMake_button"),
-        android: Some("io.github.xuckless.parallax.controls.ButtonInlay"),
-        rust: None,
-    };
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("button")
+        .apple(c"PLXMake_button")
+        .android("io.github.xuckless.parallax.controls.ButtonInlay");
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.title, &previous.title)) << 0
@@ -281,20 +348,17 @@ impl inlay::Kind for Button {
 }
 
 impl inlay::ViewKind for Button {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: false,
                 vertical: false,
             },
         },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 6 },
-        first_frame: false,
-        holds_objects: false,
-    };
+        inlay::Keep::Pool { warm: 6 },
+    )
+    .intrinsic();
 
     fn fallback(
         &self,
@@ -307,16 +371,20 @@ impl inlay::ViewKind for Button {
     }
 }
 
-/// [`Button`]'s events, by name.
+/// [`Button`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait ButtonInlayExt: Sized {
-    fn on_pressed(self, handler: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> Self;
+    fn on_pressed(self, handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static)
+    -> Self;
 }
 
 impl ButtonInlayExt for inlay::Inlay<Button> {
-    fn on_pressed(self, handler: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> Self {
+    fn on_pressed(
+        self,
+        handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self {
         self.on_event(move |event, window, cx| {
             if let ButtonEvent::Pressed = *event {
-                handler(window, cx);
+                handler(&(), window, cx);
             }
         })
     }
@@ -324,6 +392,7 @@ impl ButtonInlayExt for inlay::Inlay<Button> {
 
 /// A swatch that opens the OS's colour picker.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ColorWell {
     pub color: gpui::Hsla,
     pub alpha: bool,
@@ -361,23 +430,22 @@ impl PartialEq for ColorWell {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ColorWellEvent {
     Changed(gpui::Hsla),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ColorWellCommand {}
 
 impl inlay::Kind for ColorWell {
     type Event = ColorWellEvent;
     type Command = ColorWellCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "color_well",
-        apple: Some(c"PLXMake_color_well"),
-        android: Some("io.github.xuckless.parallax.controls.ColorWellInlay"),
-        rust: None,
-    };
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("color_well")
+        .apple(c"PLXMake_color_well")
+        .android("io.github.xuckless.parallax.controls.ColorWellInlay");
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.color, &previous.color)) << 0
@@ -420,20 +488,17 @@ impl inlay::Kind for ColorWell {
 }
 
 impl inlay::ViewKind for ColorWell {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: false,
                 vertical: false,
             },
         },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
-        holds_objects: false,
-    };
+        inlay::Keep::Pool { warm: 1 },
+    )
+    .intrinsic();
 
     fn fallback(
         &self,
@@ -446,22 +511,22 @@ impl inlay::ViewKind for ColorWell {
     }
 }
 
-/// [`ColorWell`]'s events, by name.
+/// [`ColorWell`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait ColorWellInlayExt: Sized {
     fn on_changed(
         self,
-        handler: impl Fn(gpui::Hsla, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&gpui::Hsla, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
 impl ColorWellInlayExt for inlay::Inlay<ColorWell> {
     fn on_changed(
         self,
-        handler: impl Fn(gpui::Hsla, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&gpui::Hsla, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
             if let ColorWellEvent::Changed(ref value) = *event {
-                handler(*value, window, cx);
+                handler(value, window, cx);
             }
         })
     }
@@ -469,6 +534,7 @@ impl ColorWellInlayExt for inlay::Inlay<ColorWell> {
 
 /// The OS's date and time picker, in the person's calendar and time zone.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct DatePicker {
     /// Seconds since 1970, UTC.
     pub value: f64,
@@ -526,23 +592,22 @@ impl PartialEq for DatePicker {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum DatePickerEvent {
     Changed(f64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum DatePickerCommand {}
 
 impl inlay::Kind for DatePicker {
     type Event = DatePickerEvent;
     type Command = DatePickerCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "date_picker",
-        apple: Some(c"PLXMake_date_picker"),
-        android: Some("io.github.xuckless.parallax.controls.DatePickerInlay"),
-        rust: None,
-    };
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("date_picker")
+        .apple(c"PLXMake_date_picker")
+        .android("io.github.xuckless.parallax.controls.DatePickerInlay");
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.value, &previous.value)) << 0
@@ -597,20 +662,17 @@ impl inlay::Kind for DatePicker {
 }
 
 impl inlay::ViewKind for DatePicker {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: false,
                 vertical: true,
             },
         },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
-        holds_objects: false,
-    };
+        inlay::Keep::Pool { warm: 1 },
+    )
+    .intrinsic();
 
     fn fallback(
         &self,
@@ -623,20 +685,22 @@ impl inlay::ViewKind for DatePicker {
     }
 }
 
-/// [`DatePicker`]'s events, by name.
+/// [`DatePicker`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait DatePickerInlayExt: Sized {
-    fn on_changed(self, handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static)
-    -> Self;
+    fn on_changed(
+        self,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
 }
 
 impl DatePickerInlayExt for inlay::Inlay<DatePicker> {
     fn on_changed(
         self,
-        handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
             if let DatePickerEvent::Changed(ref value) = *event {
-                handler(*value, window, cx);
+                handler(value, window, cx);
             }
         })
     }
@@ -644,6 +708,7 @@ impl DatePickerInlayExt for inlay::Inlay<DatePicker> {
 
 /// A button that opens the OS's menu.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct MenuButton {
     pub title: gpui::SharedString,
     pub icon: Option<Icon>,
@@ -690,23 +755,22 @@ impl PartialEq for MenuButton {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum MenuButtonEvent {
     Chosen(gpui::SharedString),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum MenuButtonCommand {}
 
 impl inlay::Kind for MenuButton {
     type Event = MenuButtonEvent;
     type Command = MenuButtonCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "menu_button",
-        apple: Some(c"PLXMake_menu_button"),
-        android: Some("io.github.xuckless.parallax.controls.MenuButtonInlay"),
-        rust: None,
-    };
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("menu_button")
+        .apple(c"PLXMake_menu_button")
+        .android("io.github.xuckless.parallax.controls.MenuButtonInlay");
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.title, &previous.title)) << 0
@@ -749,20 +813,17 @@ impl inlay::Kind for MenuButton {
 }
 
 impl inlay::ViewKind for MenuButton {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: false,
                 vertical: false,
             },
         },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 2 },
-        first_frame: false,
-        holds_objects: false,
-    };
+        inlay::Keep::Pool { warm: 2 },
+    )
+    .intrinsic();
 
     fn fallback(
         &self,
@@ -775,7 +836,7 @@ impl inlay::ViewKind for MenuButton {
     }
 }
 
-/// [`MenuButton`]'s events, by name.
+/// [`MenuButton`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait MenuButtonInlayExt: Sized {
     fn on_chosen(
         self,
@@ -798,6 +859,7 @@ impl MenuButtonInlayExt for inlay::Inlay<MenuButton> {
 
 /// One choice of a few, side by side.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Segmented {
     pub items: Vec<gpui::SharedString>,
     pub selected: i32,
@@ -844,23 +906,22 @@ impl PartialEq for Segmented {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum SegmentedEvent {
     Changed(i32),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum SegmentedCommand {}
 
 impl inlay::Kind for Segmented {
     type Event = SegmentedEvent;
     type Command = SegmentedCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "segmented",
-        apple: Some(c"PLXMake_segmented"),
-        android: Some("io.github.xuckless.parallax.controls.SegmentedInlay"),
-        rust: None,
-    };
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("segmented")
+        .apple(c"PLXMake_segmented")
+        .android("io.github.xuckless.parallax.controls.SegmentedInlay");
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.items, &previous.items)) << 0
@@ -907,20 +968,17 @@ impl inlay::Kind for Segmented {
 }
 
 impl inlay::ViewKind for Segmented {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: true,
                 vertical: false,
             },
         },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 2 },
-        first_frame: false,
-        holds_objects: false,
-    };
+        inlay::Keep::Pool { warm: 2 },
+    )
+    .intrinsic();
 
     fn fallback(
         &self,
@@ -933,20 +991,22 @@ impl inlay::ViewKind for Segmented {
     }
 }
 
-/// [`Segmented`]'s events, by name.
+/// [`Segmented`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait SegmentedInlayExt: Sized {
-    fn on_changed(self, handler: impl Fn(i32, &mut gpui::Window, &mut gpui::App) + 'static)
-    -> Self;
+    fn on_changed(
+        self,
+        handler: impl Fn(&i32, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
 }
 
 impl SegmentedInlayExt for inlay::Inlay<Segmented> {
     fn on_changed(
         self,
-        handler: impl Fn(i32, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&i32, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
             if let SegmentedEvent::Changed(ref value) = *event {
-                handler(*value, window, cx);
+                handler(value, window, cx);
             }
         })
     }
@@ -954,6 +1014,7 @@ impl SegmentedInlayExt for inlay::Inlay<Segmented> {
 
 /// A value picked by dragging along a track. Fills its element's width.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Slider {
     pub value: f64,
     pub min: f64,
@@ -1011,6 +1072,7 @@ impl PartialEq for Slider {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum SliderEvent {
     Changed(f64),
     /// The drag ended: save here, not on every `changed`.
@@ -1018,18 +1080,16 @@ pub enum SliderEvent {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum SliderCommand {}
 
 impl inlay::Kind for Slider {
     type Event = SliderEvent;
     type Command = SliderCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "slider",
-        apple: Some(c"PLXMake_slider"),
-        android: Some("io.github.xuckless.parallax.controls.SliderInlay"),
-        rust: None,
-    };
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("slider")
+        .apple(c"PLXMake_slider")
+        .android("io.github.xuckless.parallax.controls.SliderInlay");
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.value, &previous.value)) << 0
@@ -1090,20 +1150,17 @@ impl inlay::Kind for Slider {
 }
 
 impl inlay::ViewKind for Slider {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: true,
                 vertical: false,
             },
         },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 4 },
-        first_frame: false,
-        holds_objects: false,
-    };
+        inlay::Keep::Pool { warm: 4 },
+    )
+    .intrinsic();
 
     fn fallback(
         &self,
@@ -1116,35 +1173,37 @@ impl inlay::ViewKind for Slider {
     }
 }
 
-/// [`Slider`]'s events, by name.
+/// [`Slider`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait SliderInlayExt: Sized {
-    fn on_changed(self, handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static)
-    -> Self;
+    fn on_changed(
+        self,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
     /// The drag ended: save here, not on every `changed`.
     fn on_released(
         self,
-        handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
 impl SliderInlayExt for inlay::Inlay<Slider> {
     fn on_changed(
         self,
-        handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
             if let SliderEvent::Changed(ref value) = *event {
-                handler(*value, window, cx);
+                handler(value, window, cx);
             }
         })
     }
     fn on_released(
         self,
-        handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
             if let SliderEvent::Released(ref value) = *event {
-                handler(*value, window, cx);
+                handler(value, window, cx);
             }
         })
     }
@@ -1152,6 +1211,7 @@ impl SliderInlayExt for inlay::Inlay<Slider> {
 
 /// Minus and plus buttons for a number.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Stepper {
     pub value: f64,
     pub min: f64,
@@ -1201,23 +1261,22 @@ impl PartialEq for Stepper {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum StepperEvent {
     Changed(f64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum StepperCommand {}
 
 impl inlay::Kind for Stepper {
     type Event = StepperEvent;
     type Command = StepperCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "stepper",
-        apple: Some(c"PLXMake_stepper"),
-        android: Some("io.github.xuckless.parallax.controls.StepperInlay"),
-        rust: None,
-    };
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("stepper")
+        .apple(c"PLXMake_stepper")
+        .android("io.github.xuckless.parallax.controls.StepperInlay");
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.value, &previous.value)) << 0
@@ -1268,20 +1327,17 @@ impl inlay::Kind for Stepper {
 }
 
 impl inlay::ViewKind for Stepper {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: false,
                 vertical: false,
             },
         },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 2 },
-        first_frame: false,
-        holds_objects: false,
-    };
+        inlay::Keep::Pool { warm: 2 },
+    )
+    .intrinsic();
 
     fn fallback(
         &self,
@@ -1294,20 +1350,22 @@ impl inlay::ViewKind for Stepper {
     }
 }
 
-/// [`Stepper`]'s events, by name.
+/// [`Stepper`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait StepperInlayExt: Sized {
-    fn on_changed(self, handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static)
-    -> Self;
+    fn on_changed(
+        self,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
 }
 
 impl StepperInlayExt for inlay::Inlay<Stepper> {
     fn on_changed(
         self,
-        handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
             if let StepperEvent::Changed(ref value) = *event {
-                handler(*value, window, cx);
+                handler(value, window, cx);
             }
         })
     }
@@ -1315,6 +1373,7 @@ impl StepperInlayExt for inlay::Inlay<Stepper> {
 
 /// An on/off switch.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Switch {
     pub on: bool,
     pub tint: Option<gpui::Hsla>,
@@ -1352,23 +1411,22 @@ impl PartialEq for Switch {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum SwitchEvent {
     Changed(bool),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum SwitchCommand {}
 
 impl inlay::Kind for Switch {
     type Event = SwitchEvent;
     type Command = SwitchCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "switch",
-        apple: Some(c"PLXMake_switch"),
-        android: Some("io.github.xuckless.parallax.controls.SwitchInlay"),
-        rust: None,
-    };
+    const SPEC: inlay::KindSpec = inlay::KindSpec::new("switch")
+        .apple(c"PLXMake_switch")
+        .android("io.github.xuckless.parallax.controls.SwitchInlay");
 
     fn changed(&self, previous: &Self) -> u64 {
         0 | u64::from(!same(&self.on, &previous.on)) << 0
@@ -1411,20 +1469,17 @@ impl inlay::Kind for Switch {
 }
 
 impl inlay::ViewKind for Switch {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
-        kind: <Self as inlay::Kind>::SPEC,
-        input: inlay::Input::Os {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
+        <Self as inlay::Kind>::SPEC,
+        inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: true,
                 vertical: false,
             },
         },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 12 },
-        first_frame: false,
-        holds_objects: false,
-    };
+        inlay::Keep::Pool { warm: 12 },
+    )
+    .intrinsic();
 
     fn fallback(
         &self,
@@ -1437,22 +1492,22 @@ impl inlay::ViewKind for Switch {
     }
 }
 
-/// [`Switch`]'s events, by name.
+/// [`Switch`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait SwitchInlayExt: Sized {
     fn on_changed(
         self,
-        handler: impl Fn(bool, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
 impl SwitchInlayExt for inlay::Inlay<Switch> {
     fn on_changed(
         self,
-        handler: impl Fn(bool, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
             if let SwitchEvent::Changed(ref value) = *event {
-                handler(*value, window, cx);
+                handler(value, window, cx);
             }
         })
     }

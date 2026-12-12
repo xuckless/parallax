@@ -8,7 +8,9 @@ use parallax::gpui::{
     linear_color_stop, linear_gradient, point, px,
 };
 use parallax_inlay::{Inlay, icon_path};
-use parallax_inlay_chrome as chrome;
+use parallax_inlay_chrome::{
+    self as chrome, FloatingButtonInlayExt as _, TabBarInlayExt as _, ToolbarInlayExt as _,
+};
 
 use crate::Demo;
 
@@ -24,25 +26,20 @@ pub struct State {
 }
 
 /// A Lucide icon as the chrome kinds take it: `symbol` is Apple's own name, `path` the stroked drawing elsewhere.
-fn icon(name: &str, symbol: &str) -> chrome::Icon {
-    chrome::Icon {
-        symbol: symbol.into(),
-        path: icon_path(name),
-    }
+fn icon(name: &str, symbol: &'static str) -> chrome::Icon {
+    chrome::Icon::new(symbol, icon_path(name))
 }
 
-fn item(id: &str, title: &str, name: &str, symbol: &str) -> chrome::BarItem {
-    chrome::BarItem {
-        id: id.into(),
-        title: title.into(),
-        icon: Some(icon(name, symbol)),
-        badge: None,
-        enabled: true,
-    }
+fn item(
+    id: &'static str,
+    title: &'static str,
+    name: &str,
+    symbol: &'static str,
+) -> chrome::BarItem {
+    chrome::BarItem::new(id, title).icon(icon(name, symbol))
 }
 
 pub fn draw(demo: &mut Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
-    let me = cx.entity();
     let state = &demo.glass;
     let tab: SharedString = match state.tab.is_empty() {
         true => "home".into(),
@@ -72,7 +69,7 @@ pub fn draw(demo: &mut Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyEleme
     let tabs = Inlay::new(
         "glass-tabs",
         chrome::TabBar::new(
-            vec![
+            [
                 item("home", "Home", "house", "house"),
                 item("search", "Search", "search", "magnifyingglass"),
                 item("inbox", "Inbox", "inbox", "tray"),
@@ -85,56 +82,37 @@ pub fn draw(demo: &mut Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyEleme
     .left_0()
     .right_0()
     .bottom_0()
-    .on_event({
-        let me = me.clone();
-        move |event, _, cx| {
-            me.update(cx, |demo, cx| {
-                match event {
-                    chrome::TabBarEvent::Selected(id) => demo.glass.tab = id.clone(),
-                    // The same tab again: back to the top.
-                    chrome::TabBarEvent::Reselected(_) => {
-                        demo.glass.scroll.set_offset(point(px(0.), px(0.)));
-                    }
-                }
-                cx.notify();
-            });
-        }
-    });
+    .on_selected(cx.listener(|demo, id: &SharedString, _, cx| {
+        demo.glass.tab = id.clone();
+        cx.notify();
+    }))
+    // The same tab again: back to the top.
+    .on_reselected(cx.listener(|demo, _, _, cx| {
+        demo.glass.scroll.set_offset(point(px(0.), px(0.)));
+        cx.notify();
+    }));
     let toolbar = Inlay::new(
         "glass-toolbar",
-        chrome::Toolbar::new(vec![
-            chrome::BarGroup {
-                items: vec![
-                    item(
-                        "filter",
-                        "Filter",
-                        "list-filter",
-                        "line.3.horizontal.decrease",
-                    ),
-                    item("sort", "Sort", "arrow-up-down", "arrow.up.arrow.down"),
-                ],
-                prominent: false,
-            },
-            chrome::BarGroup {
-                items: vec![item("done", "Done", "check", "checkmark")],
-                prominent: true,
-            },
+        chrome::Toolbar::new([
+            chrome::BarGroup::new([
+                item(
+                    "filter",
+                    "Filter",
+                    "list-filter",
+                    "line.3.horizontal.decrease",
+                ),
+                item("sort", "Sort", "arrow-up-down", "arrow.up.arrow.down"),
+            ]),
+            chrome::BarGroup::new([item("done", "Done", "check", "checkmark")]).prominent(true),
         ]),
     )
     .absolute()
     .top(px(8.))
     .right(px(12.))
-    .on_event({
-        let me = me.clone();
-        move |event, _, cx| {
-            me.update(cx, |demo, cx| {
-                match event {
-                    chrome::ToolbarEvent::Pressed(id) => demo.glass.pressed = id.clone(),
-                }
-                cx.notify();
-            });
-        }
-    });
+    .on_pressed(cx.listener(|demo, id: &SharedString, _, cx| {
+        demo.glass.pressed = id.clone();
+        cx.notify();
+    }));
     let button = Inlay::new(
         "glass-fab",
         chrome::FloatingButton::new(icon("plus", "plus")).label("New"),
@@ -142,14 +120,10 @@ pub fn draw(demo: &mut Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyEleme
     .absolute()
     .right(px(16.))
     .bottom(px(96.))
-    .on_event(move |event, _, cx| {
-        me.update(cx, |demo, cx| {
-            match event {
-                chrome::FloatingButtonEvent::Pressed => demo.glass.pressed = "new".into(),
-            }
-            cx.notify();
-        });
-    });
+    .on_pressed(cx.listener(|demo, _, _, cx| {
+        demo.glass.pressed = "new".into();
+        cx.notify();
+    }));
     div()
         .size_full()
         .relative()
