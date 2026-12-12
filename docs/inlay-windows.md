@@ -55,8 +55,8 @@ controls were considered and dropped (owner, 2026-12-11).
   A PC without Vulkan has no map: the view breaks.
 - **Building downloads MapLibre's library** (about 34 MB) from its GitHub release, checked against the digest in the
   crate. Offline, set `MAPLIBRE_NATIVE_FFI_LOCAL_BUILD`.
-- `maplibre_style` is the map: a URL, or the JSON itself. `style` does nothing. One that doesn't load is `failed`, and
-  what was there (the poster, at first) stays.
+- `maplibre_style` is the map: a URL, or the JSON itself. `style` does nothing. One that doesn't load is
+  `failed`; when it is the first, the poster stays.
 - Markers are dots without their `title`. `user_location` follows Windows' location setting.
 - Right drag, or Ctrl and drag, turns and tilts. Wheel, keys and double click are MapLibre GL JS'. Tiles are kept in
   memory only. With `scroll` or `zoom` off, the wheel and pinches it may not use go to the page around it.
