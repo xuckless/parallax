@@ -4824,8 +4824,14 @@ dependencies = [
 name = "parallax-inlay-map"
 version = "0.8.0"
 dependencies = [
+ "js-sys",
+ "log",
  "parallax",
  "parallax-inlay",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
