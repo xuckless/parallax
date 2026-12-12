@@ -7,10 +7,10 @@ use std::rc::{Rc, Weak};
 
 use parallax::gpui::{
     App, Bounds, DispatchPhase, Div, Focusable as _, InteractiveElement as _, IntoElement,
-    KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseExitEvent,
-    MouseMoveEvent, MouseUpEvent, NativeView, NativeViewPointerInput, ParentElement as _,
-    PinchEvent, Pixels, PlatformInput, RenderOnce, ScrollEvent, StatefulInteractiveElement as _,
-    Styled as _, Window, canvas,
+    KeyDownEvent, KeyUpEvent, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent,
+    MouseExitEvent, MouseMoveEvent, MouseUpEvent, NativeView, NativeViewPointerInput,
+    ParentElement as _, PinchEvent, Pixels, PlatformInput, Point, RenderOnce, ScrollEvent,
+    StatefulInteractiveElement as _, Styled as _, Window, canvas,
 };
 
 use crate::host::InlayImplementedInRust;
@@ -32,6 +32,8 @@ struct Told {
     view: RefCell<Option<Weak<dyn InlayImplementedInRust>>>,
     placed: Cell<Option<Placed>>,
     focused: Cell<bool>,
+    /// Whether the pointer was the view's to hear.
+    takes_pointer: Cell<bool>,
     /// The buttons pressed on the view and still down: until the last is released it hears the pointer everywhere.
     held: RefCell<Vec<MouseButton>>,
 }
@@ -69,6 +71,36 @@ impl Ear {
             let rust = self.rust.clone();
             cx.defer(move |_| rust.keyboard_focus_changed(focused));
         }
+    }
+
+    /// Taken from the view in the middle of a press, the pointer lets go of its buttons and leaves: the view hears no
+    /// more of it.
+    fn take_pointer(self: &Rc<Self>, takes_pointer: bool, window: &Window, cx: &mut App) {
+        if !self.told.takes_pointer.replace(takes_pointer) || takes_pointer {
+            return;
+        }
+        let (ear, held) = (self.clone(), self.told.held.take());
+        let (position, modifiers) = (window.mouse_position(), window.modifiers());
+        // After this frame, as a focus change.
+        cx.defer(move |_| {
+            for button in held {
+                ear.pass(PlatformInput::MouseUp(MouseUpEvent {
+                    button,
+                    position,
+                    modifiers,
+                    click_count: 1,
+                }));
+            }
+            ear.leave(position, modifiers);
+        });
+    }
+
+    fn leave(&self, position: Point<Pixels>, modifiers: Modifiers) {
+        self.pass(PlatformInput::MouseExited(MouseExitEvent {
+            position,
+            pressed_button: None,
+            modifiers,
+        }));
     }
 
     /// Passes `event` on, its position made relative to the view. True when the view used it.
@@ -110,11 +142,7 @@ impl Ear {
             .get()
             .is_some_and(|placed| placed.bounds.contains(&event.position));
         if !over && !self.holds() {
-            self.pass(PlatformInput::MouseExited(MouseExitEvent {
-                position: event.position,
-                pressed_button: None,
-                modifiers: event.modifiers,
-            }));
+            self.leave(event.position, event.modifiers);
         }
     }
 }
@@ -138,6 +166,7 @@ impl RenderOnce for Heard {
             NativeViewPointerInput::SharedWithPage { .. } => (true, false),
             NativeViewPointerInput::ViewOnly => (true, true),
         };
+        ear.take_pointer(takes_pointer, window, cx);
         let place = canvas(
             move |bounds, window, _| placing.place(bounds, window.scale_factor()),
             move |_, (), window, cx| {
@@ -203,11 +232,7 @@ impl RenderOnce for Heard {
             })
             .on_hover(move |hovered, window, _| {
                 if !hovered && !leaving.holds() {
-                    leaving.pass(PlatformInput::MouseExited(MouseExitEvent {
-                        position: window.mouse_position(),
-                        pressed_button: None,
-                        modifiers: window.modifiers(),
-                    }));
+                    leaving.leave(window.mouse_position(), window.modifiers());
                 }
             })
             .on_scroll(move |event: &ScrollEvent, window, cx| {
