@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use parallax::gpui::{
-    AnyElement, CornerShape, Corners, IntoElement, NativeView, NativeViewGroup, NativeViewLayer,
-    NativeViewStyle, NativeViewTouches, Pixels,
+    AnyElement, CornerShape, Corners, IntoElement, NativeView, NativeViewLayer, NativeViewStyle,
+    NativeViewTouches, Pixels,
 };
 
 use crate::hear::Heard;
@@ -16,8 +16,6 @@ pub(crate) struct Shape {
     pub corner_shape: CornerShape,
     pub layer: Layer,
     pub input: Input,
-    /// The scroll container the view scrolls with, which the platform moves as one.
-    pub group: Option<NativeViewGroup>,
 }
 
 /// `rust`: the implementation to tell its size, place, focus and input, where kinds are Rust.
@@ -40,7 +38,6 @@ pub(crate) fn element(
             },
             Input::App => NativeViewTouches::Window,
         },
-        group: shape.group,
     });
     match rust {
         Some(rust) => Heard {

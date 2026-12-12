@@ -486,11 +486,10 @@ impl<K: Kind> Element for Inlay<K> {
             Keep::Pool { .. } => lease.engine.groups.borrow().last().cloned(),
             Keep::Asleep { .. } => None,
         };
-        let group = group.map(|group| {
-            let (place, placed) = group.place(lease.place.get(), bounds.origin);
+        if let Some(group) = group {
+            let place = group.place(lease.place.get(), bounds.origin);
             lease.place.set(Some(place));
-            placed
-        });
+        }
         let held = lease.view.borrow();
         let view = held.as_ref().map(|view| {
             let shape = paint::Shape {
@@ -498,7 +497,6 @@ impl<K: Kind> Element for Inlay<K> {
                 corner_shape: self.corner_shape,
                 layer: self.layer,
                 input: K::SPEC.input,
-                group,
             };
             paint::element(&view.view, shape, lease.engine.inlay(view.id))
         });
@@ -532,7 +530,12 @@ impl<K: Kind> Element for Inlay<K> {
     ) {
         match (shown, content) {
             (Shown::Fallback(fallback), _) => fallback.paint(window, cx),
-            (Shown::Os(_), Some(content)) => content.paint(window, cx),
+            (Shown::Os(_), Some(content)) => match K::SPEC.keep {
+                Keep::Pool { .. } => content.paint(window, cx),
+                Keep::Asleep { .. } => {
+                    window.with_native_view_group(None, |window| content.paint(window, cx))
+                }
+            },
             (Shown::Os(_), None) => {}
         }
     }
