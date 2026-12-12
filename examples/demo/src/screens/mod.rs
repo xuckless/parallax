@@ -31,7 +31,7 @@ use parallax::gpui::{
 };
 use parallax::icons::icon;
 use parallax::widgets::{ActiveTheme as _, Appearance, Text};
-use parallax_inlay::{Inlay, Kind};
+use parallax_inlay::{Inlay, ViewKind};
 
 use crate::data::Store;
 use crate::nav;
@@ -116,7 +116,7 @@ pub fn header(
 
 /// One of the OS's controls (`parallax-inlay-controls`), or Parallax's where the target has none. `ground` is the colour
 /// it sits on, which its OS view paints round itself. A page that scrolls any is wrapped in `InlayGroup`.
-pub fn control<K: Kind>(
+pub fn control<K: ViewKind>(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     ground: Hsla,

@@ -144,16 +144,6 @@ impl inlay::Kind for FloatingButton {
         apple: Some(c"PLXMake_floating_button"),
         android: Some("io.github.xuckless.parallax.chrome.FloatingButtonInlay"),
         rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: false,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Over,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -198,6 +188,23 @@ impl inlay::Kind for FloatingButton {
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
+
+impl inlay::ViewKind for FloatingButton {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: false,
+                vertical: false,
+            },
+        },
+        layer: inlay::Layer::Over,
+        intrinsic: true,
+        keep: inlay::Keep::Pool { warm: 1 },
+        first_frame: false,
+        holds_objects: false,
+    };
 
     fn fallback(
         &self,
@@ -303,16 +310,6 @@ impl inlay::Kind for TabBar {
         apple: Some(c"PLXMake_tab_bar"),
         android: Some("io.github.xuckless.parallax.chrome.TabBarInlay"),
         rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: true,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Over,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -363,6 +360,23 @@ impl inlay::Kind for TabBar {
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
+
+impl inlay::ViewKind for TabBar {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: true,
+                vertical: false,
+            },
+        },
+        layer: inlay::Layer::Over,
+        intrinsic: true,
+        keep: inlay::Keep::Pool { warm: 1 },
+        first_frame: false,
+        holds_objects: false,
+    };
 
     fn fallback(
         &self,
@@ -460,16 +474,6 @@ impl inlay::Kind for Toolbar {
         apple: Some(c"PLXMake_toolbar"),
         android: Some("io.github.xuckless.parallax.chrome.ToolbarInlay"),
         rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: false,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Over,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -502,6 +506,23 @@ impl inlay::Kind for Toolbar {
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
+
+impl inlay::ViewKind for Toolbar {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: false,
+                vertical: false,
+            },
+        },
+        layer: inlay::Layer::Over,
+        intrinsic: true,
+        keep: inlay::Keep::Pool { warm: 1 },
+        first_frame: false,
+        holds_objects: false,
+    };
 
     fn fallback(
         &self,

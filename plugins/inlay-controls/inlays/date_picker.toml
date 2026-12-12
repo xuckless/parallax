@@ -5,6 +5,7 @@ input = "os"
 claims = ["vertical"]
 intrinsic = true
 pool = 1
+fallback = true
 apple = true
 android = true
 [props]

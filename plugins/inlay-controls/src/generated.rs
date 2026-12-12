@@ -226,16 +226,6 @@ impl inlay::Kind for Button {
         apple: Some(c"PLXMake_button"),
         android: Some("io.github.xuckless.parallax.controls.ButtonInlay"),
         rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: false,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 6 },
-        first_frame: false,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -288,6 +278,23 @@ impl inlay::Kind for Button {
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
+
+impl inlay::ViewKind for Button {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: false,
+                vertical: false,
+            },
+        },
+        layer: inlay::Layer::Under,
+        intrinsic: true,
+        keep: inlay::Keep::Pool { warm: 6 },
+        first_frame: false,
+        holds_objects: false,
+    };
 
     fn fallback(
         &self,
@@ -370,16 +377,6 @@ impl inlay::Kind for ColorWell {
         apple: Some(c"PLXMake_color_well"),
         android: Some("io.github.xuckless.parallax.controls.ColorWellInlay"),
         rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: false,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -420,6 +417,23 @@ impl inlay::Kind for ColorWell {
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
+
+impl inlay::ViewKind for ColorWell {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: false,
+                vertical: false,
+            },
+        },
+        layer: inlay::Layer::Under,
+        intrinsic: true,
+        keep: inlay::Keep::Pool { warm: 1 },
+        first_frame: false,
+        holds_objects: false,
+    };
 
     fn fallback(
         &self,
@@ -528,16 +542,6 @@ impl inlay::Kind for DatePicker {
         apple: Some(c"PLXMake_date_picker"),
         android: Some("io.github.xuckless.parallax.controls.DatePickerInlay"),
         rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: false,
-                vertical: true,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -590,6 +594,23 @@ impl inlay::Kind for DatePicker {
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
+
+impl inlay::ViewKind for DatePicker {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: false,
+                vertical: true,
+            },
+        },
+        layer: inlay::Layer::Under,
+        intrinsic: true,
+        keep: inlay::Keep::Pool { warm: 1 },
+        first_frame: false,
+        holds_objects: false,
+    };
 
     fn fallback(
         &self,
@@ -685,16 +706,6 @@ impl inlay::Kind for MenuButton {
         apple: Some(c"PLXMake_menu_button"),
         android: Some("io.github.xuckless.parallax.controls.MenuButtonInlay"),
         rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: false,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 2 },
-        first_frame: false,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -735,6 +746,23 @@ impl inlay::Kind for MenuButton {
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
+
+impl inlay::ViewKind for MenuButton {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: false,
+                vertical: false,
+            },
+        },
+        layer: inlay::Layer::Under,
+        intrinsic: true,
+        keep: inlay::Keep::Pool { warm: 2 },
+        first_frame: false,
+        holds_objects: false,
+    };
 
     fn fallback(
         &self,
@@ -832,16 +860,6 @@ impl inlay::Kind for Segmented {
         apple: Some(c"PLXMake_segmented"),
         android: Some("io.github.xuckless.parallax.controls.SegmentedInlay"),
         rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: true,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 2 },
-        first_frame: false,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -886,6 +904,23 @@ impl inlay::Kind for Segmented {
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
+
+impl inlay::ViewKind for Segmented {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: true,
+                vertical: false,
+            },
+        },
+        layer: inlay::Layer::Under,
+        intrinsic: true,
+        keep: inlay::Keep::Pool { warm: 2 },
+        first_frame: false,
+        holds_objects: false,
+    };
 
     fn fallback(
         &self,
@@ -994,16 +1029,6 @@ impl inlay::Kind for Slider {
         apple: Some(c"PLXMake_slider"),
         android: Some("io.github.xuckless.parallax.controls.SliderInlay"),
         rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: true,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 4 },
-        first_frame: false,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -1062,6 +1087,23 @@ impl inlay::Kind for Slider {
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
+
+impl inlay::ViewKind for Slider {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: true,
+                vertical: false,
+            },
+        },
+        layer: inlay::Layer::Under,
+        intrinsic: true,
+        keep: inlay::Keep::Pool { warm: 4 },
+        first_frame: false,
+        holds_objects: false,
+    };
 
     fn fallback(
         &self,
@@ -1175,16 +1217,6 @@ impl inlay::Kind for Stepper {
         apple: Some(c"PLXMake_stepper"),
         android: Some("io.github.xuckless.parallax.controls.StepperInlay"),
         rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: false,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 2 },
-        first_frame: false,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -1233,6 +1265,23 @@ impl inlay::Kind for Stepper {
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
+
+impl inlay::ViewKind for Stepper {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: false,
+                vertical: false,
+            },
+        },
+        layer: inlay::Layer::Under,
+        intrinsic: true,
+        keep: inlay::Keep::Pool { warm: 2 },
+        first_frame: false,
+        holds_objects: false,
+    };
 
     fn fallback(
         &self,
@@ -1319,16 +1368,6 @@ impl inlay::Kind for Switch {
         apple: Some(c"PLXMake_switch"),
         android: Some("io.github.xuckless.parallax.controls.SwitchInlay"),
         rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: true,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 12 },
-        first_frame: false,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -1369,6 +1408,23 @@ impl inlay::Kind for Switch {
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
+
+impl inlay::ViewKind for Switch {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: true,
+                vertical: false,
+            },
+        },
+        layer: inlay::Layer::Under,
+        intrinsic: true,
+        keep: inlay::Keep::Pool { warm: 12 },
+        first_frame: false,
+        holds_objects: false,
+    };
 
     fn fallback(
         &self,

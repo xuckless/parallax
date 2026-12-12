@@ -5,6 +5,7 @@ input = "os"
 layer = "over"
 intrinsic = true
 pool = 1
+fallback = true
 apple = true
 android = true
 [props]

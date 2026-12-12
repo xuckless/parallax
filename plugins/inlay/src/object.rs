@@ -8,14 +8,14 @@ use parallax::gpui::{App, Window};
 
 use crate::Error;
 use crate::engine::Engine;
-use crate::kind::Kind;
+use crate::kind::{Kind, ObjectKind};
 use crate::value::{Reader, Value};
 use crate::wire::Id;
 
 /// A shared OS object. Clones are one object, destroyed with the last of them, the ones inside props included.
-pub struct Object<K: Kind>(Rc<Inner<K>>);
+pub struct Object<K: ObjectKind>(Rc<Inner<K>>);
 
-struct Inner<K: Kind> {
+struct Inner<K: ObjectKind> {
     id: Id,
     engine: Rc<Engine>,
     /// What the OS object has: what was last sent, then what its events say it changed to.
@@ -25,7 +25,7 @@ struct Inner<K: Kind> {
 
 type Listeners<K> = Rc<RefCell<Vec<Rc<dyn Fn(&<K as Kind>::Event, &mut App)>>>>;
 
-impl<K: Kind> Object<K> {
+impl<K: ObjectKind> Object<K> {
     /// # Errors
     /// [`Error::Unsupported`] where the target has no implementation of the kind; the OS's own refusal otherwise.
     pub fn new(props: K, window: &mut Window, cx: &mut App) -> Result<Self, Error> {
@@ -115,21 +115,21 @@ impl<K: Kind> Object<K> {
     }
 }
 
-impl<K: Kind> Clone for Object<K> {
+impl<K: ObjectKind> Clone for Object<K> {
     fn clone(&self) -> Self {
         Self(self.0.clone())
     }
 }
 
 /// The same object, whatever its props.
-impl<K: Kind> PartialEq for Object<K> {
+impl<K: ObjectKind> PartialEq for Object<K> {
     fn eq(&self, other: &Self) -> bool {
         self.0.id == other.0.id
     }
 }
 
 /// Crosses as its id. It never comes back: events name no objects.
-impl<K: Kind> Value for Object<K> {
+impl<K: ObjectKind> Value for Object<K> {
     fn put(&self, out: &mut Vec<u8>) {
         self.0.id.put(out);
     }
@@ -139,7 +139,7 @@ impl<K: Kind> Value for Object<K> {
 }
 
 /// Frees the OS object.
-impl<K: Kind> Drop for Inner<K> {
+impl<K: ObjectKind> Drop for Inner<K> {
     fn drop(&mut self) {
         self.engine.destroy_object(self.id);
     }

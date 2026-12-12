@@ -92,6 +92,8 @@ pub struct View {
     pub intrinsic: bool,
     pub keep: Keep,
     pub first_frame: bool,
+    /// The plugin draws the kind itself (`crate::fallback::<kind>`) where the target has no view.
+    pub fallback: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -155,6 +157,7 @@ struct KindFile {
     pool: Option<usize>,
     asleep: Option<usize>,
     first_frame: Option<bool>,
+    fallback: Option<bool>,
     #[serde(default)]
     apple: AppleKey,
     #[serde(default)]
@@ -727,6 +730,7 @@ fn shape(source: &Source, file: &KindFile) -> Result<Shape, Error> {
         ("pool", file.pool.is_some()),
         ("asleep", file.asleep.is_some()),
         ("first_frame", file.first_frame.is_some()),
+        ("fallback", file.fallback.is_some()),
     ];
     if file.object {
         return match view_keys.iter().find(|(_, given)| *given) {
@@ -757,6 +761,7 @@ fn shape(source: &Source, file: &KindFile) -> Result<Shape, Error> {
         intrinsic: file.intrinsic.unwrap_or(false),
         keep,
         first_frame: file.first_frame.unwrap_or(false),
+        fallback: file.fallback.unwrap_or(false),
     }))
 }
 

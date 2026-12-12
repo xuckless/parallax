@@ -27,7 +27,9 @@ pub use group::InlayGroup;
 pub use host::{Emitter, Peers, RustInlay};
 pub use icon::{icon_path, path_icon};
 pub use inlay::{Inlay, InlayRef};
-pub use kind::{Axes, Emit, Input, Keep, Kind, KindSpec, Layer, RustFactory};
+pub use kind::{
+    Axes, Emit, Input, Keep, Kind, KindSpec, Layer, ObjectKind, RustFactory, ViewKind, ViewSpec,
+};
 pub use life::Sight;
 pub use object::Object;
 pub use wire::Id;
@@ -40,8 +42,6 @@ pub enum Error {
     Unsupported(&'static str),
     #[error("the OS could not make a `{0}`: {1}")]
     Create(&'static str, String),
-    #[error("`{0}` is an object, not a view")]
-    NoView(&'static str),
     #[error("the window cannot show the view: {0}")]
     Attach(String),
     #[error("the `{0}` inlay has no view now")]

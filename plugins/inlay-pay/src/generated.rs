@@ -216,16 +216,6 @@ impl inlay::Kind for PayButton {
         apple: Some(c"PLXMake_pay_button"),
         android: Some("io.github.xuckless.parallax.pay.PayButtonInlay"),
         rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: false,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -281,16 +271,23 @@ impl inlay::Kind for PayButton {
             }
         }
     }
+}
 
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        crate::fallback::pay_button(self, label, emit, window, cx)
-    }
+impl inlay::ViewKind for PayButton {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: false,
+                vertical: false,
+            },
+        },
+        layer: inlay::Layer::Under,
+        intrinsic: true,
+        keep: inlay::Keep::Pool { warm: 1 },
+        first_frame: false,
+        holds_objects: false,
+    };
 }
 
 /// [`PayButton`]'s events, by name.

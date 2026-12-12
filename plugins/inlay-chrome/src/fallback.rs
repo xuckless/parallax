@@ -1,6 +1,6 @@
 //! The chrome drawn by Parallax's own widgets, where the target has no OS view for it (docs/inlay.md): the tab bar
 //! and toolbar of the widgets, a floating action button. One function per kind, called from the generated
-//! `Kind::fallback`. The widgets are controlled: an event is the person's request, which the app may refuse.
+//! `ViewKind::fallback`. The widgets are controlled: an event is the person's request, which the app may refuse.
 //!
 //! Ids: a fallback has no id. It is laid out inside its inlay's element, so every id below sits in that element's
 //! path and two inlays never collide. To add a kind: a file here, its `mod` and `use` lines.

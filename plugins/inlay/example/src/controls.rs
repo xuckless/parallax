@@ -9,7 +9,7 @@ use parallax::gpui::{
 };
 use parallax::widgets;
 use parallax::widgets::jiff::{Timestamp, tz::TimeZone};
-use parallax_inlay::{Inlay, Kind};
+use parallax_inlay::{Inlay, ViewKind};
 use parallax_inlay_controls as c;
 
 use crate::Demo;
@@ -54,7 +54,7 @@ fn local(seconds: f64) -> String {
 }
 
 /// An OS view of `props`, or its Parallax fallback when `forced`. `on` hears the kind's events either way.
-fn show<K: Kind>(
+fn show<K: ViewKind>(
     id: &'static str,
     props: K,
     forced: bool,

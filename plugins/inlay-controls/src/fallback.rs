@@ -1,5 +1,5 @@
 //! The controls drawn by Parallax's own widgets, where the target has no OS view for them (docs/inlay.md). One
-//! function per kind, called from the generated `Kind::fallback`. The widgets are controlled: each frame they show
+//! function per kind, called from the generated `ViewKind::fallback`. The widgets are controlled: each frame they show
 //! the props' value, and an event is the person's request, which the app may refuse.
 //!
 //! Ids: a fallback has no id. It is laid out inside its inlay's element, so every id (and keyed state) below sits in

@@ -4,6 +4,7 @@ new = ["color"]
 input = "os"
 intrinsic = true
 pool = 1
+fallback = true
 apple = true
 android = true
 [props]

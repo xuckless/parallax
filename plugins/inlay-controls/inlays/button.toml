@@ -4,6 +4,7 @@ new = ["title"]
 input = "os"
 intrinsic = true
 pool = 6
+fallback = true
 apple = true
 android = true
 [props]

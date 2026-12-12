@@ -16,7 +16,7 @@ pub type Emit<E> = Rc<dyn Fn(E, &mut Window, &mut App)>;
 /// Makes a kind implemented in Rust (Windows, Linux, the web).
 pub type RustFactory = fn(Emitter, &mut Window, &mut App) -> Result<Rc<dyn RustInlay>, Error>;
 
-/// A kind's props, with its wire codec.
+/// A kind's props, with its wire codec: what a view ([`ViewKind`]) and an object ([`ObjectKind`]) share.
 pub trait Kind: Clone + PartialEq + 'static {
     type Event: 'static;
     type Command: 'static;
@@ -33,18 +33,29 @@ pub trait Kind: Clone + PartialEq + 'static {
     fn absorb(&mut self, event: &Self::Event) -> bool;
     /// The command's arguments into `out`; returns its index.
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16;
+}
+
+/// A kind with an OS view, which an [`Inlay`](crate::Inlay) shows.
+pub trait ViewKind: Kind {
+    const VIEW: ViewSpec;
+
     /// The kind drawn by Parallax, where the target has no OS view for it; `None` leaves the inlay its poster. `label`
     /// is the inlay's own, for assistive technology.
     fn fallback(
         &self,
-        label: Option<&SharedString>,
-        emit: Emit<Self::Event>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<AnyElement>;
+        _label: Option<&SharedString>,
+        _emit: Emit<Self::Event>,
+        _: &mut Window,
+        _: &mut App,
+    ) -> Option<AnyElement> {
+        None
+    }
 }
 
-/// A kind's constant facts, as its spec states them.
+/// A kind of OS state without a view, which an [`Object`](crate::Object) holds.
+pub trait ObjectKind: Kind {}
+
+/// A kind's name and where it is implemented, as its spec states them.
 #[derive(Clone, Copy, Debug)]
 pub struct KindSpec {
     /// Unique among an app's kinds.
@@ -56,6 +67,12 @@ pub struct KindSpec {
     pub android: Option<&'static str>,
     /// The Rust implementation, on a target that has one.
     pub rust: Option<RustFactory>,
+}
+
+/// What a kind's view is like, as its spec states it.
+#[derive(Clone, Copy, Debug)]
+pub struct ViewSpec {
+    pub kind: KindSpec,
     pub input: Input,
     pub layer: Layer,
     /// Its size comes from the OS view, measured once per props and constraint.
@@ -63,6 +80,8 @@ pub struct KindSpec {
     pub keep: Keep,
     /// The view says when it has drawn; until then the inlay shows its poster.
     pub first_frame: bool,
+    /// A prop is an object's handle, so a view given back must not go on holding its props.
+    pub holds_objects: bool,
 }
 
 /// Who gets the touches inside an inlay's shape.

@@ -207,11 +207,6 @@ impl inlay::Kind for WebSession {
             target_family = "wasm" => { Some(crate::web::web_session) }
             _ => { None }
         },
-        input: inlay::Input::App,
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Pool { warm: 0 },
-        first_frame: false,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -295,17 +290,9 @@ impl inlay::Kind for WebSession {
             }
         }
     }
-
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        None
-    }
 }
+
+impl inlay::ObjectKind for WebSession {}
 
 /// The props [`WebSession`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
 #[derive(Clone)]
@@ -504,16 +491,6 @@ impl inlay::Kind for WebView {
             target_family = "wasm" => { Some(crate::web::web_view) }
             _ => { None }
         },
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: true,
-                vertical: true,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Asleep { live: 4 },
-        first_frame: true,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -547,16 +524,23 @@ impl inlay::Kind for WebView {
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
 
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        crate::fallback::web_view(self, label, emit, window, cx)
-    }
+impl inlay::ViewKind for WebView {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: true,
+                vertical: true,
+            },
+        },
+        layer: inlay::Layer::Under,
+        intrinsic: false,
+        keep: inlay::Keep::Asleep { live: 4 },
+        first_frame: true,
+        holds_objects: true,
+    };
 }
 
 /// The props [`WebView`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.

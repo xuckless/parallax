@@ -157,11 +157,6 @@ impl inlay::Kind for Camera {
             target_family = "wasm" => { Some(crate::web::camera) }
             _ => { None }
         },
-        input: inlay::Input::App,
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Pool { warm: 0 },
-        first_frame: false,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -212,17 +207,9 @@ impl inlay::Kind for Camera {
             CameraCommand::Capture => 0,
         }
     }
-
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        None
-    }
 }
+
+impl inlay::ObjectKind for Camera {}
 
 /// The props [`Camera`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
 #[derive(Clone)]
@@ -352,11 +339,6 @@ impl inlay::Kind for CameraPreview {
             target_family = "wasm" => { Some(crate::web::camera_preview) }
             _ => { None }
         },
-        input: inlay::Input::App,
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Asleep { live: 1 },
-        first_frame: true,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -382,16 +364,18 @@ impl inlay::Kind for CameraPreview {
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
 
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        crate::fallback::camera_preview(self, label, emit, window, cx)
-    }
+impl inlay::ViewKind for CameraPreview {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::App,
+        layer: inlay::Layer::Under,
+        intrinsic: false,
+        keep: inlay::Keep::Asleep { live: 1 },
+        first_frame: true,
+        holds_objects: true,
+    };
 }
 
 /// The props [`CameraPreview`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.

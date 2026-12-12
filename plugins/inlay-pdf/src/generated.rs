@@ -73,16 +73,6 @@ impl inlay::Kind for PdfView {
             target_family = "wasm" => { Some(crate::web::pdf_view) }
             _ => { None }
         },
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: true,
-                vertical: true,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Asleep { live: 2 },
-        first_frame: true,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -129,16 +119,23 @@ impl inlay::Kind for PdfView {
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
 
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        crate::fallback::pdf_view(self, label, emit, window, cx)
-    }
+impl inlay::ViewKind for PdfView {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: true,
+                vertical: true,
+            },
+        },
+        layer: inlay::Layer::Under,
+        intrinsic: false,
+        keep: inlay::Keep::Asleep { live: 2 },
+        first_frame: true,
+        holds_objects: false,
+    };
 }
 
 /// [`PdfView`]'s events, by name.

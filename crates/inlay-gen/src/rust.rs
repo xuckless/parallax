@@ -3,7 +3,7 @@
 
 use crate::names::{member, upper_camel};
 use crate::spec::{
-    Axis, Enum, Event, Field, Host, Input, Keep, Kind, Layer, Model, Record, RustTarget, Shape,
+    Axis, Enum, Event, Field, Host, Input, Kind, Model, Record, RustTarget, Shape, View,
 };
 use crate::template::{fill, lines};
 use crate::types::{Language, Type, doc, variant};
@@ -226,18 +226,10 @@ fn kind(model: &Model, kind: &Kind, android_package: Option<&str>) -> String {
             pattern(&name, "Command", command)
         )
     });
-    let fallback = match &kind.shape {
-        Shape::Object => "None".to_owned(),
-        Shape::View(_) => format!(
-            "crate::fallback::{}(self, label, emit, window, cx)",
-            member(RUST, &kind.name)
-        ),
-    };
-    let on = match &kind.shape {
+    let shape = match &kind.shape {
         // An app listens to an object through `Object::on_event`.
-        Shape::Object => String::new(),
-        Shape::View(_) if kind.events.is_empty() => String::new(),
-        Shape::View(_) => inlay_ext(model, kind, &name),
+        Shape::Object => format!("impl inlay::ObjectKind for {name} {{}}"),
+        Shape::View(view) => self::view(model, kind, view, &name),
     };
     fill(
         KIND,
@@ -256,8 +248,7 @@ fn kind(model: &Model, kind: &Kind, android_package: Option<&str>) -> String {
             ("event_takes", &lines(events)),
             ("absorbs", &lines(absorbs)),
             ("command_puts", &lines(commands)),
-            ("fallback", &fallback),
-            ("on", &on),
+            ("shape", &shape),
             ("rust", &rust_side(model, kind, &name)),
         ],
     )
@@ -342,22 +333,76 @@ impl inlay::Kind for {name} {
             {command_puts}
         }
     }
-
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        {fallback}
-    }
 }
 
-{on}
+{shape}
 
 {rust}
 "#;
+
+/// What only a kind with a view has: its facts, its fallback, and its events by name.
+fn view(model: &Model, kind: &Kind, view: &View, name: &str) -> String {
+    let input = match &view.input {
+        Input::App => "inlay::Input::App".to_owned(),
+        Input::Os { claims } => format!(
+            "inlay::Input::Os {{ claims: inlay::Axes {{ horizontal: {}, vertical: {} }} }}",
+            claims.contains(&Axis::Horizontal),
+            claims.contains(&Axis::Vertical)
+        ),
+    };
+    let holds_objects = kind
+        .props
+        .iter()
+        .any(|prop| matches!(prop.ty, Type::Object(_)));
+    let fallback = match view.fallback {
+        true => fill(FALLBACK, &[("function", &member(RUST, &kind.name))]),
+        false => String::new(),
+    };
+    let on = match kind.events.is_empty() {
+        true => String::new(),
+        false => inlay_ext(model, kind, name),
+    };
+    fill(
+        VIEW,
+        &[
+            ("name", name),
+            ("input", &input),
+            ("layer", &format!("{:?}", view.layer)),
+            ("intrinsic", &view.intrinsic.to_string()),
+            ("keep", &format!("{:?}", view.keep)),
+            ("first_frame", &view.first_frame.to_string()),
+            ("holds_objects", &holds_objects.to_string()),
+            ("fallback", &fallback),
+            ("on", &on),
+        ],
+    )
+}
+
+const VIEW: &str = r#"impl inlay::ViewKind for {name} {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: {input},
+        layer: inlay::Layer::{layer},
+        intrinsic: {intrinsic},
+        keep: inlay::Keep::{keep},
+        first_frame: {first_frame},
+        holds_objects: {holds_objects},
+    };
+
+    {fallback}
+}
+
+{on}"#;
+
+const FALLBACK: &str = r#"fn fallback(
+    &self,
+    label: Option<&gpui::SharedString>,
+    emit: inlay::Emit<Self::Event>,
+    window: &mut gpui::Window,
+    cx: &mut gpui::App,
+) -> Option<gpui::AnyElement> {
+    crate::fallback::{function}(self, label, emit, window, cx)
+}"#;
 
 /// What a kind written in Rust reads and tells, as a generated base class does it in Swift and Kotlin.
 fn rust_side(model: &Model, kind: &Kind, name: &str) -> String {
@@ -504,31 +549,6 @@ fn variants(events: &[Event]) -> String {
 }
 
 fn spec(kind: &Kind, name: &str, android_package: Option<&str>) -> String {
-    let (input, layer, intrinsic, keep, first_frame) = match &kind.shape {
-        // No view: the engine reads only an object's names.
-        Shape::Object => (
-            Input::App,
-            Layer::Under,
-            false,
-            Keep::Pool { warm: 0 },
-            false,
-        ),
-        Shape::View(view) => (
-            view.input.clone(),
-            view.layer,
-            view.intrinsic,
-            view.keep,
-            view.first_frame,
-        ),
-    };
-    let input = match input {
-        Input::App => "inlay::Input::App".to_owned(),
-        Input::Os { claims } => format!(
-            "inlay::Input::Os {{ claims: inlay::Axes {{ horizontal: {}, vertical: {} }} }}",
-            claims.contains(&Axis::Horizontal),
-            claims.contains(&Axis::Vertical)
-        ),
-    };
     let apple = kind
         .apple
         .map(|_: Host| format!("Some(c\"PLXMake_{}\")", kind.name));
@@ -544,11 +564,6 @@ fn spec(kind: &Kind, name: &str, android_package: Option<&str>) -> String {
             ("apple", &apple.unwrap_or_else(|| "None".to_owned())),
             ("android", &android.unwrap_or_else(|| "None".to_owned())),
             ("rust", &factories(kind)),
-            ("input", &input),
-            ("layer", &format!("{layer:?}")),
-            ("intrinsic", &intrinsic.to_string()),
-            ("keep", &format!("{keep:?}")),
-            ("first_frame", &first_frame.to_string()),
         ],
     )
 }
@@ -558,11 +573,6 @@ const SPEC: &str = r#"inlay::KindSpec {
     apple: {apple},
     android: {android},
     rust: {rust},
-    input: {input},
-    layer: inlay::Layer::{layer},
-    intrinsic: {intrinsic},
-    keep: inlay::Keep::{keep},
-    first_frame: {first_frame},
 }"#;
 
 fn factories(kind: &Kind) -> String {

@@ -17,7 +17,7 @@ use parallax::widgets::{ActiveTheme as _, Root, Theme};
 use crate::Error;
 use crate::engine::{Engine, Evict, Measured, OsView};
 use crate::group::Stand;
-use crate::kind::{Emit, Keep, Kind, KindSpec, Layer};
+use crate::kind::{Emit, Keep, Layer, ViewKind, ViewSpec};
 use crate::life::{Action, Event, Phase, Sight, step};
 use crate::paint;
 use crate::value::{Reader, Value};
@@ -28,7 +28,7 @@ type Hatch = Rc<dyn Fn(NonNull<c_void>, &mut Window, &mut App)>;
 
 /// An OS view of kind `K`, laid out, clipped and covered like any element. Where the target has none, the kind's
 /// Parallax fallback stands in, with the same events.
-pub struct Inlay<K: Kind> {
+pub struct Inlay<K: ViewKind> {
     id: ElementId,
     props: K,
     style: StyleRefinement,
@@ -58,7 +58,7 @@ impl<K> Clone for InlayRef<K> {
     }
 }
 
-impl<K: Kind> InlayRef<K> {
+impl<K: ViewKind> InlayRef<K> {
     /// # Errors
     /// [`Error::NotLive`] while the inlay has no view (out of sight, or a fallback).
     pub fn send(&self, command: K::Command, cx: &mut App) -> Result<(), Error> {
@@ -73,19 +73,19 @@ impl<K: Kind> InlayRef<K> {
 }
 
 /// A kind's spec with the address the engine keeps.
-trait Spec: Kind {
-    const STATIC: &'static KindSpec;
+trait Spec: ViewKind {
+    const STATIC: &'static ViewSpec;
 }
 
-impl<K: Kind> Spec for K {
-    const STATIC: &'static KindSpec = &K::SPEC;
+impl<K: ViewKind> Spec for K {
+    const STATIC: &'static ViewSpec = &K::VIEW;
 }
 
 /// An inlay's state between frames: where it is in its life, and its view while it has one. Dropped with the
 /// element (a row scrolled out of a virtual list, a page left), which gives the view back.
 struct Lease {
     engine: Rc<Engine>,
-    spec: &'static KindSpec,
+    spec: &'static ViewSpec,
     window: WindowId,
     phase: Cell<Phase>,
     view: RefCell<Option<OsView>>,
@@ -98,7 +98,7 @@ struct Lease {
 }
 
 impl Lease {
-    fn new(engine: Rc<Engine>, spec: &'static KindSpec, window: WindowId) -> Self {
+    fn new(engine: Rc<Engine>, spec: &'static ViewSpec, window: WindowId) -> Self {
         Self {
             engine,
             spec,
@@ -172,7 +172,7 @@ impl Evict for Lease {
     }
 }
 
-impl<K: Kind> Inlay<K> {
+impl<K: ViewKind> Inlay<K> {
     pub fn new(id: impl Into<ElementId>, props: K) -> Self {
         Self {
             id: id.into(),
@@ -180,7 +180,7 @@ impl<K: Kind> Inlay<K> {
             style: StyleRefinement::default(),
             corners: Corners::default(),
             corner_shape: CornerShape::default(),
-            layer: K::SPEC.layer,
+            layer: K::VIEW.layer,
             background: None,
             label: None,
             poster: None,
@@ -339,7 +339,7 @@ impl<K: Kind> Inlay<K> {
                 if let Some((open, raw)) = self.hatch.as_ref().zip(lease.engine.host.raw(id)) {
                     open(raw, window, cx);
                 }
-                if !K::SPEC.first_frame {
+                if !K::VIEW.first_frame {
                     lease.on(Event::Drawn);
                 }
             }
@@ -403,7 +403,7 @@ impl<K: Kind> Inlay<K> {
     }
 }
 
-impl<K: Kind> Styled for Inlay<K> {
+impl<K: ViewKind> Styled for Inlay<K> {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.style
     }
@@ -417,7 +417,7 @@ pub enum Shown {
     Os(Rc<RefCell<Option<Measured>>>),
 }
 
-impl<K: Kind> Element for Inlay<K> {
+impl<K: ViewKind> Element for Inlay<K> {
     type RequestLayoutState = Shown;
     /// What is painted in the element's place: the view and its poster.
     type PrepaintState = Option<AnyElement>;
@@ -457,7 +457,7 @@ impl<K: Kind> Element for Inlay<K> {
         let mut style = Style::default();
         style.refine(&self.style);
         let measured = Rc::new(RefCell::new(None));
-        let layout = if K::SPEC.intrinsic {
+        let layout = if K::VIEW.intrinsic {
             let props = self.props.clone();
             let key = measured.clone();
             window.request_measured_layout(style, move |known, available, window, cx| {
@@ -516,7 +516,7 @@ impl<K: Kind> Element for Inlay<K> {
         });
         // sight × keep → the event its life hears: a kept view out of sight only sleeps (its sight op says so), and is
         // made ahead only where it wouldn't be the one the cap takes again.
-        let event = match (sight, K::SPEC.keep) {
+        let event = match (sight, K::VIEW.keep) {
             (Sight::Visible, _) | (Sight::Near, Keep::Pool { .. }) => Some(Event::Near),
             (Sight::Near, Keep::Asleep { .. }) => lease
                 .engine
@@ -533,7 +533,7 @@ impl<K: Kind> Element for Inlay<K> {
         self.sync(&lease, sight, window, cx);
 
         // Kept kinds (a page, a map) take focus and text, which a moved container may not give them: they go alone.
-        let group = match K::SPEC.keep {
+        let group = match K::VIEW.keep {
             Keep::Pool { .. } => lease.engine.groups.borrow().last().cloned(),
             Keep::Asleep { .. } => None,
         };
@@ -550,7 +550,7 @@ impl<K: Kind> Element for Inlay<K> {
                     Layer::Over if Root::overlay_shown(window, cx) => Layer::Under,
                     layer => layer,
                 },
-                input: K::SPEC.input,
+                input: K::VIEW.input,
             };
             paint::element(&view.view, shape, lease.engine.inlay(view.id))
         });
@@ -584,7 +584,7 @@ impl<K: Kind> Element for Inlay<K> {
     ) {
         match (shown, content) {
             (Shown::Fallback(fallback), _) => fallback.paint(window, cx),
-            (Shown::Os(_), Some(content)) => match K::SPEC.keep {
+            (Shown::Os(_), Some(content)) => match K::VIEW.keep {
                 Keep::Pool { .. } => content.paint(window, cx),
                 Keep::Asleep { .. } => {
                     window.with_native_view_group(None, |window| content.paint(window, cx))

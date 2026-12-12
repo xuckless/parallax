@@ -15,7 +15,7 @@ use parallax::widgets::Appearance;
 use crate::Error;
 use crate::group::Group;
 use crate::host::{Constraint, Host, Message, RustInlay};
-use crate::kind::{Keep, Kind, KindSpec};
+use crate::kind::{Keep, ViewKind, ViewSpec};
 use crate::life::Sight;
 use crate::wire::{Batch, Id, Sent, event};
 
@@ -214,11 +214,11 @@ impl Engine {
     /// A view for `spec` and the generation it now has: the pool's, or a new one.
     pub fn lend(
         self: &Rc<Self>,
-        spec: &'static KindSpec,
+        spec: &'static ViewSpec,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<OsView, Error> {
-        let key = (window.window_handle().window_id(), spec.name);
+        let key = (window.window_handle().window_id(), spec.kind.name);
         let pooled = self.pools.borrow_mut().get_mut(&key).and_then(Vec::pop);
         match pooled {
             Some(view) => Ok(view),
@@ -228,15 +228,15 @@ impl Engine {
 
     fn make(
         &self,
-        spec: &'static KindSpec,
+        spec: &'static ViewSpec,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<OsView, Error> {
         let id = self.next_id();
         let pointer = self
             .host
-            .create(spec, id, 0, window, cx)?
-            .ok_or(Error::NoView(spec.name))?;
+            .create(&spec.kind, id, 0, window, cx)?
+            .ok_or_else(|| Error::Create(spec.kind.name, "it has no view".into()))?;
         // SAFETY: the host just made the view, parentless and of the target's kind, and keeps it until this id's
         // destroy op, which is sent after the handle is dropped.
         let attached = unsafe { NativeView::new(pointer, window, cx) };
@@ -294,18 +294,21 @@ impl Engine {
     }
 
     /// An inlay gives its view back: to the pool, or (kept kinds, whose state is theirs alone) to be destroyed.
-    pub fn take_back(&self, spec: &KindSpec, window: WindowId, mut view: OsView) {
+    pub fn take_back(&self, spec: &ViewSpec, window: WindowId, mut view: OsView) {
         match spec.keep {
             Keep::Pool { .. } => {
                 // The route stays for its generation, its holder does not.
                 self.rehear(view.id, Rc::new(|_, _, _| {}));
                 view.sight = Sight::Far;
                 self.batch.borrow_mut().sight(view.id, Sight::Far);
-                // They may hold the last handle of an object (a player), which must not live on in a pool.
-                drop(view.shows.take());
+                // What the next inlay is compared with, unless it may hold the last handle of an object (a player), which
+                // must not live on in a pool.
+                if spec.holds_objects {
+                    drop(view.shows.take());
+                }
                 self.pools
                     .borrow_mut()
-                    .entry((window, spec.name))
+                    .entry((window, spec.kind.name))
                     .or_default()
                     .push(view);
             }
@@ -347,13 +350,13 @@ impl Engine {
     }
 
     /// Makes `spec`'s pool up to its `warm` views, one per [`WARM_EVERY`], starting after this frame.
-    pub fn warm(self: &Rc<Self>, spec: &'static KindSpec, window: &mut Window, cx: &mut App) {
+    pub fn warm(self: &Rc<Self>, spec: &'static ViewSpec, window: &mut Window, cx: &mut App) {
         let Keep::Pool { warm } = spec.keep else {
             return;
         };
-        let key = (window.window_handle().window_id(), spec.name);
+        let key = (window.window_handle().window_id(), spec.kind.name);
         // Present from the first call on, so each kind warms once per window.
-        if warm == 0 || self.pools.borrow().contains_key(&key) || !self.host.supports(spec) {
+        if warm == 0 || self.pools.borrow().contains_key(&key) || !self.host.supports(&spec.kind) {
             return;
         }
         self.pools.borrow_mut().insert(key, Vec::new());
@@ -377,7 +380,7 @@ impl Engine {
     }
 
     /// A kept-alive view was mounted: past the kind's cap, the one out of sight longest goes.
-    pub fn keep(&self, spec: &KindSpec, window: WindowId, lease: Weak<dyn Evict>) {
+    pub fn keep(&self, spec: &ViewSpec, window: WindowId, lease: Weak<dyn Evict>) {
         let Keep::Asleep { live } = spec.keep else {
             return;
         };
@@ -385,7 +388,7 @@ impl Engine {
         // Its own entry from an earlier mount too.
         kept.retain(|kept| kept.lease.strong_count() > 0 && !kept.lease.ptr_eq(&lease));
         kept.push(Kept {
-            kind: spec.name,
+            kind: spec.kind.name,
             window,
             lease,
         });
@@ -403,7 +406,7 @@ impl Engine {
     }
 
     /// Whether one more view of `spec` takes none from another inlay.
-    pub fn has_room(&self, spec: &KindSpec, window: WindowId) -> bool {
+    pub fn has_room(&self, spec: &ViewSpec, window: WindowId) -> bool {
         match spec.keep {
             Keep::Pool { .. } => true,
             Keep::Asleep { live } => self.kept_views(spec, window).len() < live,
@@ -411,18 +414,18 @@ impl Engine {
     }
 
     /// The window's inlays of `spec` that hold a view.
-    fn kept_views(&self, spec: &KindSpec, window: WindowId) -> Vec<Rc<dyn Evict>> {
+    fn kept_views(&self, spec: &ViewSpec, window: WindowId) -> Vec<Rc<dyn Evict>> {
         self.kept
             .borrow()
             .iter()
-            .filter(|kept| kept.kind == spec.name && kept.window == window)
+            .filter(|kept| kept.kind == spec.kind.name && kept.window == window)
             .filter_map(|kept| kept.lease.upgrade())
             .filter(|lease| lease.has_view())
             .collect()
     }
 
     /// The size the OS gives a `K` with these props, measured once per constraint; the key is for [`Self::resized`].
-    pub fn measure<K: Kind>(
+    pub fn measure<K: ViewKind>(
         &self,
         props: &K,
         constraint: Constraint,

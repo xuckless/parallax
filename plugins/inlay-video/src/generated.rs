@@ -291,11 +291,6 @@ impl inlay::Kind for Player {
             target_family = "wasm" => { Some(crate::web::player) }
             _ => { None }
         },
-        input: inlay::Input::App,
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Pool { warm: 0 },
-        first_frame: false,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -385,17 +380,9 @@ impl inlay::Kind for Player {
             }
         }
     }
-
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        None
-    }
 }
+
+impl inlay::ObjectKind for Player {}
 
 /// The props [`Player`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
 #[derive(Clone)]
@@ -598,11 +585,6 @@ impl inlay::Kind for Video {
             target_family = "wasm" => { Some(crate::web::video) }
             _ => { None }
         },
-        input: inlay::Input::App,
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Pool { warm: 2 },
-        first_frame: true,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -645,16 +627,18 @@ impl inlay::Kind for Video {
             VideoCommand::ExitPictureInPicture => 1,
         }
     }
+}
 
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        crate::fallback::video(self, label, emit, window, cx)
-    }
+impl inlay::ViewKind for Video {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::App,
+        layer: inlay::Layer::Under,
+        intrinsic: false,
+        keep: inlay::Keep::Pool { warm: 2 },
+        first_frame: true,
+        holds_objects: true,
+    };
 }
 
 /// [`Video`]'s events, by name.
@@ -794,16 +778,6 @@ impl inlay::Kind for VideoControls {
             target_family = "wasm" => { Some(crate::web::video_controls) }
             _ => { None }
         },
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: true,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: true,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -836,16 +810,23 @@ impl inlay::Kind for VideoControls {
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
 
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        crate::fallback::video_controls(self, label, emit, window, cx)
-    }
+impl inlay::ViewKind for VideoControls {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: true,
+                vertical: false,
+            },
+        },
+        layer: inlay::Layer::Under,
+        intrinsic: false,
+        keep: inlay::Keep::Pool { warm: 1 },
+        first_frame: true,
+        holds_objects: true,
+    };
 }
 
 /// [`VideoControls`]'s events, by name.

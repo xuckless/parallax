@@ -286,16 +286,6 @@ impl inlay::Kind for MapView {
             target_family = "wasm" => { Some(crate::web::map_view) }
             _ => { None }
         },
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: true,
-                vertical: true,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Asleep { live: 2 },
-        first_frame: true,
     };
 
     fn changed(&self, previous: &Self) -> u64 {
@@ -383,16 +373,23 @@ impl inlay::Kind for MapView {
             }
         }
     }
+}
 
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        crate::fallback::map_view(self, label, emit, window, cx)
-    }
+impl inlay::ViewKind for MapView {
+    const VIEW: inlay::ViewSpec = inlay::ViewSpec {
+        kind: <Self as inlay::Kind>::SPEC,
+        input: inlay::Input::Os {
+            claims: inlay::Axes {
+                horizontal: true,
+                vertical: true,
+            },
+        },
+        layer: inlay::Layer::Under,
+        intrinsic: false,
+        keep: inlay::Keep::Asleep { live: 2 },
+        first_frame: true,
+        holds_objects: false,
+    };
 }
 
 /// [`MapView`]'s events, by name.
