@@ -59,10 +59,11 @@ class SwitchInlay(context: Context) : SwitchInlayBase(context) {
 ## What to know
 
 - The view is under GPUI, so its see-through pixels show the window, not the row behind: the corners of a switch, and
-  the room Material leaves around a small control (a touch target is 48 dp). Give the inlay `.background_color(…)`, the
-  colour it sits on: it is the view's own background, so it moves with the view into a scroll group's surface, and a
-  pooled view changes it, or drops it, with its next inlay. A kind whose `view` is itself a `TextureView` (which
-  throws) or a `SurfaceView` (which would be covered) overrides `setBackgroundColor`.
+  the room Material leaves around a small control (a touch target is 48 dp). The theme's `background` fills them, or the
+  inlay's `.background_color(…)` where it sits on another colour. It is the view's own background, so it moves with the
+  view into a scroll group's surface, and a pooled view changes it with its next inlay. A kind whose `view` is itself a
+  `TextureView` (which throws) or a `SurfaceView` (which would be covered) must override `setBackgroundColor`: in an app
+  with a theme every inlay gets one.
 - The `drags_kept_by_view` of a kind's spec are kept from the list around it. A kind that finds out only during the drag
   calls `view.parent.requestDisallowInterceptTouchEvent(true)`, as Android's own scrollers do
   ([who gets a touch](native-view-android.md#using-it)).

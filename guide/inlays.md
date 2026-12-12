@@ -34,7 +34,7 @@ use parallax_inlay_controls::{Switch, SwitchInlayExt as _};
 
 Inlay::new("wifi", Switch::new(self.wifi))          // an id, and what to show
     .accessibility_label("Wi-Fi")                   // what a screen reader says
-    .background_color(cx.theme().colors.background) // the colour it sits on
+    .background_color(cx.theme().colors.background) // the colour it sits on: this is the default
     .on_toggled(cx.listener(|this, on: &bool, _, cx| { this.wifi = *on; cx.notify() }))
 ```
 
@@ -88,8 +88,8 @@ Inlay::new("page", WebView::new(page.clone())).placeholder(loading()).size_full(
 
 ## Good to know
 
-- **Set `.background_color(..)`** to the colour around it. A switch has see-through corners, and without it you would see
-  through to the window.
+- **Set `.background_color(..)`** where the inlay sits on a colour of its own, such as a card. A switch has see-through
+  corners, and they show the theme's background unless you say otherwise.
 - **Your own glass can't blur an inlay behind it**: Parallax doesn't have its pixels. Plain elements on top are fine.
 - **Who gets a finger?** The inlay has taps and the drags it needs (a map both ways, a slider sideways); your page
   scrolls along the others.
