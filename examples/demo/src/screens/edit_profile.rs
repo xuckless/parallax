@@ -53,6 +53,16 @@ fn seconds(day: civil::Date) -> Option<f64> {
     Some(TimeZone::system().to_timestamp(start).ok()?.as_second() as f64)
 }
 
+/// The end of today in the person's time zone: the latest birthday, steady for the whole day.
+fn today_end() -> f64 {
+    let today = TimeZone::system().to_datetime(Timestamp::now()).date();
+    today
+        .tomorrow()
+        .ok()
+        .and_then(seconds)
+        .map_or(0., |next| next - 1.)
+}
+
 /// The day the date picker's value is in.
 fn day(seconds: f64) -> Option<civil::Date> {
     let at = Timestamp::from_second(seconds as i64).ok()?;
@@ -462,7 +472,7 @@ impl Render for EditProfile {
                 palette.ground,
                 DatePicker::new(picked)
                     .min(seconds(civil::date(1920, 1, 1)))
-                    .max(Timestamp::now().as_second() as f64),
+                    .max(today_end()),
             )
             .on_changed(move |picked, _, cx| set_birthday(day(picked), cx))
             .into_any_element(),
