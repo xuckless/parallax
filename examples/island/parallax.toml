@@ -1,4 +1,0 @@
-# cargo parallax reads this on every target (keys: docs/cli.md).
-[app]
-name = "Islands"
-id = "io.github.xuckless.parallax.islands"

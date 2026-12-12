@@ -1,4 +1,4 @@
-//! [`Inlay`]: an OS view as a GPUI element. The element says what it wants and where; life.rs decides what happens,
+//! [`Inlay`]: an OS view as a GPUI element. The element says what it wants and where; visibility_lifecycle.rs decides what happens,
 //! engine.rs does it.
 
 use std::cell::{Cell, RefCell};

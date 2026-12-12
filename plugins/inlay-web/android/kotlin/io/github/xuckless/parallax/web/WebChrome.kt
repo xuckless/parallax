@@ -23,6 +23,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import io.github.xuckless.parallax.ParallaxActivity
+import io.github.xuckless.parallax.ParallaxActivityHost
 
 /** What a page may ask for → the Android permission behind it. A resource without a row is refused. */
 private val RESOURCES: Map<String, String?> = mapOf(
@@ -132,11 +133,10 @@ internal class WebChrome(private val session: WebSessionInlay) : WebChromeClient
             .setOnCancelListener { answer(emptySet()) }
             .show()
         // The session outlives the Activity; its dialogs do not.
-        if (activity is ParallaxActivity) {
-            val gone = ParallaxActivity.OnDestroyListener(dialog::cancel)
-            activity.addOnDestroyListener(gone)
-            dialog.setOnDismissListener { activity.removeOnDestroyListener(gone) }
-        }
+        val host = ParallaxActivityHost.of(activity)
+        val gone = ParallaxActivity.OnDestroyListener(dialog::cancel)
+        host.addOnDestroyListener(gone)
+        dialog.setOnDismissListener { host.removeOnDestroyListener(gone) }
     }
 }
 

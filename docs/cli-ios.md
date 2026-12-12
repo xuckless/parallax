@@ -2,9 +2,9 @@
 
 `cargo parallax run ios [--release] [--simulator <name|udid> | --device [<name|udid>]]` builds the app crate's binary,
 wraps it in a generated Xcode project, installs it and runs it with its log on the terminal.
-`cargo parallax build ios [--release]` stops at the device `.app`; with `--library` it makes a Swift package of the app's
-islands instead ([native-islands-ios.md](native-islands-ios.md)). macOS only (Xcode); elsewhere `WrongHost`.
-Source: [ios.rs](../crates/cli/src/ios.rs), [templates/ios/](../crates/cli/templates/ios/), keys in
+`cargo parallax build ios [--release]` stops at the device `.app`; with `--native-islands-package` it makes a Swift
+package of the app's islands instead ([native-islands-ios.md](native-islands-ios.md)). macOS only (Xcode); elsewhere
+`WrongHost`. Source: [ios.rs](../crates/cli/src/ios.rs), [templates/ios/](../crates/cli/templates/ios/), keys in
 [config.rs](../crates/cli/src/config.rs). Overview and the shared `[app]` keys: [cli.md](cli.md).
 
 ## parallax.toml `[ios]`

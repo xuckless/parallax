@@ -85,7 +85,7 @@ const COMMANDS: [Command; 6] = [
         handler: android::command,
         flags: [
             "[--release] [--device <serial>]",
-            "[--release] [--apk|--aab|--library]",
+            "[--release] [--apk|--aab|--native-islands-package]",
         ],
     },
     Command {
@@ -96,7 +96,7 @@ const COMMANDS: [Command; 6] = [
         handler: ios::command,
         flags: [
             "[--release] [--simulator <name|udid> | --device [<name|udid>]]",
-            "[--release] [--library]",
+            "[--release] [--native-islands-package]",
         ],
     },
     Command {

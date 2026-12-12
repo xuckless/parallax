@@ -7,6 +7,7 @@ package io.github.xuckless.parallax.pay
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.content.res.Configuration
 import android.view.View
 import android.widget.FrameLayout
@@ -27,6 +28,7 @@ import com.google.android.gms.wallet.button.PayButton
 import com.google.android.gms.wallet.callback.OnCompleteListener
 import com.google.android.gms.wallet.callback.PaymentAuthorizationResult
 import io.github.xuckless.parallax.ParallaxActivity
+import io.github.xuckless.parallax.ParallaxActivityHost
 import org.json.JSONException
 
 private val TYPES: Map<PayButtonText, Int> = mapOf(
@@ -72,6 +74,9 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
     private var redraws = true
     private var asks = true
     private var sheet: Sheet = Sheet.Closed
+
+    /** Where the sheet's result comes back: the Activity may be another app's. */
+    private val activityHost by lazy { ParallaxActivityHost.of(context as Activity) }
 
     init {
         // A prototype only measures: it is never attached, so it never asks Google anything.
@@ -164,16 +169,19 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
         } catch (error: JSONException) {
             return sendPaymentFailedEvent("google_pay_gateway_parameters_json is not JSON: ${error.message}")
         }
-        val activity = context as ParallaxActivity
         sheet = Sheet.Open
         paying = this
-        activity.addActivityResultListener(this)
+        activityHost.addActivityResultListener(this)
         client().loadPaymentData(request).addOnCompleteListener { task ->
             if (paying != this) return@addOnCompleteListener
             when (val error = task.exception) {
                 null -> paid(task.result)
                 // The sheet itself, an Activity of Google's.
-                is ResolvableApiException -> error.startResolutionForResult(activity, PAY)
+                is ResolvableApiException -> try {
+                    activityHost.startIntentSenderForResult(error.resolution.intentSender, PAY)
+                } catch (gone: IntentSender.SendIntentException) {
+                    failed(Status(CommonStatusCodes.INTERNAL_ERROR, gone.message))
+                }
                 else -> failed((error as? ApiException)?.status ?: Status(CommonStatusCodes.INTERNAL_ERROR, error.message))
             }
         }
@@ -219,7 +227,7 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
         (sheet as? Sheet.Authorized)?.answer?.answer(false)
         sheet = Sheet.Closed
         paying = null
-        (context as ParallaxActivity).removeActivityResultListener(this)
+        activityHost.removeActivityResultListener(this)
     }
 
     override fun resetForNextInlay() {

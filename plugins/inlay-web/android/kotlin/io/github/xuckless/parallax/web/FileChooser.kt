@@ -20,6 +20,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient.FileChooserParams
 import androidx.core.content.FileProvider
 import io.github.xuckless.parallax.ParallaxActivity
+import io.github.xuckless.parallax.ParallaxActivityHost
 import java.io.File
 import java.io.IOException
 
@@ -43,7 +44,7 @@ class WebFileProvider : FileProvider()
 
 internal class FileChooser {
     /** The chooser that is up. WebView asks for another only once this one's callback has been answered. */
-    private class Open(val activity: ParallaxActivity, val callback: ValueCallback<Array<Uri>>) {
+    private class Open(val host: ParallaxActivityHost, val callback: ValueCallback<Array<Uri>>) {
         val captured = ArrayList<File>()
         var listener: ParallaxActivity.ActivityResultListener? = null
         var gone: ParallaxActivity.OnDestroyListener? = null
@@ -53,14 +54,15 @@ internal class FileChooser {
 
     fun open(activity: Activity?, callback: ValueCallback<Array<Uri>>, params: FileChooserParams) {
         cancel()
-        if (activity !is ParallaxActivity) {
+        if (activity == null) {
             Log.w(TAG, "there is no Activity to show the file chooser")
             return callback.onReceiveValue(null)
         }
-        val open = Open(activity, callback)
+        val host = ParallaxActivityHost.of(activity)
+        val open = Open(host, callback)
         this.open = open
         // The session outlives the Activity; a result for it does not.
-        open.gone = ParallaxActivity.OnDestroyListener { if (this.open === open) cancel() }.also(activity::addOnDestroyListener)
+        open.gone = ParallaxActivity.OnDestroyListener { if (this.open === open) cancel() }.also(host::addOnDestroyListener)
         val captures = Capture.entries.filter { capture -> mimeTypes(params).any { ANY in it || capture.type in it } }
         // Camera intents need no permission, unless the app declares CAMERA in its manifest: then starting them throws a
         // SecurityException until CAMERA is granted.
@@ -82,7 +84,7 @@ internal class FileChooser {
     }
 
     private fun show(open: Open, params: FileChooserParams, captures: List<Capture>) {
-        val cameras = if (cameraOpen(open.activity)) captures.mapNotNull { camera(open, it) } else emptyList()
+        val cameras = if (cameraOpen(open.host.activity)) captures.mapNotNull { camera(open, it) } else emptyList()
         // No camera app: fall back to the file chooser
         if (params.isCaptureEnabled && cameras.isNotEmpty() && start(open, cameras.first())) return
         val files = Intent(Intent.ACTION_GET_CONTENT)
@@ -105,14 +107,14 @@ internal class FileChooser {
             (code == PICKER).also { if (it) close(selected(open, result, data)) }
         }.also {
             open.listener = it
-            open.activity.addActivityResultListener(it)
+            open.host.addActivityResultListener(it)
         }
         return try {
-            open.activity.startActivityForResult(intent, PICKER)
+            open.host.startActivityForResult(intent, PICKER)
             true
         } catch (_: ActivityNotFoundException) {
             Log.w(TAG, "there is no Activity to handle this Intent")
-            open.activity.removeActivityResultListener(listener)
+            open.host.removeActivityResultListener(listener)
             open.listener = null
             false
         }
@@ -121,7 +123,7 @@ internal class FileChooser {
     /** What the camera wrote, or what was picked; null for neither. */
     private fun selected(open: Open, result: Int, data: Intent?): Array<Uri>? {
         if (result != Activity.RESULT_OK) return null
-        open.captured.find { it.length() > 0 }?.let { return arrayOf(uri(open.activity, it)) }
+        open.captured.find { it.length() > 0 }?.let { return arrayOf(uri(open.host.activity, it)) }
         val clip = data?.clipData ?: return FileChooserParams.parseResult(result, data)
         return Array(clip.itemCount) { clip.getItemAt(it).uri }
     }
@@ -129,8 +131,8 @@ internal class FileChooser {
     private fun close(files: Array<Uri>?) {
         val open = this.open ?: return
         this.open = null
-        open.listener?.let(open.activity::removeActivityResultListener)
-        open.gone?.let(open.activity::removeOnDestroyListener)
+        open.listener?.let(open.host::removeActivityResultListener)
+        open.gone?.let(open.host::removeOnDestroyListener)
         open.captured.filter { it.length() == 0L }.forEach(File::delete)
         open.callback.onReceiveValue(files)
     }
@@ -139,9 +141,10 @@ internal class FileChooser {
 
     private fun camera(open: Open, capture: Capture): Intent? =
         try {
-            val file = File.createTempFile(capture.prefix, capture.suffix, open.activity.getExternalFilesDir(null))
+            val activity = open.host.activity
+            val file = File.createTempFile(capture.prefix, capture.suffix, activity.getExternalFilesDir(null))
             open.captured += file
-            Intent(capture.action).putExtra(MediaStore.EXTRA_OUTPUT, uri(open.activity, file))
+            Intent(capture.action).putExtra(MediaStore.EXTRA_OUTPUT, uri(activity, file))
         } catch (error: IOException) {
             Log.e(TAG, "Error occurred while creating the File", error)
             null

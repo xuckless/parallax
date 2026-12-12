@@ -41,14 +41,20 @@ pub use kind::{
     RustConstructor, SendEventToApp,
 };
 pub use object::NativeObject;
-// The lifecycle table, the facade's: the native islands run on it too.
-use parallax::life;
-pub use parallax::life::ScreenProximity;
+pub use parallax::visibility_lifecycle::ScreenProximity;
 // What a kind's generated codec is written with.
 pub use value::WireReader;
 #[doc(hidden)]
 pub use value::{WireValue, same_on_the_wire};
 pub use wire::InlayId;
+
+/// The lifecycle table, the facade's: the native islands run on it too.
+mod life {
+    pub use parallax::visibility_lifecycle::{
+        ScreenProximity, ViewLifecycleAction as Action, ViewLifecycleEvent as Event,
+        ViewLifecyclePhase as Phase, view_lifecycle_transition as step,
+    };
+}
 
 /// What can go wrong making or telling an inlay.
 #[derive(Debug, thiserror::Error)]

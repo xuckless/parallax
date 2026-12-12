@@ -29,7 +29,7 @@ public struct SizeLimits {
   }
 }
 
-/// Where an inlay is against the part of the window that can be seen (parallax::life).
+/// Where an inlay is against the part of the window that can be seen (parallax::visibility_lifecycle).
 public enum ScreenProximity: UInt8 {
   case far = 0
   case near = 1

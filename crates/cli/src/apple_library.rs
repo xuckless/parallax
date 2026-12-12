@@ -1,4 +1,4 @@
-//! `cargo parallax build ios --library`: the app crate's islands for someone else's app, as a Swift
+//! `cargo parallax build ios --native-islands-package`: the app crate's islands for someone else's app, as a Swift
 //! package (docs/native-islands.md). The app's `cdylib`, plugins' native code linked in, becomes a framework per SDK;
 //! `xcodebuild` joins them in an XCFramework, beside parallax's Swift views in source, which the host's own Swift
 //! compiles.
@@ -42,8 +42,8 @@ pub struct Sdk {
     pub archs: Vec<(&'static str, String)>,
 }
 
-/// The framework's name, its binary's and its module's: what ParallaxIsland.swift imports.
-const CORE: &str = "ParallaxCore";
+/// The framework's name, its binary's and its module's: what ParallaxNativeIsland.swift imports.
+const CORE: &str = "ParallaxNativeIslandsRust";
 
 /// Files of the framework, beside its binary and Info.plist. `{{key}}` is filled from `command`'s variables.
 const MODULE_MAP: &str = include_str!("../templates/library/apple/module.modulemap");
@@ -51,8 +51,8 @@ const INFO_PLIST: &str = include_str!("../templates/library/apple/Info.plist");
 const PACKAGE_SWIFT: &str = include_str!("../templates/library/apple/Package.swift");
 
 /// The facade's Swift views and the C header they and the framework share, relative to the `parallax` crate.
-const SWIFT: &str = "apple/ParallaxIsland.swift";
-const HEADER: &str = "apple/parallax_islands.h";
+const SWIFT: &str = "apple/ParallaxNativeIsland.swift";
+const HEADER: &str = "apple/parallax_native_islands.h";
 
 const XCODE_FIX: &str = "Install Xcode from the App Store, open it once, then: sudo xcode-select -s /Applications/Xcode.app";
 
@@ -111,7 +111,7 @@ pub fn command(
         let files = [
             ("Info.plist", render(INFO_PLIST, &vars).into_bytes()),
             ("Modules/module.modulemap", MODULE_MAP.into()),
-            ("Headers/parallax_islands.h", read(&header)?),
+            ("Headers/parallax_native_islands.h", read(&header)?),
         ];
         for (path, bytes) in &files {
             write(&framework.join(path), bytes)?;
@@ -132,7 +132,7 @@ pub fn command(
     template::clear(&package.join("build"))?;
 
     write(
-        &package.join("Sources/ParallaxIslands/ParallaxIsland.swift"),
+        &package.join("Sources/ParallaxNativeIslands/ParallaxNativeIsland.swift"),
         &read(&swift)?,
     )?;
     write(
@@ -141,7 +141,7 @@ pub fn command(
     )?;
     println!("cargo parallax: Swift package in {}", package.display());
     println!(
-        "  In the host app: add it as a local package, then `import ParallaxIslands` (docs/native-islands.md)"
+        "  In the host app: add it as a local package, then `import ParallaxNativeIslands` (docs/native-islands.md)"
     );
     // The host app's own bundle is where these are looked up.
     if config.assets.is_some() {

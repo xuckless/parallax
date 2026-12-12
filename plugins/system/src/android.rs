@@ -163,7 +163,8 @@ mod jni_shell {
         })
     }
 
-    /// The popup menu on a 1×1 anchor at `position` (window coordinates; the anchor's are device pixels).
+    /// The popup menu on a 1×1 anchor at `position` (window coordinates; the anchor's are device pixels of the
+    /// Activity's content, which an island is only a part of).
     pub(crate) fn popup_menu(
         token: Token,
         window: &mut Window,
@@ -171,7 +172,10 @@ mod jni_shell {
         (position, items): (Point<Pixels>, Vec<NativeMenuItem>),
     ) -> Result<(), Error> {
         let scale = window.scale_factor();
-        let (x, y) = (f32::from(position.x) * scale, f32::from(position.y) * scale);
+        let view = parallax::android::gpui_view_position_in_activity_content(window)
+            .map_err(|error| Error::Os(error.to_string()))?;
+        let x = view.x.0 as f32 + f32::from(position.x) * scale;
+        let y = view.y.0 as f32 + f32::from(position.y) * scale;
         let actions = rn_menu_actions(&items, Grouping::SeparatorRows).to_string();
         call(window, |env, class, activity| {
             let actions = env.new_string(actions)?;
