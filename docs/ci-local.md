@@ -10,7 +10,7 @@ cargo test --workspace
 scripts/java-test.sh
 scripts/patch-test.sh
 scripts/android-smoke.sh            # with one emulator or device running
-cargo package -p cargo-parallax
+cargo package -p parallax-inlay-code-generator -p cargo-parallax
 scripts/publish-fork.sh --dry-run
 scripts/publish-fork.sh --published && cargo package -p parallax-web -p parallax-ios -p parallax-android -p parallax-motion -p parallax-platform -p parallax-ext -p parallax-icons -p parallax-widgets -p parallax
 cargo check --workspace --target wasm32-unknown-unknown
