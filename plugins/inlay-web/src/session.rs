@@ -57,13 +57,17 @@ pub fn external(schemes: &[SharedString], url: &str) -> bool {
     })
 }
 
-/// Neither engine has content insets, so the document gets them as padding.
+/// Neither engine has content insets, so the document gets them as padding. None leaves it its own.
 pub fn inset(insets: Edges<f64>) -> String {
-    let padding = [insets.top, insets.right, insets.bottom, insets.left]
-        .map(|side| format!("{side}px"))
-        .join(" ");
+    let padding = match insets == Edges::default() {
+        true => String::new(),
+        false => [insets.top, insets.right, insets.bottom, insets.left]
+            .map(|side| format!("{side}px"))
+            .join(" "),
+    };
+    // A document that has just come may have no element yet.
     format!(
-        "{{ const s = document.documentElement?.style; if (s) {{ s.padding = s.scrollPadding = '{padding}'; }} }}"
+        "{{ const set = () => {{ const s = document.documentElement.style; s.padding = s.scrollPadding = '{padding}'; }}; document.documentElement ? set() : document.addEventListener('DOMContentLoaded', set, {{ once: true }}); }}"
     )
 }
 

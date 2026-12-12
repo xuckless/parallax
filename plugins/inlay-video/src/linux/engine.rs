@@ -63,49 +63,62 @@ pub struct Screen {
 
 /// Where a player's pictures go: from GStreamer's streaming threads to the view, if one shows it.
 #[derive(Default)]
-pub struct Stage(Mutex<Scene>);
+pub struct Stage {
+    /// Held while a picture is copied.
+    scene: Mutex<Scene>,
+    /// The last picture's, as it is to be shown. Apart, so a frame of the app's never waits for a copy. Set only with
+    /// `scene` held.
+    size: Mutex<Option<Size<f64>>>,
+}
 
 #[derive(Default)]
 struct Scene {
     /// The last picture, for a view that comes later.
     picture: Option<Sample>,
-    /// As it is to be shown.
-    size: Option<Size<f64>>,
-    /// The last view to join.
-    screen: Option<Screen>,
+    /// The views that show it. The last one has the picture; the one before gets it back.
+    screens: Vec<Screen>,
 }
 
 impl Stage {
     fn scene(&self) -> MutexGuard<'_, Scene> {
         // Plain values: what a panic left is still whole.
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.scene.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn size(&self) -> Option<Size<f64>> {
-        self.scene().size
+        *self.size.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether it is another.
+    fn resize(&self, size: Option<Size<f64>>) -> bool {
+        let mut known = self.size.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut *known, size) != size
     }
 
     pub fn join(&self, screen: Screen) {
         let mut scene = self.scene();
-        // Under the lock, so no newer picture is shown before this one.
-        if let Some(picture) = &scene.picture {
-            picture.show(&screen.frames);
-        }
-        scene.screen = Some(screen);
+        scene.screens.push(screen);
+        scene.hand_over();
     }
 
     pub fn leave(&self, screen: &Screen) {
         let mut scene = self.scene();
-        scene.screen.take_if(|shown| shown.frames == screen.frames);
+        let had = scene
+            .screens
+            .pop_if(|last| last.frames == screen.frames)
+            .is_some();
+        match had {
+            true => scene.hand_over(),
+            false => scene.screens.retain(|shown| shown.frames != screen.frames),
+        }
     }
 
     /// The size, when it is another.
     fn show(&self, picture: Sample) -> Option<Size<f64>> {
         let size = picture.shown();
         let mut scene = self.scene();
-        let sized = scene.size != size;
-        scene.size = size;
-        if let Some(screen) = &scene.screen {
+        let sized = self.resize(size);
+        if let Some(screen) = scene.screens.last() {
             picture.show(&screen.frames);
             if sized {
                 screen.wake.try_send(Wake::Place).ok();
@@ -118,7 +131,18 @@ impl Stage {
     /// Another source: the view keeps the last picture until the next one.
     fn clear(&self) {
         let mut scene = self.scene();
-        (scene.picture, scene.size) = (None, None);
+        scene.picture = None;
+        self.resize(None);
+    }
+}
+
+impl Scene {
+    /// The last view has the picture from here on. Called under the lock, so no newer picture is shown before this one.
+    fn hand_over(&self) {
+        if let Some((picture, screen)) = self.picture.as_ref().zip(self.screens.last()) {
+            picture.show(&screen.frames);
+            screen.wake.try_send(Wake::Place).ok();
+        }
     }
 }
 
@@ -218,8 +242,10 @@ pub fn run(
             None => return,
             Some(Change::Props(mask, props)) => engine.set(mask, *props),
             Some(Change::Seek(at)) => {
-                // Also refuses what is below 0, and NaN.
-                if let Ok(at) = Duration::try_from_secs_f64(at.max(0.)) {
+                // Below 0 is the start. NaN is nowhere (`max` would make it 0), and neither is what `try_from` refuses.
+                if !at.is_nan()
+                    && let Ok(at) = Duration::try_from_secs_f64(at.max(0.))
+                {
                     engine.seek(at);
                 }
             }
@@ -270,10 +296,16 @@ impl Engine {
         self.emitter.say(say::STATUS, &status);
     }
 
-    fn set(&mut self, mask: u64, props: crate::Player) {
+    fn set(&mut self, mask: u64, mut props: crate::Player) {
+        // It may have stopped by itself since: only the app's word starts it again.
+        if mask & bit::PLAYING == 0 {
+            props.playing = self.props.playing;
+        }
         self.props = props;
         if mask & (bit::SOURCE | bit::HEADERS | bit::DRM) != 0 {
             (self.start, self.turn) = (None, Turn::None);
+            // Stopped first: its threads may still bring a picture.
+            self.pipeline = None;
             self.stage.clear();
             return self.load();
         }
@@ -284,11 +316,13 @@ impl Engine {
             && let Some(at) = self.position()
         {
             self.seek(at);
+            // To and from 0 is a pause.
+            self.go();
         }
         if mask & bit::PLAYING != 0 {
             match self.phase {
                 // Played again after its end: from the start.
-                Phase::Ended if self.props.playing => self.seek(Duration::ZERO),
+                Phase::Ended if self.props.playing => self.seek(self.first()),
                 Phase::Failed if self.props.playing => self.load(),
                 Phase::Idle
                 | Phase::Failed
@@ -422,6 +456,14 @@ impl Engine {
         }
     }
 
+    /// Where playing starts over: at the end when it goes backwards.
+    fn first(&self) -> Duration {
+        match &self.pipeline {
+            Some(pipeline) if self.props.rate < 0. => pipeline.play.duration().unwrap_or_default(),
+            Some(_) | None => Duration::ZERO,
+        }
+    }
+
     /// Goes to `at`, and on at the app's speed.
     fn seek(&mut self, at: Duration) {
         match self.phase {
@@ -448,7 +490,7 @@ impl Engine {
     fn heard(&mut self, message: Message) {
         match message {
             Message::Failed(why) => self.fail(&why),
-            Message::Ended if self.props.looped => self.seek(Duration::ZERO),
+            Message::Ended if self.props.looped => self.seek(self.first()),
             Message::Ended => {
                 self.enter(Phase::Ended);
                 self.tell_time();
@@ -493,7 +535,7 @@ impl Engine {
         match self.start.take() {
             Some(at) => self.seek(at),
             // Its speed is a seek's.
-            None if self.props.rate != 1. => self.seek(Duration::ZERO),
+            None if self.props.rate != 1. => self.seek(self.first()),
             None => {}
         }
         self.tell_time();

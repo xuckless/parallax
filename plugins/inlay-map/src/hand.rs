@@ -11,7 +11,7 @@ use parallax::gpui::{
 use crate::MapView;
 use crate::map::{Hold, Key, Order};
 
-/// What an event asks of the map, if anything. The wheel and the pinches its props forbid are the page's around it.
+/// What an event asks of the map, if anything. The wheel, pinches and keys its props forbid are the page's around it.
 pub fn order(input: &PlatformInput, props: &MapView) -> Option<Order> {
     let at = |at: Point<Pixels>| [at.x, at.y].map(|length| f64::from(f32::from(length)));
     Some(match input {
@@ -54,7 +54,16 @@ pub fn order(input: &PlatformInput, props: &MapView) -> Option<Order> {
         PlatformInput::Pinch(event) => {
             Order::Closer(1. + f64::from(event.delta), at(event.position), false)
         }
-        PlatformInput::KeyDown(event) => Order::Key(key(&event.keystroke)?),
+        PlatformInput::KeyDown(event) => {
+            let key = key(&event.keystroke)?;
+            let may = match key {
+                Key::Pan(_) => props.scroll,
+                Key::Closer(_) => props.zoom,
+                Key::Turn(_) => props.rotate,
+                Key::Tilt(_) => props.pitch,
+            };
+            may.then_some(Order::Key(key))?
+        }
         _ => return None,
     })
 }

@@ -375,12 +375,15 @@ impl RustInlay for View {
         self.shown.sight(sight);
         // A hidden page stops painting and its timers slow down.
         self.look(|look| look.visible = sight == Sight::Visible);
+        // Out of sight, the view before this one has the page; back, this one takes it again.
+        self.ask(match sight {
+            Sight::Far => Ask::Leave(self.screen.clone()),
+            Sight::Near | Sight::Visible => Ask::Show(self.screen.clone(), self.look.get()),
+        });
     }
 
     fn renew(&self) {
         self.shown.renew();
-        // The next inlay may show the same session, whose props it then doesn't hear.
-        self.ask(Ask::Show(self.screen.clone(), self.look.get()));
     }
 
     fn resize(&self, size: Size<Pixels>, scale: f32) {
