@@ -87,6 +87,9 @@ impl<F: ?Sized> Default for Slot<F> {
     }
 }
 
+/// Says which native view has a wheel's scroll, if one has.
+type HavingScroll = dyn FnMut(&WheelScrollStep) -> Option<NativeViewId>;
+
 /// GPUI's callbacks for one window.
 #[derive(Default)]
 pub(crate) struct Callbacks {
@@ -101,7 +104,7 @@ pub(crate) struct Callbacks {
     /// GPUI's hit test for a native view at a point: which view a touch down there forwards to.
     pub(crate) hit_test_native_view: Slot<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>,
     /// Which native view has a wheel's scroll.
-    pub(crate) native_view_having_scroll: Slot<dyn FnMut(&WheelScrollStep) -> Option<NativeViewId>>,
+    pub(crate) native_view_having_scroll: Slot<HavingScroll>,
     /// Android focus moved into a native view: GPUI focuses its handle.
     pub(crate) native_view_focused: Slot<dyn FnMut(NativeViewId)>,
     /// The Activity's light/dark setting changed ([`ActivityWindow::follow_appearance`]).

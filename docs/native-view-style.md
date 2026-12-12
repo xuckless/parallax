@@ -39,7 +39,7 @@ The first step that moves decides for the whole scroll, momentum included (`gpui
 reaches its edge keeps the scroll it has, and the page gets the next one. Whether the view can scroll is:
 
 - `NativeView::set_can_scroll_towards(|towards| …)`, the app's answer, if set; inlays set it from
-  `RustInlay::can_scroll_towards`;
+  `InlayImplementedInRust::can_scroll_towards`;
 - else the platform's: the `NSScrollView`s or `UIScrollView`s under the pointer (patch
   [0198](../patches/0198-apple-native-view-scroll.patch)), or an Objective-C `- (BOOL)gpuiCanScrollTowards:(NSInteger)`
   (0 top, 1 bottom, 2 left, 3 right) on a view that scrolls another way; Android's `canScrollVertically` and
