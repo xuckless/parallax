@@ -19,7 +19,9 @@ What was measured: [native-view-gate.md](native-view-gate.md).
    sets both at attach): the crop is in buffer pixels.
 4. `Committed::NotShown`: the view isn't painted (not yet, or hidden), nothing was attached and the buffer is free;
    commit again once `view.bounds(window)` is `Some`.
-5. Your thread uses GPUI's connection: stop and join it before GPUI disconnects, in `cx.on_app_quit` or when the view's
+5. `display_handle()` lends the connection for the window's life. Code that may outlive the window (a tablet library
+   with its own event queue) keeps a `window.owned_display_handle()`: the connection closes with its last clone.
+6. Your thread uses GPUI's connection: stop and join it before GPUI disconnects, in `cx.on_app_quit` or when the view's
    window closes (dropping whatever owns the thread with the window's root view does both). The example's `Page` joins
    its thread on drop.
 

@@ -1,0 +1,255 @@
+gpui: `Window::owned_display_handle`: the display connection, kept open by whoever holds the handle.
+
+What: `OwnedDisplayHandle` (clonable, `HasDisplayHandle`), `PlatformWindow::owned_display_handle`. Wayland's holds the
+`wl_display` backend, X11's the XCB connection; a platform whose display handle points to nothing gets the default.
+
+Why: `HasDisplayHandle` lends the handle for the window's life only. A library with its own event queue on the
+connection (a tablet's) is often dropped after the window, and then used a closed `wl_display` (reported by a Parallax
+app, Nohac/rasterra; written anew, the shape is winit's `OwnedDisplayHandle`).
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index a3d53d0..dd6624b 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -2,6 +2,7 @@ mod app_menu;
+ mod deprecated;
+ mod keyboard;
+ mod keystroke;
++mod owned_display;
+ mod path_filter;
+ mod platform_info;
+ 
+@@ -84,7 +85,7 @@ use futures::channel::oneshot;
+ use gpui_scheduler::Instant;
+ pub use gpui_scheduler::RunnableMeta;
+ use gpui_util::collections::FxHashMap;
+-use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
++use raw_window_handle::{HandleError, HasDisplayHandle, HasWindowHandle};
+ use schemars::JsonSchema;
+ use seahash::SeaHasher;
+ use serde::{Deserialize, Serialize};
+@@ -110,6 +111,7 @@ use uuid::Uuid;
+ pub use app_menu::*;
+ pub use keyboard::*;
+ pub use keystroke::*;
++pub use owned_display::*;
+ pub use path_filter::*;
+ 
+ /// Whether the platform is presenting a window's frames.
+@@ -1462,6 +1464,13 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     fn appearance(&self) -> WindowAppearance;
+     fn display(&self) -> Option<Rc<dyn PlatformDisplay>>;
+     fn mouse_position(&self) -> Point<Pixels>;
++    /// The display connection, kept open for its owner
++    /// ([`Window::owned_display_handle`](crate::Window::owned_display_handle)).
++    /// The default is for a platform that has none; one that has says how to
++    /// keep it.
++    fn owned_display_handle(&self) -> Result<OwnedDisplayHandle, HandleError> {
++        OwnedDisplayHandle::from_handle(self.display_handle()?)
++    }
+     /// When the pointer event now in the input callback happened, on GPUI's
+     /// clock ([`Window::input_time`](crate::Window::input_time)); touches
+     /// carry their own time. The default knows none. [`InputTime`](crate::InputTime)
+diff --git a/gpui/src/platform/owned_display.rs b/gpui/src/platform/owned_display.rs
+new file mode 100644
+index 0000000..ac549ba
+--- /dev/null
++++ b/gpui/src/platform/owned_display.rs
+@@ -0,0 +1,46 @@
++use std::rc::Rc;
++
++use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, RawDisplayHandle};
++
++/// The connection to the display server a window is on, kept open for as long
++/// as a clone of this lives; see
++/// [`Window::owned_display_handle`](crate::Window::owned_display_handle).
++#[derive(Clone)]
++pub struct OwnedDisplayHandle(Rc<dyn HasDisplayHandle>);
++
++impl OwnedDisplayHandle {
++    /// `display` owns what its handle points to.
++    pub fn new(display: impl HasDisplayHandle + 'static) -> Self {
++        Self(Rc::new(display))
++    }
++
++    /// `handle` without its borrow, on a platform whose display handle points
++    /// to nothing; [`HandleError::NotSupported`] on any other.
++    pub(crate) fn from_handle(handle: DisplayHandle<'_>) -> Result<Self, HandleError> {
++        match handle.as_raw() {
++            raw @ (RawDisplayHandle::AppKit(_)
++            | RawDisplayHandle::UiKit(_)
++            | RawDisplayHandle::Windows(_)
++            | RawDisplayHandle::Web(_)
++            | RawDisplayHandle::Android(_)) => {
++                // SAFETY: these handles hold no pointer, so there is nothing to outlive.
++                Ok(Self::new(unsafe { DisplayHandle::borrow_raw(raw) }))
++            }
++            _ => Err(HandleError::NotSupported),
++        }
++    }
++}
++
++impl HasDisplayHandle for OwnedDisplayHandle {
++    fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
++        self.0.display_handle()
++    }
++}
++
++impl std::fmt::Debug for OwnedDisplayHandle {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.debug_tuple("OwnedDisplayHandle")
++            .field(&self.display_handle())
++            .finish()
++    }
++}
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index ea7b483..1a82d12 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -9627,6 +9627,17 @@ impl HasWindowHandle for Window {
+     }
+ }
+ 
++impl Window {
++    /// The display connection of this window as a handle that owns it. The
++    /// borrowed one ([`HasDisplayHandle`]) ends with the window; give this to
++    /// code that talks to the display server on its own and is dropped later,
++    /// such as a tablet or gamepad library with its own event queue: the
++    /// Wayland or X11 connection stays open until the last clone goes.
++    pub fn owned_display_handle(&self) -> std::result::Result<crate::OwnedDisplayHandle, HandleError> {
++        self.platform_window.owned_display_handle()
++    }
++}
++
+ impl HasDisplayHandle for Window {
+     fn display_handle(
+         &self,
+diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
+index 6287242..dab088a 100644
+--- a/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/gpui_platform_linux/src/linux/wayland/window.rs
+@@ -11,7 +11,7 @@ use futures::channel::oneshot::Receiver;
+ use gpui_util::collections::FxHashMap;
+ 
+ use raw_window_handle as rwh;
+-use wayland_backend::client::ObjectId;
++use wayland_backend::client::{Backend, ObjectId};
+ use wayland_client::WEnum;
+ use wayland_client::{
+     Proxy,
+@@ -43,7 +43,7 @@ use crate::linux::{
+ };
+ use gpui::{
+     AnyWindowHandle, Bounds, Capslock, Corners, Decorations, DevicePixels, ExternalDragPayload,
+-    FrameRequestSource, GpuSpecs, InputTime, Modifiers, Pixels, PlatformAtlas, PlatformDisplay,
++    FrameRequestSource, GpuSpecs, InputTime, Modifiers, OwnedDisplayHandle, Pixels, PlatformAtlas, PlatformDisplay,
+     PlatformFrameSignal, PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton,
+     PromptLevel, RequestFrameOptions, ResizeEdge, Scene, Size, Tiling, WindowAppearance,
+     WindowBackgroundAppearance, WindowBounds, WindowControls, WindowDecorations, WindowKind,
+@@ -1718,7 +1718,25 @@ impl rwh::HasDisplayHandle for WaylandWindow {
+     }
+ }
+ 
++/// A strong hold on the connection: the last one closes it.
++struct OwnedConnection(Backend);
++
++impl rwh::HasDisplayHandle for OwnedConnection {
++    fn display_handle(&self) -> Result<rwh::DisplayHandle<'_>, rwh::HandleError> {
++        let display =
++            NonNull::new(self.0.display_ptr().cast()).ok_or(rwh::HandleError::Unavailable)?;
++        let handle = rwh::WaylandDisplayHandle::new(display);
++        // SAFETY: `self.0` keeps the `wl_display` alive for the borrow.
++        Ok(unsafe { rwh::DisplayHandle::borrow_raw(handle.into()) })
++    }
++}
++
+ impl PlatformWindow for WaylandWindow {
++    fn owned_display_handle(&self) -> Result<OwnedDisplayHandle, rwh::HandleError> {
++        let backend = (self.0.surface().backend().upgrade()).ok_or(rwh::HandleError::Unavailable)?;
++        Ok(OwnedDisplayHandle::new(OwnedConnection(backend)))
++    }
++
+     gpui::if_x11! {
+         fn map_window(&mut self) -> anyhow::Result<()> {
+             Ok(())
+diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
+index 82aa443..3e534a9 100644
+--- a/gpui_platform_linux/src/linux/x11/window.rs
++++ b/gpui_platform_linux/src/linux/x11/window.rs
+@@ -4,7 +4,7 @@ use x11rb::connection::RequestConnection;
+ use crate::linux::{ImeInput, X11ClientStatePtr, clock::Clock};
+ use gpui::{
+     AnyWindowHandle, Bounds, Decorations, DevicePixels, DisplayId, ForegroundExecutor, GpuSpecs,
+-    InputTime, Modifiers, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler,
++    InputTime, Modifiers, OwnedDisplayHandle, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler,
+     PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions, ResizeEdge,
+     ScaledPixels, Scene, Size, Tiling, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
+     WindowDecorations, WindowKind, WindowParams, WindowVisibility, popup::PopupNotSupportedError,
+@@ -394,18 +394,39 @@ impl rwh::HasWindowHandle for X11Window {
+ 
+ impl rwh::HasDisplayHandle for X11Window {
+     fn display_handle(&self) -> Result<rwh::DisplayHandle<'_>, rwh::HandleError> {
+-        let connection =
+-            as_raw_xcb_connection::AsRawXcbConnection::as_raw_xcb_connection(&*self.0.xcb)
+-                as *mut _;
+-        let Some(non_zero) = NonNull::new(connection) else {
+-            return Err(rwh::HandleError::Unavailable);
+-        };
+-        let screen_id = {
+-            let state = self.0.state.borrow();
+-            u64::from(state.display.id()) as i32
+-        };
+-        let handle = rwh::XcbDisplayHandle::new(Some(non_zero), screen_id);
+-        Ok(unsafe { rwh::DisplayHandle::borrow_raw(handle.into()) })
++        xcb_display_handle(&self.0.xcb, self.screen_id())
++    }
++}
++
++/// The connection's handle, for as long as the connection is borrowed.
++fn xcb_display_handle(
++    xcb: &XCBConnection,
++    screen_id: i32,
++) -> Result<rwh::DisplayHandle<'_>, rwh::HandleError> {
++    let connection = as_raw_xcb_connection::AsRawXcbConnection::as_raw_xcb_connection(xcb) as *mut _;
++    let Some(non_zero) = NonNull::new(connection) else {
++        return Err(rwh::HandleError::Unavailable);
++    };
++    let handle = rwh::XcbDisplayHandle::new(Some(non_zero), screen_id);
++    // SAFETY: `xcb` keeps the connection open for the borrow.
++    Ok(unsafe { rwh::DisplayHandle::borrow_raw(handle.into()) })
++}
++
++/// A share of the connection: the last one closes it.
++struct OwnedConnection {
++    xcb: Rc<XCBConnection>,
++    screen_id: i32,
++}
++
++impl rwh::HasDisplayHandle for OwnedConnection {
++    fn display_handle(&self) -> Result<rwh::DisplayHandle<'_>, rwh::HandleError> {
++        xcb_display_handle(&self.xcb, self.screen_id)
++    }
++}
++
++impl X11Window {
++    fn screen_id(&self) -> i32 {
++        u64::from(self.0.state.borrow().display.id()) as i32
+     }
+ }
+ 
+@@ -1434,6 +1455,13 @@ impl X11WindowStatePtr {
+ }
+ 
+ impl PlatformWindow for X11Window {
++    fn owned_display_handle(&self) -> Result<OwnedDisplayHandle, rwh::HandleError> {
++        Ok(OwnedDisplayHandle::new(OwnedConnection {
++            xcb: self.0.xcb.clone(),
++            screen_id: self.screen_id(),
++        }))
++    }
++
+     gpui::if_wayland! {
+         fn set_exclusive_zone(&self, _zone: Pixels) {}
+ 
