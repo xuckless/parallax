@@ -85,8 +85,8 @@ impl Asset for ApkImage {
             let bytes = read(&vm, &manager, path).map_err(|error| asset_error(&error))?;
             // GPUI finds AVIF and HDR files by their bytes; the tag only matters for WebP and JPEG.
             let format = match path.ends_with(".webp") {
-                true => ImageFormat::Webp,
-                false => ImageFormat::Jpeg,
+                true => ImageFormat::WEBP,
+                false => ImageFormat::JPEG,
             };
             Image::from_bytes(format, bytes)
                 .to_image_data(renderer)
