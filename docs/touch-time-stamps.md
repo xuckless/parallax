@@ -20,7 +20,6 @@ OS clock and GPUI's together and takes the event's age off the current instant:
 | Web | `PointerEvent.timeStamp` (ms) | `performance.now()` | gpui_platform_web `event_sampled_at` |
 | Windows | `POINTER_INFO.PerformanceCount`, else `dwTime` (ms) | `QueryPerformanceCounter`, else `GetTickCount` | gpui_platform_windows `pointer::Clock` (0021, [desktop-touch-windows.md](desktop-touch-windows.md)) |
 | Linux: Wayland, X11 | `wl_touch` / XI2 event `time` (ms, `u32`) | `CLOCK_MONOTONIC`; over 10 s away is another base: `None` | gpui_platform_linux `linux/clock.rs` `Clock`, shared (0022, 0023; [desktop-touch-linux.md](desktop-touch-linux.md)) |
-| Synthesized touches, tests | none | | `None` |
 
 A stamp later than the clock read counts as now. `None` (no event time, synthesized touches, tests) is timed when
 GPUI dispatches the touch. A touch's report stamped before its newest one counts as at the newest.
@@ -33,6 +32,18 @@ Measure a drag's speed from it, not from `now()`: events that queued behind a sl
 
 Android reads the packet's `time_stamp`, macOS `NSEvent.timestamp`, the web `timeStamp`, Windows `GetMessageTime`,
 Wayland and X11 the event's `time` (a scroll's is its `axis` event's); on iOS every pointer is a touch.
+
+## Every sample
+
+A system that sends one move a frame keeps the samples between. Each reaches the app as its own event, oldest first.
+
+| Platform | Where the samples come from |
+|---|---|
+| Android | a move's batch (`MotionEvent.getHistoricalPointerCoords`), in [AndroidTouchProcessor.java](../crates/android/java/io/github/xuckless/parallax/AndroidTouchProcessor.java) |
+| iOS | `UIEvent.coalescedTouchesForTouch:` (0233) |
+| Web | `PointerEvent.getCoalescedEvents()` (0233): touches, and a mouse or pen with a button held; a hover stays one event |
+| Windows | `GetPointerTouchInfoHistory`, `GetPointerPenInfoHistory` (0021); a mouse as its messages come |
+| Others | Wayland and X11 merge nothing; macOS's merged samples are not replayed |
 
 ## What reads it
 
@@ -63,7 +74,7 @@ with `timestamp: None`, which makes the dispatch time the stamp.
 ## Extending
 
 A backend that gains event times fills `timestamp` the same way: its OS clock and `Instant::now()` read together,
-the event's age taken off the instant. Never mix clocks: a stamp from another timeline must go through its age.
+the event's age taken off the instant.
 
 ---
 *Last updated: 2026-12-09 · Audited for Parallax 0.10.x*

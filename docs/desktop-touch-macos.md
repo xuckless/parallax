@@ -60,7 +60,7 @@ for it, and GPUI resets theirs. Recognizing ends nothing by itself (patch
 - `NSScreen.touchCapabilities` says `.multiTouch` for every display while a Sidecar touch iPad is connected, so it
   can't tell which screen takes touch; GPUI reads the device per event instead.
 - No force (direct `NSTouch` has none) or predicted position; coalesced touches (`coalescedTouchesForTouch:`) are
-  not replayed, one sample per callback as on iOS.
+  not replayed as iOS replays them (patch 0233): one sample per callback.
 - Apple's macOS touch target is 36 pt (`APPLE_MACOS_MIN_TOUCH_TARGET`, from Apple's "Bring Touch to your Mac app"
   talk, not the SDK headers): the behaviour table's macOS row ([behaviour.md](behaviour.md)).
 - A real trackpad scroll or magnify while a finger is on the screen is dropped as a touch copy.

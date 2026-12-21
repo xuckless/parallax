@@ -12,7 +12,8 @@ around it: [android.md](android.md). Why the Java is Flutter's: [porting rules](
    each `MotionEvent` to [`AndroidTouchProcessor`](../crates/android/java/io/github/xuckless/parallax/AndroidTouchProcessor.java),
    Flutter's file nearly verbatim. It packs one record per pointer into a little-endian direct `ByteBuffer`, exactly as
    for Flutter's engine: 36 fields of 8 bytes, a synthesized remove after every touch up, batched moves for the other
-   pointers on `ACTION_POINTER_UP`. Only the sink changed: the constructor takes the view's Activity id in place of the renderer, and
+   pointers on `ACTION_POINTER_UP`. A move also packs the samples Android batched into it, oldest first (unbuffered
+   dispatch still batches while the main thread is busy; [touch-time-stamps.md](touch-time-stamps.md#every-sample)). Otherwise only the sink changed: the constructor takes the view's Activity id in place of the renderer, and
    `renderer.dispatchPointerDataPacket` became the static native `ParallaxSurfaceView.nativeDispatchPointerDataPacket(activity, buffer, position, nativeView)` (`nativeView`: the native view that competes for the touches, [native-view-android.md](native-view-android.md)); touches from a view whose
    Activity does not own the window are dropped ([android-lifecycle.md](android-lifecycle.md#several-activities)).
 2. **JNI.** The native is a row in `natives` in [host.rs](../crates/android/src/host.rs). It borrows the buffer's

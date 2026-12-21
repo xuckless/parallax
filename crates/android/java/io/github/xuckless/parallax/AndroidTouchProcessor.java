@@ -10,7 +10,7 @@
 // Parallax changes: package; the packet goes to Rust through ParallaxSurfaceView's
 // nativeDispatchPointerDataPacket, tagged with the view's Activity id (the constructor takes it in
 // place of the FlutterRenderer) and, for onTouchEvent, the native view that has the touches too, its
-// answer returned in place of true; androidx annotations and
+// answer returned in place of true; a move sends the samples Android batched into it; androidx annotations and
 // io.flutter.Build.API_LEVELS dropped (not on Parallax's classpath). Ledger: third_party/flutter/PORTED.md.
 
 package io.github.xuckless.parallax;
@@ -163,7 +163,10 @@ public class AndroidTouchProcessor {
     // Prepare a data packet of the appropriate size and order.
     // Allocate space for an additional pointer if this is an ACTION_UP or ACTION_POINTER_UP
     // event taken with device type touch, to handle the synthesized PointerChange.REMOVE event.
-    int totalPointerCount = originalPointerCount + (shouldRemovePointer ? 1 : 0);
+    // Parallax: a move also carries the samples Android batched into it (a pen's, or any while the main thread was
+    // busy), each a full set of pointers.
+    int batched = maskedAction == MotionEvent.ACTION_MOVE ? event.getHistorySize() : 0;
+    int totalPointerCount = originalPointerCount * (batched + 1) + (shouldRemovePointer ? 1 : 0);
     ByteBuffer packet =
         ByteBuffer.allocateDirect(totalPointerCount * POINTER_DATA_FIELD_COUNT * BYTES_PER_FIELD);
     packet.order(ByteOrder.LITTLE_ENDIAN);
@@ -199,15 +202,13 @@ public class AndroidTouchProcessor {
             event, event.getActionIndex(), PointerChange.REMOVE, 0, transformMatrix, packet);
       }
     } else {
-      // ACTION_MOVE may not actually mean all pointers have moved
-      // but it's the responsibility of a later part of the system to
-      // ignore 0-deltas if desired.
-      for (int p = 0; p < originalPointerCount; p++) {
-        int pointerData =
-            POINTER_DATA_FLAG_MULTIPLE
-                | (originalPointerCount << POINTER_DATA_MULTIPLE_POINTER_COUNT_SHIFT);
-        addPointerForIndex(event, p, pointerChange, pointerData, transformMatrix, packet);
+      // Parallax: oldest first; the event's own sample is the newest.
+      for (int sample = 0; sample < batched; sample++) {
+        MotionEvent earlier = batchedSample(event, sample);
+        addAllPointers(earlier, pointerChange, transformMatrix, packet);
+        earlier.recycle();
       }
+      addAllPointers(event, pointerChange, transformMatrix, packet);
     }
 
     // Verify that the packet is the expected size.
@@ -218,6 +219,52 @@ public class AndroidTouchProcessor {
     // Send the packet to Rust.
     return ParallaxSurfaceView.nativeDispatchPointerDataPacket(
         activity, packet, packet.position(), nativeView);
+  }
+
+  // Parallax: Flutter's loop, called for each sample of a move.
+  private void addAllPointers(
+      MotionEvent event, int pointerChange, Matrix transformMatrix, ByteBuffer packet) {
+    int originalPointerCount = event.getPointerCount();
+    // ACTION_MOVE may not actually mean all pointers have moved
+    // but it's the responsibility of a later part of the system to
+    // ignore 0-deltas if desired.
+    for (int p = 0; p < originalPointerCount; p++) {
+      int pointerData =
+          POINTER_DATA_FLAG_MULTIPLE
+              | (originalPointerCount << POINTER_DATA_MULTIPLE_POINTER_COUNT_SHIFT);
+      addPointerForIndex(event, p, pointerChange, pointerData, transformMatrix, packet);
+    }
+  }
+
+  /**
+   * Parallax: sample {@code sample} of a batched move as an event of its own, with every axis (pressure and tilt too)
+   * and its own time. The caller recycles it.
+   */
+  private static MotionEvent batchedSample(MotionEvent event, int sample) {
+    int count = event.getPointerCount();
+    MotionEvent.PointerProperties[] pointers = new MotionEvent.PointerProperties[count];
+    MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[count];
+    for (int p = 0; p < count; p++) {
+      pointers[p] = new MotionEvent.PointerProperties();
+      event.getPointerProperties(p, pointers[p]);
+      coords[p] = new MotionEvent.PointerCoords();
+      event.getHistoricalPointerCoords(p, sample, coords[p]);
+    }
+    return MotionEvent.obtain(
+        event.getDownTime(),
+        event.getHistoricalEventTime(sample),
+        event.getAction(),
+        count,
+        pointers,
+        coords,
+        event.getMetaState(),
+        event.getButtonState(),
+        event.getXPrecision(),
+        event.getYPrecision(),
+        event.getDeviceId(),
+        event.getEdgeFlags(),
+        event.getSource(),
+        event.getFlags());
   }
 
   /**

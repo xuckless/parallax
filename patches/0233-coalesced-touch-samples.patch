@@ -1,0 +1,306 @@
+gpui_platform_ios, gpui_platform_web: a move delivers every sample the system merged into it, oldest first.
+
+What: iOS replays `coalescedTouchesForTouch:`, the web `getCoalescedEvents()`, each sample with its own position, time
+and (iOS) force. On the web a mouse or pen gets them while a button is held; a hover stays one event.
+
+Why: both systems send one move a frame and keep the samples between (an Apple Pencil's are up to four a frame), which
+were dropped, so a fast stroke was drawn as straight segments. Windows (patch 0021) and Linux deliver every sample already;
+Android's half is in AndroidTouchProcessor.java.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
+index 1b8bfcc..199586e 100644
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
+@@ -260,23 +260,23 @@ define_class!(
+         }
+ 
+         #[unsafe(method(touchesBegan:withEvent:))]
+-        fn touches_began(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
+-            self.handle_touches(touches);
++        fn touches_began(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
++            self.handle_touches(touches, event);
+         }
+ 
+         #[unsafe(method(touchesMoved:withEvent:))]
+-        fn touches_moved(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
+-            self.handle_touches(touches);
++        fn touches_moved(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
++            self.handle_touches(touches, event);
+         }
+ 
+         #[unsafe(method(touchesEnded:withEvent:))]
+-        fn touches_ended(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
+-            self.handle_touches(touches);
++        fn touches_ended(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
++            self.handle_touches(touches, event);
+         }
+ 
+         #[unsafe(method(touchesCancelled:withEvent:))]
+-        fn touches_cancelled(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
+-            self.handle_touches(touches);
++        fn touches_cancelled(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
++            self.handle_touches(touches, event);
+         }
+ 
+         // A touch that starts on a native view beneath this one, and is that view's own, falls through to it.
+@@ -361,10 +361,10 @@ impl MetalView {
+         unsafe { msg_send![super(this), initWithFrame: frame] }
+     }
+ 
+-    fn handle_touches(&self, touches: &NSSet<UITouch>) {
++    fn handle_touches(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
+         for touch in touches {
+             self.ivars()
+-                .with_window(|window| window.handle_touch(&touch, touch_phase(&touch), None));
++                .with_window(|window| window.handle_touch(&touch, event, touch_phase(&touch), None));
+         }
+     }
+ }
+@@ -878,29 +878,50 @@ impl IosWindowState {
+         }
+     }
+ 
+-    /// Delivers a UIKit touch through GPUI's platform-neutral touch API.
++    /// Delivers a UIKit touch through GPUI's platform-neutral touch API: a move as every sample UIKit took since the
++    /// last one, oldest first (it sends one move a frame; an Apple Pencil is sampled up to four times in one).
+     /// `native_view` is the one that has the touch as well; returns whether GPUI took the touch from it.
+     pub(crate) fn handle_touch(
+         &self,
+         touch: &UITouch,
++        event: Option<&UIEvent>,
++        phase: TouchPhase,
++        native_view: Option<gpui::NativeViewId>,
++    ) -> bool {
++        // The last coalesced touch is a copy of `touch` itself.
++        let samples = event
++            .filter(|_| phase == TouchPhase::Moved)
++            .and_then(|event| event.coalescedTouchesForTouch(touch))
++            .filter(|samples| !samples.is_empty());
++        match samples {
++            Some(samples) => samples.iter().fold(false, |won, sample| {
++                self.handle_touch_sample(touch, &sample, phase, native_view) || won
++            }),
++            None => self.handle_touch_sample(touch, touch, phase, native_view),
++        }
++    }
++
++    /// One `sample` of `touch`, whose address names it: a coalesced sample is another object.
++    fn handle_touch_sample(
++        &self,
++        touch: &UITouch,
++        sample: &UITouch,
+         phase: TouchPhase,
+         native_view: Option<gpui::NativeViewId>,
+     ) -> bool {
+-        // Only the newest sample is delivered; UIKit's coalesced samples are
+-        // not replayed.
+         let touches = self
+             .touch_ids
+             .borrow_mut()
+             .track(touch as *const UITouch as usize, phase);
+-        let position = touch_location_in_view(touch, &self.view);
++        let position = touch_location_in_view(sample, &self.view);
+         self.mouse_position.set(position);
+         let mut won = false;
+         for (id, phase) in touches {
+             won = self.send_touch(
+                 TouchEvent::new(id, phase, position)
+-                    .with_force(touch_force(touch))
++                    .with_force(touch_force(sample))
+                     .with_device(touch_device(touch))
+-                    .with_timestamp(touch_sampled_at(touch))
++                    .with_timestamp(touch_sampled_at(sample))
+                     .with_also_given_to_native_view(native_view),
+             );
+         }
+diff --git a/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs b/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
+index 1d8ced6..78b0eb7 100644
+--- a/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
++++ b/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
+@@ -147,28 +147,28 @@ define_class!(
+ 
+     impl ForwardingGestureRecognizer {
+         #[unsafe(method(touchesBegan:withEvent:))]
+-        fn touches_began(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
++        fn touches_began(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
+             let count = &self.ivars().current_touch_pointers_count;
+             count.set(count.get() + touches.len());
+-            self.forward(touches, TouchPhase::Started);
++            self.forward(touches, event, TouchPhase::Started);
+         }
+ 
+         #[unsafe(method(touchesMoved:withEvent:))]
+-        fn touches_moved(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
+-            self.forward(touches, TouchPhase::Moved);
++        fn touches_moved(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
++            self.forward(touches, event, TouchPhase::Moved);
+         }
+ 
+         #[unsafe(method(touchesEnded:withEvent:))]
+-        fn touches_ended(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
+-            self.forward(touches, TouchPhase::Ended);
++        fn touches_ended(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
++            self.forward(touches, event, TouchPhase::Ended);
+             self.conclude(touches);
+         }
+ 
+         // In the event of platform view is removed, iOS generates a "stationary" change type instead of "cancelled"
+         // change type. GPUI needs all the cancelled touches to be cancelled, so the touch's own phase isn't read.
+         #[unsafe(method(touchesCancelled:withEvent:))]
+-        fn touches_cancelled(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
+-            self.forward(touches, TouchPhase::Cancelled);
++        fn touches_cancelled(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
++            self.forward(touches, event, TouchPhase::Cancelled);
+             self.conclude(touches);
+         }
+ 
+@@ -217,7 +217,7 @@ impl ForwardingGestureRecognizer {
+         this
+     }
+ 
+-    fn forward(&self, touches: &NSSet<UITouch>, phase: TouchPhase) {
++    fn forward(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>, phase: TouchPhase) {
+         let Forwarding { to: Intercepted { window, id }, delaying, .. } = self.ivars();
+         for touch in touches {
+             // As under a `UIScrollView`, whose pan a recognizer that came first prevents: the touch is the control's.
+@@ -226,7 +226,7 @@ impl ForwardingGestureRecognizer {
+                 phase => phase,
+             };
+             let won = window
+-                .with_window(|window| window.handle_touch(&touch, phase, Some(*id)))
++                .with_window(|window| window.handle_touch(&touch, event, phase, Some(*id)))
+                 .unwrap_or(false);
+             let first_won = won && self.state() == UIGestureRecognizerState::Possible;
+             if first_won {
+diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
+index 2f98e0b..4456d41 100644
+--- a/gpui_platform_web/src/events.rs
++++ b/gpui_platform_web/src/events.rs
+@@ -591,6 +591,17 @@ impl WebWindowInner {
+             let position = pointer_position_in_element(&event);
+ 
+             if event.pointer_type() == "touch" {
++                for (position, time) in earlier_samples(&event, position) {
++                    let moved = (this.touch_ids.borrow_mut())
++                        .move_to(event.pointer_id(), position, this.touch_slop.get());
++                    let Some(touch_id) = moved else {
++                        return;
++                    };
++                    this.dispatch_input(PlatformInput::Touch(
++                        TouchEvent::new(touch_id, TouchPhase::Moved, position)
++                            .with_timestamp(time),
++                    ));
++                }
+                 let moved = (this.touch_ids.borrow_mut())
+                     .move_to(event.pointer_id(), position, this.touch_slop.get());
+                 let Some(touch_id) = moved else {
+@@ -614,6 +625,18 @@ impl WebWindowInner {
+                 current_state.modifiers = modifiers;
+             }
+ 
++            // A drag (a pen's stroke) gets every sample; a hover needs only where the pointer is.
++            if current_pressed.is_some() {
++                for (position, time) in earlier_samples(&event, position) {
++                    this.input_time.during(time, || {
++                        this.dispatch_input(PlatformInput::MouseMove(MouseMoveEvent {
++                            position,
++                            pressed_button: current_pressed,
++                            modifiers,
++                        }))
++                    });
++                }
++            }
+             this.dispatch_input(PlatformInput::MouseMove(MouseMoveEvent {
+                 position,
+                 pressed_button: current_pressed,
+@@ -1448,6 +1471,37 @@ pub(crate) fn predicted_pointer_position(
+     ))
+ }
+ 
++/// The samples the browser merged into the move `event`, oldest first and
++/// without `event`'s own, from `getCoalescedEvents()`: where each was in the
++/// space of `event`'s `position`, and when. Browsers send one move a frame.
++/// Empty when the browser has none, or lacks the method (older Safari, a page
++/// that is not a secure context), which is why it goes through `Reflect`; the
++/// positions are found as in [`predicted_pointer_position`].
++pub(crate) fn earlier_samples(
++    event: &web_sys::PointerEvent,
++    position: Point<Pixels>,
++) -> Vec<(Point<Pixels>, Option<Instant>)> {
++    let coalesced = js_sys::Reflect::get(event, &JsValue::from_str("getCoalescedEvents"))
++        .ok()
++        .and_then(|method| method.dyn_into::<js_sys::Function>().ok())
++        .and_then(|method| method.call0(event).ok())
++        .and_then(|events| events.dyn_into::<js_sys::Array>().ok())
++        .unwrap_or_default();
++    coalesced
++        .iter()
++        .filter_map(|sample| sample.dyn_into::<web_sys::PointerEvent>().ok())
++        // The list ends with a copy of `event`.
++        .filter(|sample| sample.time_stamp() < event.time_stamp())
++        .map(|sample| {
++            let offset = point(
++                px((sample.client_x() - event.client_x()) as f32),
++                px((sample.client_y() - event.client_y()) as f32),
++            );
++            (position + offset, event_sampled_at(&sample))
++        })
++        .collect()
++}
++
+ /// When the browser sampled `event`, as an [`Instant`].
+ ///
+ /// An event's `timeStamp` and `performance.now()` count from the same time
+diff --git a/gpui_platform_web/src/native_views/shared_input.rs b/gpui_platform_web/src/native_views/shared_input.rs
+index 452aae0..d2a1fd9 100644
+--- a/gpui_platform_web/src/native_views/shared_input.rs
++++ b/gpui_platform_web/src/native_views/shared_input.rs
+@@ -6,7 +6,7 @@
+ //! iframe's document tells its parent nothing: over one, all of it is the iframe's.
+ 
+ use super::{NativeViewId, NativeViewPointerInput, NativeViews, WebWindowInner, send_copy};
+-use crate::events::{event_sampled_at, predicted_pointer_position};
++use crate::events::{earlier_samples, event_sampled_at, predicted_pointer_position};
+ use crate::native_view_layout::{
+     self, DragOwner, ElementHears, FingerHolder, Over, PointerKind, finger_touch_step,
+ };
+@@ -170,17 +170,27 @@ impl WebWindowInner {
+         view: NativeViewId,
+     ) -> bool {
+         self.state.borrow_mut().mouse_position = position;
+-        let predicted = match phase {
+-            TouchPhase::Moved => predicted_pointer_position(event, position),
+-            TouchPhase::Started | TouchPhase::Ended | TouchPhase::Cancelled => None,
++        let (earlier, predicted) = match phase {
++            TouchPhase::Moved => (
++                earlier_samples(event, position),
++                predicted_pointer_position(event, position),
++            ),
++            TouchPhase::Started | TouchPhase::Ended | TouchPhase::Cancelled => (Vec::new(), None),
+         };
+-        self.dispatch_input(PlatformInput::Touch(
+-            TouchEvent::new(touch, phase, position)
+-                .with_predicted_position(predicted)
+-                .with_timestamp(event_sampled_at(event))
+-                .with_also_given_to_native_view(Some(view)),
+-        ))
+-        .is_some_and(|result| result.default_prevented)
++        earlier
++            .into_iter()
++            .map(|(position, time)| (position, None, time))
++            .chain([(position, predicted, event_sampled_at(event))])
++            .fold(false, |won, (position, predicted, time)| {
++                self.dispatch_input(PlatformInput::Touch(
++                    TouchEvent::new(touch, phase, position)
++                        .with_predicted_position(predicted)
++                        .with_timestamp(time)
++                        .with_also_given_to_native_view(Some(view)),
++                ))
++                .is_some_and(|result| result.default_prevented)
++                    || won
++            })
+     }
+ 
+     /// The touch events of those fingers, which alone can still keep the browser from scrolling or clicking.

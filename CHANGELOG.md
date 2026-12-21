@@ -43,6 +43,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   icon thin beside a heavy 18 px one ([icons.md](docs/icons.md)).
 - Release builds: a fork patch called a function GPUI `b3503fc` has in debug builds only.
 - `parallax-inlay`: a visible inlay no longer gets a proximity update on every frame.
+- Android, iOS and the web deliver every sample of a touch move, oldest first, not only the newest of a frame; on the web
+  a mouse or pen drag too. A fast pen stroke is smooth ([touch-time-stamps.md](docs/touch-time-stamps.md#every-sample);
+  from a report in Nohac/rasterra).
 - `parallax-motion`, `parallax-widgets`: the navigator's back swipe, `ZoomView`'s pan and a toast's swipe measure their
   release speed from when the pointer moved, not from when a slow frame let the events through.
 
