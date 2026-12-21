@@ -30,8 +30,12 @@ first, which answers its Cancel (or nothing). An Activity being destroyed dismis
 `parseFiltersOption`); one type is the intent's type, several go in `EXTRA_MIME_TYPES`; filter names are not shown.
 
 - **Open:** each picked document is copied to `cache/DocumentPicker/<uuid>/<its display name>` (Expo's copy), on the
-  main thread, so a very large file stalls the UI while it copies. Folders (`files: false`) are tree URIs, not paths:
-  `Error::NotYet`. The app owns the copies; Android may clear the cache.
+  main thread, so a very large file stalls the UI while it copies. `files: false` answers
+  `Error::NotYet`: a folder is a tree URI, not a path (next line). The app owns the copies; Android may clear the cache.
+- **Folder:** `parallax::android::prompt_for_folder_tree_uri(window)` shows `ACTION_OPEN_DOCUMENT_TREE` on the window's
+  Activity and answers the folder's `content://` tree URI, `None` for back. `std::fs` cannot open it: use
+  `DocumentsContract` through `parallax::android::with_activity`. `FilePicker` takes the persistable permission, so the
+  URI works after a restart; a provider that refuses it is logged.
 - **Save:** the path is an empty `cache/parallax-save/<uuid>/<name>`, not the document. An app that writes it calls
   `parallax::android::commit_saved_file(window, &path)` right after: it copies the file to the chosen document on
   the main thread and returns the copy's error (parallax-system's `save_file` does, and answers `Saved` only
@@ -62,5 +66,5 @@ Robolectric ([android-tests.md](android-tests.md)): `DialogModuleTest`, `UrlLaun
 | `open_url("https://example.com/…")` | Chrome in front | Chrome in front |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-21 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

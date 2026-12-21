@@ -230,7 +230,7 @@ impl Platform for AndroidPlatform {
     }
 
     // The storage access framework; picks are copied to the cache (docs/android-dialogs.md). Folders are tree URIs,
-    // not paths: not yet on Android.
+    // not paths: `parallax_android::prompt_for_folder_tree_uri` answers those.
     fn prompt_for_paths_filtered(
         &self,
         options: PathPromptOptions,
@@ -239,12 +239,19 @@ impl Platform for AndroidPlatform {
         let (answer, receiver) = oneshot::channel();
         if !options.files {
             // The receiver is alive right here, so this send cannot fail.
-            let _ = answer.send(Err(Error::NotYet("choosing folders").into()));
+            let _ = answer.send(Err(Error::NotYet(
+                "choosing folders as paths (parallax_android::prompt_for_folder_tree_uri answers a tree URI)",
+            ).into()));
             return receiver;
         }
         let multiple = options.multiple;
         let prompt = FilePrompt::Open { multiple, answer };
-        services::prompt_for_file(&self.shell, prompt, &services::filter_types(&filters));
+        services::prompt_for_file(
+            &self.shell,
+            self.shell.newest_window(),
+            prompt,
+            &services::filter_types(&filters),
+        );
         receiver
     }
 
@@ -269,12 +276,17 @@ impl Platform for AndroidPlatform {
             suggested_name,
             answer,
         };
-        services::prompt_for_file(&self.shell, prompt, &services::filter_types(&filters));
+        services::prompt_for_file(
+            &self.shell,
+            self.shell.newest_window(),
+            prompt,
+            &services::filter_types(&filters),
+        );
         receiver
     }
 
     fn can_select_mixed_files_and_dirs(&self) -> bool {
-        false // folders are not yet on Android
+        false // folders are tree URIs, not paths
     }
 
     fn reveal_path(&self, _path: &Path) {

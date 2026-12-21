@@ -7,6 +7,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Added
+
+- `parallax::android::prompt_for_folder_tree_uri(window)`: the system's folder picker, answering a `content://` tree URI
+  whose access outlives a restart ([android-dialogs.md](docs/android-dialogs.md); from PR 12 by compilersEllie).
+
 ### Changed
 
 - GPUI is [zed-industries/gpui](https://github.com/zed-industries/gpui) `b3503fc` (2026-12-19, was `dbda355`). An

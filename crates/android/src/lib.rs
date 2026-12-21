@@ -2,7 +2,7 @@
 //! `ParallaxSurfaceView` surface, Java glue in `java/`. How it fits together: `docs/android.md`.
 //!
 //! Apps reach it through the facade (`parallax::android_main!`, `parallax::platform`); its public items are the
-//! native-view helpers, the plugins' [`jni_helpers`], [`share_text`], [`commit_saved_file`] and [`touch_slop`]. Off Android it holds only the hidden `android_main!`, which
+//! native-view helpers, the plugins' [`jni_helpers`], [`share_text`], [`commit_saved_file`], [`prompt_for_folder_tree_uri`] and [`touch_slop`]. Off Android it holds only the hidden `android_main!`, which
 //! expands to nothing there.
 
 #![warn(missing_docs)]
@@ -341,23 +341,25 @@ pub fn commit_saved_file(window: &gpui::Window, path: &std::path::Path) -> Resul
     services::commit_saved_file(&*native_view::activity_window(window)?, path)
 }
 
-/// Starts the system document-tree picker (ACTION_OPEN_DOCUMENT_TREE) for `window`'s Activity.
-/// The selected `content://` tree URI is captured and can be read with [`take_picked_tree_uri`].
+/// Asks the user for a folder with the system's picker (`ACTION_OPEN_DOCUMENT_TREE`) on `window`'s Activity, and answers
+/// its document tree URI (`content://…`), or `None` when the user goes back or the Activity is destroyed. A tree URI
+/// is not a path: `std::fs` cannot open it; use `DocumentsContract` and the `ContentResolver` through
+/// [`with_activity`]. The app keeps its access after a restart when the folder's provider allows that. Call it on the
+/// main thread (docs/android-dialogs.md).
 ///
 /// # Errors
-/// [`Error::Busy`] when another file prompt is already open; [`Error::NoActivityForWindow`] or
-/// [`Error::Jni`] when the Activity cannot be reached.
+/// [`Error::NotLoaded`] or [`Error::NoActivityForWindow`] at once. Through the receiver: [`Error::Busy`] while another
+/// file prompt is open, [`Error::Jni`] when the picker cannot start, [`Error::Documents`] when its answer is broken.
 #[cfg(target_os = "android")]
-pub fn start_open_document_tree(window: &gpui::Window) -> Result<(), Error> {
-    services::start_open_document_tree(&*native_view::activity_window(window)?)
+pub fn prompt_for_folder_tree_uri(
+    window: &gpui::Window,
+) -> Result<futures::channel::oneshot::Receiver<Result<Option<String>, Error>>, Error> {
+    let activity = native_view::activity_window(window)?;
+    let (answer, receiver) = futures::channel::oneshot::channel();
+    let prompt = services::FilePrompt::FolderTreeUri { answer };
+    services::prompt_for_file(&*host::shell()?, Some(activity), prompt, &[]);
+    Ok(receiver)
 }
-
-/// Takes the last tree URI returned by [`start_open_document_tree`], if any.
-#[cfg(target_os = "android")]
-pub fn take_picked_tree_uri() -> Option<String> {
-    services::take_picked_tree_uri()
-}
-
 
 /// The Android platform for GPUI, bound to the Activity that loaded the app. Call it on the main thread, once,
 /// after `JNI_OnLoad`. Apps pick platforms through `parallax_platform::current_platform`, which routes Android here.

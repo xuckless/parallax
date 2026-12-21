@@ -16,7 +16,8 @@
 // document's display name (Expo names the copy by a UUID); a save returns a cache file that is
 // copied to the chosen document when Rust commits it (commitSavedFile, with the copy's error) and
 // each time the app closes it after writing or renames a file onto it (a FileObserver on its
-// directory), since GPUI writes to the path after the prompt returns. Dropped: Tauri's picker modes (image, video,
+// directory), since GPUI writes to the path after the prompt returns; a folder prompt
+// (showOpenDocumentTree) answers a tree URI. Dropped: Tauri's picker modes (image, video,
 // media), its message dialog (DialogModule serves prompts), getPathFromUri and the file details
 // (size, dates, dimensions, duration, base64 data); Expo's DocumentDetailsReader and result types.
 // Ledgers: third_party/tauri/PORTED.md, third_party/expo/PORTED.md. How it fits together:
@@ -53,7 +54,7 @@ final class FilePicker
     implements ParallaxActivity.ActivityResultListener, ParallaxActivity.OnDestroyListener {
   private static final String TAG = "parallax";
 
-  // Expo's request code, and the next one for saving. Plugins pick their own.
+  // Expo's request code, and the next ones for saving and for folders. Plugins pick their own.
   static final int OPEN_DOCUMENT_CODE = 4137;
   static final int CREATE_DOCUMENT_CODE = 4138;
   static final int OPEN_DOCUMENT_TREE_CODE = 4139;
@@ -112,8 +113,11 @@ final class FilePicker
       return false;
     }
     Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+    intent.addFlags(
+        Intent.FLAG_GRANT_READ_URI_PERMISSION
+            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
     return start(token, intent, OPEN_DOCUMENT_TREE_CODE);
   }
 
@@ -177,24 +181,15 @@ final class FilePicker
     }
     try {
       String[] paths;
-      if (requestCode == OPEN_DOCUMENT_CODE) {
-        paths = createPickFilesResult(data);
-      } else if (requestCode == OPEN_DOCUMENT_TREE_CODE) {
-        Uri tree = data.getData();
-        if (tree == null) {
-          ParallaxSurfaceView.nativePathsResult(token, null, null);
-          return true;
-        }
-        final int flags = (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            & data.getFlags();
-        try {
-          activity.getContentResolver().takePersistableUriPermission(tree, flags);
-        } catch (RuntimeException ignored) {
-          // Some providers do not support persistable permissions.
-        }
-        paths = new String[] {tree.toString()};
-      } else {
-        paths = new String[] {saveTarget(data.getData())};
+      switch (requestCode) {
+        case OPEN_DOCUMENT_CODE:
+          paths = createPickFilesResult(data);
+          break;
+        case OPEN_DOCUMENT_TREE_CODE:
+          paths = new String[] {keepTreeAccess(data)};
+          break;
+        default:
+          paths = new String[] {saveTarget(data.getData())};
       }
       ParallaxSurfaceView.nativePathsResult(token, paths, null);
     } catch (IOException | RuntimeException e) {
@@ -215,6 +210,24 @@ final class FilePicker
       save.stopWatching();
     }
     saves.clear();
+  }
+
+  // The picked folder's tree URI, its access kept after a restart when the provider allows that; else
+  // it lasts until the app's task ends.
+  private String keepTreeAccess(Intent data) throws IOException {
+    Uri tree = data.getData();
+    if (tree == null) {
+      throw new FileNotFoundException("the folder prompt returned no folder");
+    }
+    int granted =
+        data.getFlags()
+            & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+    try {
+      activity.getContentResolver().takePersistableUriPermission(tree, granted);
+    } catch (RuntimeException e) {
+      Log.w(TAG, "access to " + tree + " will not outlive this run", e);
+    }
+    return tree.toString();
   }
 
   private String[] createPickFilesResult(Intent data) throws IOException {

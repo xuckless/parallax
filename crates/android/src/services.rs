@@ -7,6 +7,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
     path::{Path, PathBuf},
+    rc::Rc,
 };
 
 use futures::channel::oneshot;
@@ -28,25 +29,8 @@ use crate::{
 type PathsSender = oneshot::Sender<anyhow::Result<Option<Vec<PathBuf>>>>;
 type NewPathSender = oneshot::Sender<anyhow::Result<Option<PathBuf>>>;
 
-static TREE_URI: std::sync::OnceLock<std::sync::Mutex<Option<String>>> = std::sync::OnceLock::new();
-fn tree_uri_slot() -> &'static std::sync::Mutex<Option<String>> {
-    TREE_URI.get_or_init(|| std::sync::Mutex::new(None))
-}
-/// Takes a tree URI returned by ACTION_OPEN_DOCUMENT_TREE, if one was captured.
-pub fn take_picked_tree_uri() -> Option<String> {
-    tree_uri_slot().lock().ok().and_then(|mut slot| slot.take())
-}
-/// Clears any pending captured tree URI.
-pub fn clear_picked_tree_uri() {
-    if let Ok(mut slot) = tree_uri_slot().lock() {
-        *slot = None;
-    }
-}
-fn set_picked_tree_uri(uri: Option<String>) {
-    if let Ok(mut slot) = tree_uri_slot().lock() {
-        *slot = uri;
-    }
-}
+/// Where a folder prompt's document tree URI goes.
+pub(crate) type FolderTreeUriSender = oneshot::Sender<Result<Option<String>, Error>>;
 
 /// A request Java answers later, and where its answer goes.
 pub(crate) enum Request {
@@ -56,6 +40,7 @@ pub(crate) enum Request {
     },
     Paths(PathsSender),
     NewPath(NewPathSender),
+    FolderTreeUri(FolderTreeUriSender),
 }
 
 /// The requests Java has not answered yet, by token. Lives in the [`Shell`]: Java's static natives carry only the
@@ -203,130 +188,84 @@ pub(crate) enum FilePrompt<'a> {
         suggested_name: Option<&'a str>,
         answer: NewPathSender,
     },
+    FolderTreeUri {
+        answer: FolderTreeUriSender,
+    },
 }
 
 /// What Java's `FilePicker` is asked to show: a [`FilePrompt`] without its sender, which waits in [`Request`].
 enum Ask<'a> {
     Open { multiple: bool },
     Save { suggested_name: Option<&'a str> },
-    Tree,
+    FolderTreeUri,
 }
 
-/// `Platform::prompt_for_paths` / `prompt_for_new_path` on the newest Activity: the storage access framework, through
-/// `FilePicker`. `filters` are extensions or MIME types (Tauri's rule). Errors go to the prompt's own sender.
-pub(crate) fn prompt_for_file(shell: &Shell, prompt: FilePrompt, filters: &[String]) {
+/// `Platform::prompt_for_paths` / `prompt_for_new_path` and [`crate::prompt_for_folder_tree_uri`] on `window`'s
+/// Activity (`None`: there is none, an error): the storage access framework, through `FilePicker`. `filters` are
+/// extensions or MIME types (Tauri's rule). Errors go to the prompt's own sender.
+pub(crate) fn prompt_for_file(
+    shell: &Shell,
+    window: Option<Rc<ActivityWindow>>,
+    prompt: FilePrompt,
+    filters: &[String],
+) {
     let (request, ask) = match prompt {
         FilePrompt::Open { multiple, answer } => (Request::Paths(answer), Ask::Open { multiple }),
         FilePrompt::Save {
             suggested_name,
             answer,
         } => (Request::NewPath(answer), Ask::Save { suggested_name }),
+        FilePrompt::FolderTreeUri { answer } => {
+            (Request::FolderTreeUri(answer), Ask::FolderTreeUri)
+        }
     };
     let token = shell.requests.open(request);
-    let shown = shell
-        .newest_window()
-        .ok_or(Error::NoActivityForWindow)
-        .and_then(|window| {
-            call_module(
-                &window,
-                "filePicker",
-                "Lio/github/xuckless/parallax/FilePicker;",
-                |env, picker| {
-                    let filters = string_array(env, filters.iter().map(String::as_str))?;
-                    match ask {
-                        Ask::Open { multiple } => env.call_method(
+    let shown = window.ok_or(Error::NoActivityForWindow).and_then(|window| {
+        call_module(
+            &window,
+            "filePicker",
+            "Lio/github/xuckless/parallax/FilePicker;",
+            |env, picker| {
+                let filters = string_array(env, filters.iter().map(String::as_str))?;
+                match ask {
+                    Ask::Open { multiple } => env.call_method(
+                        picker,
+                        "showFilePicker",
+                        "(IZ[Ljava/lang/String;)Z",
+                        &[
+                            JValue::Int(token),
+                            JValue::Bool(u8::from(multiple)),
+                            JValue::Object(&filters),
+                        ],
+                    ),
+                    Ask::Save { suggested_name } => {
+                        let name = optional_string(env, suggested_name)?;
+                        env.call_method(
                             picker,
-                            "showFilePicker",
-                            "(IZ[Ljava/lang/String;)Z",
+                            "showSaveDialog",
+                            "(ILjava/lang/String;[Ljava/lang/String;)Z",
                             &[
                                 JValue::Int(token),
-                                JValue::Bool(u8::from(multiple)),
+                                JValue::Object(&name),
                                 JValue::Object(&filters),
                             ],
-                        ),
-                        Ask::Save { suggested_name } => {
-                            let name = optional_string(env, suggested_name)?;
-                            env.call_method(
-                                picker,
-                                "showSaveDialog",
-                                "(ILjava/lang/String;[Ljava/lang/String;)Z",
-                                &[
-                                    JValue::Int(token),
-                                    JValue::Object(&name),
-                                    JValue::Object(&filters),
-                                ],
-                            )
-                        }
-                        Ask::Tree => env.call_method(
-                            picker,
-                            "showOpenDocumentTree",
-                            "(I)Z",
-                            &[JValue::Int(token)],
                         )
-                    }?
-                    .z()
-                },
-            )
-        });
-    match shown {
-        Ok(true) => {}
-        Ok(false) => send_paths(shell, token, Err(Error::Busy("a file prompt").into())),
-        Err(error) => send_paths(shell, token, Err(error.into())),
-    }
-}
-
-/// Opens ACTION_OPEN_DOCUMENT_TREE through the Activity's `FilePicker`.
-/// The result is delivered as a single URI string path (content://...) or cancel.
-pub(crate) fn prompt_for_tree(shell: &Shell, answer: PathsSender) {
-    let token = shell.requests.open(Request::Paths(answer));
-    let shown = shell
-        .newest_window()
-        .ok_or(Error::NoActivityForWindow)
-        .and_then(|window| {
-            call_module(
-                &window,
-                "filePicker",
-                "Lio/github/xuckless/parallax/FilePicker;",
-                |env, picker| {
-                    env.call_method(
+                    }
+                    Ask::FolderTreeUri => env.call_method(
                         picker,
                         "showOpenDocumentTree",
                         "(I)Z",
                         &[JValue::Int(token)],
-                    )?
-                    .z()
-                },
-            )
-        });
+                    ),
+                }?
+                .z()
+            },
+        )
+    });
     match shown {
         Ok(true) => {}
-        Ok(false) => send_paths(shell, token, Err(Error::Busy("a file prompt").into())),
-        Err(error) => send_paths(shell, token, Err(error.into())),
-    }
-}
-
-/// Starts ACTION_OPEN_DOCUMENT_TREE on the window's Activity. The selected tree URI is
-/// stored globally and can be retrieved with [`take_picked_tree_uri()`].
-pub(crate) fn start_open_document_tree(window: &ActivityWindow) -> Result<(), Error> {
-    clear_picked_tree_uri();
-    let started = call_module(
-        window,
-        "filePicker",
-        "Lio/github/xuckless/parallax/FilePicker;",
-        |env, picker| {
-            env.call_method(
-                picker,
-                "showOpenDocumentTree",
-                "(I)Z",
-                &[JValue::Int(-1)],
-            )?
-            .z()
-        },
-    )?;
-    if started {
-        Ok(())
-    } else {
-        Err(Error::Busy("a file prompt"))
+        Ok(false) => send_paths(shell, token, Err(Error::Busy("a file prompt"))),
+        Err(error) => send_paths(shell, token, Err(error)),
     }
 }
 
@@ -380,36 +319,29 @@ pub(crate) fn dialog_result(shell: &Shell, token: jint, action: &str, which: jin
 }
 
 /// `nativePathsResult`: the file prompt opened under `token` was answered with `paths`, a cancel (`None`) or Java's
-/// error message. Token -1 is reserved for the tree-URI picker and is stored globally.
+/// error message.
 pub(crate) fn paths_result(
     shell: &Shell,
     token: jint,
     paths: Result<Option<Vec<PathBuf>>, String>,
 ) {
-    if token == -1 {
-        let uri = paths
-            .ok()
-            .flatten()
-            .and_then(|mut v| v.pop())
-            .map(|p| p.to_string_lossy().into_owned());
-        set_picked_tree_uri(uri);
-        return;
-    }
-    send_paths(
-        shell,
-        token,
-        paths.map_err(|message| Error::Documents(message).into()),
-    );
+    send_paths(shell, token, paths.map_err(Error::Documents));
 }
 
-/// Answers the file prompt opened under `token`. A new-path prompt takes the first path.
-fn send_paths(shell: &Shell, token: jint, paths: anyhow::Result<Option<Vec<PathBuf>>>) {
+/// Answers the file prompt opened under `token`. A new-path prompt takes the first path, a folder prompt the first
+/// one's text (Java answers a tree URI there).
+fn send_paths(shell: &Shell, token: jint, paths: Result<Option<Vec<PathBuf>>, Error>) {
+    let first = |paths: Option<Vec<PathBuf>>| paths.and_then(|paths| paths.into_iter().next());
     // The receivers may be gone (the app stopped waiting): nothing waits then.
     match shell.requests.take(token) {
-        Some(Request::Paths(answer)) => drop(answer.send(paths)),
+        Some(Request::Paths(answer)) => drop(answer.send(paths.map_err(Into::into))),
         Some(Request::NewPath(answer)) => {
-            let path = paths.map(|paths| paths.and_then(|paths| paths.into_iter().next()));
-            drop(answer.send(path));
+            let path = paths.map(first);
+            drop(answer.send(path.map_err(Into::into)));
+        }
+        Some(Request::FolderTreeUri(answer)) => {
+            let uri = paths.map(|paths| first(paths).map(|uri| uri.to_string_lossy().into_owned()));
+            drop(answer.send(uri));
         }
         Some(Request::Prompt { .. }) | None => {
             log::error!("parallax: file prompt answer for no open file prompt ({token})");
