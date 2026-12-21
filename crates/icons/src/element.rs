@@ -1,6 +1,6 @@
 //! The icon element and the painter under it. [`Icon`] resolves its look (instance over [`IconTheme`] over default),
 //! finds the drawing by name in the theme's set, and strokes it with GPUI's `PathBuilder`, scaled from the 24 grid to
-//! the size with the box and the stroke snapped to whole device pixels.
+//! the size with the box snapped to whole device pixels and the stroke scaled with it.
 
 use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
@@ -13,7 +13,7 @@ use crate::{
     IconColor, IconOverride, IconSet, IconStyle, Seg,
     morph::MORPHS,
     set::Paths,
-    style::{GRID, snapped_stroke_on_grid},
+    style::{GRID, stroke_width_on_grid},
 };
 
 /// What the app's theme holds for icons: the set and the look every icon starts from. Install it with
@@ -140,7 +140,7 @@ impl RenderOnce for Icon {
 }
 
 /// Strokes `paths` (24 grid) into `bounds`: the square is the style's size, centred in `bounds`, its side and origin
-/// on whole device pixels; the stroke is `snapped_stroke` (whole device pixels, at least the minimum).
+/// on whole device pixels; the stroke is `stroke_width` (scaled with the icon, at least the minimum).
 pub fn paint_paths(
     paths: &[Vec<Seg>],
     bounds: Bounds<Pixels>,
@@ -169,7 +169,7 @@ pub fn paint_paths_on_grid(
     ];
     let k = side / grid;
     let at = |p: [f32; 2]| point(px(origin[0] + p[0] * k), px(origin[1] + p[1] * k));
-    let width = snapped_stroke_on_grid(style, side, grid, dpr);
+    let width = stroke_width_on_grid(style, side, grid, dpr);
     // The built (tessellated) paths for this drawing at this snapped geometry, reused across frames:
     // a repaint for something else on screen strokes no icon that stayed put. One that moved (a scroll) builds again,
     // as its curves hold window positions.

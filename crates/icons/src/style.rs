@@ -96,15 +96,15 @@ pub struct IconRule {
     pub reason: &'static str,
 }
 
-/// The device-pixel stroke width: the scaled width rounded to whole device pixels, never under the minimum.
-pub fn snapped_stroke(style: &IconStyle, size: f32, scale_factor: f32) -> f32 {
-    snapped_stroke_on_grid(style, size, GRID, scale_factor)
+/// The stroke's width in logical px at `size`: the style's stroke scaled with the icon, never under the minimum device
+/// px. It is not rounded: a whole-pixel stroke made a 16 px icon thin and an 18 px one heavy beside it.
+pub fn stroke_width(style: &IconStyle, size: f32, scale_factor: f32) -> f32 {
+    stroke_width_on_grid(style, size, GRID, scale_factor)
 }
 
-/// [`snapped_stroke`] for a drawing on a `grid` x `grid` grid (`style.stroke` is in its units).
-pub fn snapped_stroke_on_grid(style: &IconStyle, size: f32, grid: f32, scale_factor: f32) -> f32 {
-    let wanted = style.stroke * size / grid * scale_factor;
-    wanted.round().max(style.min_stroke_device_px) / scale_factor
+/// [`stroke_width`] for a drawing on a `grid` x `grid` grid (`style.stroke` is in its units).
+pub fn stroke_width_on_grid(style: &IconStyle, size: f32, grid: f32, scale_factor: f32) -> f32 {
+    (style.stroke * size / grid).max(style.min_stroke_device_px / scale_factor)
 }
 
 /// The justify table for `style` at `scale_factor` (1 on a plain screen): grid, padding, size steps and stroke.
@@ -156,9 +156,9 @@ pub fn geometry(style: &IconStyle, scale_factor: f32) -> Vec<IconRule> {
         },
         IconRule {
             name: "stroke",
-            value: snapped_stroke(style, size, scale_factor),
-            formula: "round(2 * size / 24 * dpr) / dpr, at least 1 / dpr",
-            reason: "scales with size to keep the drawing's weight, then lands on whole device pixels so edges are crisp; never under 1 device pixel",
+            value: stroke_width(style, size, scale_factor),
+            formula: "2 * size / 24, at least 1 / dpr",
+            reason: "scales with size, so icons of every size have one weight at every scale; never under 1 device pixel",
         },
         IconRule {
             name: "min stroke",

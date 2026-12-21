@@ -22,7 +22,8 @@ Parallax's own 101 names from before the full set ([`PARALLAX_NAMES`](../crates/
 Every number is a field with a cited default: `size` (16/20/24 = 8u/10u/12u, u = 2), `stroke` (2 at the 24 grid,
 scaled with size), `cap`, `join` (round), `color` (`Inherit` or a theme role), `min_stroke_device_px` (1).
 Precedence: `IconOverride` on the instance, then `IconTheme::style` (`theme.parts.icons`), then the default.
-The box and stroke land on whole device pixels, and the stroke never goes under one, so lines stay crisp at any size.
+The box lands on whole device pixels. The stroke scales with the icon and is not rounded, so icons of different sizes
+have one weight at every scale; it never goes under one device pixel.
 
 ## Override and add
 

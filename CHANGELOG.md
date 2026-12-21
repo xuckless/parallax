@@ -37,6 +37,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-icons`: `IconSet::with_grid` puts an app's own icons on a grid other than 24 (`paint_paths_on_grid`, `parse_svg_on_grid`).
 - A `HeadlessAppContext` window on a real renderer (the widget harness's twin, an app's snapshots) reports its GPU's
   tier, so it draws glass and custom materials; it drew everything at the Solid tier.
+- `parallax-icons`: an icon's stroke scales with its size and is no longer rounded to whole pixels, which drew a 16 px
+  icon thin beside a heavy 18 px one ([icons.md](docs/icons.md)).
 - Release builds: a fork patch called a function GPUI `b3503fc` has in debug builds only.
 - `parallax-inlay`: a visible inlay no longer gets a proximity update on every frame.
 

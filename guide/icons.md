@@ -13,8 +13,8 @@ icon("search").size(px(20.)).color(theme.colors.primary)
 
 With no colour an icon takes the text colour in effect. An unknown name draws nothing and logs a warning, never a
 box. The look's numbers are fields of `IconStyle`: `size` (16, 20 or 24), `stroke` (2 at the 24 grid, scaled with
-size), `cap`, `join`, `color`. Precedence: the instance, then `theme.parts.icons`, then the default; the box and
-stroke land on whole device pixels, so lines stay crisp.
+size), `cap`, `join`, `color`. Precedence: the instance, then `theme.parts.icons`, then the default; the box
+lands on whole device pixels and the stroke scales with it, so icons of different sizes have one weight.
 
 ## Override and add
 
