@@ -8973,6 +8973,8 @@ pub parallax_widgets::part_tokens::PartTokens::switch_thumb: parallax_widgets::p
 pub parallax_widgets::part_tokens::PartTokens::tab_bar: parallax_widgets::tab_bar::elastic::TabBarTokens
 pub parallax_widgets::part_tokens::PartTokens::tabs: parallax_widgets::tabs::elastic::TabsTokens
 pub parallax_widgets::part_tokens::PartTokens::track: parallax_widgets::part_tokens::TrackTokens
+impl parallax_widgets::part_tokens::PartTokens
+pub fn parallax_widgets::part_tokens::PartTokens::sized(&parallax_widgets::sizing::Sizing) -> Self
 impl core::clone::Clone for parallax_widgets::part_tokens::PartTokens
 pub fn parallax_widgets::part_tokens::PartTokens::clone(&self) -> Self
 impl core::default::Default for parallax_widgets::part_tokens::PartTokens
@@ -11185,6 +11187,29 @@ pub fn parallax_widgets::select_list::contains(&parallax_widgets::select_list::S
 pub fn parallax_widgets::select_list::starts_with(&parallax_widgets::select_list::SelectItem, &str) -> bool
 pub type parallax_widgets::select_list::Filter = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(&parallax_widgets::select_list::SelectItem, &str) -> bool>
 pub type parallax_widgets::select_list::RenderItem = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(&parallax_widgets::select_list::SelectItem, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement>
+pub mod parallax_widgets::sizing
+#[non_exhaustive] pub struct parallax_widgets::sizing::Sizing
+pub parallax_widgets::sizing::Sizing::button_font: f32
+pub parallax_widgets::sizing::Sizing::density: parallax_platform::behaviour::VisualDensity
+pub parallax_widgets::sizing::Sizing::fit: f32
+pub parallax_widgets::sizing::Sizing::font: f32
+pub parallax_widgets::sizing::Sizing::hit: f32
+pub parallax_widgets::sizing::Sizing::small: f32
+pub parallax_widgets::sizing::Sizing::target: f32
+impl parallax_widgets::sizing::Sizing
+pub fn parallax_widgets::sizing::Sizing::design(&parallax_platform::behaviour::Behaviour) -> Self
+pub fn parallax_widgets::sizing::Sizing::fitted(self, f32) -> Self
+pub fn parallax_widgets::sizing::Sizing::for_window(&parallax_platform::behaviour::Behaviour, &gpui::window::Window, &gpui::app::App) -> Self
+pub fn parallax_widgets::sizing::Sizing::of(&parallax_platform::behaviour::Behaviour) -> Self
+pub fn parallax_widgets::sizing::Sizing::ratio(&self) -> f32
+impl core::clone::Clone for parallax_widgets::sizing::Sizing
+pub fn parallax_widgets::sizing::Sizing::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::sizing::Sizing
+pub fn parallax_widgets::sizing::Sizing::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::sizing::Sizing
+pub fn parallax_widgets::sizing::Sizing::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::sizing::Sizing
+impl core::marker::StructuralPartialEq for parallax_widgets::sizing::Sizing
 pub mod parallax_widgets::skeleton
 pub mod parallax_widgets::skeleton::elastic
 pub enum parallax_widgets::skeleton::elastic::SkeletonInput
@@ -13389,6 +13414,7 @@ pub parallax_widgets::text_field::elastic::FieldMetrics::value_row: f32
 impl parallax_widgets::text_field::elastic::FieldMetrics
 pub const parallax_widgets::text_field::elastic::FieldMetrics::DESIGN: Self
 pub const fn parallax_widgets::text_field::elastic::FieldMetrics::derive(parallax_widgets::text_field::elastic::FieldBase) -> Self
+pub fn parallax_widgets::text_field::elastic::FieldMetrics::for_label(self, bool) -> Self
 pub fn parallax_widgets::text_field::elastic::FieldMetrics::label_float_top(&self) -> f32
 pub fn parallax_widgets::text_field::elastic::FieldMetrics::label_rest_top(&self) -> f32
 pub fn parallax_widgets::text_field::elastic::FieldMetrics::min_width(&self) -> f32
@@ -13792,9 +13818,11 @@ pub parallax_widgets::theme::Theme::text: parallax_widgets::TextTokens
 impl parallax_widgets::theme::Theme
 pub fn parallax_widgets::theme::Theme::clear_for_window(gpui::window::WindowId, &mut gpui::app::App)
 pub fn parallax_widgets::theme::Theme::neutral(parallax_widgets::theme::Appearance, &parallax_platform::behaviour::Behaviour) -> Self
+pub fn parallax_widgets::theme::Theme::neutral_sized(parallax_widgets::theme::Appearance, &parallax_platform::behaviour::Behaviour, &parallax_widgets::sizing::Sizing) -> Self
 pub fn parallax_widgets::theme::Theme::set(self, &mut gpui::app::App)
 pub fn parallax_widgets::theme::Theme::set_for_window(self, gpui::window::WindowId, &mut gpui::app::App)
 pub fn parallax_widgets::theme::Theme::sync_system_appearance(&mut gpui::window::Window, &mut gpui::app::App, impl core::ops::function::Fn(parallax_widgets::theme::Appearance) -> parallax_widgets::theme::Theme + 'static) -> gpui::subscription::Subscription
+pub fn parallax_widgets::theme::Theme::sync_window(&mut gpui::window::Window, &mut gpui::app::App, parallax_platform::behaviour::Behaviour, impl core::ops::function::Fn(parallax_widgets::theme::Appearance, parallax_widgets::sizing::Sizing) -> parallax_widgets::theme::Theme + 'static) -> gpui::subscription::Subscription
 pub fn parallax_widgets::theme::Theme::try_global(&gpui::app::App) -> core::result::Result<&parallax_widgets::theme::Theme, parallax_widgets::Error>
 impl parallax_widgets::theme::Theme
 pub fn parallax_widgets::theme::Theme::colors_on(&self, parallax_widgets::surface::SurfaceTier) -> parallax_widgets::theme_tokens::ColorTokens
@@ -14024,6 +14052,7 @@ pub parallax_widgets::theme_lists::ListTokens::swipe_action_width: gpui::geometr
 pub parallax_widgets::theme_lists::ListTokens::swipe_dismiss: parallax_widgets::swipe::Dismiss
 impl parallax_widgets::theme_lists::ListTokens
 pub fn parallax_widgets::theme_lists::ListTokens::neutral(parallax_platform::Target) -> Self
+pub fn parallax_widgets::theme_lists::ListTokens::sized(parallax_platform::Target, &parallax_widgets::sizing::Sizing) -> Self
 impl core::clone::Clone for parallax_widgets::theme_lists::ListTokens
 pub fn parallax_widgets::theme_lists::ListTokens::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::theme_lists::ListTokens
@@ -14274,6 +14303,7 @@ pub parallax_widgets::theme_tokens::SizeTokens::tooltip_max_width: gpui::geometr
 impl parallax_widgets::theme_tokens::SizeTokens
 pub fn parallax_widgets::theme_tokens::SizeTokens::control(&self, parallax_widgets::theme_tokens::ControlSize) -> parallax_widgets::theme_tokens::ControlMetrics
 pub const fn parallax_widgets::theme_tokens::SizeTokens::neutral(gpui::geometry::Pixels) -> Self
+pub fn parallax_widgets::theme_tokens::SizeTokens::sized(&parallax_widgets::sizing::Sizing) -> Self
 pub fn parallax_widgets::theme_tokens::SizeTokens::toggle(&self, parallax_widgets::theme_tokens::ControlSize) -> parallax_widgets::theme_tokens::ToggleMetrics
 impl core::clone::Clone for parallax_widgets::theme_tokens::SizeTokens
 pub fn parallax_widgets::theme_tokens::SizeTokens::clone(&self) -> Self
@@ -19400,6 +19430,7 @@ pub parallax_widgets::ListTokens::swipe_action_width: gpui::geometry::Pixels
 pub parallax_widgets::ListTokens::swipe_dismiss: parallax_widgets::swipe::Dismiss
 impl parallax_widgets::theme_lists::ListTokens
 pub fn parallax_widgets::theme_lists::ListTokens::neutral(parallax_platform::Target) -> Self
+pub fn parallax_widgets::theme_lists::ListTokens::sized(parallax_platform::Target, &parallax_widgets::sizing::Sizing) -> Self
 impl core::clone::Clone for parallax_widgets::theme_lists::ListTokens
 pub fn parallax_widgets::theme_lists::ListTokens::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::theme_lists::ListTokens
@@ -19672,6 +19703,8 @@ pub parallax_widgets::PartTokens::switch_thumb: parallax_widgets::part_tokens::S
 pub parallax_widgets::PartTokens::tab_bar: parallax_widgets::tab_bar::elastic::TabBarTokens
 pub parallax_widgets::PartTokens::tabs: parallax_widgets::tabs::elastic::TabsTokens
 pub parallax_widgets::PartTokens::track: parallax_widgets::part_tokens::TrackTokens
+impl parallax_widgets::part_tokens::PartTokens
+pub fn parallax_widgets::part_tokens::PartTokens::sized(&parallax_widgets::sizing::Sizing) -> Self
 impl core::clone::Clone for parallax_widgets::part_tokens::PartTokens
 pub fn parallax_widgets::part_tokens::PartTokens::clone(&self) -> Self
 impl core::default::Default for parallax_widgets::part_tokens::PartTokens
@@ -20406,6 +20439,7 @@ pub parallax_widgets::SizeTokens::tooltip_max_width: gpui::geometry::Pixels
 impl parallax_widgets::theme_tokens::SizeTokens
 pub fn parallax_widgets::theme_tokens::SizeTokens::control(&self, parallax_widgets::theme_tokens::ControlSize) -> parallax_widgets::theme_tokens::ControlMetrics
 pub const fn parallax_widgets::theme_tokens::SizeTokens::neutral(gpui::geometry::Pixels) -> Self
+pub fn parallax_widgets::theme_tokens::SizeTokens::sized(&parallax_widgets::sizing::Sizing) -> Self
 pub fn parallax_widgets::theme_tokens::SizeTokens::toggle(&self, parallax_widgets::theme_tokens::ControlSize) -> parallax_widgets::theme_tokens::ToggleMetrics
 impl core::clone::Clone for parallax_widgets::theme_tokens::SizeTokens
 pub fn parallax_widgets::theme_tokens::SizeTokens::clone(&self) -> Self
@@ -20415,6 +20449,28 @@ impl core::fmt::Debug for parallax_widgets::theme_tokens::SizeTokens
 pub fn parallax_widgets::theme_tokens::SizeTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_tokens::SizeTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::SizeTokens
+#[non_exhaustive] pub struct parallax_widgets::Sizing
+pub parallax_widgets::Sizing::button_font: f32
+pub parallax_widgets::Sizing::density: parallax_platform::behaviour::VisualDensity
+pub parallax_widgets::Sizing::fit: f32
+pub parallax_widgets::Sizing::font: f32
+pub parallax_widgets::Sizing::hit: f32
+pub parallax_widgets::Sizing::small: f32
+pub parallax_widgets::Sizing::target: f32
+impl parallax_widgets::sizing::Sizing
+pub fn parallax_widgets::sizing::Sizing::design(&parallax_platform::behaviour::Behaviour) -> Self
+pub fn parallax_widgets::sizing::Sizing::fitted(self, f32) -> Self
+pub fn parallax_widgets::sizing::Sizing::for_window(&parallax_platform::behaviour::Behaviour, &gpui::window::Window, &gpui::app::App) -> Self
+pub fn parallax_widgets::sizing::Sizing::of(&parallax_platform::behaviour::Behaviour) -> Self
+pub fn parallax_widgets::sizing::Sizing::ratio(&self) -> f32
+impl core::clone::Clone for parallax_widgets::sizing::Sizing
+pub fn parallax_widgets::sizing::Sizing::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::sizing::Sizing
+pub fn parallax_widgets::sizing::Sizing::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::sizing::Sizing
+pub fn parallax_widgets::sizing::Sizing::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::sizing::Sizing
+impl core::marker::StructuralPartialEq for parallax_widgets::sizing::Sizing
 pub struct parallax_widgets::Skeleton
 impl parallax_widgets::skeleton::Skeleton
 pub fn parallax_widgets::skeleton::Skeleton::effect(self, parallax_widgets::theme_feedback::SkeletonEffect) -> Self
@@ -21025,6 +21081,7 @@ pub const parallax_widgets::TextTokens::NEUTRAL: parallax_widgets::TextTokens
 pub const fn parallax_widgets::TextTokens::code(f32, f32) -> parallax_widgets::TypeStyle
 pub fn parallax_widgets::TextTokens::control(&self, parallax_widgets::theme_tokens::ControlSize) -> parallax_widgets::TypeStyle
 pub const fn parallax_widgets::TextTokens::headings(f32) -> [parallax_widgets::TypeStyle; 3]
+pub fn parallax_widgets::TextTokens::scaled(self, f32) -> parallax_widgets::TextTokens
 pub fn parallax_widgets::TextTokens::with_ramp(&str, &[&str], [(f32, gpui::text_system::FontWeight, f32); 9]) -> parallax_widgets::TextTokens
 impl core::clone::Clone for parallax_widgets::TextTokens
 pub fn parallax_widgets::TextTokens::clone(&self) -> Self
@@ -21059,9 +21116,11 @@ pub parallax_widgets::Theme::text: parallax_widgets::TextTokens
 impl parallax_widgets::theme::Theme
 pub fn parallax_widgets::theme::Theme::clear_for_window(gpui::window::WindowId, &mut gpui::app::App)
 pub fn parallax_widgets::theme::Theme::neutral(parallax_widgets::theme::Appearance, &parallax_platform::behaviour::Behaviour) -> Self
+pub fn parallax_widgets::theme::Theme::neutral_sized(parallax_widgets::theme::Appearance, &parallax_platform::behaviour::Behaviour, &parallax_widgets::sizing::Sizing) -> Self
 pub fn parallax_widgets::theme::Theme::set(self, &mut gpui::app::App)
 pub fn parallax_widgets::theme::Theme::set_for_window(self, gpui::window::WindowId, &mut gpui::app::App)
 pub fn parallax_widgets::theme::Theme::sync_system_appearance(&mut gpui::window::Window, &mut gpui::app::App, impl core::ops::function::Fn(parallax_widgets::theme::Appearance) -> parallax_widgets::theme::Theme + 'static) -> gpui::subscription::Subscription
+pub fn parallax_widgets::theme::Theme::sync_window(&mut gpui::window::Window, &mut gpui::app::App, parallax_platform::behaviour::Behaviour, impl core::ops::function::Fn(parallax_widgets::theme::Appearance, parallax_widgets::sizing::Sizing) -> parallax_widgets::theme::Theme + 'static) -> gpui::subscription::Subscription
 pub fn parallax_widgets::theme::Theme::try_global(&gpui::app::App) -> core::result::Result<&parallax_widgets::theme::Theme, parallax_widgets::Error>
 impl parallax_widgets::theme::Theme
 pub fn parallax_widgets::theme::Theme::colors_on(&self, parallax_widgets::surface::SurfaceTier) -> parallax_widgets::theme_tokens::ColorTokens
