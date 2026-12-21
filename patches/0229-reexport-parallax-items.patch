@@ -13,7 +13,7 @@ Parallax 0.10 published (docs/api-stability.md) in one place.
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/app.rs b/gpui/src/app.rs
-index efb1c84c..b7218541 100644
+index cbc6a10..eb12370 100644
 --- a/gpui/src/app.rs
 +++ b/gpui/src/app.rs
 @@ -1,3 +1,4 @@
@@ -22,7 +22,7 @@ index efb1c84c..b7218541 100644
  use std::{
      any::{Any, TypeId, type_name},
 diff --git a/gpui/src/app/test_context.rs b/gpui/src/app/test_context.rs
-index 72ef131d..da5fe21e 100644
+index 3e786b4..aff7e30 100644
 --- a/gpui/src/app/test_context.rs
 +++ b/gpui/src/app/test_context.rs
 @@ -1,3 +1,4 @@
@@ -31,7 +31,7 @@ index 72ef131d..da5fe21e 100644
      Action, AnyView, AnyWindowHandle, App, AppCell, AppContext, AsyncApp, AvailableSpace,
      BackgroundExecutor, BorrowAppContext, Bounds, Capslock, ClipboardItem, Decorations, DisplayId,
 diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
-index 3a5c5bf0..59575315 100644
+index 3a5c5bf..5957531 100644
 --- a/gpui/src/elements/div.rs
 +++ b/gpui/src/elements/div.rs
 @@ -15,6 +15,7 @@
@@ -43,7 +43,7 @@ index 3a5c5bf0..59575315 100644
      AnyElement, App, Bounds, Display, Element, ElementId, GlobalElementId, Hitbox,
      ImageCacheProvider, InspectorElementId, InteractiveElement, Interactivity, LayoutId,
 diff --git a/gpui/src/elements/img.rs b/gpui/src/elements/img.rs
-index 107b3e65..07a62273 100644
+index 107b3e6..07a6227 100644
 --- a/gpui/src/elements/img.rs
 +++ b/gpui/src/elements/img.rs
 @@ -1,3 +1,4 @@
@@ -52,7 +52,7 @@ index 107b3e65..07a62273 100644
      AnyElement, AnyImageCache, App, Bounds, DefiniteLength, Element, ElementId, Entity,
      GlobalElementId, Hitbox, ImageCache, ImageSource, InspectorElementId, InteractiveElement,
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index 53ace9f9..c5ca0355 100644
+index 64434bf..90b8c73 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
 @@ -1,3 +1,6 @@
@@ -85,7 +85,7 @@ index 53ace9f9..c5ca0355 100644
          elements::interactivity::tooltip::DEFAULT_TOOLTIP_SHOW_DELAY, px, uniform_list,
          util::FluentBuilder as _,
 diff --git a/gpui/src/elements/interactivity/tooltip.rs b/gpui/src/elements/interactivity/tooltip.rs
-index aefc829f..9afcc8f2 100644
+index aefc829..9afcc8f 100644
 --- a/gpui/src/elements/interactivity/tooltip.rs
 +++ b/gpui/src/elements/interactivity/tooltip.rs
 @@ -1,3 +1,4 @@
@@ -94,7 +94,7 @@ index aefc829f..9afcc8f2 100644
      AnyTooltip, AnyView, App, Bounds, DispatchPhase, EntityId, LongPressEvent, MouseDownEvent,
      MouseMoveEvent, Pixels, ScrollEvent, Task, TooltipId, TouchPhase, Window,
 diff --git a/gpui/src/elements/text.rs b/gpui/src/elements/text.rs
-index feb75390..3df0c396 100644
+index d9987a3..ce4b559 100644
 --- a/gpui/src/elements/text.rs
 +++ b/gpui/src/elements/text.rs
 @@ -1,3 +1,4 @@
@@ -103,7 +103,7 @@ index feb75390..3df0c396 100644
      ActiveTooltip, register_tooltip_mouse_handlers, set_tooltip_on_window,
  };
 diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
-index c9847708..b6b1326e 100644
+index c984770..b6b1326 100644
 --- a/gpui/src/gestures.rs
 +++ b/gpui/src/gestures.rs
 @@ -16,6 +16,7 @@ mod velocity_tracker_data;
@@ -124,7 +124,7 @@ index c9847708..b6b1326e 100644
          Axis::Vertical
      } else {
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index ac6d9bb5..13e4298e 100644
+index 61f7b18..0a72a9a 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
 @@ -117,6 +117,9 @@ pub mod test;
@@ -137,7 +137,7 @@ index ac6d9bb5..13e4298e 100644
  
  /// Do not touch, here be dragons for use by gpui_macros and such.
  #[doc(hidden)]
-@@ -380,6 +383,24 @@ pub use window::{
+@@ -383,6 +386,24 @@ pub use window::{
      outline, quad,
  };
  
@@ -163,7 +163,7 @@ index ac6d9bb5..13e4298e 100644
  pub use pollster::block_on;
  
 diff --git a/gpui/src/interactive.rs b/gpui/src/interactive.rs
-index bd354da5..4cea3776 100644
+index bd354da..4cea377 100644
 --- a/gpui/src/interactive.rs
 +++ b/gpui/src/interactive.rs
 @@ -1,3 +1,5 @@
@@ -173,7 +173,7 @@ index bd354da5..4cea3776 100644
  use smallvec::SmallVec;
  use std::{any::Any, fmt::Debug, ops::Deref, path::PathBuf};
 diff --git a/gpui/src/path.rs b/gpui/src/path.rs
-index b9bda28a..1ff8dccf 100644
+index b9bda28..1ff8dcc 100644
 --- a/gpui/src/path.rs
 +++ b/gpui/src/path.rs
 @@ -1,5 +1,6 @@
@@ -184,10 +184,10 @@ index b9bda28a..1ff8dccf 100644
  use etagere::euclid::{Point2D, Vector2D};
  use lyon_path::geom::{Angle, CubicBezierSegment, QuadraticBezierSegment};
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index 9772c33d..d7cb566f 100644
+index cd77ce4..6a58883 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -57,6 +57,7 @@ mod test;
+@@ -64,6 +64,7 @@ mod test;
  #[cfg(all(target_os = "macos", any(test, feature = "test-support")))]
  mod visual_test;
  
@@ -196,16 +196,16 @@ index 9772c33d..d7cb566f 100644
      Action, AnyWindowHandle, App, AsyncWindowContext, AtlasTextureId, AtlasTextureKind, AtlasTile,
      BackgroundExecutor, Bounds, Corners, DEFAULT_WINDOW_SIZE, DevicePixels, DispatchEventResult,
 diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index fe7ba8a4..48a823e1 100644
+index 9224e4b..4a4f20e 100644
 --- a/gpui/src/platform/test/window.rs
 +++ b/gpui/src/platform/test/window.rs
 @@ -1,3 +1,4 @@
 +use crate::NativeViewInputSupport;
  #[cfg(any(target_os = "windows", test, feature = "test-support"))]
  use crate::WindowControlArea;
- use crate::{
+ #[cfg(any(test, feature = "test-support"))]
 diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
-index cbed8eea..c107d4b6 100644
+index cbed8ee..c107d4b 100644
 --- a/gpui/src/scene.rs
 +++ b/gpui/src/scene.rs
 @@ -3,6 +3,7 @@
@@ -598,7 +598,7 @@ index cbed8eea..c107d4b6 100644
 +    }
  }
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 63bfbb82..e2bf1b8e 100644
+index e2c51df..862b2b8 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -1,3 +1,4 @@
@@ -615,7 +615,7 @@ index 63bfbb82..e2bf1b8e 100644
  use native_view::NativeViewState;
  #[cfg(debug_assertions)]
  pub use style::DebugBelow;
-@@ -4964,6 +4965,10 @@ impl Window {
+@@ -4957,6 +4958,10 @@ impl Window {
          #[cfg(feature = "profiler")]
          let paint_start = self.window_profiler.now();
          self.invalidator.set_phase(DrawPhase::Paint);
@@ -626,7 +626,7 @@ index 63bfbb82..e2bf1b8e 100644
          self.rendered_frame.scene.clear();
          root_element.paint(self, cx);
  
-@@ -7458,6 +7463,7 @@ impl Window {
+@@ -7451,6 +7456,7 @@ impl Window {
              }
              PlatformInput::MousePressure(_)
              | PlatformInput::Touch(_)
@@ -634,7 +634,7 @@ index 63bfbb82..e2bf1b8e 100644
              | PlatformInput::KeyDown(_)
              | PlatformInput::KeyUp(_) => event,
          };
-@@ -7473,6 +7479,7 @@ impl Window {
+@@ -7466,6 +7472,7 @@ impl Window {
              | PlatformInput::LongPress(_)
              | PlatformInput::TouchDrag(_)
              | PlatformInput::BackGesture(_)
@@ -642,7 +642,7 @@ index 63bfbb82..e2bf1b8e 100644
              | PlatformInput::KeyDown(_) => true,
              PlatformInput::MouseExited(_)
              | PlatformInput::FileDrop(_)
-@@ -9917,7 +9924,8 @@ mod tests {
+@@ -9919,7 +9926,8 @@ mod tests {
  
      use crate::executor::TaskExt as _;
      use crate::{
@@ -653,7 +653,7 @@ index 63bfbb82..e2bf1b8e 100644
          ExternalDragPayload, ExternalPaths, FileDragPaths, FileDropEvent, FocusHandle,
          InputEvent as _, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke,
 diff --git a/gpui/src/window/focus.rs b/gpui/src/window/focus.rs
-index ea1a6799..cbd1fad8 100644
+index ea1a679..cbd1fad 100644
 --- a/gpui/src/window/focus.rs
 +++ b/gpui/src/window/focus.rs
 @@ -1,3 +1,5 @@
@@ -663,7 +663,7 @@ index ea1a6799..cbd1fad8 100644
      Action, App, Entity, FocusHandle, FocusId, Subscription, WeakFocusHandle, Window,
      window::AnyObserver,
 diff --git a/gpui/src/window/frame_records.rs b/gpui/src/window/frame_records.rs
-index 19b7b339..88e35cdb 100644
+index 19b7b33..88e35cd 100644
 --- a/gpui/src/window/frame_records.rs
 +++ b/gpui/src/window/frame_records.rs
 @@ -1376,7 +1376,6 @@ impl FrameRecords {
@@ -675,7 +675,7 @@ index 19b7b339..88e35cdb 100644
          let mut hitboxes = Vec::new();
          self.hitboxes_rev(|hitbox| {
 diff --git a/gpui/src/window/image_atlas.rs b/gpui/src/window/image_atlas.rs
-index 67383372..aeb5d922 100644
+index 6738337..aeb5d92 100644
 --- a/gpui/src/window/image_atlas.rs
 +++ b/gpui/src/window/image_atlas.rs
 @@ -545,6 +545,7 @@ mod tests {
@@ -716,7 +716,7 @@ index 67383372..aeb5d922 100644
          let mut tile = atlas
              .insert_image_on_texture(params, 0)
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index 74807bbb..6bc847cc 100644
+index 73ca785..f9dfc7d 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
 @@ -1,3 +1,4 @@
@@ -725,7 +725,7 @@ index 74807bbb..6bc847cc 100644
  use crate::{Corners, NativeViewInputSupport, NativeViewPointerInput};
  use crate::{
 diff --git a/gpui/src/window/native_view_focus.rs b/gpui/src/window/native_view_focus.rs
-index 7d84b9a1..3dd8a129 100644
+index 7d84b9a..3dd8a12 100644
 --- a/gpui/src/window/native_view_focus.rs
 +++ b/gpui/src/window/native_view_focus.rs
 @@ -6,7 +6,8 @@
@@ -739,7 +739,7 @@ index 7d84b9a1..3dd8a129 100644
      fmt,
      rc::{Rc, Weak},
 diff --git a/gpui/src/window/native_view_input.rs b/gpui/src/window/native_view_input.rs
-index 23b3d180..4f372d8c 100644
+index 23b3d18..4f372d8 100644
 --- a/gpui/src/window/native_view_input.rs
 +++ b/gpui/src/window/native_view_input.rs
 @@ -1,7 +1,8 @@
@@ -753,7 +753,7 @@ index 23b3d180..4f372d8c 100644
  
  /// Where a platform can deliver pointer input over a shown native view, and where it delivers a focused one's keys.
 diff --git a/gpui_platform_ios/src/ios/platform.rs b/gpui_platform_ios/src/ios/platform.rs
-index cc7420e0..92e8e85e 100644
+index cc7420e..92e8e85 100644
 --- a/gpui_platform_ios/src/ios/platform.rs
 +++ b/gpui_platform_ios/src/ios/platform.rs
 @@ -8,6 +8,7 @@
@@ -765,7 +765,7 @@ index cc7420e0..92e8e85e 100644
  use super::{IosDisplay, IosWindow};
  use anyhow::anyhow;
 diff --git a/gpui_platform_linux/src/linux/platform.rs b/gpui_platform_linux/src/linux/platform.rs
-index 55f3ac64..2a614f66 100644
+index 55f3ac6..2a614f6 100644
 --- a/gpui_platform_linux/src/linux/platform.rs
 +++ b/gpui_platform_linux/src/linux/platform.rs
 @@ -1,3 +1,4 @@
@@ -774,7 +774,7 @@ index 55f3ac64..2a614f66 100644
      cell::RefCell,
      env,
 diff --git a/gpui_platform_linux/src/linux/xdg_desktop_portal.rs b/gpui_platform_linux/src/linux/xdg_desktop_portal.rs
-index a6473701..107fb4ef 100644
+index a647370..107fb4e 100644
 --- a/gpui_platform_linux/src/linux/xdg_desktop_portal.rs
 +++ b/gpui_platform_linux/src/linux/xdg_desktop_portal.rs
 @@ -2,6 +2,7 @@
@@ -786,7 +786,7 @@ index a6473701..107fb4ef 100644
  use calloop::channel::{Channel, Sender};
  use calloop::{EventSource, Poll, PostAction, Readiness, Token, TokenFactory};
 diff --git a/gpui_platform_macos/src/platform.rs b/gpui_platform_macos/src/platform.rs
-index d73ba5ca..07c0d211 100644
+index d73ba5c..07c0d21 100644
 --- a/gpui_platform_macos/src/platform.rs
 +++ b/gpui_platform_macos/src/platform.rs
 @@ -1,3 +1,6 @@
@@ -797,7 +797,7 @@ index d73ba5ca..07c0d211 100644
      AppleActivity, AppleDispatcher, BoolExt, MacDisplay, MacKeyboardLayout, MacWindow, NSStringExt,
      events::key_to_menu_equivalent, main_thread_marker, ns_string, pasteboard::Pasteboard,
 diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
-index b13891c3..91255c93 100644
+index b13891c..91255c9 100644
 --- a/gpui_platform_macos/src/window.rs
 +++ b/gpui_platform_macos/src/window.rs
 @@ -2,7 +2,7 @@ use crate::{
@@ -810,7 +810,7 @@ index b13891c3..91255c93 100644
      main_thread_marker, ns_string, renderer,
  };
 diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
-index 0d1ba5c6..7f4a5c98 100644
+index 0d1ba5c..7f4a5c9 100644
 --- a/gpui_platform_web/src/events.rs
 +++ b/gpui_platform_web/src/events.rs
 @@ -1,7 +1,7 @@
@@ -823,7 +823,7 @@ index 0d1ba5c6..7f4a5c98 100644
      ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
      MouseUpEvent, NavigationDirection, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent,
 diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
-index efd0ba78..c994bc37 100644
+index efd0ba7..c994bc3 100644
 --- a/gpui_platform_web/src/platform.rs
 +++ b/gpui_platform_web/src/platform.rs
 @@ -1,3 +1,5 @@
@@ -833,7 +833,7 @@ index efd0ba78..c994bc37 100644
  use crate::clipboard_image::{ClipboardImageType, read_preferred_image};
  use crate::dispatcher::WebDispatcher;
 diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
-index f1ca8dbc..26f46bff 100644
+index f1ca8db..26f46bf 100644
 --- a/gpui_platform_windows/src/window.rs
 +++ b/gpui_platform_windows/src/window.rs
 @@ -151,7 +151,7 @@ impl std::ops::Deref for WindowsWindow {
@@ -924,7 +924,7 @@ index f1ca8dbc..26f46bff 100644
      unsafe {
          let mut h_module = std::mem::zeroed();
 diff --git a/gpui_renderer_wgpu/src/wgpu_atlas.rs b/gpui_renderer_wgpu/src/wgpu_atlas.rs
-index 36940cdc..249c063d 100644
+index 36940cd..249c063 100644
 --- a/gpui_renderer_wgpu/src/wgpu_atlas.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_atlas.rs
 @@ -765,6 +765,7 @@ mod tests {
@@ -936,7 +936,7 @@ index 36940cdc..249c063d 100644
          let size = Size {
              width: DevicePixels(1025),
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
-index de69b3fc..545760e5 100644
+index de69b3f..545760e 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
 @@ -3547,6 +3547,8 @@ mod tests {

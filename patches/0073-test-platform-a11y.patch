@@ -18,7 +18,7 @@ button in it after, and a screen reader's `Click` reaches the button's `on_a11y_
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/platform/test.rs b/gpui/src/platform/test.rs
-index 322930c4..698752e3 100644
+index 2c5431a..57ac984 100644
 --- a/gpui/src/platform/test.rs
 +++ b/gpui/src/platform/test.rs
 @@ -1,3 +1,4 @@
@@ -28,10 +28,10 @@ index 322930c4..698752e3 100644
  mod display;
 diff --git a/gpui/src/platform/test/a11y.rs b/gpui/src/platform/test/a11y.rs
 new file mode 100644
-index 00000000..cc214b0a
+index 0000000..da64940
 --- /dev/null
 +++ b/gpui/src/platform/test/a11y.rs
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,133 @@
 +//! Accessibility on the test platform: a test plays the screen reader. It turns the adapter on, sends it action
 +//! requests and reads the tree updates the window sent, so an app's accessibility tree can be checked on a host
 +//! with no platform adapter.
@@ -80,11 +80,6 @@ index 00000000..cc214b0a
 +
 +#[cfg(any(test, feature = "test-support"))]
 +impl VisualTestContext {
-+    fn platform_window(&mut self) -> TestWindow {
-+        let handle = self.update(|window, _| window.window_handle());
-+        self.test_window(handle)
-+    }
-+
 +    /// Simulates a screen reader connecting to this window, then runs until the frame with the tree is drawn.
 +    pub fn simulate_a11y_activation(&mut self) {
 +        self.platform_window().simulate_a11y_activation();
@@ -171,26 +166,26 @@ index 00000000..cc214b0a
 +    }
 +}
 diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index ea73541a..6b06599a 100644
+index f7b806b..a443c6a 100644
 --- a/gpui/src/platform/test/window.rs
 +++ b/gpui/src/platform/test/window.rs
-@@ -19,7 +19,6 @@ use std::{
+@@ -20,7 +20,6 @@ use std::{
  };
  
- pub(crate) struct TestWindowState {
+ pub(super) struct TestWindowState {
 -    a11y_callbacks: Option<crate::A11yCallbacks>,
-     pub(crate) bounds: Bounds<Pixels>,
-     pub(crate) handle: AnyWindowHandle,
+     bounds: Bounds<Pixels>,
+     handle: AnyWindowHandle,
      display: Rc<dyn PlatformDisplay>,
-@@ -75,6 +74,7 @@ pub(crate) struct TestWindowState {
+@@ -76,6 +75,7 @@ pub(super) struct TestWindowState {
      decorations: Decorations,
      external_drag_files: Vec<(PathBuf, bool)>,
      start_external_drag_result: bool,
 +    pub(crate) a11y: super::a11y::TestA11y,
  }
  
- #[derive(Clone)]
-@@ -109,11 +109,8 @@ impl TestWindow {
+ /// A simulated window. Only the original platform window owns the registration;
+@@ -149,11 +149,8 @@ impl TestWindow {
  
      #[cfg(any(test, feature = "test-support"))]
      pub(crate) fn simulate_accessibility_activation(&self) {
@@ -204,23 +199,23 @@ index ea73541a..6b06599a 100644
      }
  
      pub(crate) fn new(
-@@ -128,7 +125,6 @@ impl TestWindow {
-             None => Rc::new(HeadlessAtlas::default()),
+@@ -169,7 +166,6 @@ impl TestWindow {
          };
-         Self(Rc::new(Mutex::new(TestWindowState {
+         let registration = (platform.clone(), handle.window_id());
+         let state = TestWindowState {
 -            a11y_callbacks: None,
              bounds: params.window_bounds.get_bounds(),
              display,
              platform,
-@@ -188,6 +184,7 @@ impl TestWindow {
+@@ -229,6 +225,7 @@ impl TestWindow {
              decorations: Decorations::default(),
              external_drag_files: Vec::new(),
              start_external_drag_result: false,
 +            a11y: Default::default(),
-         })))
+         };
+         Self(Rc::new(Mutex::new(state)), Some(registration))
      }
-     pub fn simulate_close(&self) {
-@@ -484,7 +481,11 @@ impl TestWindow {
+@@ -555,7 +552,11 @@ impl TestWindow {
  
  impl PlatformWindow for TestWindow {
      fn a11y_init(&self, callbacks: crate::A11yCallbacks) {

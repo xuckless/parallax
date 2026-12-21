@@ -47,7 +47,8 @@ the upstream commit, when upstream surprises you ([AGENTS.md](../AGENTS.md), Wor
 | 2026-12-19 | gpui `b3503fc` | `image` is an optional feature now. Patch 0162 links the crate always (`HdrImage` holds its buffers) and builds its decoder only with the feature. A build without the PNG codec read every golden as missing and truncated all 22 on write; `check_golden` now refuses to overwrite a golden it can't read. |
 | 2026-12-19 | gpui `b3503fc` | New upstream tests assume upstream's defaults: a native view takes pointer input, every scroll container under the pointer scrolls, a clickable has at most four listeners, AVIF decodes only through `image`. Patches 0180, 0111, 0004 and 0162 adapt them to theirs. |
 | 2026-12-19 | gpui `b3503fc` | Metal moved to its own crate, `gpui_renderer_metal` (`parallax-gpui-metal`); Windows draws through a `GraphicsRenderer` enum; `spawn_dedicated_thread` replaces `spawn_realtime`, `PlatformWindow::draw` returns `DrawOutcome`, `set_client_corner_radii` is Wayland's only. Checking Windows from Linux needs an `llvm-rc` on `PATH`; a stub that exits 0 does for `cargo check`. |
+| 2026-12-21 | gpui #893, #888 (`a923622`) | A simulated window is found through `TestPlatform` without borrowing the app, and `TestAppContext::notifications` / `events` return an `Observation` that unsubscribes when dropped. `test_window` is gone upstream; patch 0180 keeps it. |
 
 ---
-*Last updated: 2026-12-19 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-21 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

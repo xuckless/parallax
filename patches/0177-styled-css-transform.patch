@@ -4,7 +4,7 @@ What: new module `style_transform.rs`: `StyleTransform` in `Style::transform` (r
 rotate, skew, scale, origin), composed in Tailwind's order `translate rotate skewX skewY scaleX scaleY` around the
 origin (default the centre; fractions are of the element's own size), and `StyledTransform` (in the prelude):
 `rotate`, `scale`, `scale_xy`, `scale_x`, `scale_y`, `skew_x`, `skew_y`, `translate_x`, `translate_y`, `transform_origin`,
-plus `degrees()`. `Interactivity` applies it in prepaint (around its clip) and paint (around its opacity, background
+(`degrees()` is upstream's since a923622). `Interactivity` applies it in prepaint (around its clip) and paint (around its opacity, background
 and children) through `Window::with_paint_transformation`, the same matrix in both phases so cached views key on it.
 Layout and hitboxes don't move here; patch 0178 moves hitboxes.
 
@@ -17,7 +17,7 @@ lines), gpui.rs module (2), prelude (1), div.rs two calls.
 
 Upstream could take it as is (no platform-specific behaviour). Upstream PR: not filed (filing paused, patch rule 14).
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index 4c600053..b6cdc99b 100644
+index adc1ee5..b0a388a 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
 @@ -2399,7 +2399,8 @@ impl Interactivity {
@@ -41,7 +41,7 @@ index 4c600053..b6cdc99b 100644
                          window.with_text_style(style.text_style().cloned(), |window| {
                              window.with_content_mask(
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index 35b9e997..9f115f29 100644
+index 5019dca..c80a64d 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
 @@ -72,6 +72,7 @@ mod shared_uri;
@@ -53,7 +53,7 @@ index 35b9e997..9f115f29 100644
  mod subscription;
  mod svg_renderer;
 diff --git a/gpui/src/prelude.rs b/gpui/src/prelude.rs
-index b5185a25..c32250e7 100644
+index b5185a2..c32250e 100644
 --- a/gpui/src/prelude.rs
 +++ b/gpui/src/prelude.rs
 @@ -5,5 +5,5 @@
@@ -64,7 +64,7 @@ index b5185a25..c32250e7 100644
 +    StyledTransform, TaskExt as _, VisualContext, util::FluentBuilder,
  };
 diff --git a/gpui/src/style.rs b/gpui/src/style.rs
-index 46d33d08..7f0f8195 100644
+index 46d33d0..7f0f819 100644
 --- a/gpui/src/style.rs
 +++ b/gpui/src/style.rs
 @@ -11,7 +11,7 @@ use crate::{
@@ -97,10 +97,10 @@ index 46d33d08..7f0f8195 100644
              grid_location: None,
 diff --git a/gpui/src/style_transform.rs b/gpui/src/style_transform.rs
 new file mode 100644
-index 00000000..a8203a9a
+index 0000000..626d1a0
 --- /dev/null
 +++ b/gpui/src/style_transform.rs
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,200 @@
 +//! CSS transforms on elements: translate, rotate, skew and scale around a transform origin, as
 +//! `Styled` methods named after Tailwind's classes (`rotate-12` is `.rotate(degrees(12.))`,
 +//! `scale-x-110` is `.scale_x(1.1)`, `origin-top-left` is
@@ -121,11 +121,6 @@ index 00000000..a8203a9a
 +use refineable::Refineable;
 +use schemars::JsonSchema;
 +use serde::{Deserialize, Serialize};
-+
-+/// An angle given in degrees, as CSS's `deg`: `degrees(12.)` is Tailwind's `rotate-12`.
-+pub fn degrees(value: f32) -> Radians {
-+    radians(value.to_radians())
-+}
 +
 +/// An element's CSS transform: its parts, composed in Tailwind's order around `origin`.
 +#[derive(Clone, Debug, PartialEq, Refineable)]
@@ -307,7 +302,7 @@ index 00000000..a8203a9a
 +    }
 +}
 diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
-index 9af90262..acf79f46 100644
+index 9af9026..acf79f4 100644
 --- a/gpui/src/window/paint_transform.rs
 +++ b/gpui/src/window/paint_transform.rs
 @@ -2,7 +2,7 @@

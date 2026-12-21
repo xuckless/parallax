@@ -14,10 +14,10 @@ Why: 0068's shields stand over these regions, and the occluders need GPUI's hitb
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index aa2fa0f9..b062f270 100644
+index 4c9568f..2411099 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -1557,6 +1557,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1568,6 +1568,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
          _callback: Box<dyn FnMut(Point<Pixels>) -> Option<crate::NativeViewId>>,
      ) {
      }
@@ -31,10 +31,10 @@ index aa2fa0f9..b062f270 100644
      /// a native view through the platform, such as by clicking in it.
      fn on_native_view_focused(&self, _callback: Box<dyn FnMut(crate::NativeViewId)>) {}
 diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index 5ee140d2..ea73541a 100644
+index f19a26b..f7b806b 100644
 --- a/gpui/src/platform/test/window.rs
 +++ b/gpui/src/platform/test/window.rs
-@@ -40,6 +40,7 @@ pub(crate) struct TestWindowState {
+@@ -41,6 +41,7 @@ pub(super) struct TestWindowState {
      focused_native_view: Option<NativeViewId>,
      native_view_input: NativeViewInput,
      hit_test_native_view_callback: Option<Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>>,
@@ -42,7 +42,7 @@ index 5ee140d2..ea73541a 100644
      native_view_focused_callback: Option<Box<dyn FnMut(NativeViewId)>>,
      key_down_before_native_view_callback: Option<Box<dyn FnMut(KeyDownEvent) -> bool>>,
      input_callback: Option<Box<dyn FnMut(PlatformInput) -> DispatchEventResult>>,
-@@ -168,6 +169,7 @@ impl TestWindow {
+@@ -209,6 +210,7 @@ impl TestWindow {
              focused_native_view: None,
              native_view_input: NativeViewInput::View,
              hit_test_native_view_callback: None,
@@ -50,7 +50,7 @@ index 5ee140d2..ea73541a 100644
              native_view_focused_callback: None,
              key_down_before_native_view_callback: None,
              request_frame_callback: None,
-@@ -341,6 +343,17 @@ impl TestWindow {
+@@ -412,6 +414,17 @@ impl TestWindow {
          id
      }
  
@@ -67,8 +67,8 @@ index 5ee140d2..ea73541a 100644
 +
      /// Acts as if the user pressed a key while a native view had keyboard input,
      /// and returns whether the window used the key before the view saw it.
-     pub fn simulate_key_down_before_native_view(&self, event: KeyDownEvent) -> bool {
-@@ -913,6 +926,10 @@ impl PlatformWindow for TestWindow {
+     #[cfg(test)]
+@@ -984,6 +997,10 @@ impl PlatformWindow for TestWindow {
          self.0.lock().hit_test_native_view_callback = Some(callback);
      }
  
@@ -80,10 +80,10 @@ index 5ee140d2..ea73541a 100644
          self.0.lock().native_view_focused_callback = Some(callback);
      }
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index c5db4b54..36dba50a 100644
+index 5c4c729..b730b9e 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -2510,6 +2510,14 @@ impl Window {
+@@ -2503,6 +2503,14 @@ impl Window {
                      .flatten()
              })
          });
@@ -99,7 +99,7 @@ index c5db4b54..36dba50a 100644
              let mut cx = cx.to_async();
              Box::new(move |event| {
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index 4f694f35..5763dcd5 100644
+index 5d3a26c..ad3f9a8 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
 @@ -355,6 +355,54 @@ impl Window {

@@ -16,10 +16,10 @@ Test: parallax-widgets `popup::tests::the_popup_opens_above_the_on_screen_keyboa
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/app/test_context.rs b/gpui/src/app/test_context.rs
-index 234af0cf..e52181bf 100644
+index d7681a1..dbe7f91 100644
 --- a/gpui/src/app/test_context.rs
 +++ b/gpui/src/app/test_context.rs
-@@ -497,6 +497,27 @@ impl TestAppContext {
+@@ -488,6 +488,27 @@ impl TestAppContext {
              .simulate_decorations_change(decorations);
      }
  
@@ -47,7 +47,7 @@ index 234af0cf..e52181bf 100644
      /// Simulates connecting a display.
      pub fn simulate_display_added(
          &self,
-@@ -1040,6 +1061,17 @@ impl VisualTestContext {
+@@ -1007,6 +1028,17 @@ impl VisualTestContext {
          self.simulate_window_resize(self.window, size)
      }
  
@@ -65,3 +65,25 @@ index 234af0cf..e52181bf 100644
      /// Simulates a change in whether the platform is presenting this window.
      pub fn simulate_visibility_change(&self, visibility: WindowVisibility) {
          self.simulate_window_visibility_change(self.window, visibility);
+diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
+index 3f545a7..3be604e 100644
+--- a/gpui/src/platform/test/window.rs
++++ b/gpui/src/platform/test/window.rs
+@@ -315,7 +315,7 @@ impl TestWindow {
+         }
+     }
+ 
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-support"))]
+     pub(crate) fn simulate_insets_change(&self, insets: WindowInsets) {
+         let callback = {
+             let mut state = self.0.lock();
+@@ -457,7 +457,7 @@ impl TestWindow {
+         self.0.lock().active_status_change_callback = Some(callback);
+     }
+ 
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-support"))]
+     pub(crate) fn simulate_appearance_change(&self, appearance: WindowAppearance) {
+         let mut lock = self.0.lock();
+         lock.appearance = appearance;

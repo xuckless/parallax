@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "gpui_derive_refineable"
-version = "0.3.1-gpui.20261219.gb3503fc"
+version = "0.3.1-gpui.20261220.ga923622"
 dependencies = [
  "proc-macro2",
  "quote",

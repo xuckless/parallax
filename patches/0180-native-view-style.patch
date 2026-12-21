@@ -37,7 +37,7 @@ native_view_placement.rs; upstream files get small hooks. The renderers and plat
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/examples/native_view.rs b/gpui/examples/native_view.rs
-index cbdeffd3..9629048f 100644
+index cbdeffd..9629048 100644
 --- a/gpui/examples/native_view.rs
 +++ b/gpui/examples/native_view.rs
 @@ -22,7 +22,7 @@ mod example {
@@ -62,7 +62,7 @@ index cbdeffd3..9629048f 100644
                  )
                  .when(self.focus_before_palette.is_some(), |this| {
 diff --git a/gpui/examples/native_view_appkit_field.rs b/gpui/examples/native_view_appkit_field.rs
-index b91ce6cf..736b9c6c 100644
+index b91ce6c..736b9c6 100644
 --- a/gpui/examples/native_view_appkit_field.rs
 +++ b/gpui/examples/native_view_appkit_field.rs
 @@ -14,7 +14,7 @@ mod example_support;
@@ -89,20 +89,24 @@ index b91ce6cf..736b9c6c 100644
      }
  
 diff --git a/gpui/src/app/test_context.rs b/gpui/src/app/test_context.rs
-index 07d543ac..72ef131d 100644
+index 6ec4347..3e786b4 100644
 --- a/gpui/src/app/test_context.rs
 +++ b/gpui/src/app/test_context.rs
-@@ -707,7 +707,7 @@ impl TestAppContext {
+@@ -699,6 +699,12 @@ impl TestAppContext {
+         .unwrap();
      }
  
-     /// Returns the `TestWindow` backing the given handle.
--    pub(crate) fn test_window(&self, window: AnyWindowHandle) -> TestWindow {
++    /// Returns the `TestWindow` backing the given handle.
++    #[track_caller]
 +    pub fn test_window(&self, window: AnyWindowHandle) -> TestWindow {
-         test_window(&self.app, window)
-     }
- 
++        self.test_platform.expect_window(window)
++    }
++
+     /// Returns a stream of notifications whenever the entity calls [`Context::notify`].
+     /// The stream drains and ends when the entity is released. Dropping it unsubscribes.
+     pub fn notifications<T: 'static>(&mut self, entity: &Entity<T>) -> Observation<()> {
 diff --git a/gpui/src/backdrop_plan.rs b/gpui/src/backdrop_plan.rs
-index 988ac95c..b8e54e55 100644
+index 988ac95..b8e54e5 100644
 --- a/gpui/src/backdrop_plan.rs
 +++ b/gpui/src/backdrop_plan.rs
 @@ -602,8 +602,15 @@ fn walk(
@@ -123,10 +127,10 @@ index 988ac95c..b8e54e55 100644
              }
              PrimitiveBatch::Paths(range) => {
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index 4caf334f..69479303 100644
+index 3de66b4..283f14c 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -1607,10 +1607,16 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1618,10 +1618,16 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
      ) -> Option<Box<dyn std::any::Any>> {
          None
      }
@@ -148,10 +152,10 @@ index 4caf334f..69479303 100644
      /// Gives keyboard input to the native view, or back to the window's own
      /// content for `None`.
 diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index 321d368f..b7be4d6e 100644
+index 182e8b2..3fd7377 100644
 --- a/gpui/src/platform/test/window.rs
 +++ b/gpui/src/platform/test/window.rs
-@@ -38,7 +38,7 @@ pub(crate) struct TestWindowState {
+@@ -39,7 +39,7 @@ pub(super) struct TestWindowState {
      hit_test_window_control_callback: Option<Box<dyn FnMut() -> Option<WindowControlArea>>>,
      attached_native_views: Rc<Cell<usize>>,
      focused_native_view: Option<NativeViewId>,
@@ -160,7 +164,7 @@ index 321d368f..b7be4d6e 100644
      hit_test_native_view_callback: Option<Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>>,
      native_view_occluders_callback: Option<Box<dyn FnMut() -> Vec<Bounds<Pixels>>>>,
      native_view_focused_callback: Option<Box<dyn FnMut(NativeViewId)>>,
-@@ -176,7 +176,7 @@ impl TestWindow {
+@@ -217,7 +217,7 @@ impl TestWindow {
              appearance_change_callback: None,
              attached_native_views: Rc::new(Cell::new(0)),
              focused_native_view: None,
@@ -169,7 +173,7 @@ index 321d368f..b7be4d6e 100644
              hit_test_native_view_callback: None,
              native_view_occluders_callback: None,
              native_view_focused_callback: None,
-@@ -356,9 +356,9 @@ impl TestWindow {
+@@ -424,9 +424,9 @@ impl TestWindow {
      }
  
      /// Makes native views attached from now on take pointer input as `input`
@@ -182,7 +186,7 @@ index 321d368f..b7be4d6e 100644
      }
  
      /// How many native views are attached to the window.
-@@ -952,8 +952,8 @@ impl PlatformWindow for TestWindow {
+@@ -1023,8 +1023,8 @@ impl PlatformWindow for TestWindow {
          Some(Box::new(Attachment(attached_native_views)))
      }
  
@@ -194,7 +198,7 @@ index 321d368f..b7be4d6e 100644
  
      fn set_focused_native_view(&self, id: Option<NativeViewId>) {
 diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
-index 563a6aa4..c1f2dafc 100644
+index 563a6aa..c1f2daf 100644
 --- a/gpui/src/scene.rs
 +++ b/gpui/src/scene.rs
 @@ -309,7 +309,11 @@ impl Scene {
@@ -245,7 +249,7 @@ index 563a6aa4..c1f2dafc 100644
          let first_hitbox = HitboxId::placeholder();
          let second_hitbox = first_hitbox.next();
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index f7632f10..1bc73368 100644
+index fde3070..87768c1 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -94,7 +94,11 @@ mod paint_transform;
@@ -301,7 +305,7 @@ index f7632f10..1bc73368 100644
      /// The backdrop group that backdrops painted now join (`with_backdrop_group`).
      backdrop_group: BackdropGroup,
      /// The enclosing element transforms composed (`with_element_transformation`), which
-@@ -2668,6 +2680,7 @@ impl Window {
+@@ -2661,6 +2673,7 @@ impl Window {
              content_mask_stack: Vec::new(),
              element_transformation: TransformationMatrix::unit(),
              element_opacity: 1.0,
@@ -309,7 +313,7 @@ index f7632f10..1bc73368 100644
              backdrop_group: BackdropGroup::NONE,
              prepaint_group_hover: SmallVec::new(),
              requested_autoscroll: None,
-@@ -4486,10 +4499,7 @@ impl Window {
+@@ -4479,10 +4492,7 @@ impl Window {
          if self
              .rendered_frame
              .records
@@ -321,7 +325,7 @@ index f7632f10..1bc73368 100644
          {
              self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position);
          }
-@@ -4773,8 +4783,7 @@ impl Window {
+@@ -4766,8 +4776,7 @@ impl Window {
          }
          self.prepaint_deferred_draws(overlay_deferred_start, cx);
  
@@ -331,7 +335,7 @@ index f7632f10..1bc73368 100644
          self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position);
  
          // Now actually paint the elements.
-@@ -6752,6 +6761,7 @@ impl Window {
+@@ -6745,6 +6754,7 @@ impl Window {
              // Dispatch nodes persist with their frame record, so a reused hitbox keeps a live node.
              dispatch_node: self.rendered_frame.dispatch_tree.active_node_id(),
              space: self.hit_space(),
@@ -339,7 +343,7 @@ index f7632f10..1bc73368 100644
          };
          self.rendered_frame
              .records
-@@ -7849,7 +7859,7 @@ impl Window {
+@@ -7842,7 +7852,7 @@ impl Window {
          // hears each first, as the view itself does on macOS, and key bindings
          // get what it leaves (`native_view_key_order`).
          let key_listeners = if event.is::<KeyDownEvent>()
@@ -359,7 +363,7 @@ index f7632f10..1bc73368 100644
  
          self.invalidator.set_phase(DrawPhase::Paint);
 diff --git a/gpui/src/window/frame_records.rs b/gpui/src/window/frame_records.rs
-index 4620794f..b5d7d602 100644
+index 4620794..b5d7d60 100644
 --- a/gpui/src/window/frame_records.rs
 +++ b/gpui/src/window/frame_records.rs
 @@ -177,7 +177,9 @@ pub(crate) struct FrameRecords {
@@ -443,7 +447,7 @@ index 4620794f..b5d7d602 100644
                  .records
                  .get_mut(record_id)
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index 1ab99a9d..81cc13df 100644
+index 3dfcb6e..0b06689 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
 @@ -1,4 +1,5 @@
@@ -752,7 +756,7 @@ index 1ab99a9d..81cc13df 100644
          // SAFETY: The test platform never reads the view it is given.
          unsafe { NativeView::new(NonNull::dangling(), window, cx) }
 diff --git a/gpui/src/window/native_view/tests/window_input.rs b/gpui/src/window/native_view/tests/window_input.rs
-index 5882a72d..c6d54654 100644
+index 5882a72..c6d5465 100644
 --- a/gpui/src/window/native_view/tests/window_input.rs
 +++ b/gpui/src/window/native_view/tests/window_input.rs
 @@ -1,7 +1,8 @@
@@ -846,7 +850,7 @@ index 5882a72d..c6d54654 100644
 +    }
 +}
 diff --git a/gpui/src/window/native_view_input.rs b/gpui/src/window/native_view_input.rs
-index 5eb68b36..5d5c8ba2 100644
+index 5eb68b3..5d5c8ba 100644
 --- a/gpui/src/window/native_view_input.rs
 +++ b/gpui/src/window/native_view_input.rs
 @@ -1,31 +1,46 @@
@@ -970,7 +974,7 @@ index 5eb68b36..5d5c8ba2 100644
      }
  }
 diff --git a/gpui/src/window/native_view_placement.rs b/gpui/src/window/native_view_placement.rs
-index ff53d780..432b32e6 100644
+index ff53d78..432b32e 100644
 --- a/gpui/src/window/native_view_placement.rs
 +++ b/gpui/src/window/native_view_placement.rs
 @@ -6,7 +6,11 @@
@@ -1350,7 +1354,7 @@ index ff53d780..432b32e6 100644
  }
 diff --git a/gpui/src/window/native_view_style.rs b/gpui/src/window/native_view_style.rs
 new file mode 100644
-index 00000000..780cf769
+index 0000000..780cf76
 --- /dev/null
 +++ b/gpui/src/window/native_view_style.rs
 @@ -0,0 +1,272 @@
@@ -1627,7 +1631,7 @@ index 00000000..780cf769
 +    }
 +}
 diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
-index 86551ac4..c613a90e 100644
+index 86551ac..c613a90 100644
 --- a/gpui/src/window/paint_transform.rs
 +++ b/gpui/src/window/paint_transform.rs
 @@ -392,6 +392,11 @@ impl DevicePaintTransform {
@@ -1643,7 +1647,7 @@ index 86551ac4..c613a90e 100644
              Primitive::Backdrop(backdrop) => {
                  backdrop.bounds = self.bounds(backdrop.bounds);
 diff --git a/gpui_platform_apple/src/native_view_placement.rs b/gpui_platform_apple/src/native_view_placement.rs
-index 16ca7a75..5a5f5bba 100644
+index 16ca7a7..5a5f5bb 100644
 --- a/gpui_platform_apple/src/native_view_placement.rs
 +++ b/gpui_platform_apple/src/native_view_placement.rs
 @@ -226,6 +226,7 @@ mod tests {
@@ -1663,7 +1667,7 @@ index 16ca7a75..5a5f5bba 100644
          let at = |x: f64| {
              Some(Placement {
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 3dafccb7..54561197 100644
+index 3dafccb..5456119 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
 @@ -1429,8 +1429,8 @@ impl PlatformWindow for IosWindow {
@@ -1678,7 +1682,7 @@ index 3dafccb7..54561197 100644
  
      fn set_focused_native_view(&self, id: Option<gpui::NativeViewId>) {
 diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
-index 46eae8ed..e2159717 100644
+index 46eae8e..e215971 100644
 --- a/gpui_platform_ios/src/ios/window/native_views.rs
 +++ b/gpui_platform_ios/src/ios/window/native_views.rs
 @@ -3,7 +3,7 @@
@@ -1691,7 +1695,7 @@ index 46eae8ed..e2159717 100644
  //! presented with the Core Animation transaction that places it, so hole and
  //! view reach the screen together.
 diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
-index c2030d7e..e91ad57b 100644
+index c2030d7..e91ad57 100644
 --- a/gpui_platform_linux/src/linux/wayland/window.rs
 +++ b/gpui_platform_linux/src/linux/wayland/window.rs
 @@ -2055,8 +2055,8 @@ impl PlatformWindow for WaylandWindow {
@@ -1706,7 +1710,7 @@ index c2030d7e..e91ad57b 100644
  
      fn draw(&self, scene: &Scene) -> gpui::DrawOutcome {
 diff --git a/gpui_platform_linux/src/linux/wayland/window/native_view.rs b/gpui_platform_linux/src/linux/wayland/window/native_view.rs
-index dfd4ab0e..8ccd2d8a 100644
+index dfd4ab0..8ccd2d8 100644
 --- a/gpui_platform_linux/src/linux/wayland/window/native_view.rs
 +++ b/gpui_platform_linux/src/linux/wayland/window/native_view.rs
 @@ -838,6 +838,7 @@ mod tests {
@@ -1726,7 +1730,7 @@ index dfd4ab0e..8ccd2d8a 100644
          };
          let scene = |views: Vec<PaintNativeView>| {
 diff --git a/gpui_platform_web/src/native_view_layout.rs b/gpui_platform_web/src/native_view_layout.rs
-index 84ffc764..b343d13b 100644
+index 84ffc76..b343d13 100644
 --- a/gpui_platform_web/src/native_view_layout.rs
 +++ b/gpui_platform_web/src/native_view_layout.rs
 @@ -165,6 +165,7 @@ mod tests {
@@ -1738,7 +1742,7 @@ index 84ffc764..b343d13b 100644
      }
  
 diff --git a/gpui_platform_web/src/native_views.rs b/gpui_platform_web/src/native_views.rs
-index 9dee4df4..b21e781f 100644
+index 9dee4df..b21e781 100644
 --- a/gpui_platform_web/src/native_views.rs
 +++ b/gpui_platform_web/src/native_views.rs
 @@ -6,7 +6,7 @@
@@ -1867,7 +1871,7 @@ index 9dee4df4..b21e781f 100644
          }
          let Some(hit) = self
 diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
-index 2980ef39..c17200c4 100644
+index 2980ef3..c17200c 100644
 --- a/gpui_platform_windows/src/window.rs
 +++ b/gpui_platform_windows/src/window.rs
 @@ -1524,8 +1524,8 @@ impl PlatformWindow for WindowsWindow {
@@ -1882,7 +1886,7 @@ index 2980ef39..c17200c4 100644
  
      fn on_appearance_changed(&self, callback: Box<dyn FnMut()>) {
 diff --git a/gpui_renderer_d3d11/src/native_views.rs b/gpui_renderer_d3d11/src/native_views.rs
-index 1455dbf4..456ae767 100644
+index 1455dbf..456ae76 100644
 --- a/gpui_renderer_d3d11/src/native_views.rs
 +++ b/gpui_renderer_d3d11/src/native_views.rs
 @@ -142,6 +142,7 @@ mod tests {
@@ -1902,7 +1906,7 @@ index 1455dbf4..456ae767 100644
          let clear = Hsla::transparent_black();
          let red = hsla(0., 1., 0.5, 1.);
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/native_view_hole.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/native_view_hole.rs
-index cdf964f5..b66b85ef 100644
+index cdf964f..b66b85e 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer/tests/native_view_hole.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/native_view_hole.rs
 @@ -58,6 +58,7 @@ fn native_view_hole_is_cut_in_paint_order() -> anyhow::Result<()> {

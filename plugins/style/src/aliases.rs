@@ -28,7 +28,7 @@ use std::time::Duration;
 
 use parallax::gpui::{
     Animation, AnimationExt, AnyElement, Axis, ElementId, IntoElement, Point, Svg, Transformation,
-    Window, percentage,
+    Window, turns,
 };
 use parallax::motion::chain::{Chain, Controlled, Effect, EffectEntry, Look};
 use parallax::motion::curves::{Cubic, Curves};
@@ -282,7 +282,7 @@ pub trait LoopExt: TailwindAnimateExt + Controlled {
 impl<C: Chain + Controlled> LoopExt for C {}
 
 /// `animate-spin` on an icon: one linear turn per [`SPIN`], forever, through GPUI's `svg` transformation (chain looks
-/// have no rotation; another element spins by GPUI's `.rotate(percentage(turn))` in a `with_animation`).
+/// have no rotation; another element spins by GPUI's `.rotate(turns(turn))` in a `with_animation`).
 pub trait SpinExt: Sized {
     /// `svg().path(..).animate_spin("spinner")`.
     fn animate_spin(self, id: impl Into<ElementId>) -> impl IntoElement;
@@ -291,7 +291,7 @@ pub trait SpinExt: Sized {
 impl SpinExt for Svg {
     fn animate_spin(self, id: impl Into<ElementId>) -> impl IntoElement {
         self.with_animation(id, Animation::new(SPIN).repeat(), |svg, turn| {
-            svg.with_transformation(Transformation::rotate(percentage(turn)))
+            svg.with_transformation(Transformation::rotate(turns(turn)))
         })
     }
 }

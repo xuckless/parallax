@@ -48,5 +48,5 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0231](../patches/0231-native-view-bounds-while-drawing.patch) | `NativeView::bounds` answers the last frame's place while the next one is drawn (since `b3503fc` it answered none then, and inlays heard that they show again on every frame) |
 
 ---
-*Last updated: 2026-12-16 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-21 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

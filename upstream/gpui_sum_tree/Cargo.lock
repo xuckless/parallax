@@ -189,7 +189,7 @@ dependencies = [
 
 [[package]]
 name = "gpui_sum_tree"
-version = "0.3.1-gpui.20261219.gb3503fc"
+version = "0.3.1-gpui.20261220.ga923622"
 dependencies = [
  "heapless",
  "proptest",

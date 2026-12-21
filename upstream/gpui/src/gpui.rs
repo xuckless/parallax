@@ -186,11 +186,14 @@ pub use executor::{
     ThreadPriority, Timer,
 };
 pub use focus::{FocusHandle, FocusId, WeakFocusHandle};
+#[expect(deprecated)]
+pub use geometry::legacy_angles::{Percentage, percentage};
 pub use geometry::{
     AbsoluteLength, Along, Anchor, Axis, Bounds, BoundsRefinement, Corners, CornersRefinement,
     DefiniteLength, DevicePixels, Edges, EdgesRefinement, GridLocation, GridPlacement, Half,
-    IsZero, Length, Percentage, Pixels, Point, PointRefinement, Radians, Rems, ScaledPixels, Size,
-    SizeRefinement, auto, bounds, percentage, phi, point, px, radians, relative, rems, size,
+    IsZero, Length, Pixels, Point, PointRefinement, Radians, Rems, ScaledPixels, Size,
+    SizeRefinement, auto, bounds, degrees, gradians, phi, point, px, radians, relative, rems, size,
+    turns,
 };
 pub use gestures::{
     GestureKinds, GestureTuning, NullPlatformGestures, OngoingScroll, PlatformGestures,
@@ -243,8 +246,6 @@ pub use path::{
 pub use platform::ActivationPolicy;
 #[cfg(any(test, feature = "headless-renderer"))]
 pub use platform::PlatformHeadlessRenderer;
-#[cfg(any(test, feature = "test-support"))]
-pub use platform::TestDispatcher;
 #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
 pub use platform::ThreadedDispatcher;
 #[cfg(all(target_os = "macos", any(test, feature = "test-support")))]
@@ -283,6 +284,8 @@ pub use platform::{GpuStats, GpuStatsUnsupported};
 pub use platform::{OwnedMenu, OwnedMenuItem, OwnedOsMenu};
 #[doc(inline)]
 pub use platform::{RunnableVariant, TimerResolutionGuard};
+#[cfg(any(test, feature = "test-support"))]
+pub use platform::{TestDispatcher, TestPlatform, TestWindow};
 pub use profiler::{
     ActionStatistics, ActionTiming, ActiveTiming, GLOBAL_THREAD_TIMINGS, GlobalThreadTimings,
     GuardedTaskTimings, ProfilingCollector, SerializedLocation, SerializedTaskTiming,

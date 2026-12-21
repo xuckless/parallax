@@ -14,7 +14,7 @@ Windows' `NavigateFocus` / `TakeFocusRequested` and Chromium's `TakeFocus`.
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index bda32145..488c9677 100644
+index dc990ed..c3af091 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
 @@ -2404,7 +2404,11 @@ impl Interactivity {
@@ -39,10 +39,10 @@ index bda32145..488c9677 100644
              || style.mouse_cursor.is_some()
              || self.group.is_some()
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index 266c50d4..e935bc03 100644
+index 089ec99..924211c 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -1618,9 +1618,14 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1629,9 +1629,14 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
      fn can_show_native_views_above_gpui_content(&self) -> bool {
          false
      }
@@ -60,7 +60,7 @@ index 266c50d4..e935bc03 100644
      /// Registers the callback that decides whether a mouse event at a
      /// position belongs to a native view instead of the window's content.
      fn on_hit_test_native_view(
-@@ -1658,6 +1663,13 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1669,6 +1674,13 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
      /// Registers the callback invoked when the user moves keyboard input to
      /// a native view through the platform, such as by clicking in it.
      fn on_native_view_focused(&self, _callback: Box<dyn FnMut(crate::NativeViewId)>) {}
@@ -75,10 +75,10 @@ index 266c50d4..e935bc03 100644
      /// that has keyboard input, which returns whether it used the key.
      ///
 diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index b7be4d6e..63cab420 100644
+index 3fd7377..8a13210 100644
 --- a/gpui/src/platform/test/window.rs
 +++ b/gpui/src/platform/test/window.rs
-@@ -956,8 +956,12 @@ impl PlatformWindow for TestWindow {
+@@ -1027,8 +1027,12 @@ impl PlatformWindow for TestWindow {
          self.0.lock().native_view_input_support
      }
  
@@ -94,7 +94,7 @@ index b7be4d6e..63cab420 100644
  
      fn on_key_down_before_native_view(&self, callback: Box<dyn FnMut(KeyDownEvent) -> bool>) {
 diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
-index c1f2dafc..d346d9f8 100644
+index c1f2daf..d346d9f 100644
 --- a/gpui/src/scene.rs
 +++ b/gpui/src/scene.rs
 @@ -1493,7 +1493,7 @@ impl HitboxId {
@@ -107,7 +107,7 @@ index c1f2dafc..d346d9f8 100644
  impl NativeViewId {
      pub(crate) const FIRST: Self = Self(0);
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index a0bd3e4b..8766ac04 100644
+index e9a800e..29bfc6c 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -90,9 +90,14 @@ mod native_view;
@@ -144,7 +144,7 @@ index a0bd3e4b..8766ac04 100644
      next_tooltip_id: TooltipId,
      tooltip_bounds: Option<TooltipBounds>,
      pub(crate) next_frame_callbacks: Rc<RefCell<Vec<FrameCallback>>>,
-@@ -2676,6 +2682,17 @@ impl Window {
+@@ -2669,6 +2675,17 @@ impl Window {
                      .log_err();
              })
          });
@@ -162,7 +162,7 @@ index a0bd3e4b..8766ac04 100644
          #[cfg(target_os = "macos")]
          Self::register_tab_callbacks(platform_window.as_ref(), handle, cx);
  
-@@ -2732,7 +2749,7 @@ impl Window {
+@@ -2725,7 +2742,7 @@ impl Window {
              next_hitbox_id: HitboxId::FIRST,
              native_views: Vec::new(),
              next_native_view_id: NativeViewId::FIRST,
@@ -171,7 +171,7 @@ index a0bd3e4b..8766ac04 100644
              next_tooltip_id: TooltipId::default(),
              tooltip_bounds: None,
              dirty_views: FxHashSet::default(),
-@@ -4367,7 +4384,7 @@ impl Window {
+@@ -4360,7 +4377,7 @@ impl Window {
              self.refresh();
          }
          self.can_use_subpixel_rendering = can_use_subpixel_rendering(self.platform_window.as_ref());
@@ -180,7 +180,7 @@ index a0bd3e4b..8766ac04 100644
          // A field that focus left (blur, another element) ends its IME composition before this
          // draw drops its input handler, so its marked text becomes plain text and no stale composing
          // range reaches the next input session; the platform then ends its IME's side. A tap's
-@@ -4867,6 +4884,8 @@ impl Window {
+@@ -4860,6 +4877,8 @@ impl Window {
                  paint: self.window_profiler.now().duration_since(paint_start),
              });
  
@@ -189,7 +189,7 @@ index a0bd3e4b..8766ac04 100644
          // a11y may have been activated/deactivated halfway through the frame
          let a11y_active_start_of_frame = self.a11y.is_active();
          self.a11y.sync_active_flag();
-@@ -6804,6 +6823,7 @@ impl Window {
+@@ -6797,6 +6816,7 @@ impl Window {
              dispatch_node: self.rendered_frame.dispatch_tree.active_node_id(),
              space: self.hit_space(),
              native_view_style: None,
@@ -197,7 +197,7 @@ index a0bd3e4b..8766ac04 100644
          };
          self.rendered_frame
              .records
-@@ -7914,7 +7934,9 @@ impl Window {
+@@ -7907,7 +7927,9 @@ impl Window {
          // Where the window gets a focused native view's keys, the view's element
          // hears each first, as the view itself does on macOS, and key bindings
          // get what it leaves (`native_view_key_order`).
@@ -209,7 +209,7 @@ index a0bd3e4b..8766ac04 100644
              && self.native_view_key_order(&keystroke, cx) == Some(native_view::KeyOrder::ViewFirst)
          {
 diff --git a/gpui/src/window/focus.rs b/gpui/src/window/focus.rs
-index f298063f..ea1a6799 100644
+index f298063..ea1a679 100644
 --- a/gpui/src/window/focus.rs
 +++ b/gpui/src/window/focus.rs
 @@ -191,7 +191,8 @@ impl Window {
@@ -256,7 +256,7 @@ index f298063f..ea1a6799 100644
  
      /// Register a listener to be called when the given focus handle or one of its descendants receives focus.
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index 7371bf09..d402c3b2 100644
+index d67d220..d6b7815 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
 @@ -109,7 +109,9 @@ pub struct NativeView(pub(super) Rc<NativeViewState>);
@@ -351,7 +351,7 @@ index 7371bf09..d402c3b2 100644
  #[cfg(test)]
 diff --git a/gpui/src/window/native_view_focus.rs b/gpui/src/window/native_view_focus.rs
 new file mode 100644
-index 00000000..7d84b9a1
+index 0000000..7d84b9a
 --- /dev/null
 +++ b/gpui/src/window/native_view_focus.rs
 @@ -0,0 +1,335 @@
@@ -692,10 +692,10 @@ index 00000000..7d84b9a1
 +mod tests;
 diff --git a/gpui/src/window/native_view_focus/tests.rs b/gpui/src/window/native_view_focus/tests.rs
 new file mode 100644
-index 00000000..1b4f6205
+index 0000000..af6bccf
 --- /dev/null
 +++ b/gpui/src/window/native_view_focus/tests.rs
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,290 @@
 +//! The table of docs/native-view-focus.md, on a view whose keys the app forwards: the window asks it to take the
 +//! keyboard by calling it, as the other platforms are asked through `set_focused_native_view`.
 +
@@ -943,9 +943,11 @@ index 00000000..1b4f6205
 +    ];
 +    for (row, from, answer, steps, focused, has_keyboard, asked) in rows {
 +        let entries = Rc::new(RefCell::new(Vec::new()));
++        let app = cx.clone();
 +        let window = cx.add_window(|window, cx| {
 +            let support = NativeViewInputSupport::ForwardedByApp;
-+            window.platform_window.as_test().unwrap().set_native_view_input_support(support);
++            app.test_window(window.window_handle())
++                .set_native_view_input_support(support);
 +            // SAFETY: The test platform never reads the view it is given.
 +            let view = unsafe { NativeView::new(NonNull::dangling(), window, cx) }.unwrap();
 +            let entries = entries.clone();
@@ -985,7 +987,7 @@ index 00000000..1b4f6205
 +    }
 +}
 diff --git a/gpui/src/window/native_view_style.rs b/gpui/src/window/native_view_style.rs
-index 780cf769..5126d916 100644
+index 780cf76..5126d91 100644
 --- a/gpui/src/window/native_view_style.rs
 +++ b/gpui/src/window/native_view_style.rs
 @@ -29,8 +29,13 @@ pub struct PaintNativeViewStyle {

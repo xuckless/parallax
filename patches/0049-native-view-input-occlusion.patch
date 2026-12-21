@@ -25,10 +25,10 @@ over it. The hitbox and the element are GPUI's own types, so this is a core patc
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index 1399ef1d..aa2fa0f9 100644
+index fdaf49d..4c9568f 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -1542,6 +1542,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1553,6 +1553,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
      ) -> Option<Box<dyn std::any::Any>> {
          None
      }
@@ -41,10 +41,10 @@ index 1399ef1d..aa2fa0f9 100644
      /// content for `None`.
      fn set_focused_native_view(&self, _id: Option<crate::NativeViewId>) {}
 diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index e2c8175d..5ee140d2 100644
+index 3444ed5..f19a26b 100644
 --- a/gpui/src/platform/test/window.rs
 +++ b/gpui/src/platform/test/window.rs
-@@ -38,6 +38,7 @@ pub(crate) struct TestWindowState {
+@@ -39,6 +39,7 @@ pub(super) struct TestWindowState {
      hit_test_window_control_callback: Option<Box<dyn FnMut() -> Option<WindowControlArea>>>,
      attached_native_views: Rc<Cell<usize>>,
      focused_native_view: Option<NativeViewId>,
@@ -52,7 +52,7 @@ index e2c8175d..5ee140d2 100644
      hit_test_native_view_callback: Option<Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>>,
      native_view_focused_callback: Option<Box<dyn FnMut(NativeViewId)>>,
      key_down_before_native_view_callback: Option<Box<dyn FnMut(KeyDownEvent) -> bool>>,
-@@ -165,6 +166,7 @@ impl TestWindow {
+@@ -206,6 +207,7 @@ impl TestWindow {
              appearance_change_callback: None,
              attached_native_views: Rc::new(Cell::new(0)),
              focused_native_view: None,
@@ -60,7 +60,7 @@ index e2c8175d..5ee140d2 100644
              hit_test_native_view_callback: None,
              native_view_focused_callback: None,
              key_down_before_native_view_callback: None,
-@@ -315,6 +317,12 @@ impl TestWindow {
+@@ -383,6 +385,12 @@ impl TestWindow {
          self.simulate_resize(size);
      }
  
@@ -71,9 +71,9 @@ index e2c8175d..5ee140d2 100644
 +    }
 +
      /// How many native views are attached to the window.
-     pub fn attached_native_view_count(&self) -> usize {
-         self.0.lock().attached_native_views.get()
-@@ -886,6 +894,10 @@ impl PlatformWindow for TestWindow {
+     #[cfg(test)]
+     pub(crate) fn attached_native_view_count(&self) -> usize {
+@@ -957,6 +965,10 @@ impl PlatformWindow for TestWindow {
          Some(Box::new(Attachment(attached_native_views)))
      }
  
@@ -85,7 +85,7 @@ index e2c8175d..5ee140d2 100644
          self.0.lock().focused_native_view = id;
      }
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 4f256aa6..29fc6861 100644
+index 7ea6585..be1cd8f 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -83,6 +83,9 @@ mod focus;
@@ -125,7 +125,7 @@ index 4f256aa6..29fc6861 100644
                  hit_test.ids.push(hitbox.id);
                  if !set_hover_hitbox_count
                      && hitbox.behavior == HitboxBehavior::BlockMouseExceptScroll
-@@ -4288,7 +4300,10 @@ impl Window {
+@@ -4281,7 +4293,10 @@ impl Window {
          if self
              .rendered_frame
              .records
@@ -137,7 +137,7 @@ index 4f256aa6..29fc6861 100644
          {
              self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position);
          }
-@@ -4529,7 +4544,8 @@ impl Window {
+@@ -4522,7 +4537,8 @@ impl Window {
          }
          self.prepaint_deferred_draws(overlay_deferred_start, cx);
  
@@ -158,7 +158,7 @@ index 4f256aa6..29fc6861 100644
  
          self.invalidator.set_phase(DrawPhase::Paint);
 diff --git a/gpui/src/window/frame_records.rs b/gpui/src/window/frame_records.rs
-index ffaafaee..72c5c0e6 100644
+index ffaafae..72c5c0e 100644
 --- a/gpui/src/window/frame_records.rs
 +++ b/gpui/src/window/frame_records.rs
 @@ -1193,7 +1193,9 @@ impl FrameRecords {
@@ -204,7 +204,7 @@ index ffaafaee..72c5c0e6 100644
                      crate::HitboxBehavior::Normal
                  };
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index b8b5ecba..ae1259c5 100644
+index 347a191..4b9c877 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
 @@ -17,8 +17,21 @@ use std::{
@@ -275,7 +275,7 @@ index b8b5ecba..ae1259c5 100644
      /// The view otherwise sees every key first and can keep any of them, so
 diff --git a/gpui/src/window/native_view_input.rs b/gpui/src/window/native_view_input.rs
 new file mode 100644
-index 00000000..5eb68b36
+index 0000000..5eb68b3
 --- /dev/null
 +++ b/gpui/src/window/native_view_input.rs
 @@ -0,0 +1,113 @@

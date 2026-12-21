@@ -14,7 +14,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Changed
 
-- GPUI is [zed-industries/gpui](https://github.com/zed-industries/gpui) `b3503fc` (2026-12-19, was `dbda355`). An
+- GPUI is [zed-industries/gpui](https://github.com/zed-industries/gpui) `a923622` (2026-12-20, was `dbda355`). An
   app that uses these APIs changes with it: `capture_screenshot` and `render_scene_to_image` return `BgraImage`
   (straight-alpha BGRA, was `RgbaImage`); `Menu` owns its items (`OwnedMenu` and `OwnedMenuItem` are deprecated
   aliases, `Menu::owned` does nothing); `ImageFormat`'s values are upper case (`PNG`, `SVG`, `PNM`); scroll offsets

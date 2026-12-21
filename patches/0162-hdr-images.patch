@@ -32,7 +32,7 @@ Rust API plus a wasm32 libc shim; rav1d 1.1.0 does not build for wasm32-unknown-
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/Cargo.toml b/gpui/Cargo.toml
-index 8032c5cf..cec2fa07 100644
+index f224208..10d4328 100644
 --- a/gpui/Cargo.toml
 +++ b/gpui/Cargo.toml
 @@ -68,7 +68,6 @@ hot-reload = [
@@ -44,7 +44,7 @@ index 8032c5cf..cec2fa07 100644
      "image/dds",
      "image/exr",
 @@ -386,6 +385,18 @@ version = "0.9.2"
- version = "=0.3.1-gpui.20261219.gb3503fc"
+ version = "=0.3.1-gpui.20261220.ga923622"
  package = "gpui_http_client"
  
 +[dependencies.half]
@@ -71,7 +71,7 @@ index 8032c5cf..cec2fa07 100644
  
  [dependencies.inventory]
 diff --git a/gpui/src/assets.rs b/gpui/src/assets.rs
-index 9464b2af..be50b8f6 100644
+index 9464b2a..be50b8f 100644
 --- a/gpui/src/assets.rs
 +++ b/gpui/src/assets.rs
 @@ -1,4 +1,7 @@
@@ -152,7 +152,7 @@ index 9464b2af..be50b8f6 100644
      }
  
 diff --git a/gpui/src/assets/image_adapter.rs b/gpui/src/assets/image_adapter.rs
-index 32a847d2..f86d3413 100644
+index 32a847d..f86d341 100644
 --- a/gpui/src/assets/image_adapter.rs
 +++ b/gpui/src/assets/image_adapter.rs
 @@ -143,6 +143,11 @@ impl ImageDecoder for DefaultImageDecoder {
@@ -182,7 +182,7 @@ index 32a847d2..f86d3413 100644
      }
  
 diff --git a/gpui/src/atlas.rs b/gpui/src/atlas.rs
-index 4480d2e4..e2425a8b 100644
+index 4480d2e..e2425a8 100644
 --- a/gpui/src/atlas.rs
 +++ b/gpui/src/atlas.rs
 @@ -32,6 +32,8 @@ pub enum AtlasTextureKind {
@@ -195,7 +195,7 @@ index 4480d2e4..e2425a8b 100644
  
  #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index 3ab1136b..7c5b9e36 100644
+index 785fd23..19e8242 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
 @@ -50,6 +50,7 @@ mod file_system;
@@ -208,7 +208,7 @@ index 3ab1136b..7c5b9e36 100644
  mod image_format;
 diff --git a/gpui/src/hdr_image.rs b/gpui/src/hdr_image.rs
 new file mode 100644
-index 00000000..599b8c12
+index 0000000..599b8c1
 --- /dev/null
 +++ b/gpui/src/hdr_image.rs
 @@ -0,0 +1,431 @@
@@ -645,7 +645,7 @@ index 00000000..599b8c12
 +}
 diff --git a/gpui/src/hdr_image/decode.rs b/gpui/src/hdr_image/decode.rs
 new file mode 100644
-index 00000000..7765b2a1
+index 0000000..7765b2a
 --- /dev/null
 +++ b/gpui/src/hdr_image/decode.rs
 @@ -0,0 +1,703 @@
@@ -1354,7 +1354,7 @@ index 00000000..7765b2a1
 +}
 diff --git a/gpui/src/hdr_image/gainmap_math.rs b/gpui/src/hdr_image/gainmap_math.rs
 new file mode 100644
-index 00000000..4f95354a
+index 0000000..4f95354
 --- /dev/null
 +++ b/gpui/src/hdr_image/gainmap_math.rs
 @@ -0,0 +1,227 @@
@@ -1586,10 +1586,10 @@ index 00000000..4f95354a
 +    })
 +}
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index e0f30562..acbb1c39 100644
+index ba476dd..5a8e70b 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -2209,6 +2209,10 @@ impl AtlasKey {
+@@ -2222,6 +2222,10 @@ impl AtlasKey {
                  }
              }
              AtlasKey::Svg(_) => AtlasTextureKind::Monochrome,
@@ -1600,7 +1600,7 @@ index e0f30562..acbb1c39 100644
              AtlasKey::Image(_) => AtlasTextureKind::Polychrome,
          }
      }
-@@ -2475,6 +2479,7 @@ impl AtlasBackend for HeadlessAtlasBackend {
+@@ -2488,6 +2492,7 @@ impl AtlasBackend for HeadlessAtlasBackend {
          let bytes_per_pixel = match kind {
              AtlasTextureKind::Monochrome => 1,
              AtlasTextureKind::Polychrome | AtlasTextureKind::Subpixel => 4,
@@ -1608,7 +1608,7 @@ index e0f30562..acbb1c39 100644
          };
          let bytes = (size.width.0.max(0) as usize)
              .saturating_mul(size.height.0.max(0) as usize)
-@@ -4082,6 +4087,7 @@ mod atlas_tests {
+@@ -4095,6 +4100,7 @@ mod atlas_tests {
          AtlasKey::Image(RenderImageParams {
              image_id: crate::ImageId(image_id),
              frame_index: 0,
@@ -1617,7 +1617,7 @@ index e0f30562..acbb1c39 100644
      }
  
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 7eccdffd..06cd1017 100644
+index 0765929..50c7251 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -109,7 +109,9 @@ use frame_records::{
@@ -1639,7 +1639,7 @@ index 7eccdffd..06cd1017 100644
      last_atlas_scale_factor: f32,
      text_system: Rc<WindowTextSystem>,
      glyph_cache: WindowGlyphCache,
-@@ -2638,6 +2641,7 @@ impl Window {
+@@ -2631,6 +2634,7 @@ impl Window {
              is_minimizable,
              sprite_atlas,
              image_atlas_cache: WindowImageAtlasCache::new(MAX_INACTIVE_IMAGE_ATLAS_BYTES),
@@ -1647,7 +1647,7 @@ index 7eccdffd..06cd1017 100644
              last_atlas_scale_factor: scale_factor,
              text_system,
              glyph_cache: WindowGlyphCache::new(),
-@@ -4481,6 +4485,42 @@ impl Window {
+@@ -4474,6 +4478,42 @@ impl Window {
              self.sprite_atlas.as_ref(),
              &self.rendered_frame.painted_images,
          );
@@ -1691,7 +1691,7 @@ index 7eccdffd..06cd1017 100644
              self.dispatch_focus_events(previous_focus_path, previous_window_active, cx);
  
 diff --git a/gpui/src/window/image_atlas.rs b/gpui/src/window/image_atlas.rs
-index e84f66bb..67383372 100644
+index e84f66b..6738337 100644
 --- a/gpui/src/window/image_atlas.rs
 +++ b/gpui/src/window/image_atlas.rs
 @@ -1,7 +1,7 @@
@@ -2013,7 +2013,7 @@ index e84f66bb..67383372 100644
 +    }
  }
 diff --git a/gpui/src/window/replay.rs b/gpui/src/window/replay.rs
-index 841fb686..d575ebd7 100644
+index 841fb68..d575ebd 100644
 --- a/gpui/src/window/replay.rs
 +++ b/gpui/src/window/replay.rs
 @@ -156,3 +156,4 @@ impl Window {
@@ -2022,7 +2022,7 @@ index 841fb686..d575ebd7 100644
  }
 +
 diff --git a/gpui_platform/benches/atlas_upload.rs b/gpui_platform/benches/atlas_upload.rs
-index 4473b953..eda915d7 100644
+index 4473b95..eda915d 100644
 --- a/gpui_platform/benches/atlas_upload.rs
 +++ b/gpui_platform/benches/atlas_upload.rs
 @@ -142,7 +142,7 @@ impl Fixture {
@@ -2064,7 +2064,7 @@ index 4473b953..eda915d7 100644
      scene.finish();
      scene
 diff --git a/gpui_renderer_d3d11/src/directx_atlas.rs b/gpui_renderer_d3d11/src/directx_atlas.rs
-index 887ad637..19aebf5d 100644
+index 887ad63..19aebf5 100644
 --- a/gpui_renderer_d3d11/src/directx_atlas.rs
 +++ b/gpui_renderer_d3d11/src/directx_atlas.rs
 @@ -7,7 +7,7 @@ use windows::Win32::Graphics::{
@@ -2153,7 +2153,7 @@ index 887ad637..19aebf5d 100644
      }
  
 diff --git a/gpui_renderer_metal/src/metal_atlas.rs b/gpui_renderer_metal/src/metal_atlas.rs
-index 0660484a..edfaa033 100644
+index 0660484..edfaa03 100644
 --- a/gpui_renderer_metal/src/metal_atlas.rs
 +++ b/gpui_renderer_metal/src/metal_atlas.rs
 @@ -58,6 +58,7 @@ impl MetalAtlas {
@@ -2249,7 +2249,7 @@ index 0660484a..edfaa033 100644
      }
  
 diff --git a/gpui_renderer_metal/src/metal_hdr_tests.rs b/gpui_renderer_metal/src/metal_hdr_tests.rs
-index 2ac87330..f537c7e2 100644
+index 2ac8733..f537c7e 100644
 --- a/gpui_renderer_metal/src/metal_hdr_tests.rs
 +++ b/gpui_renderer_metal/src/metal_hdr_tests.rs
 @@ -193,3 +193,90 @@ fn brightness_rows() {
@@ -2344,7 +2344,7 @@ index 2ac87330..f537c7e2 100644
 +    }
 +}
 diff --git a/gpui_renderer_wgpu/src/wgpu_atlas.rs b/gpui_renderer_wgpu/src/wgpu_atlas.rs
-index d634e075..36940cdc 100644
+index d634e07..36940cd 100644
 --- a/gpui_renderer_wgpu/src/wgpu_atlas.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_atlas.rs
 @@ -453,9 +453,11 @@ impl WgpuAtlasTextures {
@@ -2454,7 +2454,7 @@ index d634e075..36940cdc 100644
          let small = Size {
              width: DevicePixels(32),
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
-index 1186d3a8..0865bce6 100644
+index 1186d3a..0865bce 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
 @@ -3499,6 +3499,7 @@ mod tests {
@@ -2467,7 +2467,7 @@ index 1186d3a8..0865bce6 100644
      use gpui::{
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/hdr_image.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/hdr_image.rs
 new file mode 100644
-index 00000000..cfaa745f
+index 0000000..cfaa745
 --- /dev/null
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/hdr_image.rs
 @@ -0,0 +1,82 @@

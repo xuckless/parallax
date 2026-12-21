@@ -21,7 +21,7 @@ clamp their output at white (a no-op on 8-bit targets), so glass looks the same 
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/color.rs b/gpui/src/color.rs
-index fa709957..c35d91dc 100644
+index fa70995..c35d91d 100644
 --- a/gpui/src/color.rs
 +++ b/gpui/src/color.rs
 @@ -785,8 +785,14 @@ pub struct Background {
@@ -85,7 +85,7 @@ index fa709957..c35d91dc 100644
      pub fn opacity(&self, factor: f32) -> Self {
          let mut background = *self;
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index 2551b2be..3ab1136b 100644
+index d76d9fb..785fd23 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
 @@ -49,6 +49,7 @@ mod executor;
@@ -98,7 +98,7 @@ index 2551b2be..3ab1136b 100644
  mod image_format;
 diff --git a/gpui/src/hdr.rs b/gpui/src/hdr.rs
 new file mode 100644
-index 00000000..e1136e71
+index 0000000..e1136e7
 --- /dev/null
 +++ b/gpui/src/hdr.rs
 @@ -0,0 +1,146 @@
@@ -249,10 +249,10 @@ index 00000000..e1136e71
 +    }
 +}
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index 37a36561..e0f30562 100644
+index bfc0185..ba476dd 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -1543,6 +1543,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1554,6 +1554,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
          false
      }
  
@@ -265,7 +265,7 @@ index 37a36561..e0f30562 100644
      fn update_ime_position(&self, _bounds: Bounds<Pixels>);
      fn play_system_bell(&self) {}
  
-@@ -3354,6 +3360,9 @@ pub struct WindowOptions {
+@@ -3367,6 +3373,9 @@ pub struct WindowOptions {
  
      /// Whether to render the window using the Display P3 color space on macOS.
      pub use_display_p3: bool,
@@ -275,7 +275,7 @@ index 37a36561..e0f30562 100644
  }
  
  /// The variables that can be configured when creating a new window
-@@ -3425,6 +3434,9 @@ pub struct WindowParams {
+@@ -3438,6 +3447,9 @@ pub struct WindowParams {
      #[cfg(target_os = "macos")]
      pub use_display_p3: bool,
  
@@ -285,7 +285,7 @@ index 37a36561..e0f30562 100644
      /// The tuning the window's gesture recognizer runs with ([`crate::App::gesture_tuning`]).
      /// A backend that mirrors a recognizer rule, such as the web's tap slop, reads it here.
      pub gesture_tuning: GestureTuning,
-@@ -3496,6 +3508,7 @@ impl Default for WindowOptions {
+@@ -3509,6 +3521,7 @@ impl Default for WindowOptions {
              window_decorations: None,
              tabbing_identifier: None,
              use_display_p3: false,
@@ -294,19 +294,19 @@ index 37a36561..e0f30562 100644
      }
  }
 diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index e72f33a2..321d368f 100644
+index 93c0ad2..182e8b2 100644
 --- a/gpui/src/platform/test/window.rs
 +++ b/gpui/src/platform/test/window.rs
-@@ -9,7 +9,7 @@ use crate::{
-     WindowParams, WindowVisibility,
-     platform::test::{TestDisplay, TestPlatform},
+@@ -10,7 +10,7 @@ use crate::{
+     TextInputStateChange, WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowInsets,
+     WindowParams, WindowVisibility, platform::test::TestPlatform,
  };
 -use crate::{GpuTier, PaintBackdrop, PaintCustomMaterial};
 +use crate::{DynamicRange, GpuTier, PaintBackdrop, PaintCustomMaterial};
  use gpui_util::ResultExt as _;
  use parking_lot::Mutex;
  use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-@@ -78,6 +78,8 @@ pub(crate) struct TestWindowState {
+@@ -79,6 +79,8 @@ pub(super) struct TestWindowState {
      pub(crate) a11y: super::a11y::TestA11y,
      gpu_tier: GpuTier,
      gpu_frame_time: Option<std::time::Duration>,
@@ -315,7 +315,7 @@ index e72f33a2..321d368f 100644
      backdrops: Vec<PaintBackdrop>,
      custom_materials: Vec<PaintCustomMaterial>,
  }
-@@ -163,6 +165,8 @@ impl TestWindow {
+@@ -204,6 +206,8 @@ impl TestWindow {
              haptics: Vec::new(),
              gpu_tier: GpuTier::None,
              gpu_frame_time: None,
@@ -324,7 +324,7 @@ index e72f33a2..321d368f 100644
              backdrops: Vec::new(),
              custom_materials: Vec::new(),
              virtual_keyboard_dismissals: 0,
-@@ -288,6 +292,11 @@ impl TestWindow {
+@@ -352,6 +356,11 @@ impl TestWindow {
          self.0.lock().gpu_tier = gpu_tier;
      }
  
@@ -336,7 +336,7 @@ index e72f33a2..321d368f 100644
      /// Makes the window report `gpu_frame_time` for every frame from the next draw on, as a renderer timing its
      /// frames would.
      pub fn set_gpu_frame_time(&self, gpu_frame_time: Option<std::time::Duration>) {
-@@ -1056,6 +1065,11 @@ impl PlatformWindow for TestWindow {
+@@ -1123,6 +1132,11 @@ impl PlatformWindow for TestWindow {
          self.0.lock().gpu_frame_time
      }
  
@@ -349,7 +349,7 @@ index e72f33a2..321d368f 100644
          self.0.lock().decorations
      }
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 6d7fc8b7..7eccdffd 100644
+index 509ce12..0765929 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -1874,6 +1874,7 @@ impl Window {
@@ -369,7 +369,7 @@ index 6d7fc8b7..7eccdffd 100644
              },
          )?;
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 51d9ed35..01601760 100644
+index 51d9ed3..0160176 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
 @@ -430,7 +430,7 @@ impl IosWindow {
@@ -403,7 +403,7 @@ index 51d9ed35..01601760 100644
          // iOS handles IME positioning automatically
      }
 diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
-index 2b16947c..92f5da51 100644
+index 2b16947..92f5da5 100644
 --- a/gpui_platform_macos/src/window.rs
 +++ b/gpui_platform_macos/src/window.rs
 @@ -1055,6 +1055,7 @@ impl MacWindow {
@@ -447,7 +447,7 @@ index 2b16947c..92f5da51 100644
          let state = self.0.lock();
          let window = state.native_window();
 diff --git a/gpui_renderer_d3d11/src/material.hlsl b/gpui_renderer_d3d11/src/material.hlsl
-index 815bb64a..6b278f5d 100644
+index 815bb64..6b278f5 100644
 --- a/gpui_renderer_d3d11/src/material.hlsl
 +++ b/gpui_renderer_d3d11/src/material.hlsl
 @@ -375,5 +375,6 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
@@ -459,7 +459,7 @@ index 815bb64a..6b278f5d 100644
 +    return float4(saturate(c), cov * m.surface.w);
  }
 diff --git a/gpui_renderer_d3d11/src/shaders.hlsl b/gpui_renderer_d3d11/src/shaders.hlsl
-index 14575901..6ac9f1a7 100644
+index 1457590..6ac9f1a 100644
 --- a/gpui_renderer_d3d11/src/shaders.hlsl
 +++ b/gpui_renderer_d3d11/src/shaders.hlsl
 @@ -65,7 +65,8 @@ struct Background {
@@ -523,7 +523,7 @@ index 14575901..6ac9f1a7 100644
  }
  
 diff --git a/gpui_renderer_metal/src/material.metal b/gpui_renderer_metal/src/material.metal
-index ad928bd2..0e1fec7f 100644
+index ad928bd..0e1fec7 100644
 --- a/gpui_renderer_metal/src/material.metal
 +++ b/gpui_renderer_metal/src/material.metal
 @@ -329,5 +329,6 @@ fragment float4 backdrop_material_fragment(
@@ -535,7 +535,7 @@ index ad928bd2..0e1fec7f 100644
 +  return float4(saturate(c), cov * opacity);
  }
 diff --git a/gpui_renderer_metal/src/metal_backdrop.rs b/gpui_renderer_metal/src/metal_backdrop.rs
-index 8d1c835d..7821ebcc 100644
+index 8d1c835..7821ebc 100644
 --- a/gpui_renderer_metal/src/metal_backdrop.rs
 +++ b/gpui_renderer_metal/src/metal_backdrop.rs
 @@ -150,29 +150,36 @@ pub(super) struct Backdrops {
@@ -651,7 +651,7 @@ index 8d1c835d..7821ebcc 100644
          .newRenderPipelineStateWithDescriptor_error(&descriptor)
          .context("creating backdrop_downsample render pipeline")
 diff --git a/gpui_renderer_metal/src/metal_backdrop_tests.rs b/gpui_renderer_metal/src/metal_backdrop_tests.rs
-index eec324d9..3bd88c87 100644
+index eec324d..3bd88c8 100644
 --- a/gpui_renderer_metal/src/metal_backdrop_tests.rs
 +++ b/gpui_renderer_metal/src/metal_backdrop_tests.rs
 @@ -331,20 +331,24 @@ fn keep(name: &str, image: &RgbaImage) {
@@ -707,7 +707,7 @@ index eec324d9..3bd88c87 100644
      let library = renderer
 diff --git a/gpui_renderer_metal/src/metal_hdr.rs b/gpui_renderer_metal/src/metal_hdr.rs
 new file mode 100644
-index 00000000..3a70b846
+index 0000000..3a70b84
 --- /dev/null
 +++ b/gpui_renderer_metal/src/metal_hdr.rs
 @@ -0,0 +1,151 @@
@@ -864,7 +864,7 @@ index 00000000..3a70b846
 +mod tests;
 diff --git a/gpui_renderer_metal/src/metal_hdr_tests.rs b/gpui_renderer_metal/src/metal_hdr_tests.rs
 new file mode 100644
-index 00000000..2ac87330
+index 0000000..2ac8733
 --- /dev/null
 +++ b/gpui_renderer_metal/src/metal_hdr_tests.rs
 @@ -0,0 +1,195 @@
@@ -1064,7 +1064,7 @@ index 00000000..2ac87330
 +    }
 +}
 diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
-index 418e66b6..a8fad8d9 100644
+index 418e66b..a8fad8d 100644
 --- a/gpui_renderer_metal/src/metal_renderer.rs
 +++ b/gpui_renderer_metal/src/metal_renderer.rs
 @@ -9,7 +9,7 @@ use gpui::{
@@ -1395,7 +1395,7 @@ index 418e66b6..a8fad8d9 100644
              renderer.update_drawable_size(size(DevicePixels(width), DevicePixels(height)));
              assert!(renderer.render_to_image(&Scene::default()).is_err());
 diff --git a/gpui_renderer_metal/src/metal_renderer/custom_material.rs b/gpui_renderer_metal/src/metal_renderer/custom_material.rs
-index a1cb42e2..de9e0cec 100644
+index a1cb42e..de9e0ce 100644
 --- a/gpui_renderer_metal/src/metal_renderer/custom_material.rs
 +++ b/gpui_renderer_metal/src/metal_renderer/custom_material.rs
 @@ -243,38 +243,43 @@ fn material(i: MaterialInput) -> vec4<f32> {
@@ -1475,7 +1475,7 @@ index a1cb42e2..de9e0cec 100644
          Ok(())
      }
 diff --git a/gpui_renderer_metal/src/shaders.metal b/gpui_renderer_metal/src/shaders.metal
-index 6f890b65..149bd265 100644
+index 6f890b6..149bd26 100644
 --- a/gpui_renderer_metal/src/shaders.metal
 +++ b/gpui_renderer_metal/src/shaders.metal
 @@ -483,7 +483,7 @@ vertex OpaqueQuadFragmentInput opaque_quad_vertex(
@@ -1530,7 +1530,7 @@ index 6f890b65..149bd265 100644
  
    return prepared;
 diff --git a/gpui_renderer_wgpu/src/shaders.wgsl b/gpui_renderer_wgpu/src/shaders.wgsl
-index a50d2230..49a32904 100644
+index a50d223..49a3290 100644
 --- a/gpui_renderer_wgpu/src/shaders.wgsl
 +++ b/gpui_renderer_wgpu/src/shaders.wgsl
 @@ -159,7 +159,8 @@ struct Background {
@@ -1571,7 +1571,7 @@ index a50d2230..49a32904 100644
  }
  
 diff --git a/gpui_renderer_wgpu/src/shaders_material.wgsl b/gpui_renderer_wgpu/src/shaders_material.wgsl
-index 9e550723..595da21d 100644
+index 9e55072..595da21 100644
 --- a/gpui_renderer_wgpu/src/shaders_material.wgsl
 +++ b/gpui_renderer_wgpu/src/shaders_material.wgsl
 @@ -357,7 +357,8 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
@@ -1585,7 +1585,7 @@ index 9e550723..595da21d 100644
  
  // --- backdrop pyramid and indirect frame --- //
 diff --git a/gpui_renderer_wgpu/src/shaders_webgl.wgsl b/gpui_renderer_wgpu/src/shaders_webgl.wgsl
-index 6ad3efea..82079190 100644
+index 6ad3efe..8207919 100644
 --- a/gpui_renderer_wgpu/src/shaders_webgl.wgsl
 +++ b/gpui_renderer_wgpu/src/shaders_webgl.wgsl
 @@ -106,7 +106,7 @@ fn read_background(cursor: ptr<function, InstanceCursor>) -> Background {

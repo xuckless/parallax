@@ -27,7 +27,7 @@ Test: `path_filter_builds_and_globs`, `dropdowns_get_all_supported_first` (core)
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/app.rs b/gpui/src/app.rs
-index 3212bd05..ef05ca5b 100644
+index 6ff9101..82a323c 100644
 --- a/gpui/src/app.rs
 +++ b/gpui/src/app.rs
 @@ -2457,6 +2457,29 @@ impl App {
@@ -61,10 +61,10 @@ index 3212bd05..ef05ca5b 100644
      pub fn reveal_path(&self, path: &Path) {
          self.platform.reveal_path(path)
 diff --git a/gpui/src/app/test_context.rs b/gpui/src/app/test_context.rs
-index e52181bf..07d543ac 100644
+index dbe7f91..6ec4347 100644
 --- a/gpui/src/app/test_context.rs
 +++ b/gpui/src/app/test_context.rs
-@@ -415,6 +415,11 @@ impl TestAppContext {
+@@ -402,6 +402,11 @@ impl TestAppContext {
              .simulate_path_prompt_response(select_paths);
      }
  
@@ -76,16 +76,16 @@ index e52181bf..07d543ac 100644
      /// Returns true if there's a path selection dialog pending.
      pub fn did_prompt_for_paths(&self) -> bool {
          self.test_platform.did_prompt_for_paths()
-@@ -1338,7 +1343,7 @@ mod tests {
-     };
+@@ -1281,7 +1286,7 @@ mod tests {
+     use futures::{FutureExt as _, StreamExt as _, stream::FusedStream as _};
      use std::cell::{Cell, RefCell};
      use std::mem::DropGuard;
 -    use std::path::PathBuf;
 +    use std::path::{Path, PathBuf};
      use std::rc::Rc;
  
-     fn expect_shutdown(app: &App, check_cleanup: impl Fn() + 'static) {
-@@ -1797,4 +1802,53 @@ mod tests {
+     struct StreamEmitter;
+@@ -1861,4 +1866,53 @@ mod tests {
          let response = receiver.await.unwrap().unwrap();
          assert_eq!(response, None);
      }
@@ -140,7 +140,7 @@ index e52181bf..07d543ac 100644
 +    }
  }
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index 287849bd..c6cbfc06 100644
+index 31ffb0f..cbd1d39 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
 @@ -2,6 +2,7 @@ mod app_menu;
@@ -151,7 +151,7 @@ index 287849bd..c6cbfc06 100644
  mod platform_info;
  
  cfg_select! {
-@@ -100,6 +101,7 @@ use uuid::Uuid;
+@@ -107,6 +108,7 @@ use uuid::Uuid;
  pub use app_menu::*;
  pub use keyboard::*;
  pub use keystroke::*;
@@ -159,7 +159,7 @@ index 287849bd..c6cbfc06 100644
  
  /// Whether the platform is presenting a window's frames.
  ///
-@@ -485,6 +487,25 @@ pub trait Platform: 'static {
+@@ -496,6 +498,25 @@ pub trait Platform: 'static {
          directory: &Path,
          suggested_name: Option<&str>,
      ) -> oneshot::Receiver<Result<Option<PathBuf>>>;
@@ -187,7 +187,7 @@ index 287849bd..c6cbfc06 100644
          false
 diff --git a/gpui/src/platform/path_filter.rs b/gpui/src/platform/path_filter.rs
 new file mode 100644
-index 00000000..27b4cce0
+index 0000000..27b4cce
 --- /dev/null
 +++ b/gpui/src/platform/path_filter.rs
 @@ -0,0 +1,144 @@
@@ -336,10 +336,10 @@ index 00000000..27b4cce0
 +    }
 +}
 diff --git a/gpui/src/platform/test/platform.rs b/gpui/src/platform/test/platform.rs
-index 40bf9a31..9612a40e 100644
+index 0aa9edf..28aac70 100644
 --- a/gpui/src/platform/test/platform.rs
 +++ b/gpui/src/platform/test/platform.rs
-@@ -88,6 +88,8 @@ pub(crate) struct TestPrompts {
+@@ -92,6 +92,8 @@ pub(crate) struct TestPrompts {
          PathPromptOptions,
          oneshot::Sender<Result<Option<Vec<PathBuf>>>>,
      )>,
@@ -348,7 +348,7 @@ index 40bf9a31..9612a40e 100644
  }
  
  impl TestPlatform {
-@@ -272,6 +274,11 @@ impl TestPlatform {
+@@ -276,6 +278,11 @@ impl TestPlatform {
          tx.send(Ok(selection)).ok();
      }
  
@@ -360,7 +360,7 @@ index 40bf9a31..9612a40e 100644
      #[cfg(any(test, feature = "test-support"))]
      pub(crate) fn did_prompt_for_paths(&self) -> bool {
          !self.prompts.borrow().paths.is_empty()
-@@ -600,7 +607,22 @@ impl Platform for TestPlatform {
+@@ -660,7 +667,22 @@ impl Platform for TestPlatform {
          options: crate::PathPromptOptions,
      ) -> oneshot::Receiver<Result<Option<Vec<std::path::PathBuf>>>> {
          let (tx, rx) = oneshot::channel();
@@ -384,7 +384,7 @@ index 40bf9a31..9612a40e 100644
          rx
      }
  
-@@ -625,10 +647,23 @@ impl Platform for TestPlatform {
+@@ -685,10 +707,23 @@ impl Platform for TestPlatform {
          _suggested_name: Option<&str>,
      ) -> oneshot::Receiver<Result<Option<std::path::PathBuf>>> {
          let (tx, rx) = oneshot::channel();
@@ -413,7 +413,7 @@ index 40bf9a31..9612a40e 100644
      }
  
 diff --git a/gpui_platform_apple/Cargo.toml b/gpui_platform_apple/Cargo.toml
-index b7f94ef0..a423eb1c 100644
+index 7b3f5c4..1a4144a 100644
 --- a/gpui_platform_apple/Cargo.toml
 +++ b/gpui_platform_apple/Cargo.toml
 @@ -194,6 +194,14 @@ features = [
@@ -432,7 +432,7 @@ index b7f94ef0..a423eb1c 100644
  version = "0.13.0"
  
 diff --git a/gpui_platform_apple/src/gpui_platform_apple.rs b/gpui_platform_apple/src/gpui_platform_apple.rs
-index 844e6743..70520115 100644
+index 844e674..7052011 100644
 --- a/gpui_platform_apple/src/gpui_platform_apple.rs
 +++ b/gpui_platform_apple/src/gpui_platform_apple.rs
 @@ -5,6 +5,7 @@ mod dispatcher;
@@ -445,7 +445,7 @@ index 844e6743..70520115 100644
  #[cfg(feature = "font-kit")]
 diff --git a/gpui_platform_apple/src/path_filter_types.rs b/gpui_platform_apple/src/path_filter_types.rs
 new file mode 100644
-index 00000000..038fd486
+index 0000000..038fd48
 --- /dev/null
 +++ b/gpui_platform_apple/src/path_filter_types.rs
 @@ -0,0 +1,126 @@

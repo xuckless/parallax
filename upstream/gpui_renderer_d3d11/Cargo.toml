@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui_renderer_d3d11"
-version = "0.3.1-gpui.20261219.gb3503fc"
+version = "0.3.1-gpui.20261220.ga923622"
 build = "build.rs"
 publish = true
 autolib = false
@@ -63,11 +63,11 @@ version = "1.0.86"
 version = "0.3"
 
 [target.'cfg(target_os = "windows")'.dependencies.gpui]
-version = "=0.3.1-gpui.20261219.gb3503fc"
+version = "=0.3.1-gpui.20261220.ga923622"
 default-features = false
 
 [target.'cfg(target_os = "windows")'.dependencies.gpui_util]
-version = "=0.3.1-gpui.20261219.gb3503fc"
+version = "=0.3.1-gpui.20261220.ga923622"
 
 [target.'cfg(target_os = "windows")'.dependencies.itertools]
 version = "0.14.0"

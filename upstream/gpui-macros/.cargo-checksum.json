@@ -1,7 +1,7 @@
 {
 "files": {
-"Cargo.lock": "92b8fc0bc37ae5d38d520435862cdda2d81b7b9dc64b8f23dc85c6660734d869",
-"Cargo.toml": "22bc39d23ee194692e6af72ee64f0e45abac450077d787ce8e23b119a2ff5b34",
+"Cargo.lock": "2663b5b96a70d481de255371de99688c8fb4d7cb21415a3f3ffe9597eedca47a",
+"Cargo.toml": "28aeafffc4fe6c2336c18bb054c777fe889c3df28734d44688f145de6e6b3169",
 "Cargo.toml.orig": "a4d949426060f48caf934b6bc1b74027b9e9d3ee9cf78de5b67dfd0b2029054e",
 "LICENSE-APACHE": "752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a",
 "README.md": "2ba8d9283ffa08f99ad7d5a433c7d8943864b9cb03ddf593e1b2629e016a1191",
@@ -21,5 +21,5 @@
 "tests/derive_inspector_reflection.rs": "acea844c426da87a57ace4780bc03cfbb61fc879d3d0c402649a3fcd9316ab51",
 "tests/render_test.rs": "d2460de4cfa37fd171c92ae18c9005e02a8ae394f5a612628cdba3c3b30c35ac"
 },
-"package": "ba18303ba24ff3b3a674fa3f115e68f8015339cc640b0331133150a45435679d"
+"package": "c156ba40981f90cfce0a33b79bb9fbf2fb4ebf467353e141091f122728154cca"
 }

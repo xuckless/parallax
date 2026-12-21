@@ -32,7 +32,7 @@ files, `custom_material.rs` per renderer); upstream files get small hooks.
 Needs patches 0150 to 0153. Upstream: not filed (patch rule 14). Docs: docs/material-shaders.md.
 
 diff --git a/gpui/Cargo.toml b/gpui/Cargo.toml
-index f0fe2f89..8032c5cf 100644
+index f8ea723..f224208 100644
 --- a/gpui/Cargo.toml
 +++ b/gpui/Cargo.toml
 @@ -413,6 +413,10 @@ default-features = false
@@ -77,7 +77,7 @@ index f0fe2f89..8032c5cf 100644
  version = "0.3.4"
  features = ["wasm_js"]
 diff --git a/gpui/src/app.rs b/gpui/src/app.rs
-index 649acc1b..d8fd39be 100644
+index 29cb8ef..eed0dde 100644
 --- a/gpui/src/app.rs
 +++ b/gpui/src/app.rs
 @@ -1096,6 +1096,8 @@ pub struct App {
@@ -118,7 +118,7 @@ index 649acc1b..d8fd39be 100644
      /// ([`crate::tier`]): [`MaterialTier::Blur`] drops refraction, [`MaterialTier::Solid`] draws fallback colours.
      pub fn set_material_tier_cap(&mut self, cap: MaterialTier) {
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index a6e41d85..01501d17 100644
+index 1b32c78..f7d3a2d 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
 @@ -59,6 +59,7 @@ mod material;
@@ -130,7 +130,7 @@ index a6e41d85..01501d17 100644
  mod platform;
  mod platform_scheduler;
 diff --git a/gpui/src/material.rs b/gpui/src/material.rs
-index 89e9bad4..a9a8563d 100644
+index 89e9bad..a9a8563 100644
 --- a/gpui/src/material.rs
 +++ b/gpui/src/material.rs
 @@ -166,6 +166,14 @@ impl BackdropMaterial {
@@ -150,7 +150,7 @@ index 89e9bad4..a9a8563d 100644
  impl From<BackdropMaterial> for Backdrop {
 diff --git a/gpui/src/material_prelude.wgsl b/gpui/src/material_prelude.wgsl
 new file mode 100644
-index 00000000..b460979a
+index 0000000..b460979
 --- /dev/null
 +++ b/gpui/src/material_prelude.wgsl
 @@ -0,0 +1,104 @@
@@ -260,7 +260,7 @@ index 00000000..b460979a
 +}
 diff --git a/gpui/src/material_shader.rs b/gpui/src/material_shader.rs
 new file mode 100644
-index 00000000..4ee69dfe
+index 0000000..4ee69df
 --- /dev/null
 +++ b/gpui/src/material_shader.rs
 @@ -0,0 +1,831 @@
@@ -1097,7 +1097,7 @@ index 00000000..4ee69dfe
 +}
 diff --git a/gpui/src/material_stage.wgsl b/gpui/src/material_stage.wgsl
 new file mode 100644
-index 00000000..c34e64c9
+index 0000000..c34e64c
 --- /dev/null
 +++ b/gpui/src/material_stage.wgsl
 @@ -0,0 +1,68 @@
@@ -1170,27 +1170,27 @@ index 00000000..c34e64c9
 +    return vec4<f32>(color.rgb * multiplier, alpha);
 +}
 diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index 0080c5f4..b2c21d68 100644
+index 86feae1..59a5155 100644
 --- a/gpui/src/platform/test/window.rs
 +++ b/gpui/src/platform/test/window.rs
-@@ -9,7 +9,7 @@ use crate::{
-     WindowParams, WindowVisibility,
-     platform::test::{TestDisplay, TestPlatform},
+@@ -10,7 +10,7 @@ use crate::{
+     TextInputStateChange, WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowInsets,
+     WindowParams, WindowVisibility, platform::test::TestPlatform,
  };
 -use crate::{GpuTier, PaintBackdrop};
 +use crate::{GpuTier, PaintBackdrop, PaintCustomMaterial};
  use gpui_util::ResultExt as _;
  use parking_lot::Mutex;
  use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-@@ -78,6 +78,7 @@ pub(crate) struct TestWindowState {
+@@ -79,6 +79,7 @@ pub(super) struct TestWindowState {
      pub(crate) a11y: super::a11y::TestA11y,
      gpu_tier: GpuTier,
      backdrops: Vec<PaintBackdrop>,
 +    custom_materials: Vec<PaintCustomMaterial>,
  }
  
- #[derive(Clone)]
-@@ -161,6 +162,7 @@ impl TestWindow {
+ /// A simulated window. Only the original platform window owns the registration;
+@@ -202,6 +203,7 @@ impl TestWindow {
              haptics: Vec::new(),
              gpu_tier: GpuTier::None,
              backdrops: Vec::new(),
@@ -1198,7 +1198,7 @@ index 0080c5f4..b2c21d68 100644
              virtual_keyboard_dismissals: 0,
              composition_ends: 0,
              moved_callback: None,
-@@ -289,6 +291,11 @@ impl TestWindow {
+@@ -353,6 +355,11 @@ impl TestWindow {
          self.0.lock().backdrops.clone()
      }
  
@@ -1210,7 +1210,7 @@ index 0080c5f4..b2c21d68 100644
      /// The haptics GPUI played on this window, oldest first.
      pub fn haptics(&self) -> Vec<crate::Haptic> {
          self.0.lock().haptics.clone()
-@@ -971,6 +978,7 @@ impl PlatformWindow for TestWindow {
+@@ -1042,6 +1049,7 @@ impl PlatformWindow for TestWindow {
          state.frame_callback_pending = true;
          state.frame_scheduled = true;
          state.backdrops.clone_from(&scene.backdrops);
@@ -1219,7 +1219,7 @@ index 0080c5f4..b2c21d68 100644
          if let Some(renderer) = &mut state.renderer {
              renderer.render_scene(scene, device_size).warn_on_err();
 diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
-index a0824b51..3eb16558 100644
+index a0824b5..3eb1655 100644
 --- a/gpui/src/scene.rs
 +++ b/gpui/src/scene.rs
 @@ -98,6 +98,9 @@ pub struct Scene {
@@ -1464,7 +1464,7 @@ index a0824b51..3eb16558 100644
      }
  }
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index d108a51f..17bfe925 100644
+index 4fd5764..ae21275 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -8,7 +8,6 @@ use crate::WindowDecorations;
@@ -1502,7 +1502,7 @@ index d108a51f..17bfe925 100644
      next_hitbox_id: HitboxId,
      native_views: Vec<std::rc::Weak<NativeViewState>>,
      next_native_view_id: NativeViewId,
-@@ -2653,6 +2655,7 @@ impl Window {
+@@ -2646,6 +2648,7 @@ impl Window {
              freed_records: FreedRecords::default(),
              // Set from the renderer and the app at the start of every draw, before anything paints.
              material_tier: MaterialTier::Solid,
@@ -1510,7 +1510,7 @@ index d108a51f..17bfe925 100644
              next_frame_callbacks,
              next_hitbox_id: HitboxId::FIRST,
              native_views: Vec::new(),
-@@ -5757,21 +5760,37 @@ impl Window {
+@@ -5750,21 +5753,37 @@ impl Window {
  
          let opacity = self.element_opacity();
          let scale_factor = self.scale_factor();
@@ -1572,7 +1572,7 @@ index d108a51f..17bfe925 100644
          self.rendered_frame
              .records
 diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
-index 3ea2793d..4aa67d6f 100644
+index 3ea2793..4aa67d6 100644
 --- a/gpui/src/window/paint_transform.rs
 +++ b/gpui/src/window/paint_transform.rs
 @@ -217,6 +217,14 @@ impl DevicePaintTransform {
@@ -1591,7 +1591,7 @@ index 3ea2793d..4aa67d6f 100644
      }
  }
 diff --git a/gpui_renderer_d3d11/Cargo.toml b/gpui_renderer_d3d11/Cargo.toml
-index c15fd49b..c6c003aa 100644
+index dc9a916..f82e0ce 100644
 --- a/gpui_renderer_d3d11/Cargo.toml
 +++ b/gpui_renderer_d3d11/Cargo.toml
 @@ -96,6 +96,7 @@ features = [
@@ -1603,7 +1603,7 @@ index c15fd49b..c6c003aa 100644
      "Win32_Graphics_DirectComposition",
      "Win32_Graphics_Dxgi_Common",
 diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
-index d8f19627..7dc1d692 100644
+index d8f1962..7dc1d69 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer.rs
 @@ -72,6 +72,7 @@ use crate::directx_renderer::native_view_tree::{NativeViewHole, NativeViewTree,
@@ -1657,7 +1657,7 @@ index d8f19627..7dc1d692 100644
      }
  }
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/backdrop_plan.rs b/gpui_renderer_d3d11/src/directx_renderer/backdrop_plan.rs
-index 1dd92788..cdc5ef98 100644
+index 1dd9278..cdc5ef9 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/backdrop_plan.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/backdrop_plan.rs
 @@ -3,7 +3,9 @@
@@ -1755,7 +1755,7 @@ index 1dd92788..cdc5ef98 100644
      let left = reach.origin.x.0.clamp(0., width).floor() as u32;
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/custom_material.rs b/gpui_renderer_d3d11/src/directx_renderer/custom_material.rs
 new file mode 100644
-index 00000000..2ef87d3c
+index 0000000..2ef87d3
 --- /dev/null
 +++ b/gpui_renderer_d3d11/src/directx_renderer/custom_material.rs
 @@ -0,0 +1,443 @@
@@ -2203,7 +2203,7 @@ index 00000000..2ef87d3c
 +    }
 +}
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs
-index 4556a898..add11226 100644
+index 4556a89..add1122 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs
 @@ -10,7 +10,7 @@
@@ -2360,7 +2360,7 @@ index 4556a898..add11226 100644
 -mod tests;
 +pub(super) mod tests;
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
-index 6bf915c1..b0a893e6 100644
+index 6bf915c..b0a893e 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
 @@ -22,7 +22,7 @@ const YELLOW: Hsla = hsla(1. / 6., 1., 0.5, 1.);
@@ -2391,7 +2391,7 @@ index 6bf915c1..b0a893e6 100644
          bounds: bounds(rect),
          content_mask: whole_target(target),
 diff --git a/gpui_renderer_metal/src/metal_backdrop.rs b/gpui_renderer_metal/src/metal_backdrop.rs
-index ea9209ac..b69415ea 100644
+index ea9209a..b69415e 100644
 --- a/gpui_renderer_metal/src/metal_backdrop.rs
 +++ b/gpui_renderer_metal/src/metal_backdrop.rs
 @@ -11,12 +11,15 @@
@@ -2714,7 +2714,7 @@ index ea9209ac..b69415ea 100644
  fn pyramid_holding<'a>(
      batches: &'a mut Vec<Option<BatchPyramid>>,
 diff --git a/gpui_renderer_metal/src/metal_backdrop_tests.rs b/gpui_renderer_metal/src/metal_backdrop_tests.rs
-index b9af2c4d..8add41ec 100644
+index b9af2c4..8add41e 100644
 --- a/gpui_renderer_metal/src/metal_backdrop_tests.rs
 +++ b/gpui_renderer_metal/src/metal_backdrop_tests.rs
 @@ -65,7 +65,11 @@ fn opaque_prepass_segments_end_at_each_backdrop() {
@@ -2742,7 +2742,7 @@ index b9af2c4d..8add41ec 100644
  }
  
 diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
-index 263e3c13..b043738f 100644
+index 263e3c1..b043738 100644
 --- a/gpui_renderer_metal/src/metal_renderer.rs
 +++ b/gpui_renderer_metal/src/metal_renderer.rs
 @@ -38,6 +38,8 @@ use parking_lot::Mutex;
@@ -2870,7 +2870,7 @@ index 263e3c13..b043738f 100644
              }
 diff --git a/gpui_renderer_metal/src/metal_renderer/custom_material.rs b/gpui_renderer_metal/src/metal_renderer/custom_material.rs
 new file mode 100644
-index 00000000..a1cb42e2
+index 0000000..a1cb42e
 --- /dev/null
 +++ b/gpui_renderer_metal/src/metal_renderer/custom_material.rs
 @@ -0,0 +1,361 @@
@@ -3236,7 +3236,7 @@ index 00000000..a1cb42e2
 +    }
 +}
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
-index 6c0c89f7..54f450dc 100644
+index 6c0c89f..54f450d 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
 @@ -17,6 +17,7 @@ use std::rc::Rc;
@@ -3392,7 +3392,7 @@ index 6c0c89f7..54f450dc 100644
      use gpui::{
          BorderStyle, ColorSpace, ContentMask, Corners, Edges, Hsla, MonochromeSprite, PathCurve,
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs b/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
-index 229a0c37..111f9b3d 100644
+index 229a0c3..111f9b3 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
 @@ -14,8 +14,8 @@
@@ -3575,7 +3575,7 @@ index 229a0c37..111f9b3d 100644
          }
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/custom_material.rs b/gpui_renderer_wgpu/src/wgpu_renderer/custom_material.rs
 new file mode 100644
-index 00000000..97c08cce
+index 0000000..97c08cc
 --- /dev/null
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/custom_material.rs
 @@ -0,0 +1,361 @@
@@ -3942,7 +3942,7 @@ index 00000000..97c08cce
 +}
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/custom_material.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/custom_material.rs
 new file mode 100644
-index 00000000..ad8263bd
+index 0000000..ad8263b
 --- /dev/null
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/custom_material.rs
 @@ -0,0 +1,145 @@

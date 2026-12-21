@@ -33,7 +33,7 @@ ordered by the scene among the other primitives, which no crate outside GPUI can
 Upstream: not filed (patch rule 14). Docs: docs/material.md.
 
 diff --git a/gpui/src/app.rs b/gpui/src/app.rs
-index ef05ca5b..649acc1b 100644
+index 82a323c..29cb8ef 100644
 --- a/gpui/src/app.rs
 +++ b/gpui/src/app.rs
 @@ -1094,6 +1094,8 @@ pub struct App {
@@ -75,7 +75,7 @@ index ef05ca5b..649acc1b 100644
      /// takes the OS's value, and is the OS's again.
      fn follow_os_display(&mut self, report: AccessibilityDisplaySettings) {
 diff --git a/gpui/src/debug_overlay.rs b/gpui/src/debug_overlay.rs
-index 0cca543e..cf3d8c92 100644
+index 0cca543..cf3d8c9 100644
 --- a/gpui/src/debug_overlay.rs
 +++ b/gpui/src/debug_overlay.rs
 @@ -219,6 +219,7 @@ fn solid_quad(
@@ -87,7 +87,7 @@ index 0cca543e..cf3d8c92 100644
          content_mask: *content_mask,
          background: color.into(),
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index f74d1d30..a74978cf 100644
+index 0e19eaa..57f430d 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
 @@ -55,6 +55,7 @@ mod inspector;
@@ -100,7 +100,7 @@ index f74d1d30..a74978cf 100644
  mod platform_scheduler;
 diff --git a/gpui/src/material.rs b/gpui/src/material.rs
 new file mode 100644
-index 00000000..89e9bad4
+index 0000000..89e9bad
 --- /dev/null
 +++ b/gpui/src/material.rs
 @@ -0,0 +1,542 @@
@@ -647,10 +647,10 @@ index 00000000..89e9bad4
 +    }
 +}
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index c6cbfc06..5a75f475 100644
+index cbd1d39..6f60e09 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -68,6 +68,7 @@ use crate::{
+@@ -75,6 +75,7 @@ use crate::{
  #[cfg(test)]
  use anyhow::Context as _;
  use anyhow::Result;
@@ -658,7 +658,7 @@ index c6cbfc06..5a75f475 100644
  #[cfg(any(target_os = "linux", target_os = "freebsd"))]
  use anyhow::bail;
  use async_task::Runnable;
-@@ -1511,6 +1512,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1522,6 +1523,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
      fn is_subpixel_rendering_supported(&self) -> bool;
      fn gpu_specs(&self) -> Option<GpuSpecs>;
  
@@ -672,18 +672,18 @@ index c6cbfc06..5a75f475 100644
      fn window_controls(&self) -> WindowControls {
          WindowControls::default()
 diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index 01c789a8..0080c5f4 100644
+index 3f545a7..86feae1 100644
 --- a/gpui/src/platform/test/window.rs
 +++ b/gpui/src/platform/test/window.rs
-@@ -9,6 +9,7 @@ use crate::{
-     WindowParams, WindowVisibility,
-     platform::test::{TestDisplay, TestPlatform},
+@@ -10,6 +10,7 @@ use crate::{
+     TextInputStateChange, WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowInsets,
+     WindowParams, WindowVisibility, platform::test::TestPlatform,
  };
 +use crate::{GpuTier, PaintBackdrop};
  use gpui_util::ResultExt as _;
  use parking_lot::Mutex;
  use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-@@ -75,6 +76,8 @@ pub(crate) struct TestWindowState {
+@@ -76,6 +77,8 @@ pub(super) struct TestWindowState {
      external_drag_files: Vec<(PathBuf, bool)>,
      start_external_drag_result: bool,
      pub(crate) a11y: super::a11y::TestA11y,
@@ -691,8 +691,8 @@ index 01c789a8..0080c5f4 100644
 +    backdrops: Vec<PaintBackdrop>,
  }
  
- #[derive(Clone)]
-@@ -156,6 +159,8 @@ impl TestWindow {
+ /// A simulated window. Only the original platform window owns the registration;
+@@ -197,6 +200,8 @@ impl TestWindow {
              insets_callback: None,
              virtual_keyboard_requests: 0,
              haptics: Vec::new(),
@@ -701,7 +701,7 @@ index 01c789a8..0080c5f4 100644
              virtual_keyboard_dismissals: 0,
              composition_ends: 0,
              moved_callback: None,
-@@ -274,6 +279,16 @@ impl TestWindow {
+@@ -338,6 +343,16 @@ impl TestWindow {
          self.0.lock().virtual_keyboard_dismissals
      }
  
@@ -718,7 +718,7 @@ index 01c789a8..0080c5f4 100644
      /// The haptics GPUI played on this window, oldest first.
      pub fn haptics(&self) -> Vec<crate::Haptic> {
          self.0.lock().haptics.clone()
-@@ -955,6 +970,7 @@ impl PlatformWindow for TestWindow {
+@@ -1026,6 +1041,7 @@ impl PlatformWindow for TestWindow {
          }
          state.frame_callback_pending = true;
          state.frame_scheduled = true;
@@ -726,7 +726,7 @@ index 01c789a8..0080c5f4 100644
          let device_size: Size<DevicePixels> = state.bounds.size.to_device_pixels(scale_factor);
          if let Some(renderer) = &mut state.renderer {
              renderer.render_scene(scene, device_size).warn_on_err();
-@@ -1016,6 +1032,10 @@ impl PlatformWindow for TestWindow {
+@@ -1083,6 +1099,10 @@ impl PlatformWindow for TestWindow {
          None
      }
  
@@ -738,7 +738,7 @@ index 01c789a8..0080c5f4 100644
          self.0.lock().decorations
      }
 diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
-index b38e90db..a0824b51 100644
+index b38e90d..a0824b5 100644
 --- a/gpui/src/scene.rs
 +++ b/gpui/src/scene.rs
 @@ -71,9 +71,10 @@ struct Layer {
@@ -1111,7 +1111,7 @@ index b38e90db..a0824b51 100644
      /// A solid border.
      #[default]
 diff --git a/gpui/src/style.rs b/gpui/src/style.rs
-index 7e7d36c8..c577cd0e 100644
+index 7e7d36c..c577cd0 100644
 --- a/gpui/src/style.rs
 +++ b/gpui/src/style.rs
 @@ -11,6 +11,7 @@ use crate::{
@@ -1145,7 +1145,7 @@ index 7e7d36c8..c577cd0e 100644
              text: TextStyleRefinement::default(),
              mouse_cursor: None,
 diff --git a/gpui/src/styled.rs b/gpui/src/styled.rs
-index f90bbd34..047f9264 100644
+index f90bbd3..047f926 100644
 --- a/gpui/src/styled.rs
 +++ b/gpui/src/styled.rs
 @@ -5,6 +5,7 @@ use crate::{
@@ -1177,7 +1177,7 @@ index f90bbd34..047f9264 100644
      fn text_style(&mut self) -> &mut TextStyleRefinement {
          let style: &mut StyleRefinement = self.style();
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 4e43b284..d108a51f 100644
+index e8423de..4fd5764 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -8,6 +8,7 @@ use crate::WindowDecorations;
@@ -1197,7 +1197,7 @@ index 4e43b284..d108a51f 100644
      next_hitbox_id: HitboxId,
      native_views: Vec<std::rc::Weak<NativeViewState>>,
      next_native_view_id: NativeViewId,
-@@ -2648,6 +2651,8 @@ impl Window {
+@@ -2641,6 +2644,8 @@ impl Window {
              focused_text_input: None,
              rendered_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
              freed_records: FreedRecords::default(),
@@ -1206,7 +1206,7 @@ index 4e43b284..d108a51f 100644
              next_frame_callbacks,
              next_hitbox_id: HitboxId::FIRST,
              native_views: Vec::new(),
-@@ -4287,6 +4292,11 @@ impl Window {
+@@ -4280,6 +4285,11 @@ impl Window {
          {
              self.platform_window.end_composition();
          }
@@ -1218,7 +1218,7 @@ index 4e43b284..d108a51f 100644
          self.invalidate_entities();
          cx.clear_accessed_entities();
          debug_assert!(self.rendered_entity_stack.is_empty());
-@@ -5604,6 +5614,7 @@ impl Window {
+@@ -5597,6 +5607,7 @@ impl Window {
                  shape_bounds,
                  shape_corner_radii: corner_radii.scale(scale_factor),
                  inset: false.into(),
@@ -1226,7 +1226,7 @@ index 4e43b284..d108a51f 100644
                  pad: 0,
              });
          }
-@@ -5649,6 +5660,7 @@ impl Window {
+@@ -5642,6 +5653,7 @@ impl Window {
                  shape_bounds: self.cover_bounds(hole),
                  shape_corner_radii: hole_corner_radii.scale(scale_factor),
                  inset: true.into(),
@@ -1234,7 +1234,7 @@ index 4e43b284..d108a51f 100644
                  pad: 0,
              });
          }
-@@ -5724,10 +5736,50 @@ impl Window {
+@@ -5717,10 +5729,50 @@ impl Window {
              corner_radii,
              border_widths: snapped_border_widths,
              border_style: quad.border_style,
@@ -1330,7 +1330,7 @@ index 4e43b284..d108a51f 100644
  }
  
 diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
-index 495a0b90..3ea2793d 100644
+index 495a0b9..3ea2793 100644
 --- a/gpui/src/window/paint_transform.rs
 +++ b/gpui/src/window/paint_transform.rs
 @@ -211,6 +211,12 @@ impl DevicePaintTransform {
@@ -1347,7 +1347,7 @@ index 495a0b90..3ea2793d 100644
      }
  }
 diff --git a/gpui/src/window/style.rs b/gpui/src/window/style.rs
-index 838dfe6c..8f6eec8b 100644
+index 838dfe6..8f6eec8 100644
 --- a/gpui/src/window/style.rs
 +++ b/gpui/src/window/style.rs
 @@ -38,6 +38,10 @@ impl Style {
@@ -1414,7 +1414,7 @@ index 838dfe6c..8f6eec8b 100644
  
          #[cfg(debug_assertions)]
 diff --git a/gpui_platform/benches/primitives.rs b/gpui_platform/benches/primitives.rs
-index 211309dd..dd401b99 100644
+index 211309d..dd401b9 100644
 --- a/gpui_platform/benches/primitives.rs
 +++ b/gpui_platform/benches/primitives.rs
 @@ -428,6 +428,7 @@ fn insert_primitives(scene: &mut Scene, rectangles: &[Rectangle]) {
@@ -1434,7 +1434,7 @@ index 211309dd..dd401b99 100644
              }),
              Kind::Underline => scene.insert_primitive(gpui::Underline {
 diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
-index b5a1aeda..38d43770 100644
+index b5a1aed..38d4377 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer.rs
 @@ -577,6 +577,11 @@ impl D3D11Renderer {
@@ -1450,7 +1450,7 @@ index b5a1aeda..38d43770 100644
              .with_context(|| {
                  format!(
 diff --git a/gpui_renderer_d3d11/src/headless.rs b/gpui_renderer_d3d11/src/headless.rs
-index b87439de..85d5c93e 100644
+index b87439d..85d5c93 100644
 --- a/gpui_renderer_d3d11/src/headless.rs
 +++ b/gpui_renderer_d3d11/src/headless.rs
 @@ -334,6 +334,7 @@ mod tests {
@@ -1462,7 +1462,7 @@ index b87439de..85d5c93e 100644
              content_mask: ContentMask { bounds },
              background: color.into(),
 diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
-index abbbc396..f2127d83 100644
+index abbbc39..f2127d8 100644
 --- a/gpui_renderer_metal/src/metal_renderer.rs
 +++ b/gpui_renderer_metal/src/metal_renderer.rs
 @@ -875,6 +875,11 @@ impl MetalRenderer {
@@ -1478,7 +1478,7 @@ index abbbc396..f2127d83 100644
          }
  
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
-index 894ec2ba..1268145f 100644
+index 894ec2b..1268145 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
 @@ -1716,6 +1716,11 @@ impl WgpuRendererCore {

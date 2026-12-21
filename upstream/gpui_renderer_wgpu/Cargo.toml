@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui_renderer_wgpu"
-version = "0.3.1-gpui.20261219.gb3503fc"
+version = "0.3.1-gpui.20261220.ga923622"
 build = false
 publish = true
 autolib = false
@@ -77,11 +77,11 @@ default-features = false
 package = "zed-font-kit"
 
 [dependencies.gpui]
-version = "=0.3.1-gpui.20261219.gb3503fc"
+version = "=0.3.1-gpui.20261220.ga923622"
 default-features = false
 
 [dependencies.gpui_util]
-version = "=0.3.1-gpui.20261219.gb3503fc"
+version = "=0.3.1-gpui.20261220.ga923622"
 
 [dependencies.itertools]
 version = "0.14.0"

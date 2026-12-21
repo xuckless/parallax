@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui_util"
-version = "0.3.1-gpui.20261219.gb3503fc"
+version = "0.3.1-gpui.20261220.ga923622"
 build = false
 publish = true
 autolib = false

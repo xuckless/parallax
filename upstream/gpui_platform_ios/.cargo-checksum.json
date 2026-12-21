@@ -1,7 +1,7 @@
 {
 "files": {
-"Cargo.lock": "00f41c01ee5d6e16e8af87696cacf56d0de0ab726f9b1954fc61d3b67fd7ce01",
-"Cargo.toml": "9dd8e30adc1a1a336726e001ae6f5a54d63b2444baca4728417c6f5efd2d3177",
+"Cargo.lock": "a28bbeb4482e3f5378bec64e2bd04139bf7cb9651a5eac0d1beb35e5dfcde91b",
+"Cargo.toml": "037edb970523367f4449211b7b176d63bbd1f2155213f95191c95db25f115445",
 "Cargo.toml.orig": "06134bcd8ce93dd39239c08f6862977e12fdf29fbb3f9f68d8fcf89ee8b8abfc",
 "LICENSE-APACHE": "752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a",
 "README.md": "0e6f670a77cfe8b9107287284409d66afcf881542f90e5ed2f4909f67da10164",
@@ -18,5 +18,5 @@
 "src/ios/window.rs": "a19ecc36fcd3df9baefc353226468f9fb4c33212ee2a7e84e85f6088703f2f61",
 "tests/text_input.rs": "4fe86a20ead4bec0fcb0deca82c4ad458573d42c29e7879f6bd66692cc515fc2"
 },
-"package": "7973be43017e8f74b0983da106752a6cd519c45b0eec1a8ec1856b6109ebf12c"
+"package": "a7c4f7bedee7de81387ceb059d52e8c82f9b5ae4243dbe02d9715321924e0e55"
 }
