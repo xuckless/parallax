@@ -73,6 +73,10 @@ foreground: the whole SVG in the centre 72dp of the 108dp layer). `[app.icon]` (
 The first run downloads Gradle, AGP and JDK 17 to `~/.gradle`. AGP installs a missing `platforms;android-<target_sdk>`
 or build-tools once its licenses are accepted (`sdkmanager --licenses`).
 
+**A read-only SDK** (Nix, a shared CI image) must hold them already: `platforms;android-<target_sdk>` and any build-tools
+from 36.0.0, AGP 9.3.1's own. Without exactly 36.0.0 the build names the oldest newer one installed
+(`buildToolsVersion`), so AGP has nothing to install; `doctor` shows which.
+
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

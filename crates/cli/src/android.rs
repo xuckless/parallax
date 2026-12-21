@@ -378,6 +378,7 @@ struct AppCrate {
 pub enum Tool {
     Sdk,
     Ndk,
+    BuildTools,
     Adb,
     Jdk,
 }
@@ -388,6 +389,15 @@ pub fn probe(tool: Tool) -> Result<String, String> {
     match tool {
         Tool::Sdk => sdk().map(|sdk| sdk.dir.display().to_string()),
         Tool::Ndk => sdk().map(|sdk| format!("NDK {}", sdk.ndk_version)),
+        Tool::BuildTools => {
+            let sdk = sdk()?;
+            let installed = installed_build_tools(&sdk.dir);
+            match build_tools(&installed) {
+                BuildTools::Agp => Ok(AGP_BUILD_TOOLS.into()),
+                BuildTools::Named(version) => Ok(version.into()),
+                BuildTools::Missing => Err(format!("installed: {installed:?}")),
+            }
+        }
         Tool::Adb => {
             let sdk = sdk()?;
             let adb = sdk
@@ -617,6 +627,13 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
     }
     let mut vars = project_vars(app_dir, config, &app, &sdk.ndk, &sdk.ndk_version);
     vars.push(("variant", args.profile.row().dir.into()));
+    vars.push((
+        "build_tools",
+        match build_tools(&installed_build_tools(&sdk.dir)) {
+            BuildTools::Named(version) => format!("    buildToolsVersion = '{version}'\n"),
+            BuildTools::Agp | BuildTools::Missing => String::new(),
+        },
+    ));
     for (path, content) in PROJECT_FILES.iter().chain(own_files) {
         let bytes = match content {
             Content::Text(text) => render(text, &vars).into_bytes(),
@@ -726,6 +743,48 @@ fn jdk_tool(host: &Host, name: &str) -> PathBuf {
             .join(format!("{name}{}", host.exe_suffix)),
         None => PathBuf::from(name),
     }
+}
+
+/// The build-tools AGP 9.3.1 takes when a build names none, also the oldest it accepts (its `ToolsRevisionUtils`).
+const AGP_BUILD_TOOLS: &str = "36.0.0";
+
+/// Which build-tools a build uses.
+#[derive(Debug, PartialEq)]
+enum BuildTools<'a> {
+    /// AGP's own version is installed.
+    Agp,
+    /// It is not, and this newer one is: the build names it, so AGP does not install its own into the SDK, which a
+    /// read-only one (Nix, a shared CI image) refuses.
+    Named(&'a str),
+    /// Nothing new enough: AGP installs its own, or says why it can't.
+    Missing,
+}
+
+/// The oldest installed version from AGP's own on: the closest to what AGP is tested with. Previews are left out.
+fn build_tools(installed: &[String]) -> BuildTools<'_> {
+    let number = |version: &str| -> Option<Vec<u32>> {
+        version.split('.').map(|part| part.parse().ok()).collect()
+    };
+    let wanted = number(AGP_BUILD_TOOLS);
+    let oldest = installed
+        .iter()
+        .filter_map(|version| Some((number(version)?, version)))
+        .filter(|(number, _)| Some(number) >= wanted.as_ref())
+        .min();
+    match oldest {
+        None => BuildTools::Missing,
+        Some((_, version)) if version == AGP_BUILD_TOOLS => BuildTools::Agp,
+        Some((_, version)) => BuildTools::Named(version),
+    }
+}
+
+/// The versions in `$ANDROID_HOME/build-tools`; none without the directory.
+fn installed_build_tools(sdk: &Path) -> Vec<String> {
+    std::fs::read_dir(sdk.join("build-tools"))
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| Some(entry.ok()?.file_name().to_string_lossy().into_owned()))
+        .collect()
 }
 
 /// `$ANDROID_NDK_HOME`, else the only NDK under `$ANDROID_HOME/ndk/`. Several there is an error, not a guess.
@@ -1170,6 +1229,7 @@ mod tests {
                 "27.1.12297006",
             );
             vars.push(("variant", "release".into()));
+            vars.push(("build_tools", String::new()));
             let texts = PROJECT_FILES
                 .iter()
                 .chain(&LIBRARY_FILES)

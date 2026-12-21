@@ -97,7 +97,7 @@ pub struct Row {
 }
 
 /// Tool → how it is found → version wanted → fix. The order is `doctor`'s.
-pub const ROWS: [Row; 11] = [
+pub const ROWS: [Row; 12] = [
     Row {
         tool: "Rust targets",
         find: "rustc --print sysroot, lib/rustlib/<triple>",
@@ -124,6 +124,15 @@ pub const ROWS: [Row; 11] = [
         hosts: &[],
         needed_by: &["android"],
         probe: |_| crate::android::probe(crate::android::Tool::Ndk),
+    },
+    Row {
+        tool: "Android build-tools",
+        find: "$ANDROID_HOME/build-tools",
+        want: "36.0.0 or newer (else Gradle installs it)",
+        fix: "sdkmanager \"build-tools;36.0.0\" ({{have}}); an SDK Gradle can't write to needs it",
+        hosts: &[],
+        needed_by: &[],
+        probe: |_| crate::android::probe(crate::android::Tool::BuildTools),
     },
     Row {
         tool: "adb",

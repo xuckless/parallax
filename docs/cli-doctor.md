@@ -15,6 +15,7 @@ is not met; a row no target fails without (wasm-opt, adb, the iOS simulators) is
 | Rust targets | `rustc --print sysroot`, `lib/rustlib/<triple>` | the build's triples (below) | android, ios, macos, web |
 | Android SDK | `$ANDROID_HOME` | a directory | android |
 | Android NDK | `$ANDROID_NDK_HOME`, else the only one in `$ANDROID_HOME/ndk` | any one, complete | android |
+| Android build-tools | `$ANDROID_HOME/build-tools` | 36.0.0 or newer | an SDK Gradle can't write to ([cli-android.md](cli-android.md#requirements)) |
 | adb | `$ANDROID_HOME/platform-tools` | any | `run android` fails on it |
 | JDK | `$JAVA_HOME/bin/java`, else `java` | 17 or newer | android |
 | Xcode | `xcodebuild -version` | any | ios, macos |

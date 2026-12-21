@@ -15,7 +15,7 @@ java {
 android {
     namespace = '{{id}}'
     compileSdk = {{target_sdk}}
-    // AGP strips the Rust .so files with this NDK's llvm-strip.
+{{build_tools}}    // AGP strips the Rust .so files with this NDK's llvm-strip.
     ndkPath = '{{ndk_dir}}'
     ndkVersion = '{{ndk_version}}'
 
