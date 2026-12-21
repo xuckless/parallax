@@ -66,6 +66,7 @@ pub mod pickers;
 mod pointer;
 mod press_track;
 pub mod radio;
+pub mod sizing;
 pub mod slider;
 pub mod space;
 pub mod spin_button;
@@ -242,6 +243,7 @@ pub use select_list::{
     Filter, RenderItem, SelectItem, SelectMotion, SelectPart, contains, starts_with,
 };
 pub(crate) use select_root::{SelectRoot, Semantics};
+pub use sizing::Sizing;
 pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, SkeletonShape};
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
 pub use space::{Space, SpaceTokens};

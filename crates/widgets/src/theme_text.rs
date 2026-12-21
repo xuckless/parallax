@@ -139,6 +139,28 @@ impl TextTokens {
         paragraph_gap: PROSE_PARAGRAPH_GAP,
     };
 
+    /// Every role's size times `by`, on whole px; the lines keep their ratio to it.
+    pub fn scaled(mut self, by: f32) -> TextTokens {
+        for role in [
+            &mut self.display,
+            &mut self.title,
+            &mut self.body,
+            &mut self.body_small,
+            &mut self.label_large,
+            &mut self.label,
+            &mut self.label_small,
+            &mut self.caption,
+            &mut self.caption_small,
+            &mut self.h1,
+            &mut self.h2,
+            &mut self.h3,
+            &mut self.mono,
+        ] {
+            role.size = (role.size * by).round();
+        }
+        self
+    }
+
     /// h1, h2 and h3 for a body of `body` px: Radix Themes' heading steps scaled by `body` over Radix's 14 px text,
     /// on whole px, with Radix's heading line heights and its bold weight (14 px body: 28, 24 and 20 px).
     pub const fn headings(body: f32) -> [TypeStyle; 3] {

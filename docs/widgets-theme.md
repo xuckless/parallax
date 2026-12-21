@@ -27,8 +27,7 @@ is one plain value: the app sets it as a GPUI global with `theme.set(cx)` (redra
 
 `Theme::neutral(appearance, &behaviour)` is the one built-in preset: gpui-base's light and dark palettes
 (`ColorTokens::NEUTRAL_LIGHT` / `NEUTRAL_DARK`), radii, elevations, short timed fades; no `Default`, no platform guess.
-Its `min_touch_target` is the behaviour row's ([behaviour.md](behaviour.md)): 48 on Android, Linux and Windows, 44 on
-iOS, 36 on macOS, the host OS's on the web. Pass `parallax::platform::behaviour::device_behaviour()?`, or any row to
+Its sizes follow the row's input: touch or mouse ([widgets-sizing.md](widgets-sizing.md)). Pass `parallax::platform::behaviour::device_behaviour()?`, or any row to
 preview another. Change anything by editing the value:
 
 ```rust
@@ -53,6 +52,8 @@ A theme set with `theme.set(cx)` stays as it is. To follow the OS, the app opts 
 let row = parallax::platform::behaviour::device_behaviour()?;
 self.sync = Some(Theme::sync_system_appearance(window, cx, move |appearance| Theme::neutral(appearance, &row)));
 ```
+
+`Theme::sync_window` does the same and fits the sizes to the window's screen ([widgets-sizing.md](widgets-sizing.md)).
 
 It sets `build(appearance)` for the window's appearance now (`Appearance::of_window`: vibrant variants count as light
 or dark) and on every OS switch (`observe_window_appearance`) while the subscription lives. A "Light / Dark / System"

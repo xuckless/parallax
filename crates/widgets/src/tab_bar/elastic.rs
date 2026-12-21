@@ -11,6 +11,7 @@ use crate::overlays::{
     Frame, Hit, IconSpec, Input, Key, Measure, Motion, OverlayBase, Piece, Rule, Side, Tone,
     Travel, When, grown, overlap, row,
 };
+use crate::sizing::step;
 use crate::slider::elastic::even_const;
 
 const ICONS: [IconSpec; 4] = [
@@ -59,9 +60,9 @@ impl TabBarMetrics {
             bar_h: col_w,
             ind_h,
             ind_w: even_const(ind_h * b.phi),
-            top: 6. * b.u,
+            top: step(6., b.u, b.target),
             gap: 2. * b.u,
-            icon: 12. * b.u,
+            icon: step(12., b.u, b.target),
             label_font: 12.,
             ring_w: b.u,
         }

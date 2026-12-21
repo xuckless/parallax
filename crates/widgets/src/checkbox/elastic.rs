@@ -22,6 +22,7 @@ use crate::choice_kit::{
 };
 use crate::fluid::{Width, fitted_line};
 use crate::icons::choice::tick_dash;
+use crate::sizing::step;
 use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, even_const, rect, spring_for,
 };
@@ -86,9 +87,9 @@ impl CheckboxMetrics {
             height: b.target,
             box_d,
             radius: 2. * b.u,
-            mark: box_d - 4. * b.u,
+            mark: box_d - step(4., b.u, b.target),
             stroke: b.u,
-            gap: 4. * b.u,
+            gap: step(4., b.u, b.target),
             ring_w: b.u,
             ring_gap: 2. * b.u,
             font: b.font,

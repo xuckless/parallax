@@ -12,7 +12,9 @@ use crate::{ActiveTheme as _, Appearance, Theme, ThemeStyles};
 pub(crate) fn init_with_theme(cx: &mut App) {
     crate::init(cx);
     let row = behaviour(Some(Target::Linux)).expect("every target has a behaviour row");
-    Theme::neutral(Appearance::Light, row).set(cx);
+    // The design's sizes on every target, so a test's px are the ones the widgets were drawn at.
+    let sizing = crate::Sizing::design(row);
+    Theme::neutral_sized(Appearance::Light, row, &sizing).set(cx);
 }
 
 /// Fills the theme's sheet with `sheet` and redraws the window: the theme-sheet contract rows

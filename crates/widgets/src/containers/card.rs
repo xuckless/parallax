@@ -32,8 +32,8 @@ impl CardMetrics {
     pub const fn derive(b: Base) -> Self {
         Self {
             base: b,
-            pad: 8. * b.u,
-            inner_r: 4. * b.u,
+            pad: step(8., b.u, b.target),
+            inner_r: step(4., b.u, b.target),
         }
     }
 

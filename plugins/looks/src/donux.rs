@@ -213,7 +213,11 @@ fn build(
     let window = p.window_bg.hsla();
     let fg = p.window_fg.hsla();
     let white = rgb(0xffffff).into();
-    let mut t = Theme::neutral(appearance, behaviour);
+    let mut t = Theme::neutral_sized(
+        appearance,
+        behaviour,
+        &parallax::widgets::Sizing::design(behaviour),
+    );
     // Measured (buttons with `:hover` and `:active` forced): a button is the foreground at 10% over the window, 15%
     // hovered, 30% pressed (e6e6e7 / dcdcdd / bebec0 light, 39393c / 434346 / 646467 dark); the accent fill takes 10%
     // white hovered (4a91e7) and 20% black pressed (2a6ab7).

@@ -10,6 +10,7 @@ use crate::overlays::{
     Frame, Hit, IconSpec, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
     PresenceTuning, Rule, Side, Tone, Travel, When, grown, moved, overlap, row,
 };
+use crate::sizing::step;
 use crate::slider::elastic::even_const;
 
 const ICONS: [IconSpec; 4] = [
@@ -52,11 +53,11 @@ impl ToolbarMetrics {
             frame_w: 300.,
             frame_h: 140.,
             items: 4,
-            pad: 3. * b.u,
+            pad: step(3., b.u, b.target),
             trigger_w: even_const(3. * b.target),
-            below: 4. * b.u,
+            below: step(4., b.u, b.target),
             rise: 10. * b.u,
-            icon: 12. * b.u,
+            icon: step(12., b.u, b.target),
             ring_w: b.u,
         }
     }

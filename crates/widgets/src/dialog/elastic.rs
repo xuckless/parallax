@@ -11,6 +11,7 @@ use crate::overlays::{
     Curve, Frame, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
     PresenceTuning, Rule, Side, Tone, Tween, When, grown, moved, row,
 };
+use crate::sizing::step;
 use crate::slider::elastic::even_const;
 
 /// Sizes, logical px; every default derives from [`OverlayBase`] ([`DialogMetrics::derive`]).
@@ -61,15 +62,15 @@ impl DialogMetrics {
             frame_h: 360.,
             trigger_w: even_const(3. * b.target),
             panel_w: 300. - 20. * b.u,
-            pad: 12. * b.u,
-            panel_r: 10. * b.u,
+            pad: step(12., b.u, b.target),
+            panel_r: step(10., b.u, b.target),
             title_font: b.font + 2. * b.u,
-            title_gap: 4. * b.u,
-            action_gap: 12. * b.u,
+            title_gap: step(4., b.u, b.target),
+            action_gap: step(12., b.u, b.target),
             ghost_w: 2. * b.target,
             primary_w: even_const(2. * b.target * b.line),
-            btn_gap: 4. * b.u,
-            btn_own_r: 6. * b.u,
+            btn_gap: step(4., b.u, b.target),
+            btn_own_r: step(6., b.u, b.target),
             rise: 8. * b.u,
             child_rise: 3. * b.u,
             ring_w: b.u,

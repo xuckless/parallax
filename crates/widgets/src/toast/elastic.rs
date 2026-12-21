@@ -24,6 +24,7 @@ use crate::feedback::{
     paint_cap, paint_named, rect, rule, shape, spring_for, tol_half,
 };
 use crate::icons::feedback::status_icon;
+use crate::sizing::step;
 use crate::theme_feedback::Status;
 use crate::{TouchPointer, on_touch_pointer};
 
@@ -95,9 +96,9 @@ impl ToastMetrics {
             height,
             row,
             inset: (height - row) / 2.,
-            radius: 4. * g.u,
+            radius: step(4., g.u, g.target),
             stroke: g.u,
-            margin: 8. * g.u,
+            margin: step(8., g.u, g.target),
             band: g.target,
             ring_gap: 2. * g.u,
             ring_w: g.u,

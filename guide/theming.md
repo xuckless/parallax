@@ -80,6 +80,19 @@ self.sync = Some(Theme::sync_system_appearance(window, cx, move |appearance| The
 
 Keep the returned subscription while following; drop it for a fixed choice.
 
+## Size
+
+Controls are 44 px tall under a finger and 32 under a mouse. To fit them to the window's screen too, use
+`sync_window` in place of `sync_system_appearance` (`parallax::app` does):
+
+```rust
+self.sync = Some(Theme::sync_window(window, cx, row, move |appearance, sizing| {
+    Theme::neutral_sized(appearance, &row, &sizing)          // sizing.fitted(1.25) is a user's zoom
+}));
+```
+
+Every number: [sizes](../docs/widgets-sizing.md).
+
 ## A theme for one window
 
 A window may have a theme of its own over the app's; widgets drawn in it read that one first. A web page of

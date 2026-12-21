@@ -37,10 +37,10 @@ impl ExpanderMetrics {
         Self {
             base: b,
             header: b.target,
-            pad: 8. * b.u,
-            icon: 12. * b.u,
+            pad: step(8., b.u, b.target),
+            icon: step(12., b.u, b.target),
 
-            radius: 8. * b.u,
+            radius: step(8., b.u, b.target),
             font: b.font,
             cap_ratio: 0.7,
         }

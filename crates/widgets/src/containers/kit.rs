@@ -13,6 +13,7 @@ use gpui::{
 pub use parallax_motion::touch_physics::{SpringState, band_clamp, spring_step};
 
 use crate::ActiveTheme as _;
+pub(crate) use crate::sizing::step;
 pub use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, elastic_font, kick_for, measure,
     spring_for,

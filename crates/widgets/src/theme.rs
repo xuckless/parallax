@@ -10,7 +10,7 @@
 //! Theme as data: one [`Theme`] value of tokens in a GPUI global the app sets, read by every widget. See
 //! docs/widgets-theme.md.
 
-use gpui::{App, Global, Subscription, Window, WindowAppearance};
+use gpui::{App, AppContext as _, Global, Subscription, Window, WindowAppearance};
 use parallax_platform::behaviour::Behaviour;
 
 use crate::{
@@ -18,6 +18,7 @@ use crate::{
     color_picker::ColorPickerTokens,
     layout::LayoutTokens,
     part_tokens::PartTokens,
+    sizing::Sizing,
     slider::elastic::ElasticBase,
     space::SpaceTokens,
     surface::SurfaceTokens,
@@ -106,41 +107,55 @@ pub struct Theme {
 impl Global for Theme {}
 
 impl Theme {
-    /// The neutral built-in preset (gpui-base's palette) in `appearance`, with the touch-target minimum of the
-    /// platform behaviour row `behaviour` (`parallax_platform::behaviour::device_behaviour()?` for this device, once at start) and
-    /// the spacing of its density.
+    /// The neutral built-in preset (gpui-base's palette) in `appearance`, sized for the input of the platform behaviour
+    /// row `behaviour` (`parallax_platform::behaviour::device_behaviour()?` for this device, once at start):
+    /// [`Sizing::of`]. [`Theme::sync_window`] fits it to the screen too.
     pub fn neutral(appearance: Appearance, behaviour: &Behaviour) -> Self {
+        Self::neutral_sized(appearance, behaviour, &Sizing::of(behaviour))
+    }
+
+    /// [`Theme::neutral`] at `sizing`: every height, padding, icon and text size in it derives from those few numbers.
+    pub fn neutral_sized(appearance: Appearance, behaviour: &Behaviour, sizing: &Sizing) -> Self {
         // Preset table: appearance → palette. Add a palette as a `ColorTokens` const and a row here.
         let colors = match appearance {
             Appearance::Light => ColorTokens::NEUTRAL_LIGHT,
             Appearance::Dark => ColorTokens::NEUTRAL_DARK,
         };
         // The device's density, read once from the row: a hybrid laptop never reflows on a mouse ↔ touch switch.
-        let size = SizeTokens::neutral(behaviour.min_touch_target);
-        let space = SpaceTokens::derive(&ElasticBase::DEFAULT, behaviour.primary_input.density());
+        let size = SizeTokens::sized(sizing);
+        let text = TextTokens::NEUTRAL.scaled(sizing.fit);
+        let space = SpaceTokens::derive(
+            &ElasticBase {
+                target: ElasticBase::DEFAULT.target * sizing.fit,
+                ..ElasticBase::DEFAULT
+            },
+            sizing.density,
+        );
+        let mut layout = LayoutTokens::derive(&space);
+        layout.form.control_row = gpui::px(sizing.target);
         let surfaces = SurfaceTokens::material3(appearance);
         Theme {
             appearance,
             colors,
-            text: TextTokens::NEUTRAL,
             size,
             radius: RadiusTokens::NEUTRAL,
             space,
-            layout: LayoutTokens::derive(&space),
+            layout,
             surfaces,
             shadow: ShadowTokens::elevations(colors.shadow),
             motion: MotionTokens::neutral(),
             material: MaterialTokens::frosted(&colors),
-            lists: ListTokens::neutral(behaviour.target),
+            lists: ListTokens::sized(behaviour.target, sizing),
             feedback: FeedbackTokens::neutral(appearance, &colors),
             charts: crate::theme_charts::ChartTokens::derive(&colors, &MotionTokens::neutral()),
             code: crate::theme_code::CodeTokens::derive(&colors, &size),
             dock: crate::theme_dock::DockTokens::derive(&colors),
             table: crate::theme_table::TableTokens::derive(&colors, &size),
-            diff: crate::theme_diff::DiffTokens::derive(&TextTokens::NEUTRAL, &size),
-            rich_text: crate::theme_rich_text::RichTextTokens::derive(&TextTokens::NEUTRAL, &size),
+            diff: crate::theme_diff::DiffTokens::derive(&text, &size),
+            rich_text: crate::theme_rich_text::RichTextTokens::derive(&text, &size),
+            text,
             color_picker: ColorPickerTokens::NEUTRAL,
-            parts: PartTokens::default(),
+            parts: PartTokens::sized(sizing),
             styles: ThemeStyles::default(),
             resolved: crate::surface::ResolvedTiers::of(colors, surfaces),
         }
@@ -176,6 +191,52 @@ impl Theme {
         })
     }
 
+    /// [`Theme::sync_system_appearance`] that also follows the screen `window` is on: sets `build(appearance, sizing)`
+    /// now, when the OS switches between light and dark, and when the window moves to a screen another size suits
+    /// ([`Sizing::for_window`]). Resizing the window never changes the sizes.
+    ///
+    /// ```ignore
+    /// let row = parallax_platform::behaviour::device_behaviour()?;
+    /// self.sync = Some(Theme::sync_window(window, cx, row, move |appearance, sizing| {
+    ///     Theme::neutral_sized(appearance, &row, &sizing)
+    /// }));
+    /// ```
+    pub fn sync_window(
+        window: &mut Window,
+        cx: &mut App,
+        behaviour: Behaviour,
+        build: impl Fn(Appearance, Sizing) -> Theme + 'static,
+    ) -> Subscription {
+        let build = std::rc::Rc::new(build);
+        let now = move |window: &Window, cx: &App| {
+            (
+                Appearance::of_window(window.appearance()),
+                Sizing::for_window(&behaviour, window, cx),
+            )
+        };
+        let (appearance, sizing) = now(window, cx);
+        build(appearance, sizing).set(cx);
+        let screen = cx.new(|cx| {
+            let build = build.clone();
+            let moved = cx.observe_window_bounds(window, move |screen: &mut Screen, window, cx| {
+                let (appearance, sizing) = now(window, cx);
+                if screen.sizing != sizing {
+                    screen.sizing = sizing;
+                    build(appearance, sizing).set(cx);
+                }
+            });
+            Screen {
+                sizing,
+                _moved: moved,
+            }
+        });
+        window.observe_window_appearance(move |window, cx| {
+            let (appearance, sizing) = now(window, cx);
+            screen.update(cx, |screen, _| screen.sizing = sizing);
+            build(appearance, sizing).set(cx)
+        })
+    }
+
     /// Makes `self` `window`'s theme, over the app's ([`Theme::set`]): widgets drawn in that window read it instead.
     /// For pages and apps whose windows each show a different look (the docs site's islands).
     pub fn set_for_window(mut self, window: gpui::WindowId, cx: &mut App) {
@@ -198,6 +259,12 @@ impl Theme {
     pub fn try_global(cx: &App) -> Result<&Theme, Error> {
         cx.try_global::<Theme>().ok_or(Error::NoTheme)
     }
+}
+
+/// What [`Theme::sync_window`] last sized the theme for, kept while its subscription lives.
+struct Screen {
+    sizing: Sizing,
+    _moved: Subscription,
 }
 
 /// How widgets read the theme while rendering: `cx.theme()`.
@@ -258,14 +325,14 @@ mod tests {
         }
     }
 
-    /// The touch-target minimum comes from each target's behaviour row, never from a default.
+    /// The least hit box: each touch target's behaviour row, and under a mouse one control's height.
     #[test]
     fn neutral_reads_the_touch_target_from_the_behaviour_table() {
         let rows = [
             (Target::Android, 48.),
             (Target::Ios, 44.),
-            (Target::MacOs, 36.),
-            (Target::Linux, 48.),
+            (Target::MacOs, 32.),
+            (Target::Linux, 32.),
         ];
         for (target, expected) in rows {
             let row = behaviour(Some(target)).expect("every target has a behaviour row");

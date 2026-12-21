@@ -12,6 +12,7 @@ use crate::overlays::{
     Frame, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence, PresenceTuning,
     Rule, Side, Tone, When, grow, grown, lerp, moved, row,
 };
+use crate::sizing::step;
 use crate::slider::elastic::even_const;
 use gpui::SharedString;
 
@@ -54,13 +55,13 @@ impl PopoverMetrics {
             frame_w: 300.,
             anchor_w: even_const(3. * b.target),
             anchor_h: b.target,
-            anchor_r: 6. * b.u,
-            gap: 4. * b.u,
+            anchor_r: step(6., b.u, b.target),
+            gap: step(4., b.u, b.target),
             panel_w: 300. - 20. * b.u,
-            pad: 8. * b.u,
-            panel_r: 7. * b.u,
+            pad: step(8., b.u, b.target),
+            panel_r: step(7., b.u, b.target),
             title_gap: 2. * b.u,
-            action_gap: 4. * b.u,
+            action_gap: step(4., b.u, b.target),
             action_w: 2. * b.target,
             ring_w: b.u,
         }

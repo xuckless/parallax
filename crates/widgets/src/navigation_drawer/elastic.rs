@@ -14,6 +14,7 @@ use crate::overlays::{
     Curve, Frame, Hit, IconSpec, Input, Key, Lift, MAX_ROWS, Measure, Motion, OverlayBase, Piece,
     Rule, Side, Tone, Travel, Tween, When, at_rest, banded, grown, overlap, row, spring_for,
 };
+use crate::sizing::step;
 use crate::slider::elastic::even_const;
 
 /// How far the hover box mixes surface toward primary (solid colour).
@@ -66,12 +67,12 @@ impl DrawerMetrics {
             frame_h: 400.,
             items: 4,
             panel_w: 300. - 28. * b.u,
-            panel_r: 8. * b.u,
-            inset: 6. * b.u,
+            panel_r: step(8., b.u, b.target),
+            inset: step(6., b.u, b.target),
             gap: 2. * b.u,
-            icon: 12. * b.u,
+            icon: step(12., b.u, b.target),
             edge: 12. * b.u,
-            pad: 3. * b.u,
+            pad: step(3., b.u, b.target),
             band: 12. * b.u,
             ring_w: b.u,
         }

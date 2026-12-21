@@ -44,7 +44,7 @@ impl SwipeMetrics {
             row: b.target,
             action_w: even_const(b.target * b.phi),
             gap: b.u,
-            radius: 4. * b.u,
+            radius: step(4., b.u, b.target),
             font: b.font,
             cap_ratio: 0.7,
             stagger: 0.25,

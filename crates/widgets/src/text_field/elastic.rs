@@ -22,6 +22,7 @@ use super::{Editing, TextField};
 use crate::capsize::first_baseline;
 use crate::fluid::Width;
 use crate::part_draw::stroke_polyline;
+use crate::sizing::step;
 use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, dev, elastic_font, even, even_const, rect,
     rule, spring_for,
@@ -125,8 +126,8 @@ impl FieldMetrics {
         Self {
             base: b,
             height: b.target,
-            pad_x: 6. * b.u,
-            radius: 6. * b.u,
+            pad_x: step(6., b.u, b.target),
+            radius: step(6., b.u, b.target),
             font: b.font,
             small: b.small,
             value_row: even_const(b.font * b.line),
@@ -135,13 +136,26 @@ impl FieldMetrics {
             helper_gap: 2. * b.u,
             helper_row: even_const(b.small * b.line),
             icon: even_const(b.font * b.line),
-            icon_gap: 4. * b.u,
+            icon_gap: step(4., b.u, b.target),
             reserve_helper: true,
         }
     }
 
     /// The owner's design, derived from [`FieldBase::DEFAULT`].
     pub const DESIGN: Self = Self::derive(FieldBase::DEFAULT);
+
+    /// These sizes for a field with (`labelled`) or without a label: a floated label and the value stack, so a dense
+    /// field with a label is as tall as both rows and u above and below them (40 under a mouse). T = 44 holds them.
+    pub fn for_label(self, labelled: bool) -> Self {
+        let stacked = self.label_row + self.value_row + 2. * self.base.u;
+        Self {
+            height: match labelled {
+                true => self.height.max(stacked),
+                false => self.height,
+            },
+            ..self
+        }
+    }
 
     /// The resting label's top: centred in the field.
     pub fn label_rest_top(&self) -> f32 {
@@ -1151,7 +1165,10 @@ impl crate::layout::FormControl for ElasticField {
 impl RenderOnce for ElasticField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_field;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self
+            .metrics
+            .unwrap_or(tokens.metrics)
+            .for_label(self.config.labelled);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let (state, config, label) = (self.state.clone(), self.config, self.label.clone());
         let disabled = state.read(cx).disabled;

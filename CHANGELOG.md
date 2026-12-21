@@ -11,9 +11,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 - `parallax::android::prompt_for_folder_tree_uri(window)`: the system's folder picker, answering a `content://` tree URI
   whose access outlives a restart ([android-dialogs.md](docs/android-dialogs.md); from PR 12 by compilersEllie).
+- `parallax-widgets`: `Sizing`, the few numbers every widget size derives from, `Theme::neutral_sized`, and
+  `Theme::sync_window`, which fits a desktop window's sizes to its screen ([widgets-sizing.md](docs/widgets-sizing.md)).
 
 ### Changed
 
+- `parallax-widgets`: the neutral look is denser under a mouse: controls are 32 px tall, not 44 to 48, with paddings,
+  radii and icons to match. Touch sizes and the OS looks are unchanged. `Sizing::design` keeps the old sizes
+  ([widgets-sizing.md](docs/widgets-sizing.md)).
 - GPUI is [zed-industries/gpui](https://github.com/zed-industries/gpui) `a923622` (2026-12-20, was `dbda355`). An
   app that uses these APIs changes with it: `capture_screenshot` and `render_scene_to_image` return `BgraImage`
   (straight-alpha BGRA, was `RgbaImage`); `Menu` owns its items (`OwnedMenu` and `OwnedMenuItem` are deprecated
@@ -32,7 +37,6 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-icons`: `IconSet::with_grid` puts an app's own icons on a grid other than 24 (`paint_paths_on_grid`, `parse_svg_on_grid`).
 - A `HeadlessAppContext` window on a real renderer (the widget harness's twin, an app's snapshots) reports its GPU's
   tier, so it draws glass and custom materials; it drew everything at the Solid tier.
-
 - Release builds: a fork patch called a function GPUI `b3503fc` has in debug builds only.
 - `parallax-inlay`: a visible inlay no longer gets a proximity update on every frame.
 

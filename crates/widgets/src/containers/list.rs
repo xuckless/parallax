@@ -41,9 +41,9 @@ impl ListMetrics {
             base: b,
             row: b.target,
             gap: b.u,
-            pad: 4. * b.u,
-            row_r: 4. * b.u,
-            text_inset: 6. * b.u,
+            pad: step(4., b.u, b.target),
+            row_r: step(4., b.u, b.target),
+            text_inset: step(6., b.u, b.target),
             font: b.font,
             cap_ratio: 0.7,
         }

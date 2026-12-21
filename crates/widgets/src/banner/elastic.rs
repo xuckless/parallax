@@ -7,6 +7,7 @@
 //! The generic banner: a full-width status strip with an icon, one line of message and a dismiss button.
 
 use crate::i18n::{Text, text};
+use crate::sizing::step;
 use gpui::{
     App, Bounds, ContentMask, Entity, FocusHandle, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
@@ -87,7 +88,7 @@ impl BannerMetrics {
             font: b.font,
             row,
             pad: (b.grid.target - row) / 2.,
-            radius: 4. * b.grid.u,
+            radius: step(4., b.grid.u, b.grid.target),
             glyph: even_const(row / b.grid.phi),
             stroke: b.grid.u,
             ring_inset: 2. * b.grid.u,

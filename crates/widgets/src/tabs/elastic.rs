@@ -12,6 +12,7 @@ use crate::overlays::{
     Curve, Frame, Hit, Input, Key, Measure, Motion, OverlayBase, Piece, Rule, Side, Tone, Travel,
     Tween, When, grown, moved, overlap, row,
 };
+use crate::sizing::step;
 
 /// Sizes, logical px; every default derives from [`OverlayBase`] ([`TabsMetrics::derive`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -49,10 +50,10 @@ impl TabsMetrics {
             items: 3,
             pad: 2. * b.u,
             tab_w: 96.,
-            bed_r: 6. * b.u,
-            gap: 12. * b.u,
+            bed_r: step(6., b.u, b.target),
+            gap: step(12., b.u, b.target),
             art: b.target,
-            art_gap: 7. * b.u,
+            art_gap: step(7., b.u, b.target),
             drift: 4. * b.u,
             ring_w: b.u,
         }

@@ -1,0 +1,52 @@
+# Widget sizes
+
+How big a control is depends on **what points at it** and **the screen it is on**, never on the window's shape. The
+window's shape picks the layout: columns, a sidebar or a tab bar ([widgets-layout.md](widgets-layout.md)).
+
+[`Sizing`](../crates/widgets/src/sizing.rs) is the one value every height, padding, radius, icon and text size in
+[`Theme::neutral`](widgets-theme.md) derives from.
+
+| Field | Touch | Mouse | What follows it |
+|---|---|---|---|
+| `target` | 44 | 32 | A control's height; paddings, radii and icons are shares of it, on even px |
+| `hit` | the platform's (48 Android, 44 iOS) | 32 | The least box a control takes, `size.min_touch_target` |
+| `font` | 14 | 14 | Labels, values, body text |
+| `button_font` | 15 | 14 | A button's label |
+| `small` | 12 | 12 | Helper text, tooltips, badges |
+
+A mouse control is a line of text (20 px) with 6 px above and below. `VisualDensity::Comfortable` has 8, so 36. A field
+with a floating label holds two lines, so it is 40 under a mouse.
+
+## The screen
+
+`Sizing::for_window` also fits a mouse-driven window to its screen (`SCREEN_STEPS`, by width in logical px):
+
+| Screen | Times | Control | Text |
+|---|---|---|---|
+| under 1400 | 0.875 | 28 | 12 |
+| 1400 to 2399 | 1 | 32 | 14 |
+| 2400 and up | 1.125 | 36 | 16 |
+
+A few steps, not a slope, so text stays on whole px and controls on even px. A phone or tablet is not fitted: its OS
+already sizes a logical px for its screen. The monitor's scale and the OS text size apply on top, as before.
+
+## Using it
+
+`parallax::app` does this for you. With your own window:
+
+```rust
+let row = parallax::platform::behaviour::device_behaviour()?;
+self.sync = Some(Theme::sync_window(window, cx, row, move |appearance, sizing| {
+    Theme::neutral_sized(appearance, &row, &sizing)
+}));
+```
+
+It follows the OS's light or dark setting and the screen the window is on. A user's zoom is `sizing.fitted(1.25)`,
+held between 0.6 and 1.5. For other sizes change `target` or a font on the value before you pass it on, or one widget's
+numbers in `theme.parts` ([hackable-widgets.md](hackable-widgets.md)).
+
+`Sizing::design(&row)` is the size the widgets were drawn at (44) on every device. The [OS looks](looks.md) use it.
+
+---
+*Last updated: 2026-12-21 · Audited for Parallax 0.10.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

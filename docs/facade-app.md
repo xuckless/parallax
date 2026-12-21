@@ -26,8 +26,8 @@ pub fn start() {
 2. `widgets::init`; on the web, when the app loaded no font, the facade's fallback UI font (Geist Regular, 126 KB,
    SIL OFL 1.1, [fonts/](../crates/parallax/fonts/OFL.txt)): a browser gives GPUI none.
 3. Opens one window titled `title` (on Android one per Activity), with the chrome of its target's row (below).
-4. Picks the look: `Theme::neutral` on every target, following the OS's light or dark setting
-   (`Theme::sync_system_appearance`) while the window lives. A different look: use `run` and set it.
+4. Picks the look: the neutral theme on every target, sized for the input and the screen ([sizes](widgets-sizing.md)),
+   following the OS's light or dark setting (`Theme::sync_window`) while the window lives. A different look: use `run` and set it.
 5. Mounts `Root` around a [`Scaffold`](widgets-scaffold.md) with an `AppBar` titled `title` and the view as its
    scrolling body (`app_fixed`: its fixed body, below).
 

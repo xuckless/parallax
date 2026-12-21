@@ -1296,7 +1296,7 @@ impl RenderOnce for ElasticSelect {
                 s.record(SelectInput::List(ListIn::Show(list_target)));
             }
         });
-        let fm = field_tokens.metrics;
+        let fm = field_tokens.metrics.for_label(!self.label.is_empty());
         let colors = cx.theme().colors_on(self.tier);
         let paints = Paints::from_colors(&colors, disabled, &fm.base).0;
         let font = elastic_font(window, cx);

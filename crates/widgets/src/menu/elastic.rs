@@ -12,6 +12,7 @@ use crate::overlays::{
     Curve, Frame, Hit, IconSpec, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
     PresenceTuning, Rule, Side, Tone, Travel, Tween, When, grow, grown, lerp, moved, row,
 };
+use crate::sizing::step;
 use crate::slider::elastic::even_const;
 
 /// Sizes, logical px; every default derives from [`OverlayBase`] ([`MenuMetrics::derive`]).
@@ -56,14 +57,14 @@ impl MenuMetrics {
             frame_w: 300.,
             items: 4,
             anchor_w: even_const(3. * b.target),
-            anchor_r: 6. * b.u,
-            gap: 4. * b.u,
+            anchor_r: step(6., b.u, b.target),
+            gap: step(4., b.u, b.target),
             panel_w: 220.,
-            pad: 3. * b.u,
+            pad: step(3., b.u, b.target),
             row_h: b.target,
-            row_r: 4. * b.u,
-            swatch: 6. * b.u,
-            glyph: 8. * b.u,
+            row_r: step(4., b.u, b.target),
+            swatch: step(6., b.u, b.target),
+            glyph: step(8., b.u, b.target),
             ring_w: b.u,
         }
     }

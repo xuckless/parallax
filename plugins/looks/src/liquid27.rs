@@ -216,7 +216,11 @@ fn materials(a: Appearance, c: &ColorTokens) -> MaterialTokens {
 }
 
 pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
-    let mut theme = Theme::neutral(appearance, behaviour);
+    let mut theme = Theme::neutral_sized(
+        appearance,
+        behaviour,
+        &parallax::widgets::Sizing::design(behaviour),
+    );
     let c = colors(appearance);
     let p = palette(appearance);
     theme.colors = c;

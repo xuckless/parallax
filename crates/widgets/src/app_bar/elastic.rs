@@ -13,6 +13,7 @@ use crate::overlays::{
     Curve, Frame, Hit, IconSpec, Input, Key, Measure, Motion, OverlayBase, Piece, Rule, Side, Tone,
     Tween, When, at_rest, follow, grown, lerp, row, spring_for,
 };
+use crate::sizing::step;
 use crate::slider::elastic::even_const;
 
 /// Sizes, logical px; every default derives from [`OverlayBase`] ([`AppBarMetrics::derive`]).
@@ -47,7 +48,7 @@ pub struct AppBarMetrics {
 impl AppBarMetrics {
     /// Every size from `b`.
     pub const fn derive(b: OverlayBase) -> Self {
-        let pad = 3. * b.u;
+        let pad = step(3., b.u, b.target);
         let small_h = b.target + 2. * pad;
         let small_font = b.font + 2. * b.u;
         Self {
@@ -56,11 +57,11 @@ impl AppBarMetrics {
             small_h,
             large_h: even_const(small_h * b.phi * b.phi),
             pad,
-            icon: 12. * b.u,
+            icon: step(12., b.u, b.target),
             small_font,
             large_font: even_const(small_font * b.phi),
-            large_x: 8. * b.u,
-            large_below: 8. * b.u,
+            large_x: step(8., b.u, b.target),
+            large_below: step(8., b.u, b.target),
             content_h: b.target,
             ring_w: b.u,
         }

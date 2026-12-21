@@ -149,7 +149,11 @@ fn build(
         Some(_) => argb(p.solid_background_fill_base),
         None => argb(p.text_on_accent_fill_primary),
     };
-    let mut theme = Theme::neutral(appearance, behaviour);
+    let mut theme = Theme::neutral_sized(
+        appearance,
+        behaviour,
+        &parallax::widgets::Sizing::design(behaviour),
+    );
     theme.colors = colors(appearance, &p, &accent, on_danger);
     set_text(&mut theme);
     set_sizes(&mut theme);

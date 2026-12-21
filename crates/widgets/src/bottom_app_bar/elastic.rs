@@ -11,6 +11,7 @@ use crate::overlays::{
     Curve, Frame, Hit, IconSpec, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
     PresenceTuning, Rule, Side, Tone, Tween, When, grown, lerp, moved, row,
 };
+use crate::sizing::step;
 use crate::slider::elastic::even_const;
 
 const ICONS: [IconSpec; 4] = [
@@ -56,10 +57,10 @@ impl BottomAppBarMetrics {
             frame_h: 140.,
             bar_h: even_const(b.target * b.phi),
             items: 4,
-            pad: 4. * b.u,
-            icon: 12. * b.u,
-            fab: b.target + 6. * b.u,
-            fab_r: 8. * b.u,
+            pad: step(4., b.u, b.target),
+            icon: step(12., b.u, b.target),
+            fab: b.target + step(6., b.u, b.target),
+            fab_r: step(8., b.u, b.target),
             slop: 4. * b.u,
             ring_w: b.u,
         }

@@ -22,6 +22,7 @@ use parallax_motion::touch_physics::{SpringState, band_clamp, spring_step};
 use super::{SliderEvent, SliderValue};
 use crate::ActiveTheme as _;
 use crate::fluid::{Width, fitted_line};
+use crate::sizing::step;
 use crate::{TouchHold, TouchPointer, on_touch_pointer};
 
 /// The fixed physics step: 0.25 ms, so a quarter of a 240 Hz frame is still a whole number of steps.
@@ -132,7 +133,7 @@ pub struct ElasticMetrics {
 impl ElasticMetrics {
     /// Every size from `b`.
     pub const fn derive(b: ElasticBase) -> Self {
-        let track = 3. * b.u;
+        let track = step(3., b.u, b.target);
         let bubble_h = b.target / 2.;
         Self {
             base: b,

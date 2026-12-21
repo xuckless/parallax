@@ -323,7 +323,12 @@ impl RenderOnce for ElasticCombobox {
                 s.list.apply(timed);
             }
         });
-        let fm = cx.theme().parts.elastic_field.metrics;
+        let fm = cx
+            .theme()
+            .parts
+            .elastic_field
+            .metrics
+            .for_label(!label.is_empty());
         let total = fm.height
             + match fm.reserve_helper {
                 true => fm.helper_gap + fm.helper_row,

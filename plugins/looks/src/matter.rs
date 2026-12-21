@@ -46,7 +46,11 @@ fn build(
         (None, Contrast::Standard) => baseline::baseline(appearance),
         (Some(_), _) | (None, Contrast::More) => colors::scheme(seed, appearance, contrast),
     };
-    let mut t = Theme::neutral(appearance, behaviour);
+    let mut t = Theme::neutral_sized(
+        appearance,
+        behaviour,
+        &parallax::widgets::Sizing::design(behaviour),
+    );
     t.colors = colors::tokens(&scheme, appearance);
     t.shadow = parallax::widgets::ShadowTokens::elevations(t.colors.shadow);
     t.text = TextTokens::with_ramp("Roboto", &FONT_FALLBACKS, TYPE_RAMP);

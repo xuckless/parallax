@@ -332,6 +332,50 @@ impl SizeTokens {
         self.toggles[size as usize]
     }
 
+    /// The neutral preset's sizes at `sizing`: a medium control is never taller than [`crate::Sizing::target`], and
+    /// toggles, bars, tabs and overlays keep their share of it.
+    pub fn sized(sizing: &crate::Sizing) -> Self {
+        let design = Self::neutral(px(sizing.hit));
+        let medium = design.control(ControlSize::Medium).height;
+        // The themed controls are drawn 36 px tall, inside a 44 px target.
+        let k = (medium * sizing.fit).min(px(sizing.target)) / medium;
+        let even = |size: Pixels| px(crate::slider::elastic::even(size.as_f32() * k));
+        let nav = design.nav;
+        SizeTokens {
+            controls: design.controls.map(|c| ControlMetrics {
+                height: even(c.height),
+                padding_x: even(c.padding_x),
+                gap: even(c.gap),
+                icon_size: even(c.icon_size),
+            }),
+            toggles: design.toggles.map(|t| ToggleMetrics {
+                indicator: even(t.indicator),
+                mark: even(t.mark),
+                mark_stroke: t.mark_stroke,
+                switch_width: even(t.switch_width),
+                switch_height: even(t.switch_height),
+                switch_inset: t.switch_inset,
+                slider_track: even(t.slider_track),
+                slider_thumb: even(t.slider_thumb),
+            }),
+            overlay_padding: sizing.share(design.overlay_padding),
+            nav: NavMetrics {
+                app_bar_height: sizing.share(nav.app_bar_height),
+                large_title_height: sizing.share(nav.large_title_height),
+                tab_bar_height: sizing.share(nav.tab_bar_height),
+                rail_width: sizing.share(nav.rail_width),
+                wide_rail_width: sizing.share(nav.wide_rail_width),
+                icon_size: sizing.share(nav.icon_size),
+                item_indicator_width: sizing.share(nav.item_indicator_width),
+                item_indicator_height: sizing.share(nav.item_indicator_height),
+                tab_height: sizing.share(nav.tab_height),
+                segmented_height: even(nav.segmented_height),
+                ..nav
+            },
+            ..design
+        }
+    }
+
     /// The neutral preset's sizes with `min_touch_target` from the platform behaviour row.
     pub const fn neutral(min_touch_target: Pixels) -> Self {
         SizeTokens {

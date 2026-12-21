@@ -110,9 +110,10 @@ pub fn open_app_window_as<V: Render>(
     // Windows open asynchronously (GPUI 0.3.16, Zed 2593960): the task is detached so the request is not cancelled,
     // and a failure is logged when it lands.
     cx.open_window(options, move |window, cx| {
-        let appearance = widgets::Theme::sync_system_appearance(window, cx, move |appearance| {
-            widgets::Theme::neutral(appearance, &behaviour)
-        });
+        let appearance =
+            widgets::Theme::sync_window(window, cx, behaviour, move |appearance, sizing| {
+                widgets::Theme::neutral_sized(appearance, &behaviour, &sizing)
+            });
         let view = cx.new(|cx| build(window, cx));
         let shell = cx.new(|_| AppShell {
             title,

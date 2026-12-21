@@ -145,6 +145,22 @@ pub struct ListTokens {
 }
 
 impl ListTokens {
+    /// The neutral preset at `sizing`: a row is one control tall, its paddings and leading box their share of it.
+    pub fn sized(target: Target, sizing: &crate::Sizing) -> Self {
+        let design = Self::neutral(target);
+        ListTokens {
+            row_min_height: sizing.share(design.row_min_height),
+            row_padding_x: sizing.share(design.row_padding_x),
+            row_padding_y: sizing.share(design.row_padding_y),
+            row_gap: sizing.share(design.row_gap),
+            leading_size: sizing.share(design.leading_size),
+            inset_margin: sizing.share(design.inset_margin),
+            section_gap: sizing.share(design.section_gap),
+            card_padding: sizing.share(design.card_padding),
+            ..design
+        }
+    }
+
     /// The neutral preset; the refresh style from `target`'s row.
     pub fn neutral(target: Target) -> Self {
         ListTokens {

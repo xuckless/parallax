@@ -324,7 +324,11 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
         .map(|(_, p)| p)
         .unwrap_or(&PALETTES[0].1);
     let c = colors(p);
-    let mut t = Theme::neutral(appearance, behaviour);
+    let mut t = Theme::neutral_sized(
+        appearance,
+        behaviour,
+        &parallax::widgets::Sizing::design(behaviour),
+    );
     t.colors = c;
     t.text = TextTokens::with_ramp(FONT, &FONT_FALLBACKS, TYPE_RAMP);
     t.size = sizes(behaviour.min_touch_target);
