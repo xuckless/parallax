@@ -135,7 +135,7 @@ impl<T: MotionValue> Motion<T> {
         self.stop();
     }
 
-    /// A gesture moved the value to `value` at `now` (the event's frame time, `cx.background_executor().now()`):
+    /// A gesture moved the value to `value` at `now` (when the event happened, `window.input_time(cx)`):
     /// sets it, stops any animation and records the sample the release velocity is estimated from. Flutter's
     /// `DragGestureRecognizer` tracks a drag with the least-squares tracker; so does this.
     pub fn track(&mut self, value: T, now: Instant) {

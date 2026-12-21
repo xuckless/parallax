@@ -1,7 +1,7 @@
 //! GPUI's `PlatformWindow` on Android: one Activity's window, filling it. State lives in its [`ActivityWindow`] (and
 //! the Activity's stage in the app's [`Shell`]); this type answers GPUI from them. Stubs are marked "Not yet on Android" and listed in `docs/android-stubs.md`.
 
-use std::{any::Any, ffi::c_void, ptr::NonNull, rc::Rc};
+use std::{any::Any, ffi::c_void, ptr::NonNull, rc::Rc, time::Instant};
 
 use futures::channel::oneshot;
 use gpui::{
@@ -88,6 +88,10 @@ impl PlatformWindow for AndroidWindow {
 
     fn display(&self) -> Option<Rc<dyn PlatformDisplay>> {
         Some(Rc::new(AndroidDisplay::from(self.window.metrics.get())))
+    }
+
+    fn input_time(&self) -> Option<Instant> {
+        self.window.input_time.get()
     }
 
     fn mouse_position(&self) -> Point<Pixels> {

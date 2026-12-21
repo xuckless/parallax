@@ -13,6 +13,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   whose access outlives a restart ([android-dialogs.md](docs/android-dialogs.md); from PR 12 by compilersEllie).
 - `parallax-widgets`: `Sizing`, the few numbers every widget size derives from, `Theme::neutral_sized`, and
   `Theme::sync_window`, which fits a desktop window's sizes to its screen ([widgets-sizing.md](docs/widgets-sizing.md)).
+- `Window::input_time(cx)`: when the pointer event being dispatched happened, by the platform's clock, for a mouse, a wheel
+  and a touch ([touch-time-stamps.md](docs/touch-time-stamps.md#mouse-and-wheel); from a report in Nohac/rasterra).
 
 ### Changed
 
@@ -41,6 +43,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   icon thin beside a heavy 18 px one ([icons.md](docs/icons.md)).
 - Release builds: a fork patch called a function GPUI `b3503fc` has in debug builds only.
 - `parallax-inlay`: a visible inlay no longer gets a proximity update on every frame.
+- `parallax-motion`, `parallax-widgets`: the navigator's back swipe, `ZoomView`'s pan and a toast's swipe measure their
+  release speed from when the pointer moved, not from when a slow frame let the events through.
 
 ### Known issues
 

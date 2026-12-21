@@ -944,7 +944,7 @@ impl Toasts {
 
     /// The pointer let go: a swipe dismisses or goes back by Flutter's `Dismissible` rule.
     fn release(&mut self, id: &ToastId, window: &mut Window, cx: &mut Context<Self>) {
-        let now = cx.background_executor().now();
+        let now = window.input_time(cx);
         let rtl = LayoutDirection::global(cx).is_rtl();
         let axis = self.config.swipe_or_default().axis(rtl);
         let dismiss = cx.theme().feedback.toast.swipe_dismiss;
@@ -996,9 +996,7 @@ impl Toasts {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let now = event
-            .timestamp
-            .unwrap_or_else(|| cx.background_executor().now());
+        let now = window.input_time(cx);
         match event.phase {
             TouchPhase::Started => self.press(id, event.position, PointerDevice::Touch, window, cx),
             TouchPhase::Moved => self.swipe_move(id, event.position, now, window, cx),
@@ -1206,7 +1204,7 @@ impl Render for Toasts {
                         if !phase.bubble() || event.pressed_button != Some(MouseButton::Left) {
                             return;
                         }
-                        let now = cx.background_executor().now();
+                        let now = window.input_time(cx);
                         _ = moving.update(cx, |toasts, cx| {
                             if let Some(id) = toasts.mouse_drag() {
                                 toasts.swipe_move(&id, event.position, now, window, cx);

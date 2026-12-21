@@ -446,15 +446,15 @@ pub(crate) struct Pointers {
 }
 
 impl Pointers {
-    /// The GPUI input for one decoded packet, with the keyboard's `modifiers`; touches are timed through `clock`. A
-    /// touch move, up or cancel for a pointer that never went down is dropped.
+    /// The GPUI input for one decoded packet, with the keyboard's `modifiers`, each with when it happened by `clock`.
+    /// A touch move, up or cancel for a pointer that never went down is dropped.
     pub(crate) fn events(
         &mut self,
         packet: &[PointerData],
         density: f32,
         modifiers: Modifiers,
         clock: Clock,
-    ) -> Vec<PlatformInput> {
+    ) -> Vec<(PlatformInput, Option<Instant>)> {
         let logical = |physical: Point<f64>| {
             point(
                 px((physical.x / f64::from(density)) as f32),
@@ -475,7 +475,8 @@ impl Pointers {
                 if !inputs.is_empty() {
                     self.last_position = position;
                 }
-                inputs
+                let time = clock.at(data.time_stamp);
+                inputs.into_iter().map(move |input| (input, time))
             })
             .collect()
     }
@@ -745,7 +746,7 @@ mod tests {
             let inputs =
                 Pointers::default().events(&decode(&down)?, 2.0, Modifiers::default(), clock);
             let got = match inputs.first() {
-                Some(PlatformInput::Touch(event)) => event.timestamp,
+                Some((PlatformInput::Touch(event), _)) => event.timestamp,
                 _ => None,
             };
             assert_eq!(
@@ -766,7 +767,7 @@ mod tests {
                 pointers
                     .events(&data, 2.0, Modifiers::default(), clock(0))
                     .iter()
-                    .map(describe)
+                    .map(|(input, _)| describe(input))
                     .collect()
             });
         }
@@ -1069,7 +1070,7 @@ mod tests {
             for packet in &packets {
                 let data = decode(packet).expect("a valid packet");
                 let inputs = pointers.events(&data, 2.0, Modifiers::default(), clock(0));
-                got.extend(inputs.iter().map(describe));
+                got.extend(inputs.iter().map(|(input, _)| describe(input)));
             }
             assert_eq!(got, expected, "{name}");
         }
@@ -1464,7 +1465,7 @@ mod tests {
         for (name, packet, touch, position) in cases {
             let mut pointers = Pointers::default();
             let inputs = pointers.events(&decode(&packet)?, 2.0, Modifiers::default(), clock(0));
-            let got = if let Some(PlatformInput::Touch(event)) = inputs.first() {
+            let got = if let Some((PlatformInput::Touch(event), _)) = inputs.first() {
                 Some((event.device, event.force))
             } else {
                 None

@@ -1,0 +1,675 @@
+gpui: `Window::input_time`: when the pointer event being dispatched happened, by the platform's clock.
+
+What: `PlatformWindow::input_time` (default: none) and `InputTime`, the slot a backend sets around its input callback;
+`Window::input_time(cx)` answers from it for mouse and scroll events and from `TouchEvent::timestamp` for touches and
+what is made from them, else the clock's now. Filled from `wl_pointer` and XInput 2 times (linux/clock.rs),
+`GetMessageTime`, `NSEvent.timestamp` and the DOM's `timeStamp`. No event struct grows a field.
+
+Why: touches carried their sample time and mouse events did not. Events that waited for a slow frame arrive together, so
+a mouse drag's speed, or a pen's stroke where a pen is a mouse, was measured from arrival times (reported by a Parallax
+app, Nohac/rasterra; written anew). Retire when upstream's mouse events carry a time.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
+index 0a72a9a..a46ce61 100644
+--- a/gpui/src/gpui.rs
++++ b/gpui/src/gpui.rs
+@@ -56,6 +56,7 @@ mod gestures;
+ mod global;
+ mod image_format;
+ mod input;
++mod input_time;
+ mod inspector;
+ mod interactive;
+ mod key_dispatch;
+@@ -232,6 +233,7 @@ pub use gpui_shared_string::SharedString;
+ pub use gpui_util::arc_cow::ArcCow;
+ pub use image_format::{ClipboardImagePreferences, ImageFormat, ImageFormatIter};
+ pub use input::{ElementInputHandler, EntityInputHandler};
++pub use input_time::InputTime;
+ pub use inspector::InspectorElementId;
+ #[cfg(any(feature = "inspector", debug_assertions))]
+ pub use inspector::{Inspector, InspectorElementPath, InspectorRenderer, inspector_reflection};
+diff --git a/gpui/src/input_time.rs b/gpui/src/input_time.rs
+new file mode 100644
+index 0000000..caa99e2
+--- /dev/null
++++ b/gpui/src/input_time.rs
+@@ -0,0 +1,26 @@
++//! When the platform event a window is getting happened, for [`Window::input_time`](crate::Window::input_time).
++
++use std::cell::Cell;
++
++use gpui_scheduler::Instant;
++
++/// The time of the event a backend is handing to its input callback, for
++/// [`PlatformWindow::input_time`](crate::PlatformWindow::input_time) to answer. A backend keeps one per window.
++#[derive(Debug, Default)]
++pub struct InputTime(Cell<Option<Instant>>);
++
++impl InputTime {
++    /// Runs `deliver`, which calls the input callback, with `time` as the
++    /// event's, and puts back what it found: a delivery can start another.
++    pub fn during<R>(&self, time: Option<Instant>, deliver: impl FnOnce() -> R) -> R {
++        let outer = self.0.replace(time);
++        let result = deliver();
++        self.0.set(outer);
++        result
++    }
++
++    /// The event's time, `None` outside a delivery.
++    pub fn get(&self) -> Option<Instant> {
++        self.0.get()
++    }
++}
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index d7882f7..a3d53d0 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -1462,6 +1462,13 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     fn appearance(&self) -> WindowAppearance;
+     fn display(&self) -> Option<Rc<dyn PlatformDisplay>>;
+     fn mouse_position(&self) -> Point<Pixels>;
++    /// When the pointer event now in the input callback happened, on GPUI's
++    /// clock ([`Window::input_time`](crate::Window::input_time)); touches
++    /// carry their own time. The default knows none. [`InputTime`](crate::InputTime)
++    /// keeps it for a backend that does.
++    fn input_time(&self) -> Option<Instant> {
++        None
++    }
+     fn modifiers(&self) -> Modifiers;
+     fn capslock(&self) -> Capslock;
+     fn set_input_handler(&mut self, input_handler: PlatformInputHandler);
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 862b2b8..ea7b483 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -1879,11 +1879,13 @@ struct EventSource {
+     touch: Option<TouchId>,
+     /// The touch recognizer's gesture behind it.
+     gesture: Option<GestureId>,
++    /// When it happened, `None` when the platform doesn't say.
++    time: Option<Instant>,
+ }
+ 
+ impl EventSource {
+-    /// A gesture's, synthesized from `touch`.
+-    fn recognized(touch: TouchSource) -> Self {
++    /// A gesture's, synthesized from `touch` by an event of `time`.
++    fn recognized(touch: TouchSource, time: Option<Instant>) -> Self {
+         Self {
+             pointer: Some(PointerSource {
+                 device: touch.device,
+@@ -1891,6 +1893,7 @@ impl EventSource {
+             }),
+             touch: Some(touch.id),
+             gesture: touch.gesture,
++            time,
+         }
+     }
+ }
+@@ -4435,6 +4438,18 @@ impl Window {
+         self.event_source.pointer
+     }
+ 
++    /// When the pointer event being dispatched happened, by the platform's own
++    /// clock, on that of `cx.background_executor().now()`. Events wait for a
++    /// slow frame and then arrive together, so a speed or a stroke measured
++    /// from arrival times is wrong; measure from this. A press, scroll or drag
++    /// made from a touch has that touch's time. The clock's `now()` when the
++    /// platform doesn't say, for an event a timer made, and outside a dispatch.
++    pub fn input_time(&self, cx: &App) -> Instant {
++        self.event_source
++            .time
++            .unwrap_or_else(|| cx.background_executor().now())
++    }
++
+     /// The finger (or pen) whose event is being dispatched: a touch itself, or
+     /// a press, click, long press, touch drag, pinch or scroll made from one,
+     /// up to the last step of the fling it left. `None` at any other time. A
+@@ -7345,14 +7360,18 @@ impl Window {
+         self.default_prevented = false;
+ 
+         // Restored afterwards, so a nested dispatch cannot leave a stale value.
+-        let outer_event_source = mem::replace(
+-            &mut self.event_source,
+-            EventSource {
+-                pointer: pointer_source(&event),
+-                touch: event.touch_event().map(|touch| touch.id),
+-                gesture: None,
++        let pointer = pointer_source(&event);
++        let touch = event.touch_event();
++        let event_source = EventSource {
++            pointer,
++            touch: touch.map(|touch| touch.id),
++            gesture: None,
++            time: match touch {
++                Some(touch) => touch.timestamp,
++                None => pointer.and_then(|_| self.platform_window.input_time()),
+             },
+-        );
++        };
++        let outer_event_source = mem::replace(&mut self.event_source, event_source);
+ 
+         let event = match event {
+             // Track the mouse position with our own state, since accessing the platform
+@@ -7680,8 +7699,8 @@ impl Window {
+         touch: TouchSource,
+         cx: &mut App,
+     ) {
+-        let outer_event_source =
+-            mem::replace(&mut self.event_source, EventSource::recognized(touch));
++        let event_source = EventSource::recognized(touch, self.event_source.time);
++        let outer_event_source = mem::replace(&mut self.event_source, event_source);
+         let mouse_position = self.mouse_position;
+         for change in changes {
+             let event = PinchEvent {
+@@ -7709,8 +7728,8 @@ impl Window {
+         cx: &mut App,
+     ) {
+         // Timers (long press, momentum) dispatch outside `dispatch_event`.
+-        let outer_event_source =
+-            mem::replace(&mut self.event_source, EventSource::recognized(touch));
++        let event_source = EventSource::recognized(touch, self.event_source.time);
++        let outer_event_source = mem::replace(&mut self.event_source, event_source);
+         match gesture {
+             RecognizedTouchGesture::Scroll(scroll_wheel) => {
+                 self.mouse_position = scroll_wheel.position;
+diff --git a/gpui_platform_linux/src/linux/wayland/client.rs b/gpui_platform_linux/src/linux/wayland/client.rs
+index f65c893..b0fa625 100644
+--- a/gpui_platform_linux/src/linux/wayland/client.rs
++++ b/gpui_platform_linux/src/linux/wayland/client.rs
+@@ -410,6 +410,8 @@ pub(crate) struct WaylandClientState {
+     pub(super) modifiers: Modifiers,
+     pub(super) capslock: Capslock,
+     axis_source: AxisSource,
++    /// The `wl_pointer.axis` time of the frame being gathered.
++    axis_time: Option<u32>,
+     pub(super) mouse_location: Option<Point<Pixels>>,
+     continuous_scroll_delta: Option<Point<Pixels>>,
+     discrete_scroll_delta: Option<Point<f32>>,
+@@ -1136,6 +1138,7 @@ impl WaylandConnection {
+             capslock: Capslock { on: false },
+             scroll_event_received: false,
+             axis_source: AxisSource::Wheel,
++            axis_time: None,
+             mouse_location: None,
+             continuous_scroll_delta: None,
+             discrete_scroll_delta: None,
+@@ -2632,6 +2635,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+                 }
+             }
+             wl_pointer::Event::Motion {
++                time,
+                 surface_x,
+                 surface_y,
+                 ..
+@@ -2681,11 +2685,12 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+                         modifiers: state.modifiers,
+                     });
+                     drop(state);
+-                    window.handle_input(input);
++                    window.handle_input_at(input, Some(time));
+                 }
+             }
+             wl_pointer::Event::Button {
+                 serial,
++                time,
+                 button,
+                 state: WEnum::Value(button_state),
+                 ..
+@@ -2759,7 +2764,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+                                 first_mouse: state.enter_token.take().is_some(),
+                             });
+                             drop(state);
+-                            window.handle_input(input);
++                            window.handle_input_at(input, Some(time));
+                         }
+                     }
+                     wl_pointer::ButtonState::Released => {
+@@ -2773,7 +2778,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+                                 click_count: state.click.current_count,
+                             });
+                             drop(state);
+-                            window.handle_input(input);
++                            window.handle_input_at(input, Some(time));
+                         }
+                     }
+                     _ => {}
+@@ -2787,10 +2792,11 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+                 state.axis_source = axis_source;
+             }
+             wl_pointer::Event::Axis {
++                time,
+                 axis: WEnum::Value(axis),
+                 value,
+-                ..
+             } => {
++                state.axis_time = Some(time);
+                 if state.axis_source == AxisSource::Wheel {
+                     return;
+                 }
+@@ -2875,6 +2881,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+                 }
+             }
+             wl_pointer::Event::Frame => {
++                let time = state.axis_time.take();
+                 if state.scroll_event_received {
+                     state.scroll_event_received = false;
+                     let continuous = state.continuous_scroll_delta.take();
+@@ -2889,7 +2896,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+                                 source: ScrollSource::Pointer,
+                             });
+                             drop(state);
+-                            window.handle_input(input);
++                            window.handle_input_at(input, time);
+                         }
+                     } else if let Some(discrete) = discrete
+                         && let Some(window) = state.mouse_focused_window.clone()
+@@ -2902,7 +2909,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+                             source: ScrollSource::Pointer,
+                         });
+                         drop(state);
+-                        window.handle_input(input);
++                        window.handle_input_at(input, time);
+                     }
+                 }
+             }
+diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
+index e91ad57..6287242 100644
+--- a/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/gpui_platform_linux/src/linux/wayland/window.rs
+@@ -31,7 +31,10 @@ use wayland_protocols::{
+ use wayland_protocols_plasma::blur::client::org_kde_kwin_blur;
+ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
+ 
+-use crate::linux::wayland::{display::WaylandDisplay, serial::SerialKind};
++use crate::linux::{
++    clock::Clock,
++    wayland::{display::WaylandDisplay, serial::SerialKind},
++};
+ 
+ mod native_view;
+ pub use native_view::{Committed, NativeViewBuffers};
+@@ -40,7 +43,7 @@ use crate::linux::{
+ };
+ use gpui::{
+     AnyWindowHandle, Bounds, Capslock, Corners, Decorations, DevicePixels, ExternalDragPayload,
+-    FrameRequestSource, GpuSpecs, Modifiers, Pixels, PlatformAtlas, PlatformDisplay,
++    FrameRequestSource, GpuSpecs, InputTime, Modifiers, Pixels, PlatformAtlas, PlatformDisplay,
+     PlatformFrameSignal, PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton,
+     PromptLevel, RequestFrameOptions, ResizeEdge, Scene, Size, Tiling, WindowAppearance,
+     WindowBackgroundAppearance, WindowBounds, WindowControls, WindowDecorations, WindowKind,
+@@ -605,6 +608,7 @@ impl WaylandSurfaceState {
+ pub(crate) struct WaylandWindowStatePtr {
+     state: Rc<RefCell<WaylandWindowState>>,
+     callbacks: Rc<RefCell<Callbacks>>,
++    input_time: Rc<InputTime>,
+     frame_loop: Rc<Cell<FrameLoop>>,
+     frame_ping: Ping,
+ }
+@@ -908,6 +912,7 @@ impl WaylandWindow {
+                 parent,
+             )?)),
+             callbacks: Rc::new(RefCell::new(Callbacks::default())),
++            input_time: Rc::default(),
+             frame_loop: Rc::new(Cell::new(FrameLoop::Unconfigured)),
+             frame_ping,
+         });
+@@ -1566,6 +1571,12 @@ impl WaylandWindowStatePtr {
+         }
+     }
+ 
++    /// [`Self::handle_input`] for an event the server stamped `time`.
++    pub(crate) fn handle_input_at(&self, input: PlatformInput, time: Option<u32>) {
++        let time = time.and_then(|time| Clock::read().at(time));
++        self.input_time.during(time, || self.handle_input(input));
++    }
++
+     pub(crate) fn handle_input(&self, input: PlatformInput) {
+         // A touch's end still gets through, so a modal child opening mid-touch leaves no touch open.
+         if self.is_blocked() && !crate::linux::reaches_blocked_window(&input) {
+@@ -1832,6 +1843,10 @@ impl PlatformWindow for WaylandWindow {
+         }))
+     }
+ 
++    fn input_time(&self) -> Option<Instant> {
++        self.0.input_time.get()
++    }
++
+     fn mouse_position(&self) -> Point<Pixels> {
+         self.borrow()
+             .client
+diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
+index 3b3ba03..8222190 100644
+--- a/gpui_platform_linux/src/linux/x11/client.rs
++++ b/gpui_platform_linux/src/linux/x11/client.rs
+@@ -1352,13 +1352,13 @@ impl X11Client {
+                         let current_count = state.current_count;
+ 
+                         drop(state);
+-                        window.handle_input(PlatformInput::MouseDown(gpui::MouseDownEvent {
++                        window.handle_input_at(PlatformInput::MouseDown(gpui::MouseDownEvent {
+                             button,
+                             position,
+                             modifiers,
+                             click_count: current_count,
+                             first_mouse: false,
+-                        }));
++                        }), Some(event.time));
+                     }
+                     Some(ButtonOrScroll::Scroll(direction)) => {
+                         drop(state);
+@@ -1370,11 +1370,11 @@ impl X11Client {
+                             ScrollDirection::Left => Point::new(SCROLL_LINES, 0.0),
+                             ScrollDirection::Right => Point::new(-SCROLL_LINES, 0.0),
+                         };
+-                        window.handle_input(PlatformInput::Scroll(make_scroll_wheel_event(
++                        window.handle_input_at(PlatformInput::Scroll(make_scroll_wheel_event(
+                             position,
+                             scroll_delta,
+                             modifiers,
+-                        )));
++                        )), Some(event.time));
+                     }
+                     None => {
+                         log::error!("Unknown x11 button: {}", event.detail);
+@@ -1395,12 +1395,12 @@ impl X11Client {
+                     Some(ButtonOrScroll::Button(button)) => {
+                         let click_count = state.current_count;
+                         drop(state);
+-                        window.handle_input(PlatformInput::MouseUp(gpui::MouseUpEvent {
++                        window.handle_input_at(PlatformInput::MouseUp(gpui::MouseUpEvent {
+                             button,
+                             position,
+                             modifiers,
+                             click_count,
+-                        }));
++                        }), Some(event.time));
+                     }
+                     Some(ButtonOrScroll::Scroll(_)) => {}
+                     None => {}
+@@ -1447,11 +1447,11 @@ impl X11Client {
+                 drop(state);
+ 
+                 if event.valuator_mask[0] & 3 != 0 {
+-                    window.handle_input(PlatformInput::MouseMove(gpui::MouseMoveEvent {
++                    window.handle_input_at(PlatformInput::MouseMove(gpui::MouseMoveEvent {
+                         position,
+                         pressed_button,
+                         modifiers,
+-                    }));
++                    }), Some(event.time));
+                 }
+ 
+                 state = self.0.borrow_mut();
+@@ -1459,11 +1459,11 @@ impl X11Client {
+                     let scroll_delta = get_scroll_delta_and_update_state(pointer, &event);
+                     drop(state);
+                     if let Some(scroll_delta) = scroll_delta {
+-                        window.handle_input(PlatformInput::Scroll(make_scroll_wheel_event(
++                        window.handle_input_at(PlatformInput::Scroll(make_scroll_wheel_event(
+                             position,
+                             scroll_delta,
+                             modifiers,
+-                        )));
++                        )), Some(event.time));
+                     }
+                 }
+             }
+@@ -1490,11 +1490,11 @@ impl X11Client {
+                 drop(state);
+ 
+                 let window = self.get_window(event.event)?;
+-                window.handle_input(PlatformInput::MouseExited(gpui::MouseExitEvent {
++                window.handle_input_at(PlatformInput::MouseExited(gpui::MouseExitEvent {
+                     pressed_button,
+                     position,
+                     modifiers,
+-                }));
++                }), Some(event.time));
+                 window.set_hovered(false);
+             }
+             Event::XinputHierarchy(event) => {
+diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
+index dc93d6b..82aa443 100644
+--- a/gpui_platform_linux/src/linux/x11/window.rs
++++ b/gpui_platform_linux/src/linux/x11/window.rs
+@@ -1,10 +1,10 @@
+ use anyhow::{Context as _, anyhow};
+ use x11rb::connection::RequestConnection;
+ 
+-use crate::linux::{ImeInput, X11ClientStatePtr};
++use crate::linux::{ImeInput, X11ClientStatePtr, clock::Clock};
+ use gpui::{
+     AnyWindowHandle, Bounds, Decorations, DevicePixels, DisplayId, ForegroundExecutor, GpuSpecs,
+-    Modifiers, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler,
++    InputTime, Modifiers, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler,
+     PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions, ResizeEdge,
+     ScaledPixels, Scene, Size, Tiling, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
+     WindowDecorations, WindowKind, WindowParams, WindowVisibility, popup::PopupNotSupportedError,
+@@ -28,7 +28,9 @@ use x11rb::{
+     xcb_ffi::XCBConnection,
+ };
+ 
+-use std::{cell::RefCell, ffi::c_void, fmt::Display, num::NonZeroU32, ptr::NonNull, rc::Rc};
++use std::{
++    cell::RefCell, ffi::c_void, fmt::Display, num::NonZeroU32, ptr::NonNull, rc::Rc, time::Instant,
++};
+ 
+ use super::{FrameDemand, X11Display, XINPUT_ALL_DEVICE_GROUPS, XINPUT_ALL_DEVICES, XinputVersion};
+ 
+@@ -351,6 +353,7 @@ impl X11WindowState {
+ pub(crate) struct X11WindowStatePtr {
+     pub(super) state: Rc<RefCell<X11WindowState>>,
+     pub(crate) callbacks: Rc<RefCell<Callbacks>>,
++    input_time: Rc<InputTime>,
+     xcb: Rc<XCBConnection>,
+     pub(crate) x_window: xproto::Window,
+     /// Whether the client's refresh timer for this window keeps ticking (patch 0133).
+@@ -978,6 +981,7 @@ impl X11Window {
+                 is_bgr,
+             )?)),
+             callbacks: Rc::new(RefCell::new(Callbacks::default())),
++            input_time: Rc::default(),
+             xcb: xcb.clone(),
+             x_window,
+             frames,
+@@ -1223,6 +1227,12 @@ impl X11WindowStatePtr {
+         }
+     }
+ 
++    /// [`Self::handle_input`] for an event the server stamped `time`.
++    pub(crate) fn handle_input_at(&self, input: PlatformInput, time: Option<u32>) {
++        let time = time.and_then(|time| Clock::read().at(time));
++        self.input_time.during(time, || self.handle_input(input));
++    }
++
+     pub(crate) fn handle_input(&self, input: PlatformInput) {
+         // A touch's end still gets through, so a modal child opening mid-touch leaves no touch open.
+         if self.is_blocked() && !crate::linux::reaches_blocked_window(&input) {
+@@ -1583,6 +1593,10 @@ impl PlatformWindow for X11Window {
+         Some(self.0.state.borrow().display.clone())
+     }
+ 
++    fn input_time(&self) -> Option<Instant> {
++        self.0.input_time.get()
++    }
++
+     fn mouse_position(&self) -> Point<Pixels> {
+         get_reply(
+             || "X11 QueryPointer failed.",
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
+index 91255c9..f967960 100644
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
+@@ -26,7 +26,7 @@ use core_foundation_sys::number::{CFBooleanGetValue, CFBooleanRef};
+ use core_graphics::display::CGDirectDisplayID;
+ use ctor::ctor;
+ use futures::channel::oneshot;
+-use gpui_platform_apple::display_link::DisplayLinkFrames;
++use gpui_platform_apple::{display_link::DisplayLinkFrames, process_info::uptime_instant};
+ use gpui_util::ResultExt;
+ use objc2::{
+     AnyThread, MainThreadMarker, Message, class, msg_send,
+@@ -72,7 +72,7 @@ use std::{
+         Arc, Once,
+         atomic::{AtomicBool, Ordering},
+     },
+-    time::Duration,
++    time::{Duration, Instant},
+ };
+ 
+ mod native_view_scroll;
+@@ -693,6 +693,8 @@ struct MacWindowState {
+     drawable: DrawableRequest,
+     request_frame_callback: Option<Box<dyn FnMut(RequestFrameOptions)>>,
+     event_callback: Option<Box<dyn FnMut(PlatformInput) -> gpui::DispatchEventResult>>,
++    /// When the `NSEvent` in `event_callback` happened.
++    input_time: Option<Instant>,
+     /// The direct touches GPUITouchRecognizer holds (touch.rs), and those waiting for `event_callback`.
+     touch_ids: touch::TouchIds<touch_recognizer::TouchIdentity>,
+     touch_queue: touch::TouchQueue,
+@@ -1228,6 +1230,7 @@ impl MacWindow {
+                     drawable: DrawableRequest::default(),
+                     request_frame_callback: None,
+                     event_callback: None,
++                    input_time: None,
+                     touch_ids: touch::TouchIds::default(),
+                     touch_queue: touch::TouchQueue::default(),
+                     activate_callback: None,
+@@ -1902,6 +1905,10 @@ impl PlatformWindow for MacWindow {
+         Some(Rc::new(MacDisplay(display_id)))
+     }
+ 
++    fn input_time(&self) -> Option<Instant> {
++        self.0.lock().input_time
++    }
++
+     fn mouse_position(&self) -> Point<Pixels> {
+         let position = self
+             .0
+@@ -3563,9 +3570,13 @@ extern "C" fn handle_view_event(this: &AnyObject, _: Sel, native_event: *mut Any
+         }
+ 
+         if let Some(mut callback) = lock.event_callback.take() {
++            // SAFETY: every `NSEvent` has a timestamp, in seconds since boot.
++            lock.input_time = uptime_instant(unsafe { msg_send![native_event, timestamp] });
+             drop(lock);
+             callback(event);
+-            window_state.lock().event_callback = Some(callback);
++            let mut lock = window_state.lock();
++            lock.event_callback = Some(callback);
++            lock.input_time = None;
+         }
+     }
+ }
+diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
+index 7f4a5c9..2f98e0b 100644
+--- a/gpui_platform_web/src/events.rs
++++ b/gpui_platform_web/src/events.rs
+@@ -212,7 +212,7 @@ impl WebWindowInner {
+         event_name: &'static str,
+         handler: impl FnMut(JsValue) + 'static,
+     ) -> EventListenerHandle {
+-        EventListenerHandle::add(self.canvas.as_ref(), event_name, handler)
++        EventListenerHandle::add(self.canvas.as_ref(), event_name, self.timed(handler))
+     }
+ 
+     fn listen_input(
+@@ -228,7 +228,19 @@ impl WebWindowInner {
+         event_name: &'static str,
+         handler: impl FnMut(JsValue) + 'static,
+     ) -> EventListenerHandle {
+-        EventListenerHandle::add_non_passive(self.canvas.as_ref(), event_name, handler)
++        EventListenerHandle::add_non_passive(self.canvas.as_ref(), event_name, self.timed(handler))
++    }
++
++    /// `handler`, with the DOM event's time as that of the input it dispatches.
++    fn timed(
++        self: &Rc<Self>,
++        mut handler: impl FnMut(JsValue) + 'static,
++    ) -> impl FnMut(JsValue) + 'static {
++        let this = Rc::clone(self);
++        move |event| {
++            let time = event_sampled_at(event.unchecked_ref());
++            this.input_time.during(time, || handler(event));
++        }
+     }
+ 
+     pub(crate) fn dispatch_input(&self, input: PlatformInput) -> Option<DispatchEventResult> {
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
+index 293f8ac..4854056 100644
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
+@@ -13,7 +13,7 @@ use std::{cell::Cell, cell::RefCell, rc::Rc};
+ 
+ use gpui::{
+     AnyWindowHandle, Bounds, Capslock, Decorations, DevicePixels, DispatchEventResult,
+-    FrameRequestSource, GpuSpecs, Modifiers, MouseButton, Pixels, PlatformAtlas, PlatformDisplay,
++    FrameRequestSource, GpuSpecs, InputTime, Instant, Modifiers, MouseButton, Pixels, PlatformAtlas, PlatformDisplay,
+     PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton, PromptLevel,
+     RequestFrameOptions, ResizeEdge, Scene, Size, TextInputConfiguration, TextInputStateChange,
+     WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowControls, WindowInsets,
+@@ -71,6 +71,7 @@ pub(crate) struct WebWindowInner {
+     pub(crate) click_state: RefCell<ClickState>,
+     pub(crate) touch_ids: RefCell<TouchIds>,
+     pub(crate) pressed_button: Cell<Option<MouseButton>>,
++    pub(crate) input_time: InputTime,
+     pub(crate) last_physical_size: Cell<(u32, u32)>,
+     pub(crate) notify_scale: Cell<bool>,
+     pub(crate) is_composing: Cell<bool>,
+@@ -262,6 +263,7 @@ impl WebWindow {
+             click_state: RefCell::new(ClickState::default()),
+             touch_ids: RefCell::new(TouchIds::default()),
+             pressed_button: Cell::new(None),
++            input_time: InputTime::default(),
+             last_physical_size: Cell::new((0, 0)),
+             notify_scale: Cell::new(false),
+             is_composing: Cell::new(false),
+@@ -842,6 +844,10 @@ impl PlatformWindow for WebWindow {
+         Some(self.display.clone())
+     }
+ 
++    fn input_time(&self) -> Option<Instant> {
++        self.inner.input_time.get()
++    }
++
+     fn mouse_position(&self) -> Point<Pixels> {
+         self.inner.state.borrow().mouse_position
+     }
+diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
+index 26f46bf..43c164e 100644
+--- a/gpui_platform_windows/src/window.rs
++++ b/gpui_platform_windows/src/window.rs
+@@ -28,7 +28,8 @@ use windows::{
+         Graphics::Dwm::*,
+         Graphics::Gdi::*,
+         System::{
+-            Com::*, Diagnostics::Debug::MessageBeep, LibraryLoader::*, Ole::*, SystemServices::*,
++            Com::*, Diagnostics::Debug::MessageBeep, LibraryLoader::*, Ole::*,
++            SystemInformation::GetTickCount, SystemServices::*,
+         },
+         UI::{Controls::*, HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
+     },
+@@ -1313,6 +1314,19 @@ impl PlatformWindow for WindowsWindow {
+         Some(Rc::new(self.state.display.get()))
+     }
+ 
++    // Mouse messages are posted, so the message being handled is the one the thread's queue last gave.
++    fn input_time(&self) -> Option<Instant> {
++        let clock = crate::pointer::Clock {
++            now: Instant::now(),
++            performance_count: 0,
++            performance_frequency: 0,
++            // SAFETY: takes no pointers.
++            tick_count: unsafe { GetTickCount() },
++        };
++        // SAFETY: takes no pointers.
++        clock.at(0, unsafe { GetMessageTime() } as u32)
++    }
++
+     fn mouse_position(&self) -> Point<Pixels> {
+         let scale_factor = self.scale_factor();
+         let point = unsafe {

@@ -12,7 +12,7 @@ use std::{
 
 use gpui::{
     AnyWindowHandle, App, BackGestureEvent, DevicePixels, DispatchEventResult, DynamicRange, Edges,
-    Haptic, NativeViewFocusExit, NativeViewId, Pixels, PlatformAtlas, PlatformInput,
+    Haptic, InputTime, NativeViewFocusExit, NativeViewId, Pixels, PlatformAtlas, PlatformInput,
     PlatformInputHandler, Point, RequestFrameOptions, Size, WindowAppearance, WindowInsets,
     WindowVisibility, point, px,
     wheel_scroll_decision::{WheelScrollPhase, WheelScrollStep},
@@ -238,6 +238,8 @@ pub(crate) struct ActivityWindow {
     /// Changed only by [`ActivityWindow::gpui_step`].
     gpui: RefCell<Gpui<OpenWindow>>,
     pub(crate) callbacks: Callbacks,
+    /// When the pointer event in `callbacks.input` happened.
+    pub(crate) input_time: InputTime,
     /// This Activity's frame demand and its Java wake ([`FrameDemand`], [`FrameWaker`]): the
     /// Choreographer loop parks while GPUI is idle and wakes on demand.
     pub(crate) frame_waker: Arc<FrameWaker>,
@@ -292,6 +294,7 @@ impl ActivityWindow {
             device,
             gpui: RefCell::new(Gpui::Waiting),
             callbacks: Callbacks::default(),
+            input_time: InputTime::default(),
             frame_waker,
             pointers: RefCell::new(pointer::Pointers::default()),
             keyboard: RefCell::new(keys::Keyboard::default()),
@@ -657,7 +660,7 @@ impl ActivityWindow {
         };
         let native_view = self.native_views.id(native_view);
         let mut won = false;
-        for event in events {
+        for (event, time) in events {
             let event = match event {
                 PlatformInput::Touch(touch) => {
                     PlatformInput::Touch(touch.with_also_given_to_native_view(native_view))
@@ -666,9 +669,10 @@ impl ActivityWindow {
             };
             log::debug!("parallax: {event:?}");
             won |= self
-                .callbacks
-                .input
-                .with(|callback| callback(event))
+                .input_time
+                .during(time, || {
+                    self.callbacks.input.with(|callback| callback(event))
+                })
                 .is_some_and(|result| result.default_prevented);
         }
         won

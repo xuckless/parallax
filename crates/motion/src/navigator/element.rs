@@ -281,7 +281,7 @@ impl Navigator {
         let (drag, action) = self.drag.next(step);
         self.drag = drag;
         let width = f32::from(bounds.size.width).max(1.);
-        let now = cx.background_executor().now();
+        let now = window.input_time(cx);
         let input = match action {
             DragAction::None => return false,
             DragAction::Compete => {

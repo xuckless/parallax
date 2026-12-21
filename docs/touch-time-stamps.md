@@ -25,12 +25,22 @@ OS clock and GPUI's together and takes the event's age off the current instant:
 A stamp later than the clock read counts as now. `None` (no event time, synthesized touches, tests) is timed when
 GPUI dispatches the touch. A touch's report stamped before its newest one counts as at the newest.
 
+## Mouse and wheel
+
+`Window::input_time(cx)` (patch 0232) is the time of the pointer event being dispatched: a touch's `timestamp`, and for a
+mouse, wheel or trackpad event the platform's own time through the same clocks. It falls back to the executor's `now()`.
+Measure a drag's speed from it, not from `now()`: events that queued behind a slow frame arrive together.
+
+Android reads the packet's `time_stamp`, macOS `NSEvent.timestamp`, the web `timeStamp`, Windows `GetMessageTime`,
+Wayland and X11 the event's `time` (a scroll's is its `axis` event's); on iOS every pointer is a touch.
+
 ## What reads it
 
 - The touch recognizer ([gesture-recognizers.md](gesture-recognizers.md)): its velocity tracker's samples and the
   release estimate ([velocity-tracking.md](velocity-tracking.md)), so fling speed is the finger's.
 - The pinch arena's scale recognizer ([pinch.md](pinch.md)): its focal point and scale velocity trackers, as
   Flutter's `ScaleGestureRecognizer` takes `timeStamp`.
+- The navigator's back swipe, `ZoomView`'s pan and a toast's swipe, by `Window::input_time`.
 
 Timers stay on the dispatch clock: long press, double-tap timeouts and fling momentum frames run on GPUI's executor,
 as Flutter's run on its own `Timer`s.

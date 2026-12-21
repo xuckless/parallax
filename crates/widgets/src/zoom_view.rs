@@ -772,7 +772,7 @@ fn drag_layer(state: gpui::Entity<ZoomState>, t: Rc<ZoomTuning>) -> impl IntoEle
                 if !phase.bubble() || event.pressed_button != Some(MouseButton::Left) {
                     return;
                 }
-                let now = cx.background_executor().now();
+                let now = window.input_time(cx);
                 moved.update(cx, |s, cx| {
                     s.gesture = match std::mem::replace(&mut s.gesture, Gesture::Idle) {
                         Gesture::Pressed { at }
@@ -799,7 +799,7 @@ fn drag_layer(state: gpui::Entity<ZoomState>, t: Rc<ZoomTuning>) -> impl IntoEle
                 if !phase.bubble() || event.button != MouseButton::Left {
                     return;
                 }
-                let now = cx.background_executor().now();
+                let now = window.input_time(cx);
                 up.update(cx, |s, cx| {
                     if end_pan(s, Holder::current(window), now, &up_t) {
                         cx.notify();
@@ -812,7 +812,7 @@ fn drag_layer(state: gpui::Entity<ZoomState>, t: Rc<ZoomTuning>) -> impl IntoEle
                     return;
                 }
                 let hit = hitbox.is_hovered(window);
-                let now = cx.background_executor().now();
+                let now = window.input_time(cx);
                 let current = Holder::current(window);
                 state.update(cx, |s, cx| {
                     let zoomed = s

@@ -248,12 +248,12 @@ fn springs(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         .id("ball")
         .on_mouse_down(
             MouseButton::Left,
-            cx.listener(|demo, event: &MouseDownEvent, _, cx| {
+            cx.listener(|demo, event: &MouseDownEvent, window, cx| {
                 let offset = f32::from(demo.screens.ball.read(cx).value());
                 demo.screens.grab = Grab::Held {
                     from: f32::from(event.position.x) - offset,
                 };
-                let now = cx.background_executor().now();
+                let now = window.input_time(cx);
                 demo.screens
                     .ball
                     .update(cx, |ball, _| ball.track(px(offset), now));
@@ -282,10 +282,10 @@ fn springs(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
                 .bg(rgb(0x2a2a2a))
                 .child(ball),
         )
-        .on_mouse_move(cx.listener(|demo, event: &MouseMoveEvent, _, cx| {
+        .on_mouse_move(cx.listener(|demo, event: &MouseMoveEvent, window, cx| {
             if let Grab::Held { from } = demo.screens.grab {
                 let x = (f32::from(event.position.x) - from).clamp(-TRACK / 2., TRACK / 2.);
-                let now = cx.background_executor().now();
+                let now = window.input_time(cx);
                 demo.screens.ball.update(cx, |ball, cx| {
                     ball.track(px(x), now);
                     cx.notify();
@@ -294,11 +294,11 @@ fn springs(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         }))
         .on_mouse_up(
             MouseButton::Left,
-            cx.listener(|demo, _, _, cx| {
+            cx.listener(|demo, _, window, cx| {
                 if let Grab::Held { .. } = demo.screens.grab {
                     demo.screens.grab = Grab::Free;
                     let (_, release) = RELEASES[demo.screens.release];
-                    let now = cx.background_executor().now();
+                    let now = window.input_time(cx);
                     demo.screens.ball.update(cx, |ball, cx| {
                         ball.release(release(), now);
                         cx.notify();
