@@ -33,6 +33,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - A `HeadlessAppContext` window on a real renderer (the widget harness's twin, an app's snapshots) reports its GPU's
   tier, so it draws glass and custom materials; it drew everything at the Solid tier.
 
+- Release builds: a fork patch called a function GPUI `b3503fc` has in debug builds only.
+- `parallax-inlay`: a visible inlay no longer gets a proximity update on every frame.
+
 ### Known issues
 
 - A paint animation (spinner, skeleton, endless progress) renders its view every frame again, as before 0.10: GPUI

@@ -1,0 +1,39 @@
+gpui: `NativeView::bounds` answers the last frame's place while the next one is drawn.
+
+What: when the view's hitbox is not in the frame records, `bounds` answers from the last frame's scene, which holds the
+view until paint starts.
+
+Why: since `b3503fc` a window draws into one frame whose records are rebuilt in place, so an element asking during its own
+prepaint found its hitbox gone and was told the view had not shown. parallax-inlay asks there whether its view was left
+out of the last frame, and so sent every visible view a proximity update on every frame.
+
+Upstream: native views are ours (patch 0049 on); not filed (patch rule 14).
+
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
+index 6bc847c..15ebdf9 100644
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
+@@ -211,7 +211,8 @@ impl NativeView {
+     }
+ 
+     /// Where the view showed in the frame last drawn, in window coordinates,
+-    /// which turns a pointer position into one relative to the view.
++    /// which turns a pointer position into one relative to the view. While a
++    /// frame is drawn, that is still the one before it.
+     pub fn bounds(&self, window: &Window) -> Option<Bounds<Pixels>> {
+         let frame = &window.rendered_frame;
+         let shown = frame
+@@ -227,7 +228,12 @@ impl NativeView {
+             }
+             std::ops::ControlFlow::Continue(())
+         });
+-        bounds
++        // Mid-draw the view's element has taken its hitbox out of the records already; the scene keeps the last frame's
++        // place until paint.
++        bounds.or_else(|| {
++            let scale = window.scale_factor();
++            Some(shown.bounds.map(|scaled| Pixels(scaled.0 / scale)))
++        })
+     }
+ 
+     /// What the window's platform keeps of the view, for that platform's own

@@ -4531,7 +4531,7 @@ index 881d12be..b9e05214 100644
              }
          };
          if claimed && event.phase != TouchPhase::Started {
-@@ -7490,20 +7555,39 @@ impl Window {
+@@ -7490,20 +7555,41 @@ impl Window {
              return;
          }
          let now = cx.background_executor().now();
@@ -4540,13 +4540,15 @@ index 881d12be..b9e05214 100644
 +        // fingers on one. A layer over the whole page, as a navigator's, is no target of its own.
 +        let frame = &self.rendered_frame;
 +        let under_touch = frame.hit_test(event.position).ids;
-+        let target = (under_touch.iter())
-+            .filter_map(|id| frame.records.find_hitbox(*id))
-+            .map(|hitbox| hitbox.bounds)
-+            .min_by(|a, b| {
-+                let area = |bounds: &Bounds<Pixels>| bounds.size.width.0 * bounds.size.height.0;
-+                area(a).total_cmp(&area(b))
-+            });
++        let mut touched: SmallVec<[Bounds<Pixels>; 8]> = SmallVec::new();
++        frame.records.hitboxes_rev(|hitbox| {
++            if under_touch.contains(&hitbox.id) {
++                touched.push(hitbox.bounds);
++            }
++            ControlFlow::Continue(())
++        });
++        let area = |bounds: &Bounds<Pixels>| bounds.size.width.0 * bounds.size.height.0;
++        let target = touched.into_iter().min_by(|a, b| area(a).total_cmp(&area(b)));
 +        let gestures = &self.touch_gestures;
 +        let step = self.pinches.handle_event(
              event,
