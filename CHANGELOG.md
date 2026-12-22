@@ -18,8 +18,13 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `Window::input_time(cx)`: when the pointer event being dispatched happened, by the platform's clock, for a mouse, a wheel
   and a touch ([touch-time-stamps.md](docs/touch-time-stamps.md#mouse-and-wheel); from a report in Nohac/rasterra).
 
+- `Window::paint_animation_in(bounds, paint, cx)`: a paint animation that says where it paints, so what is painted
+  elsewhere over the same clip still batches with the rest ([widgets-feedback.md](docs/widgets-feedback.md)).
+
 ### Changed
 
+- A present repaints a paint animation (spinner, skeleton, endless progress) alone and swaps it into the finished scene;
+  it no longer replays everything the window shows (fork patch 0235).
 - `parallax-widgets`: the neutral look is denser under a mouse: controls are 32 px tall, not 44 to 48, with paddings,
   radii and icons to match. Touch sizes and the OS looks are unchanged. `Sizing::design` keeps the old sizes
   ([widgets-sizing.md](docs/widgets-sizing.md)).
@@ -53,11 +58,6 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   from a report in Nohac/rasterra).
 - `parallax-motion`, `parallax-widgets`: the navigator's back swipe, `ZoomView`'s pan and a toast's swipe measure their
   release speed from when the pointer moved, not from when a slow frame let the events through.
-
-### Known issues
-
-- A paint animation (spinner, skeleton, endless progress) renders its view every frame again, as before 0.10: GPUI
-  `b3503fc` keeps no paint to replay at a present ([upstream-notes-2.md](docs/upstream-notes-2.md)).
 
 ## [0.10.1] - 2026-12-16
 

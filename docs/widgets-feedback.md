@@ -26,7 +26,8 @@ Badge::new("inbox-badge", BadgeContent::Count(120), inbox_button).accessibility_
 | [`Banner`](../crates/widgets/src/banner.rs) | AdwBanner: a title and an optional button (`button_label`, `button_variant`, `on_button`), hidden until `revealed`, sliding down in and up out ([reveal.rs](../crates/widgets/src/reveal.rs), measured height) | `Status`, polite live region named by the title; the button after it |
 
 Endless animations (the endless bar's lines, a spinner's arc or spokes, a skeleton's pulse or shimmer) are GPUI paint
-animations ([patch 0132](../patches/0132-paint-animations.patch), `looping` in
+animations (patches [0132](../patches/0132-paint-animations.patch) and
+[0235](../patches/0235-paint-animation-places.patch), `looping` in
 [animate.rs](../crates/widgets/src/animate.rs)): the window paints them again before each present, from the loop's
 phase (Flutter's `repeat`, from when the element was first drawn), and renders, lays out and paints no view for it, as
 a Flutter indicator repaints only its own layer. Its element lays the part out (part styles keep sizing it) and the

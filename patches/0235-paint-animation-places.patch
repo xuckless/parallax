@@ -1,0 +1,821 @@
+gpui: a paint animation holds a place in the finished scene, so a present repaints it alone.
+
+What: `Primitive::Animation` (`PaintAnimation`): the draw orders an animation's first paint took over the region it
+paints in. Before a present the window calls each closure into a list of its own, orders that list among itself and
+swaps it into the scene's sorted lists at those orders (`Scene::place_paint_animations`). New:
+`Window::paint_animation_in(bounds, ..)`, which says where it paints; `paint_animation` takes the whole clip.
+
+Why: patch 0132 replayed the last scene around each closure. Since GPUI #648 (one frame, edited in place) the scene no
+longer keeps its operations, so an animation asked for an animation frame instead, and a spinner rendered its view
+every frame. Its place is a primitive like any other, so cached views record and replay it with nothing added, and
+a present costs what the animations paint, not what the window shows.
+
+Limits: glass, surfaces and native views painted by a closure stay as first painted. A frame that needs more draw
+orders than the first one draws the window once.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
+index c107d4b..c763124 100644
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
+@@ -19,7 +19,7 @@ use crate::{
+ use gpui_util::collections::FxHashMap;
+ use smallvec::SmallVec;
+ use std::{
+-    borrow::Cow, collections::VecDeque, fmt::Debug, iter::Peekable, ops::Range, rc::Rc, slice,
++    borrow::Cow, cell::RefCell, collections::VecDeque, fmt::Debug, iter::Peekable, ops::Range, rc::Rc, slice,
+     time::Duration,
+ };
+ 
+@@ -129,6 +129,10 @@ pub struct Scene {
+     /// not in `PaintNativeView`, so that stays `Copy`; filled when the view is inserted or replayed, cleared with the scene.
+     native_view_pictures: FxHashMap<NativeViewId, LiveImage>,
+     animations: Vec<SpriteAnimation>,
++    /// The places of the paint animations, in paint order (`Window::paint_animation`).
++    paint_animations: Vec<AnimationSlot>,
++    /// Where `place_paint_animations` put what they painted.
++    animated: AnimatedPrimitives,
+     /// Reusable scratch buffer for index-keyed sorting in [`Self::finish`].
+     sort_keys: Vec<(u64, u32)>,
+ }
+@@ -157,6 +161,66 @@ impl Scene {
+         self.glass_over_native_views.clear();
+         self.backdrop_group_orders.clear();
+         self.animations.clear();
++        self.paint_animations.clear();
++        self.animated = AnimatedPrimitives::default();
++    }
++
++    /// The paint animations the scene shows, in paint order.
++    pub(crate) fn paint_animations(&self) -> impl ExactSizeIterator<Item = &PaintAnimation> {
++        self.paint_animations.iter().map(|slot| &slot.animation)
++    }
++
++    /// Puts what each paint animation painted last into the finished scene, in place of what it painted before. Each
++    /// kind's list stays sorted, so nothing else in the scene moves against it.
++    pub(crate) fn place_paint_animations(&mut self) {
++        let mut painted = Scene::default();
++        for slot in &self.paint_animations {
++            for (primitive, step) in slot.animation.frame.painted.borrow().iter() {
++                painted.push_primitive(
++                    primitive,
++                    slot.first_order + (*step).min(slot.animation.steps - 1),
++                );
++            }
++        }
++        let at = &mut self.animated;
++        replace_animated(&mut self.shadows, &mut at.shadows, painted.shadows, |p| (p.order, 0));
++        replace_animated(&mut self.quads, &mut at.quads, painted.quads, |p| (p.order, 0));
++        replace_animated(&mut self.paths, &mut at.paths, painted.paths, |p| (p.order, 0));
++        replace_animated(&mut self.underlines, &mut at.underlines, painted.underlines, |p| {
++            (p.order, 0)
++        });
++        replace_animated(
++            &mut self.monochrome_sprites,
++            &mut at.monochrome_sprites,
++            painted.monochrome_sprites,
++            |p| (p.order, p.tile.texture_id.index),
++        );
++        replace_animated(
++            &mut self.subpixel_sprites,
++            &mut at.subpixel_sprites,
++            painted.subpixel_sprites,
++            |p| (p.order, p.tile.texture_id.index),
++        );
++        replace_animated(
++            &mut self.polychrome_sprites,
++            &mut at.polychrome_sprites,
++            painted.polychrome_sprites,
++            |p| (p.order, p.tile.texture_id.index),
++        );
++        self.find_animated_sprites();
++    }
++
++    /// Sprites move when the scene is sorted or a paint animation's are replaced: their animations learn where theirs
++    /// ended up.
++    fn find_animated_sprites(&mut self) {
++        if self.animations.is_empty() {
++            return;
++        }
++        for (index, sprite) in self.monochrome_sprites.iter().enumerate() {
++            if let Some(animation) = self.animations.get_mut(sprite.animation.0 as usize) {
++                animation.sprite_index = index;
++            }
++        }
+     }
+ 
+     /// How long the window may wait between presents of this scene while only
+@@ -171,6 +235,7 @@ impl Scene {
+                     .min_frame_interval()
+                     .unwrap_or_default()
+             })
++            .chain(self.paint_animations.iter().map(|_| Duration::ZERO))
+             .min()
+     }
+ 
+@@ -508,6 +573,21 @@ impl Scene {
+             Primitive::CustomMaterial(material) => self
+                 .custom_materials
+                 .push(PaintCustomMaterial { order, ..*material }),
++            Primitive::Animation(animation) => {
++                // The orders after `order` that no other primitive over the region gets: nothing shares an
++                // animation's, so each insert is one above the last.
++                for _ in 1..animation.steps {
++                    self.primitive_bounds.insert(
++                        animation.region,
++                        PrimitiveKind::Animation,
++                        PrimitiveKind::Shadow,
++                    );
++                }
++                self.paint_animations.push(AnimationSlot {
++                    animation: animation.clone(),
++                    first_order: order,
++                });
++            }
+         }
+     }
+ 
+@@ -613,14 +693,8 @@ impl Scene {
+             (material.order, material.material.shader.0 as u32)
+         });
+ 
+-        // Sorting moved the sprites, so animations learn where theirs ended up.
+-        if !self.animations.is_empty() {
+-            for (index, sprite) in self.monochrome_sprites.iter().enumerate() {
+-                if let Some(animation) = self.animations.get_mut(sprite.animation.0 as usize) {
+-                    animation.sprite_index = index;
+-                }
+-            }
+-        }
++        // Also finds the sprites the sort moved.
++        self.place_paint_animations();
+     }
+ 
+     /// Drops every occurrence of a native view but the one painted first,
+@@ -755,8 +829,10 @@ enum PrimitiveKind {
+     /// After every kind it may read, so a backdrop sharing a draw order is
+     /// drawn over everything else in it, which it reads.
+     Backdrop,
+-    /// Last, for the same reason as `Backdrop`.
++    /// Last of what is drawn, for the same reason as `Backdrop`.
+     CustomMaterial,
++    /// After everything, so no primitive painted over an animation shares its draw orders.
++    Animation,
+ }
+ 
+ impl PrimitiveKind {
+@@ -780,15 +856,18 @@ impl PrimitiveKind {
+             | Self::NativeView
+             | Self::Backdrop
+             | Self::CustomMaterial) => kind,
++            // What it paints is sorted by kind after a shadow it covers, but not after anything else.
++            Self::Animation => Self::Shadow,
+         }
+     }
+ 
+     /// Whether primitives of this kind are drawn exactly where they were
+     /// painted, splitting the layer they are painted in: a native view erases
+-    /// what is drawn before it, a backdrop reads it. One row per kind.
++    /// what is drawn before it, a backdrop reads it, an animation has draw
++    /// orders of its own. One row per kind.
+     fn keeps_paint_order(self) -> bool {
+         match self {
+-            Self::NativeView | Self::Backdrop | Self::CustomMaterial => true,
++            Self::NativeView | Self::Backdrop | Self::CustomMaterial | Self::Animation => true,
+             Self::Shadow
+             | Self::Quad
+             | Self::Path
+@@ -926,10 +1005,174 @@ pub enum Primitive {
+     NativeView(PaintNativeView),
+     Backdrop(PaintBackdrop),
+     CustomMaterial(PaintCustomMaterial),
++    Animation(PaintAnimation),
++}
++
++/// A paint animation (`Window::paint_animation`): its place in the drawing order, held however often it paints again.
++#[derive(Clone)]
++pub struct PaintAnimation {
++    /// Where it paints, clipped: what is painted later over this is drawn above it.
++    region: Bounds<ScaledPixels>,
++    content_mask: ContentMask<ScaledPixels>,
++    /// How many draw orders it holds: overlapping primitives of its own that can't share one need more.
++    steps: DrawOrder,
++    /// Shared by every record and scene the animation is in, so a reused view shows its newest frame.
++    pub(crate) frame: Rc<AnimationFrame>,
++}
++
++/// How to paint an animation, and what it painted last.
++pub(crate) struct AnimationFrame {
++    pub(crate) paint: Box<dyn Fn(crate::Instant, &mut crate::Window, &mut crate::App)>,
++    pub(crate) content_mask: ContentMask<Pixels>,
++    pub(crate) opacity: f32,
++    pub(crate) paint_transform: Option<crate::window::DevicePaintTransform>,
++    /// Each with its step from the animation's first draw order.
++    painted: RefCell<Vec<(Primitive, DrawOrder)>>,
++}
++
++impl AnimationFrame {
++    pub(crate) fn new(
++        paint: Box<dyn Fn(crate::Instant, &mut crate::Window, &mut crate::App)>,
++        content_mask: ContentMask<Pixels>,
++        opacity: f32,
++        paint_transform: Option<crate::window::DevicePaintTransform>,
++    ) -> Self {
++        Self {
++            paint,
++            content_mask,
++            opacity,
++            paint_transform,
++            painted: RefCell::default(),
++        }
++    }
++
++    /// Keeps `primitives` as the newest frame, each above those of them it overlaps; returns how many draw orders
++    /// they take.
++    fn set_painted(&self, primitives: Vec<Primitive>) -> DrawOrder {
++        let mut orders = BoundsTree::default();
++        let mut steps = 1;
++        let painted = primitives.into_iter().map(|primitive| {
++            let kind = primitive.kind();
++            let order = orders.insert(primitive.order_bounds(), kind, kind.max_shared_kind());
++            steps = steps.max(order);
++            (primitive, order - 1)
++        });
++        self.painted.replace(painted.collect());
++        steps
++    }
++}
++
++impl PaintAnimation {
++    /// `frame`'s animation, that first painted `primitives` and stays in `region`; `None` when nothing of either
++    /// shows.
++    pub(crate) fn new(
++        frame: Rc<AnimationFrame>,
++        region: Bounds<ScaledPixels>,
++        primitives: Vec<Primitive>,
++    ) -> Option<Self> {
++        let region = primitives
++            .iter()
++            .map(Primitive::clipped_bounds)
++            .fold(region, |region, painted| match region.is_empty() {
++                true => painted,
++                false => region.union(&painted),
++            });
++        let steps = frame.set_painted(primitives);
++        (!region.is_empty()).then_some(Self {
++            region,
++            content_mask: ContentMask { bounds: region },
++            steps,
++            frame,
++        })
++    }
++
++    /// Takes `primitives` as the newest frame. False when they need more draw orders than the animation holds: they
++    /// share the last one until the window draws again.
++    pub(crate) fn repaint(&self, primitives: Vec<Primitive>) -> bool {
++        self.frame.set_painted(primitives) <= self.steps
++    }
++}
++
++/// A paint animation in a scene, with the first of the draw orders it holds there.
++struct AnimationSlot {
++    animation: PaintAnimation,
++    first_order: DrawOrder,
++}
++
++/// Where the paint animations' primitives are in each of the scene's lists, ascending.
++#[derive(Default)]
++struct AnimatedPrimitives {
++    shadows: Vec<usize>,
++    quads: Vec<usize>,
++    paths: Vec<usize>,
++    underlines: Vec<usize>,
++    monochrome_sprites: Vec<usize>,
++    subpixel_sprites: Vec<usize>,
++    polychrome_sprites: Vec<usize>,
++}
++
++/// Swaps the items at `animated` (ascending) of the list sorted by `key` for `new`, keeping it sorted, and notes where
++/// they went.
++fn replace_animated<T>(
++    items: &mut Vec<T>,
++    animated: &mut Vec<usize>,
++    mut new: Vec<T>,
++    key: impl Fn(&T) -> (u32, u32),
++) {
++    if animated.is_empty() && new.is_empty() {
++        return;
++    }
++    new.sort_by_key(&key);
++    // Most frames paint the same number of the same kinds: they go where the last ones were.
++    let fits = animated.len() == new.len()
++        && animated.iter().zip(&new).all(|(&at, new)| key(&items[at]) == key(new));
++    if fits {
++        for (&at, new) in animated.iter().zip(new) {
++            items[at] = new;
++        }
++        return;
++    }
++    let mut old = std::mem::take(animated).into_iter().peekable();
++    let mut new = new.into_iter().peekable();
++    let mut merged = Vec::with_capacity(items.len() + new.len());
++    for (index, item) in std::mem::take(items).into_iter().enumerate() {
++        if old.next_if_eq(&index).is_some() {
++            continue;
++        }
++        while let Some(new) = new.next_if(|new| key(new) < key(&item)) {
++            animated.push(merged.len());
++            merged.push(new);
++        }
++        merged.push(item);
++    }
++    for new in new {
++        animated.push(merged.len());
++        merged.push(new);
++    }
++    *items = merged;
+ }
+ 
+ #[expect(missing_docs)]
+ impl Primitive {
++    /// Whether a paint animation can paint it again: the renderer needs nothing for it but the primitive.
++    pub(crate) fn can_animate(&self) -> bool {
++        match self {
++            Primitive::Shadow(_)
++            | Primitive::Quad(_)
++            | Primitive::Path(_)
++            | Primitive::Underline(_)
++            | Primitive::MonochromeSprite(_)
++            | Primitive::SubpixelSprite(_)
++            | Primitive::PolychromeSprite(_) => true,
++            Primitive::Surface(_)
++            | Primitive::LiveImage(_)
++            | Primitive::NativeView(_)
++            | Primitive::Backdrop(_)
++            | Primitive::CustomMaterial(_)
++            | Primitive::Animation(_) => false,
++        }
++    }
++
+     fn kind(&self) -> PrimitiveKind {
+         match self {
+             Primitive::Shadow(_) => PrimitiveKind::Shadow,
+@@ -944,6 +1187,7 @@ impl Primitive {
+             Primitive::NativeView(_) => PrimitiveKind::NativeView,
+             Primitive::Backdrop(_) => PrimitiveKind::Backdrop,
+             Primitive::CustomMaterial(_) => PrimitiveKind::CustomMaterial,
++            Primitive::Animation(_) => PrimitiveKind::Animation,
+         }
+     }
+ 
+@@ -961,6 +1205,7 @@ impl Primitive {
+             Primitive::NativeView(native_view) => &native_view.bounds,
+             Primitive::Backdrop(backdrop) => &backdrop.bounds,
+             Primitive::CustomMaterial(material) => &material.bounds,
++            Primitive::Animation(animation) => &animation.region,
+         }
+     }
+ 
+@@ -977,7 +1222,8 @@ impl Primitive {
+             | Primitive::Surface(_)
+             | Primitive::NativeView(_)
+             | Primitive::Backdrop(_)
+-            | Primitive::CustomMaterial(_) => TransformationMatrix::unit(),
++            | Primitive::CustomMaterial(_)
++            | Primitive::Animation(_) => TransformationMatrix::unit(),
+         }
+     }
+ 
+@@ -1014,6 +1260,7 @@ impl Primitive {
+             Primitive::NativeView(native_view) => &native_view.content_mask,
+             Primitive::Backdrop(backdrop) => &backdrop.content_mask,
+             Primitive::CustomMaterial(material) => &material.content_mask,
++            Primitive::Animation(animation) => &animation.content_mask,
+         }
+     }
+ 
+@@ -1305,6 +1552,8 @@ impl<'a> Iterator for BatchIterator<'a> {
+                 self.backdrops_start = backdrops_end;
+                 Some(PrimitiveBatch::Backdrops(backdrops_start..backdrops_end))
+             }
++            // The lists hold what an animation painted, never the animation.
++            PrimitiveKind::Animation => None,
+             PrimitiveKind::CustomMaterial => {
+                 let shader = self.custom_materials_iter.peek()?.material.shader;
+                 let start = self.custom_materials_start;
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index ba5de41..57607e7 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -949,6 +949,8 @@ pub(crate) struct Frame {
+     pub(crate) bounds_history: bounds_history::BoundsHistory,
+     /// Where primitives inserted now are moved to ([`Window::with_paint_transform`]).
+     pub(crate) paint_transform: Option<DevicePaintTransform>,
++    /// Takes the primitives instead of the scene while a paint animation's closure runs.
++    pub(crate) capture: Option<paint_animation::Capture>,
+ }
+ 
+ #[cfg(test)]
+@@ -1053,6 +1055,10 @@ impl PrepaintCheckpoint {
+ impl Frame {
+     #[inline]
+     pub(crate) fn push_layer(&mut self) {
++        // An animation's primitives are ordered among themselves.
++        if self.capture.is_some() {
++            return;
++        }
+         if self.records.is_at_root() {
+             self.scene.push_layer();
+         } else {
+@@ -1062,6 +1068,9 @@ impl Frame {
+ 
+     #[inline]
+     pub(crate) fn pop_layer(&mut self) {
++        if self.capture.is_some() {
++            return;
++        }
+         if self.records.is_at_root() {
+             self.scene.pop_layer();
+         } else {
+@@ -1079,6 +1088,18 @@ impl Frame {
+             }
+             transform.apply(&mut primitive);
+         }
++        if let Some(capture) = &mut self.capture {
++            match (primitive.can_animate(), capture.still) {
++                (true, _) => {
++                    if !primitive.clipped_bounds().is_empty() {
++                        capture.primitives.push(primitive);
++                    }
++                    return;
++                }
++                (false, paint_animation::Still::Dropped) => return,
++                (false, paint_animation::Still::Painted) => {}
++            }
++        }
+         if self.records.is_at_root() {
+             self.scene.insert_primitive(primitive);
+         } else {
+@@ -1086,6 +1107,16 @@ impl Frame {
+         }
+     }
+ 
++    /// Holds `animation`'s place here; its region is transformed already.
++    pub(crate) fn insert_paint_animation(&mut self, animation: crate::scene::PaintAnimation) {
++        let animation = crate::scene::Primitive::Animation(animation);
++        if self.records.is_at_root() {
++            self.scene.insert_primitive(animation);
++        } else {
++            self.records.insert_primitive(animation);
++        }
++    }
++
+     #[inline]
+     pub(crate) fn insert_animated_sprite(
+         &mut self,
+@@ -1103,6 +1134,10 @@ impl Frame {
+             }
+             animation.paint_transform = Some(*transform);
+         }
++        if let Some(capture) = &mut self.capture {
++            capture.primitives.push(sprite.into());
++            return;
++        }
+         if self.records.is_at_root() {
+             self.scene.insert_animated_sprite(sprite, animation);
+         } else {
+@@ -1142,6 +1177,7 @@ impl Frame {
+             tab_stops: TabStopMap::default(),
+             bounds_history: Default::default(),
+             paint_transform: None,
++            capture: None,
+         }
+     }
+ 
+@@ -1468,8 +1504,6 @@ pub struct Window {
+         SingleSubscriberSet<Box<dyn FnMut(WindowVisibility, &mut Window, &mut App) -> bool>>,
+     hovered: Rc<Cell<bool>>,
+     pub(crate) needs_present: Rc<Cell<bool>>,
+-    /// How many [`Window::paint_animation`]s the frame being drawn (or the last one) painted.
+-    paint_animations_painted: usize,
+     /// The rendered scene's [`Scene::animation_frame_interval`]. While it is
+     /// `Some`, the scene must keep being presented even when nothing is redrawn.
+     scene_animation_interval: Rc<Cell<Option<Duration>>>,
+@@ -2820,7 +2854,6 @@ impl Window {
+             visibility_observers: SingleSubscriberSet::new(),
+             hovered,
+             needs_present,
+-            paint_animations_painted: 0,
+             scene_animation_interval,
+             input_rate_tracker,
+             #[cfg(feature = "profiler")]
+@@ -3336,9 +3369,13 @@ impl Window {
+         self.on_next_frame(move |_, cx| cx.notify(entity));
+     }
+ 
+-    pub(crate) fn advance_scene_animations(&mut self, cx: &App) {
++    /// Brings what animates in the scene to now, before it is presented; returns how many paint
++    /// animations it shows.
++    pub(crate) fn advance_scene_animations(&mut self, cx: &mut App) -> usize {
++        let painted = self.repaint_animations(cx);
+         let elapsed = cx.background_executor().now() - cx.synced_animation_epoch;
+         self.rendered_frame.scene.advance_animations(elapsed);
++        painted
+     }
+ 
+     /// Runs all callbacks scheduled via [`Self::on_next_frame`], returning how many ran.
+@@ -4548,7 +4585,6 @@ impl Window {
+         let full_refresh = self.refreshing || cx.mode.skip_drawing();
+         let prev_root = self.rendered_frame.records.begin_frame();
+         self.rendered_frame.bounds_history.begin_frame();
+-        self.paint_animations_painted = 0;
+         self.rendered_frame.active_deferred_draws.clear();
+         self.freed_records.clear();
+         self.rendered_frame.dispatch_tree.deactivate();
+@@ -9323,7 +9359,6 @@ impl Window {
+ 
+         let prev_root = self.rendered_frame.records.begin_frame();
+         self.rendered_frame.bounds_history.begin_frame();
+-        self.paint_animations_painted = 0;
+         self.rendered_frame.active_deferred_draws.clear();
+         self.freed_records.clear();
+         self.rendered_frame.dispatch_tree.deactivate();
+diff --git a/gpui/src/window/image_atlas.rs b/gpui/src/window/image_atlas.rs
+index aeb5d92..19e1ca7 100644
+--- a/gpui/src/window/image_atlas.rs
++++ b/gpui/src/window/image_atlas.rs
+@@ -1,4 +1,4 @@
+-use super::frame_records::FrameRecords;
++use super::{Frame, frame_records::FrameRecords, paint_animation::Capture};
+ use crate::{
+     AtlasKey, AtlasTextureId, AtlasTextureKind, AtlasTile, DevicePixels, HeadroomStep, ImageId,
+     ParsedSvg, PlatformAtlas, RenderImage, RenderImageParams, Size, Window,
+@@ -385,7 +385,14 @@ impl Window {
+         if tile.bounds.is_empty() {
+             return Ok(None);
+         }
+-        self.rendered_frame.records.push_painted_image(key);
++        // A paint animation paints the same image again at every present until the next draw.
++        let Frame {
++            records, capture, ..
++        } = &mut self.rendered_frame;
++        let repainting = capture.as_ref().is_some_and(Capture::repaints);
++        if !(repainting && records.contains_painted_image(key)) {
++            records.push_painted_image(key);
++        }
+         self.image_atlas_cache
+             .record_tile(image, key, params, self.sprite_atlas.as_ref(), tile);
+         Ok(Some(tile))
+diff --git a/gpui/src/window/paint_animation.rs b/gpui/src/window/paint_animation.rs
+index e494265..3c9d73a 100644
+--- a/gpui/src/window/paint_animation.rs
++++ b/gpui/src/window/paint_animation.rs
+@@ -6,55 +6,171 @@
+ //! window every frame. Upstream's retained scene ([`crate::Svg::with_timed_transformation`]) moves
+ //! an SVG sprite in the presented scene instead, but only by an affine pose: an arc whose sweep
+ //! changes, a bar whose width changes or a gradient that slides needs its primitives painted again.
+-//! A paint animation keeps its paint closure in the scene: before a present that has nothing
+-//! else to draw, the window replays the previous scene and calls each closure again in its place,
+-//! so the draw order, clip, opacity and paint transform it was painted with stay as they were.
+ //!
+-//! The closure runs outside layout: it gets the present's time and paints with what it captured
+-//! (bounds, colours, sizes). It may paint primitives only (quads, paths, shadows, glyphs, SVGs).
+-//! Reduced motion is the caller's to honour: paint a still frame instead of an animation.
++//! A paint animation holds a place in the scene: the draw orders its first paint took over the
++//! region it paints in ([`PaintAnimation`]). Before a present the window calls each closure again
++//! and swaps what it painted into the finished scene at those orders
++//! (`Scene::place_paint_animations`), so nothing else is replayed, and the draw order, clip,
++//! opacity and paint transform stay as they were.
+ //!
+-//! **Since the 2026-12 GPUI sync this is a stopgap:** GPUI's frame records (#648) stream the root's
+-//! paint straight into the scene and keep no replayable log of it, so the presented scene can't be
+-//! rebuilt with only the animations painted again. Until that is redesigned, `paint_animation` paints
+-//! now and asks for the next frame, so the animation moves but its view renders every frame.
++//! The closure runs outside layout: it gets the present's time and paints with what it captured
++//! (bounds, colours, sizes). It may paint quads, paths, shadows, glyphs, images and SVGs; glass,
++//! surfaces and native views stay as it painted them first, below the rest, and a timed SVG keeps
++//! its pose. Reduced motion is the caller's to honour: paint a still frame instead of an animation.
+ //!
+-//! Parallax patch 0132. Upstream could take it as is: nothing here is platform specific.
++//! Parallax patches 0132 and 0235. Upstream could take it as is: nothing here is platform specific.
++
++use std::{mem, rc::Rc};
+ 
+ use gpui_scheduler::Instant;
+ 
+-use crate::{App, Window};
++use super::DrawPhase;
++use crate::{
++    App, Bounds, Pixels, Window, px,
++    scene::{AnimationFrame, PaintAnimation, Primitive, Quad},
++};
++
++/// What an animation's closure paints, kept from the scene.
++pub(crate) struct Capture {
++    pub(crate) primitives: Vec<Primitive>,
++    /// What a repaint can't swap: the first paint puts it in the scene, a later one drops it.
++    pub(crate) still: Still,
++}
++
++#[derive(Clone, Copy, PartialEq)]
++pub(crate) enum Still {
++    Painted,
++    Dropped,
++}
++
++impl Capture {
++    pub(crate) fn repaints(&self) -> bool {
++        self.still == Still::Dropped
++    }
++}
+ 
+ impl Window {
+-    /// Paints `paint` now with the current time, and keeps painting it every frame while the
+-    /// window shows it. Use it for an animation that never settles (an activity indicator); one
+-    /// that ends should notify its view instead.
++    /// Paints `paint` now, and again before every later present of this frame with that
++    /// present's time, while the window has nothing else to draw: the window stays presented
++    /// at the display's rate without rendering any view. Use it for an animation that never
++    /// settles (an activity indicator); one that ends should notify its view instead.
++    ///
++    /// `paint` runs outside layout: capture the bounds, colours and sizes it paints with. It
++    /// keeps this paint's clip, opacity and paint transform. Under reduced motion
++    /// ([`App::reduce_motion`]), paint a still frame instead.
+     ///
+-    /// `paint` gets the frame's time: capture the bounds, colours and sizes it paints with. Under
+-    /// reduced motion ([`App::reduce_motion`]), paint a still frame instead.
++    /// It may paint anywhere in the current clip, so all that is painted over the clip later is
++    /// drawn in batches of its own; [`Self::paint_animation_in`] keeps that to where it paints.
+     ///
+     /// This method should only be called as part of the paint phase of element drawing.
+     pub fn paint_animation(
+         &mut self,
+         paint: impl Fn(Instant, &mut Window, &mut App) + 'static,
+         cx: &mut App,
++    ) {
++        let bounds = self.content_mask().bounds;
++        self.paint_animation_in(bounds, paint, cx);
++    }
++
++    /// [`Self::paint_animation`] for one that paints inside `bounds`, or where its first frame
++    /// did. What it paints elsewhere later is still drawn, but maybe below what it should cover
++    /// or above what should cover it.
++    pub fn paint_animation_in(
++        &mut self,
++        bounds: Bounds<Pixels>,
++        paint: impl Fn(Instant, &mut Window, &mut App) + 'static,
++        cx: &mut App,
+     ) {
+         self.invalidator.debug_assert_paint();
++        let transform = self.rendered_frame.paint_transform;
++        if transform.is_some_and(|transform| !transform.paints()) {
++            return;
++        }
++        let scale_factor = self.scale_factor();
++        // A quad over `bounds` knows where they show, clipped and transformed; a pixel more for
++        // edges that snap outwards.
++        let mut region = Primitive::Quad(Quad {
++            bounds: bounds.dilate(px(1. / scale_factor)).scale(scale_factor),
++            content_mask: self.content_mask().scale(scale_factor),
++            ..Default::default()
++        });
++        if let Some(transform) = &transform {
++            transform.apply(&mut region);
++        }
++        let frame = Rc::new(AnimationFrame::new(
++            Box::new(paint),
++            self.content_mask(),
++            self.element_opacity(),
++            transform,
++        ));
++        let now = cx.background_executor().now();
++        let primitives = self.paint_animation_frame(&frame, now, Still::Painted, cx);
++        if let Some(animation) = PaintAnimation::new(frame, region.clipped_bounds(), primitives) {
++            self.rendered_frame.insert_paint_animation(animation);
++        }
++    }
++
++    /// What `frame`'s closure paints at `now`, with the clip, opacity and paint transform it was
++    /// first painted with.
++    fn paint_animation_frame(
++        &mut self,
++        frame: &AnimationFrame,
++        now: Instant,
++        still: Still,
++        cx: &mut App,
++    ) -> Vec<Primitive> {
++        let outer_transform = mem::replace(
++            &mut self.rendered_frame.paint_transform,
++            frame.paint_transform,
++        );
++        let outer_opacity = mem::replace(&mut self.element_opacity, frame.opacity);
++        let outer_capture = self.rendered_frame.capture.replace(Capture {
++            primitives: Vec::new(),
++            still,
++        });
++        self.content_mask_stack.push(frame.content_mask);
++        (frame.paint)(now, self, cx);
++        self.content_mask_stack.pop();
++        let capture = mem::replace(&mut self.rendered_frame.capture, outer_capture);
++        self.element_opacity = outer_opacity;
++        self.rendered_frame.paint_transform = outer_transform;
++        capture.map_or(Vec::new(), |capture| capture.primitives)
++    }
++
++    /// Paints the scene's animations again at the current time, each in its place; returns how
++    /// many it shows.
++    pub(crate) fn repaint_animations(&mut self, cx: &mut App) -> usize {
++        let animations: Vec<_> = self
++            .rendered_frame
++            .scene
++            .paint_animations()
++            .cloned()
++            .collect();
++        if animations.is_empty() {
++            return 0;
++        }
+         let now = cx.background_executor().now();
+-        paint(now, self, cx);
+-        self.paint_animations_painted += 1;
+-        self.request_animation_frame();
++        self.invalidator.set_phase(DrawPhase::Paint);
++        let mut fits = true;
++        for animation in &animations {
++            let primitives = self.paint_animation_frame(&animation.frame, now, Still::Dropped, cx);
++            fits &= animation.repaint(primitives);
++        }
++        self.invalidator.set_phase(DrawPhase::None);
++        self.rendered_frame.scene.place_paint_animations();
++        if !fits {
++            self.refresh();
++        }
++        animations.len()
+     }
+ 
+-    /// How many paint animations the last draw painted, and moves its timed SVG transformations:
+-    /// a present between draws paints nothing new while animations draw each frame (see the module
+-    /// docs).
++    /// Paints the presented scene's animations again, as a present with nothing else to draw
++    /// does, and moves its timed SVG transformations; returns how many paint animations it shows.
+     ///
+     /// Tests have no platform frame loop, so this simulates a present between draws.
+     #[cfg(any(test, feature = "test-support"))]
+     pub fn simulate_present(&mut self, cx: &mut App) -> usize {
+-        self.advance_scene_animations(cx);
+-        self.paint_animations_painted
++        self.advance_scene_animations(cx)
+     }
+ }
+ 
+diff --git a/gpui/src/window/paint_animation/tests.rs b/gpui/src/window/paint_animation/tests.rs
+index 67db8c3..bfd9194 100644
+--- a/gpui/src/window/paint_animation/tests.rs
++++ b/gpui/src/window/paint_animation/tests.rs
+@@ -61,7 +61,6 @@ fn quads(window: &Window) -> Vec<(f32, f32)> {
+ /// away it is still one animation (it paints nothing, but stays in its place). A still square
+ /// asks for no presents.
+ #[crate::test]
+-#[ignore = "a present doesn't repaint animations since the 2026-12 GPUI sync (see paint_animation.rs)"]
+ fn an_animation_paints_again_at_each_present_without_rendering(cx: &mut TestAppContext) {
+     // (still, the clock advanced before each present, the square's x then in device pixels; `None`: clipped away)
+     let rows: &[(&str, bool, &[(u64, Option<f32>)])] = &[
+@@ -117,7 +116,6 @@ fn an_animation_paints_again_at_each_present_without_rendering(cx: &mut TestAppC
+ 
+ /// A square painted after the animation stays above it however often it paints again.
+ #[crate::test]
+-#[ignore = "a present doesn't repaint animations since the 2026-12 GPUI sync (see paint_animation.rs)"]
+ fn an_animation_keeps_its_place_in_the_draw_order(cx: &mut TestAppContext) {
+     struct Covered {
+         mover: Entity<Mover>,
+@@ -153,7 +151,6 @@ fn an_animation_keeps_its_place_in_the_draw_order(cx: &mut TestAppContext) {
+ 
+ /// A cached view reused by a parent's draw keeps its animation in the scene.
+ #[crate::test]
+-#[ignore = "a present doesn't repaint animations since the 2026-12 GPUI sync (see paint_animation.rs)"]
+ fn a_reused_cached_view_keeps_its_animation(cx: &mut TestAppContext) {
+     struct Parent {
+         mover: Entity<Mover>,
+diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
+index ced13a2..0ff6da6 100644
+--- a/gpui/src/window/paint_transform.rs
++++ b/gpui/src/window/paint_transform.rs
+@@ -344,7 +344,8 @@ impl DevicePaintTransform {
+             Primitive::Surface(_)
+             | Primitive::NativeView(_)
+             | Primitive::Backdrop(_)
+-            | Primitive::CustomMaterial(_) => self.move_bounds(primitive),
++            | Primitive::CustomMaterial(_)
++            | Primitive::Animation(_) => self.move_bounds(primitive),
+         }
+     }
+ 
+@@ -425,6 +426,8 @@ impl DevicePaintTransform {
+                 material.material.reach *= factor;
+                 material.scale *= factor;
+             }
++            // Its region is moved before it is made, and its frame keeps the transform.
++            Primitive::Animation(_) => {}
+         }
+     }
+ }

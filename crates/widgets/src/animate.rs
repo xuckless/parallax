@@ -64,7 +64,8 @@ pub(crate) fn looping(
     canvas(
         |_, _, _| {},
         move |bounds, _, window, cx| match cycle {
-            Some(cycle) => window.paint_animation(
+            Some(cycle) => window.paint_animation_in(
+                bounds,
                 move |now, window, cx| paint(Some(cycle.phase(now)), bounds, window, cx),
                 cx,
             ),
