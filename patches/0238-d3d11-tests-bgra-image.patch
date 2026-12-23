@@ -1,0 +1,99 @@
+gpui_renderer_d3d11: the backdrop and material tests build against GPUI b3503fc.
+
+What: the tests of patches 0153 and 0154 read a render through `material_goldens::rgba`, hold the atlas in an `Rc` and
+clone the three device objects they use. Test code only.
+
+Why: since GPUI `b3503fc` `render_to_image` returns a `BgraImage`, the renderer's atlas is an `Rc` and
+`DirectXRendererDevices` is not `Clone`. The tests build on Windows only, so the sync did not notice; CI's Windows job
+stopped there.
+
+Limits: none known.
+
+Upstream: the tests are ours; not filed (patch rule 14).
+
+diff --git a/gpui_renderer_d3d11/src/directx_renderer/custom_material.rs b/gpui_renderer_d3d11/src/directx_renderer/custom_material.rs
+index 2ef87d3..628bcbf 100644
+--- a/gpui_renderer_d3d11/src/directx_renderer/custom_material.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer/custom_material.rs
+@@ -432,7 +432,7 @@ fn material(i: MaterialInput) -> vec4<f32> {
+             scene.insert_primitive(custom(x, width, material, clip_width));
+             scene.finish();
+             let image = renderer.render_to_image(&scene, WindowBackgroundAppearance::Opaque)?;
+-            let actual = image.get_pixel(px, py).0;
++            let actual = gpui::material_goldens::rgba(&image).get_pixel(px, py).0;
+             assert!(
+                 actual.iter().zip(expected).all(|(a, e)| a.abs_diff(e) <= 3),
+                 "{name}: pixel ({px}, {py}) was {actual:?}, expected {expected:?}"
+diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
+index 7a38810..072fa08 100644
+--- a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
+@@ -6,7 +6,7 @@
+ use super::*;
+ // The glob above brings in gpui's own `test` attribute, which expands into this one.
+ use core::prelude::v1::test;
+-use gpui::material_goldens::{GOLDEN_SIZE, check_golden, golden_backdrop, golden_scene};
++use gpui::material_goldens::{GOLDEN_SIZE, check_golden, golden_backdrop, golden_scene, rgba};
+ use gpui::{
+     BackdropMaterial, Background, Bounds, ContentMask, CornerShape, Corners, Edges, Hsla,
+     MaterialTier, Quad, ScaledPixels, hsla, point, size,
+@@ -24,7 +24,7 @@ const BLUE: Hsla = hsla(2. / 3., 1., 0.5, 1.);
+ pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<D3D11Renderer> {
+     let directx_devices = DirectXDevices::new()?;
+     let devices = DirectXRendererDevices::new(&directx_devices, false)?;
+-    let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
++    let atlas = Rc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
+     // A composition swap chain needs no window, and this one is never presented.
+     let kind = RenderTargetKind::Window {
+         hwnd: HWND::default(),
+@@ -119,7 +119,7 @@ fn backdrop_golden_rows() -> Result<()> {
+     let mut failures = Vec::new();
+     for (name, scene) in gpui::material_goldens::golden_rows() {
+         let image = renderer.render_to_image(&scene, WindowBackgroundAppearance::Opaque)?;
+-        match check_golden(&goldens(), name, &image) {
++        match check_golden(&goldens(), name, &rgba(&image)) {
+             Ok(diff) => println!("golden {name}: {diff:?}"),
+             Err(failure) => failures.push(failure),
+         }
+@@ -152,6 +152,7 @@ fn an_acrylic_row_lightens_the_backdrop_and_keeps_its_hue() -> Result<()> {
+         &golden_scene(&[], golden_backdrop(acrylic, MaterialTier::Full), &[]),
+         WindowBackgroundAppearance::Opaque,
+     )?;
++    let (plain, image) = (rgba(&plain), rgba(&image));
+     let luma = |[r, g, b, _]: [u8; 4]| 0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32;
+     // Over the stripes, inside the pane: (name, holds).
+     let [r, g, b, _] = image.get_pixel(80, 35).0;
+@@ -312,13 +313,21 @@ fn gpu_time_per_frame_and_per_element() -> Result<()> {
+     const TARGET: [u32; 2] = [1280, 800];
+     const FRAMES: usize = 30;
+     let mut renderer = renderer(TARGET)?;
+-    let devices = renderer.devices.clone().context("devices missing")?;
++    // Cloned out: drawing borrows the renderer.
++    let (adapter, device, device_context) = {
++        let devices = renderer.devices.as_ref().context("devices missing")?;
++        (
++            devices.adapter.clone(),
++            devices.device.clone(),
++            devices.device_context.clone(),
++        )
++    };
+     // SAFETY: a plain read of the live adapter the test's renderer holds.
+-    let adapter = unsafe { devices.adapter.GetDesc1() }?;
++    let adapter = unsafe { adapter.GetDesc1() }?;
+     let adapter = String::from_utf16_lossy(&adapter.Description)
+         .trim_matches('\0')
+         .to_string();
+-    let timer = GpuTimer::new(&devices.device)?;
++    let timer = GpuTimer::new(&device)?;
+     let scene = |panels: usize, frame: usize| {
+         let mut scene = Scene::default();
+         stripes(&mut scene, TARGET);
+@@ -348,7 +357,7 @@ fn gpu_time_per_frame_and_per_element() -> Result<()> {
+             let mut total = 0.;
+             for frame in 0..FRAMES + 5 {
+                 let scene = &scenes[if changes { frame % 2 } else { 0 }];
+-                let ms = timer.time(&devices.device_context, || {
++                let ms = timer.time(&device_context, || {
+                     renderer.render(scene, clear_color(WindowBackgroundAppearance::Opaque))
+                 })?;
+                 anyhow::ensure!(ms < 1000., "a frame took {ms} ms");
