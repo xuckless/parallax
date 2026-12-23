@@ -97,6 +97,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.essentials == 'true'
     runs-on: ${{ matrix.os }}
+    env:
+      # The Linux row builds the workspace and then every fork crate again: with debug info that fills its disk.
+      CARGO_PROFILE_DEV_DEBUG: "0"
     strategy:
       fail-fast: false
       # One row per target. To add a target: add a row here and its rustup target in rust-toolchain.toml.

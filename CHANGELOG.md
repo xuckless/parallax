@@ -17,7 +17,6 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   own event queue ([native-view-wayland.md](docs/native-view-wayland.md#using-it); from a report in Nohac/rasterra).
 - `Window::input_time(cx)`: when the pointer event being dispatched happened, by the platform's clock, for a mouse, a wheel
   and a touch ([touch-time-stamps.md](docs/touch-time-stamps.md#mouse-and-wheel); from a report in Nohac/rasterra).
-
 - `parallax-command-palette`: `Command::action_context(focus)`, where items dispatch their actions and look up the keys they
   show, as a menu's. A palette in a dialog can now run and hint the main view's actions
   ([command-palette.md](docs/command-palette.md)).
