@@ -37,6 +37,7 @@ pub(crate) struct CommandModel {
     pub(crate) searchable: bool,
     pub(crate) filterable: bool,
     pub(crate) highlight_matches: bool,
+    pub(crate) action_context: Option<FocusHandle>,
     pub(crate) on_query: Option<Rc<OnQuery>>,
     pub(crate) on_select: Option<Rc<OnIndex>>,
     pub(crate) on_confirm: Option<Rc<OnIndex>>,
@@ -50,6 +51,7 @@ impl Default for CommandModel {
             searchable: true,
             filterable: true,
             highlight_matches: false,
+            action_context: None,
             on_query: None,
             on_select: None,
             on_confirm: None,
@@ -731,6 +733,9 @@ impl CommandState {
         let on_confirm = self.model.on_confirm.clone();
 
         if let Some(action) = action {
+            if let Some(context) = &self.model.action_context {
+                context.focus(window, cx);
+            }
             window.dispatch_action(action, cx);
         }
         if let Some(on_confirm) = on_confirm {
@@ -1164,7 +1169,9 @@ impl CommandState {
         }
 
         let action = item.action.as_ref()?;
-        Kbd::binding_for_action_in(action.as_ref(), &self.focus_handle(cx), window, cx)
+        (self.model.action_context.iter())
+            .chain([&self.focus_handle(cx)])
+            .find_map(|focus| Kbd::binding_for_action_in(action.as_ref(), focus, window, cx))
             .or_else(|| Kbd::binding_for_action(action.as_ref(), window, cx))
     }
 

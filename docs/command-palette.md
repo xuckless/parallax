@@ -9,6 +9,9 @@ Ported from GPUI Kit (`e226cb2`): `Command`, `CommandState`, `CommandItem`, `Com
 
 - The search field is our [`TextField`](widgets.md) (its `Field` part drawn bare, the search icon its `leading` slot); the list is
   `parallax-kit-base`'s `VirtualList` with the theme's scrollbar; the key hint is the text menus show (`menu::shortcut_text`).
+- An item's `Action` is dispatched, and its key hint looked up, from the palette's own focus. For actions of a view that does
+  not hold the palette (a dialog is outside it), give `Command::action_context(view_focus_handle)`; confirming then moves the
+  focus there.
 - Strings: `Text::CommandPlaceholder` and `Text::CommandEmpty`.
 - Left out: the spinner while `set_loading` (the flag stays), the field's `aria_label` option, `Size`, and the overscroll bounce
   (the fork's own, patch 0017).
@@ -17,5 +20,5 @@ Touch: no touch code of its own; rows react to hover and click, so a tap confirm
 soft keyboard, row height against the touch target.
 
 ---
-*Last updated: 2026-12-15 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
