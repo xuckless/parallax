@@ -5754,6 +5754,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "parallax-animated-svg"
+version = "0.10.1"
+dependencies = [
+ "kurbo",
+ "log",
+ "parallax",
+ "roxmltree 0.21.2",
+ "svgtypes",
+ "thiserror 2.0.21",
+ "web-time",
+]
+
+[[package]]
+name = "parallax-animated-svg-example"
+version = "0.10.1"
+dependencies = [
+ "env_logger",
+ "log",
+ "parallax",
+ "parallax-animated-svg",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "parallax-app-icon"
 version = "0.10.1"
 dependencies = [

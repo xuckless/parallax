@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100">
+  <ellipse class="shadow" cx="58" cy="92" rx="26" ry="3"/>
+  <g class="bird">
+    <g class="leg left"><path d="M52 70 V88 h7"/></g>
+    <g class="leg right"><path d="M62 70 V88 h7"/></g>
+    <path class="tail" d="M34 56 L12 44 L20 62 Z"/>
+    <path class="body" d="M30 52 C30 34 46 28 58 32 C62 18 86 18 88 36 C90 56 78 74 56 74 C40 74 30 66 30 52 Z"/>
+    <path class="wing" d="M42 50 q14 -6 24 4 q-8 12 -20 8 q-6 -4 -4 -12 Z"/>
+    <polygon class="beak" points="87,34 101,39 87,44"/>
+    <circle class="eye" cx="77" cy="35" r="3"/>
+  </g>
+</svg>

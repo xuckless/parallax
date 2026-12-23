@@ -50,6 +50,7 @@ For app developers, start here:
 | [dock-panels.md](dock-panels.md) | `parallax-dock-panels`: dockable panels, tab groups and side and bottom docks, `Theme::dock` |
 | [kit-base.md](kit-base.md) | `parallax-kit-base`: GPUI Kit's variable-size virtual list and unstyled table parts |
 | [charts.md](charts.md) | `parallax-charts`: line, area, bar, pie, radar, candlestick and sankey charts, `Theme::charts`, the `kit_glue` module |
+| [animated-svg.md](animated-svg.md) | `parallax-animated-svg`: SVG drawings styled and animated by CSS, what of SVG and CSS it reads, how drawings change state, its limits |
 | [tree.md](tree.md) | The tree view: `TreeState`, `UnstyledTree`, the themed `Tree` on `ListRow`, `Scrollbar` and `ContextMenu`, what is left out of GPUI Kit's |
 | [test-kit.md](test-kit.md) | `parallax::test` (feature `test-support`): render a view headless and click, type, scroll, drag and query it; ported from GPUI Kit |
 | [i18n.md](i18n.md) | Languages: the app's language as one global following the OS, `rust-i18n` for the app's text, the widgets' own text per language, numbers, dates and units ported from Native Shell, the `language-xx` features |
