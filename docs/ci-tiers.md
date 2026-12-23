@@ -43,7 +43,7 @@ Branch protection, when `main` has it (2026-12-11: it has none), should name the
 ## Plugins
 
 A plugin crate in this repository is in one row of `PLUGINS` (`name → directories`, workspace members): today
-`system` ([system.md](system.md)), `looks` ([looks.md](looks.md), no device jobs), `3d`
+`system` ([system.md](system.md)), `looks` ([looks.md](looks.md)) and `animated-svg` ([animated-svg.md](animated-svg.md)), no device jobs, `3d`
 ([plugin-3d.md](plugin-3d.md)) and `inlays-and-passkeys`, one runner and cache for every `plugins/inlay*` and
 `plugins/passkeys`, so a new inlay plugin needs no row ([inlay.md](inlay.md)). Its device jobs are `DEVICE_JOBS` rows of tier `plugin:<name>`
 (`system-{linux,windows,macos,ios,android,web}`, `parallax-3d-{linux,web}`, in `tier plugins`' needs); they run with the plugin's row, so a

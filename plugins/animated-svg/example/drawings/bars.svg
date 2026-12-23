@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100">
+  <g class="bars">
+    <rect x="24" y="30" width="10" height="40" rx="5"/>
+    <rect x="40" y="30" width="10" height="40" rx="5"/>
+    <rect x="56" y="30" width="10" height="40" rx="5"/>
+    <rect x="72" y="30" width="10" height="40" rx="5"/>
+    <rect x="88" y="30" width="10" height="40" rx="5"/>
+  </g>
+  <text x="60" y="90">Loading</text>
+</svg>

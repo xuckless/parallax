@@ -29,6 +29,7 @@ PLUGINS = {
     "3d": ["plugins/3d"],
     "system": ["plugins/system"],
     "looks": ["plugins/looks"],
+    "animated-svg": ["plugins/animated-svg", "plugins/animated-svg/example"],
     # passkeys shares the row: it has no checks of its own beyond the cargo steps and its Kotlin.
     "inlays-and-passkeys": ["plugins/inlay", "plugins/inlay/example", "plugins/inlay-*", "plugins/passkeys"],
     # The 0.10 service crates (docs/services-desktop.md, docs/services-every-app.md): cargo steps and their Java, no checks
