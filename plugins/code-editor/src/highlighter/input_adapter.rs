@@ -2,6 +2,7 @@
 // third_party/gpui-kit/LICENSE. Changed: theme, status colours and grammar cfg read through `kit_glue` (docs/code-editor.md); tests left out.
 use std::{
     cell::{Cell, RefCell},
+    mem::DropGuard,
     ops::{Range, RangeInclusive},
     rc::Rc,
     sync::{
@@ -104,13 +105,9 @@ impl TreeSitterInputHighlighter {
         let cancel = Arc::new(AtomicBool::new(false));
 
         let task = cx.spawn_in(window, async move |entity, cx| {
-            struct CancelOnDrop(Arc<AtomicBool>);
-            impl Drop for CancelOnDrop {
-                fn drop(&mut self) {
-                    self.0.store(true, Ordering::Relaxed);
-                }
-            }
-            let _cancel_guard = CancelOnDrop(cancel.clone());
+            let _cancel_guard = DropGuard::new(cancel.clone(), |cancel| {
+                cancel.store(true, Ordering::Relaxed);
+            });
             if !first_parse {
                 cx.background_executor().timer(PARSE_DEBOUNCE).await;
             }

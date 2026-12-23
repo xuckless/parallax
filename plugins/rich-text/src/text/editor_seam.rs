@@ -12,7 +12,7 @@
 //! The sink is frame-local: it is written during prepaint and read by the
 //! host afterwards; nothing here reaches back into an entity.
 
-use std::{cell::RefCell, ops::Range, rc::Rc};
+use std::{cell::RefCell, mem::DropGuard, ops::Range, rc::Rc};
 
 use parallax::gpui::{Bounds, Hsla, Pixels, TextLayout};
 
@@ -41,16 +41,8 @@ thread_local! {
 
 /// Run `f` with `sink` installed; restores the previous sink afterwards.
 pub(crate) fn with_sink<R>(sink: Rc<dyn EditorSink>, f: impl FnOnce() -> R) -> R {
-    /// Restores the previous sink on drop, so a panic inside `f` cannot leave
-    /// a stale sink installed for later frames.
-    struct Restore(Option<Rc<dyn EditorSink>>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            let previous = self.0.take();
-            SINK.with(|s| *s.borrow_mut() = previous);
-        }
-    }
-    let _restore = Restore(SINK.with(|s| s.replace(Some(sink))));
+    // On drop, so a panic inside `f` cannot leave a stale sink installed for later frames.
+    let _restore = DropGuard::new(SINK.replace(Some(sink)), |previous| SINK.set(previous));
     f()
 }
 

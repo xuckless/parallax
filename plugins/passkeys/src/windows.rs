@@ -10,6 +10,7 @@
 //! Windows: the WebAuthn API (`webauthn.dll`, Windows 10 1903), whose calls block, so each runs on its own thread.
 
 use std::future::Future;
+use std::mem::DropGuard;
 use std::{ptr, slice, thread};
 
 use futures_channel::oneshot;
@@ -296,9 +297,12 @@ fn make_credential(
         )
     }
     .map_err(os_error)?;
-    let attestation = Attestation(attestation);
-    // SAFETY: the call succeeded, so this is its attestation, live until `Attestation` frees it.
-    let given = unsafe { &*attestation.0 };
+    let attestation = DropGuard::new(attestation, |attestation| {
+        // SAFETY: the pointer the successful call returned, freed once.
+        unsafe { WebAuthNFreeCredentialAttestation(Some(attestation)) }
+    });
+    // SAFETY: the call succeeded, so this is its attestation, live until the guard frees it.
+    let given = unsafe { &**attestation };
     // `dwUsedTransport` came with version 3: exactly one of the WEBAUTHN_CTAP_TRANSPORT_* values.
     let used = (given.dwVersion >= WEBAUTHN_CREDENTIAL_ATTESTATION_VERSION_3)
         .then_some(given.dwUsedTransport);
@@ -368,11 +372,14 @@ fn get_assertion(
         NTE_NOT_FOUND => Error::NoPasskeyForThisSite,
         _ => os_error(error),
     })?;
-    let assertion = Assertion(assertion);
-    // SAFETY: the call succeeded, so this is its assertion, live until `Assertion` frees it, and each pointer and
+    let assertion = DropGuard::new(assertion, |assertion| {
+        // SAFETY: the pointer the successful call returned, freed once.
+        unsafe { WebAuthNFreeAssertion(assertion) }
+    });
+    // SAFETY: the call succeeded, so this is its assertion, live until the guard frees it, and each pointer and
     // length in it a buffer of it.
     let (credential_id, authenticator_data, signature, user_handle) = unsafe {
-        let given = &*assertion.0;
+        let given = &**assertion;
         (
             bytes(given.Credential.pbId, given.Credential.cbId),
             bytes(given.pbAuthenticatorData, given.cbAuthenticatorData),
@@ -387,26 +394,6 @@ fn get_assertion(
         signature,
         user_handle,
     )
-}
-
-/// What Windows allocated for a new passkey.
-struct Attestation(*mut WEBAUTHN_CREDENTIAL_ATTESTATION);
-
-impl Drop for Attestation {
-    fn drop(&mut self) {
-        // SAFETY: the pointer the successful call returned, freed once.
-        unsafe { WebAuthNFreeCredentialAttestation(Some(self.0)) }
-    }
-}
-
-/// What Windows allocated for a sign-in.
-struct Assertion(*mut WEBAUTHN_ASSERTION);
-
-impl Drop for Assertion {
-    fn drop(&mut self) {
-        // SAFETY: the pointer the successful call returned, freed once.
-        unsafe { WebAuthNFreeAssertion(self.0) }
-    }
 }
 
 /// A copy of one of Windows' buffers.

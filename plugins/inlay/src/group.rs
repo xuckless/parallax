@@ -6,6 +6,7 @@
 //! and an inlay whose place in the content changed (a row inserted above) simply gets a new place.
 
 use std::cell::Cell;
+use std::mem::DropGuard;
 use std::rc::Rc;
 
 use parallax::gpui::{
@@ -158,13 +159,9 @@ impl Element for InlayScrollGroup {
             groups.push(group.clone());
             groups.len() - 1
         };
-        let prepainted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            self.child.prepaint(window, cx)
-        }));
-        engine.groups.borrow_mut().truncate(depth);
-        if let Err(panic) = prepainted {
-            std::panic::resume_unwind(panic);
-        }
+        let on_top = DropGuard::new(depth, |depth| engine.groups.borrow_mut().truncate(depth));
+        self.child.prepaint(window, cx);
+        drop(on_top);
         self.group = Some(group);
     }
 

@@ -3,6 +3,7 @@
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
+    mem::DropGuard,
     ops::Range,
     rc::Rc,
     sync::{
@@ -3562,12 +3563,9 @@ fn with_text_selection_mark<T>(
     callback: impl FnOnce(&mut App) -> T,
 ) -> T {
     push_text_selection_mark(window_id, mark, cx);
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| callback(cx)));
-    pop_text_selection_mark(window_id, cx);
-    match result {
-        Ok(result) => result,
-        Err(payload) => std::panic::resume_unwind(payload),
-    }
+    // Also when the callback panics: a mark left behind would be the next frame's.
+    let mut cx = DropGuard::new(cx, |cx| pop_text_selection_mark(window_id, cx));
+    callback(&mut cx)
 }
 
 /// Window-level operations for text selection.

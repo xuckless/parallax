@@ -104,6 +104,7 @@ pub(crate) use shell::*;
 /// The Win32 and WinRT shell: every OS call, decided by the pure functions above.
 #[cfg(windows)]
 mod shell {
+    use std::mem::DropGuard;
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
@@ -186,24 +187,13 @@ mod shell {
     /// A popup's first command id: 0 is a dismissal (and every separator and disabled row).
     const POPUP_FIRST: usize = 1;
 
-    /// A menu this code still owns: destroyed (its appended submenus with it) when dropped, unless `release`d to
-    /// its new owner (a parent menu, a window, or the caller).
-    struct OwnedMenu(HMENU);
-
-    impl OwnedMenu {
-        /// Hands the menu on; nothing destroys it here any more.
-        fn release(self) -> HMENU {
-            let menu = self.0;
-            std::mem::forget(self);
-            menu
-        }
-    }
-
-    impl Drop for OwnedMenu {
-        fn drop(&mut self) {
-            // SAFETY: a menu this thread created and nobody else owns (`release` forgets the guard otherwise).
-            let _ = unsafe { DestroyMenu(self.0) };
-        }
+    /// A menu this code still owns: destroyed (its appended submenus with it) when dropped, unless the guard is
+    /// `dismiss`ed for its new owner (a parent menu, a window, or the caller).
+    fn owned(menu: HMENU) -> DropGuard<HMENU, impl FnOnce(HMENU)> {
+        DropGuard::new(menu, |menu| {
+            // SAFETY: a menu this thread created and nobody else owns (the guard is dismissed otherwise).
+            let _ = unsafe { DestroyMenu(menu) };
+        })
     }
 
     /// GPUI Kit's `build_menu` and muda's `attach_item`: `rows` as a menu; a choice's command id is `first` + its
@@ -218,7 +208,7 @@ mod shell {
             MenuKind::Popup => unsafe { CreatePopupMenu() },
         }
         .map_err(os)?;
-        let menu = OwnedMenu(created);
+        let menu = owned(created);
         for row in rows {
             let grayed = |enabled: bool| match enabled {
                 true => MENU_ITEM_FLAGS(0),
@@ -250,10 +240,10 @@ mod shell {
                     rows,
                 } => {
                     // SAFETY: as the function's; the submenu is ours until appended, then `menu`'s.
-                    let submenu = OwnedMenu(unsafe { build_menu(rows, MenuKind::Popup, first) }?);
+                    let submenu = owned(unsafe { build_menu(rows, MenuKind::Popup, first) }?);
                     (
                         MF_POPUP | grayed(*enabled),
-                        submenu.0.0 as usize,
+                        submenu.0 as usize,
                         menu_label(title),
                         Some(submenu),
                     )
@@ -261,13 +251,13 @@ mod shell {
             };
             let label = wide(&label);
             // SAFETY: `label` outlives the call, which copies it.
-            unsafe { AppendMenuW(menu.0, flags, id, PCWSTR(label.as_ptr())) }.map_err(os)?;
+            unsafe { AppendMenuW(*menu, flags, id, PCWSTR(label.as_ptr())) }.map_err(os)?;
             // Appended: `menu` owns the submenu now and destroys it with itself.
             if let Some(submenu) = submenu {
-                submenu.release();
+                DropGuard::dismiss(submenu);
             }
         }
-        Ok(menu.release())
+        Ok(DropGuard::dismiss(menu))
     }
 
     /// GPUI Kit's `show`: `rows` as a menu at `at` (window coordinates). `TrackPopupMenuEx` runs a modal loop, so it

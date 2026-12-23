@@ -11,7 +11,7 @@
 //! painted — a row a virtual list scrolled away — forgets it and draws in again
 //! when it comes back. A [`PlotAppearScope`] around the list remembers which
 //! plots have finished, for as long as the scope itself is painted.
-use std::{cell::RefCell, collections::HashMap, panic::Location, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, mem::DropGuard, panic::Location, rc::Rc};
 
 use parallax::gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
@@ -134,12 +134,10 @@ impl PlotAppearScope {
             scopes.push(appeared.clone());
             scopes.len() - 1
         });
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
-        SCOPES.with_borrow_mut(|scopes| scopes.truncate(depth));
-        match result {
-            Ok(result) => result,
-            Err(panic) => std::panic::resume_unwind(panic),
-        }
+        let _scope = DropGuard::new(depth, |depth| {
+            SCOPES.with_borrow_mut(|scopes| scopes.truncate(depth));
+        });
+        f()
     }
 }
 
