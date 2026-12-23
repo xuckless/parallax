@@ -1,0 +1,42 @@
+/* One sheet for every drawing. `.card` is an element the app puts around each (Surroundings::inside). */
+.card { --ink: #2d3142; --accent: #ef8354; --soft: #bfc0d8; color: var(--ink) }
+
+/* The bird: hops along, and flaps while its card is hovered. */
+.bird path, .bird polygon, .bird circle { stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round }
+.body, .tail { fill: var(--accent) }
+.wing { fill: #f7b08f; transform-origin: 42px 52px }
+.beak { fill: #ffd166 }
+.eye { fill: var(--ink) }
+.leg path { fill: none }
+.leg { transform-origin: 57px 70px; animation: step 0.8s linear infinite }
+.leg.right { animation-delay: -0.4s }
+.bird { animation: bob 0.4s ease-in-out infinite alternate }
+.shadow { fill: var(--soft); transform-box: fill-box; transform-origin: center; animation: bob-shadow 0.4s ease-in-out infinite alternate }
+.card:hover .wing { animation: flap 0.24s ease-in-out infinite alternate }
+@keyframes step { 0%, 100% { transform: rotate(24deg) } 50% { transform: rotate(-24deg) } }
+@keyframes bob { to { transform: translateY(-3px) } }
+@keyframes bob-shadow { to { transform: scale(0.86) } }
+@keyframes flap { from { transform: rotate(12deg) } to { transform: rotate(-50deg) } }
+
+/* The planet: a moon follows its ring, bands drift, stars twinkle in turn. */
+.planet { fill: var(--accent); stroke: var(--ink); stroke-width: 2.5 }
+.bands { fill: #f7b08f; animation: drift 3s ease-in-out infinite alternate }
+.ring { fill: none; stroke: var(--soft); stroke-width: 2; stroke-dasharray: 4 3 }
+.moon { offset-path: path("M60 24 A46 26 0 1 1 59.99 24 Z"); animation: orbit 4s linear infinite }
+.moon circle { fill: var(--ink) }
+.moon path { stroke: var(--ink); stroke-width: 2; stroke-linecap: round }
+.star { fill: #ffd166; animation: twinkle 1.6s ease-in-out infinite alternate }
+.star:nth-of-type(2n) { animation-delay: -0.8s }
+@keyframes orbit { to { offset-distance: 100% } }
+@keyframes drift { from { transform: translateX(-8px) } to { transform: translateX(6px) } }
+@keyframes twinkle { from { opacity: 0.2 } }
+
+/* The bars: colour and height, one after the other. */
+.bars rect { --turn: 0; fill: var(--soft); transform-box: fill-box; transform-origin: center;
+             animation: wave 1s ease-in-out calc(var(--turn) * -0.15s) infinite alternate }
+.bars rect:nth-child(2) { --turn: 1 }
+.bars rect:nth-child(3) { --turn: 2 }
+.bars rect:nth-child(4) { --turn: 3 }
+.bars rect:last-child { --turn: 4 }
+@keyframes wave { to { transform: scaleY(1.5); fill: var(--accent) } }
+text { fill: currentColor; font: 600 11px sans-serif; text-anchor: middle }

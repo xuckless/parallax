@@ -16,3 +16,4 @@ Up: [SKILL.md](../SKILL.md) · See also: [the facade](../../../guide/facade.md),
 | `parallax-passkeys` | Plugin | `create_passkey`, `sign_in_with_passkey`, `passkeys_are_supported`: the OS's own passkey sheet ([passkeys](../../../docs/passkeys.md); own dependency) |
 | `parallax-3d` | Plugin | `Viewport3d`: your wgpu renderer in a native-view hole, every target but X11 (own dependency) |
 | `parallax-style` | Plugin | CSS `transition`, Tailwind variants and animations, Framer `layoutId`, stagger, keyframes, scroll timelines (own dependency) |
+| `parallax-animated-svg` | Plugin | `Stylesheet`, `Drawing`, `animated_svg`: SVG drawings styled and animated by CSS ([animated-svg](../../../docs/animated-svg.md); own dependency) |

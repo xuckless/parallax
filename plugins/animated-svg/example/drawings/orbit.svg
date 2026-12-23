@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100">
+  <defs>
+    <clipPath id="disc"><circle cx="60" cy="50" r="17"/></clipPath>
+    <path id="star" d="M0 -3 L0.9 -0.9 L3 0 L0.9 0.9 L0 3 L-0.9 0.9 L-3 0 L-0.9 -0.9 Z"/>
+  </defs>
+  <use class="star" href="#star" x="18" y="22"/>
+  <use class="star" href="#star" x="98" y="30"/>
+  <use class="star" href="#star" x="30" y="84"/>
+  <use class="star" href="#star" x="104" y="78"/>
+  <path class="ring" d="M60 24 A46 26 0 1 1 59.99 24 Z"/>
+  <circle class="planet" cx="60" cy="50" r="17"/>
+  <g clip-path="url(#disc)"><g class="bands">
+    <rect x="36" y="40" width="60" height="5" rx="2.5"/>
+    <rect x="28" y="50" width="40" height="4" rx="2"/>
+    <rect x="44" y="58" width="50" height="6" rx="3"/>
+  </g></g>
+  <g class="moon"><circle r="5"/><path d="M-9 0 h3"/></g>
+</svg>

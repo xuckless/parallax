@@ -1,0 +1,26 @@
+[package]
+name = "parallax-animated-svg"
+description = "SVG drawings styled and animated by CSS in a Parallax app: selectors, variables and @keyframes, painted by GPUI at any size."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["parallax", "gpui", "svg", "css", "animation"]
+categories = ["gui", "graphics"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The facade only (docs/plugins.md); scripts/check-facade-deps.sh checks it.
+parallax = { path = "../../crates/parallax", version = "0.10.1" }
+# The three below are the ones GPUI's own SVG renderer (usvg) already brings in.
+kurbo = "0.13"
+log = "0.4"
+roxmltree = "0.21"
+svgtypes = "0.16"
+thiserror.workspace = true
+# The animation's clock, which works in the browser too.
+web-time = "1.1"

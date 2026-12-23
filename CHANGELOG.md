@@ -23,6 +23,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   ([command-palette.md](docs/command-palette.md)).
 - `Window::paint_animation_in(bounds, paint, cx)`: a paint animation that says where it paints, so what is painted
   elsewhere over the same clip still batches with the rest ([widgets-feedback.md](docs/widgets-feedback.md)).
+- `parallax-animated-svg`, a new plugin: SVG drawings styled and animated by CSS (selectors, custom properties,
+  `@keyframes`, `offset-path`, lines that draw themselves), painted by GPUI ([animated-svg.md](docs/animated-svg.md)).
 
 ### Changed
 

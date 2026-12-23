@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100">
+  <style>
+    .line { fill: none; stroke: var(--ink, black); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
+            stroke-dasharray: 1; animation: draw 2.4s ease-in-out both }
+    .line.two { animation-delay: 1.6s; animation-duration: 0.8s }
+    @keyframes draw { from { stroke-dashoffset: 1; opacity: 0 } 1% { opacity: 1 } to { stroke-dashoffset: 0 } }
+  </style>
+  <path class="line" pathLength="1" d="M14 62 C22 20 40 22 34 54 C30 78 22 74 30 58 C38 42 48 46 46 58 C44 70 56 66 60 54 C64 42 72 46 68 58 C66 68 78 66 84 52 C88 42 96 44 92 56 C90 64 98 66 106 58"/>
+  <path class="line two" pathLength="1" d="M22 82 Q60 74 98 80"/>
+</svg>
