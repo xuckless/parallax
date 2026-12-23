@@ -57,6 +57,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-inlay`: a visible inlay no longer gets a proximity update on every frame.
 - `parallax-command-palette`: Enter, Up and Down work while the search field has the focus. The field took them, so only
   the pointer could choose a command.
+- Linux: a live image's dmabuf is taken over from its writer before a frame reads it and given back after, as Vulkan asks;
+  without that a driver may show garbage. A writer on Vulkan has a part in it: `LiveImageFrame::from_dmabuf` says which
+  ([live-images.md](docs/live-images.md#what-a-frame-can-be), fork patch 0236).
 - `cargo parallax`: an Android build takes the build-tools the SDK has, from 36.0.0 on, so it works with a read-only SDK
   (Nix) that lacks 36.0.0 itself; `doctor` shows them ([cli-android.md](docs/cli-android.md#requirements); from a report
   in Nohac/rasterra).

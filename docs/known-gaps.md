@@ -51,7 +51,8 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
 - No GPU-texture form: a wgpu renderer can't hand GPUI a texture, and no plugin can reach GPUI's device (the 0.11 plan).
 - Android has no zero-copy form: frames from a decoder are copied to memory first.
 - A dmabuf is imported anew each frame, and there is no fence: hand over a frame once its pixels are written. Run on
-  NVIDIA only; AMD and Intel are unchecked. A compressed layout (more than one plane a texture) is refused.
+  NVIDIA only; AMD and Intel are unchecked, and no validation layer has seen its barriers (patch 0236).
+  A compressed layout (more than one plane a texture) is refused.
 - A picture shown at under a quarter of its size shimmers: four samples a pixel, no mips.
 
 ## OS looks
@@ -77,5 +78,5 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
 - **Dock skin on phones**: `parallax-dock-panels` is desktop first: tabs drag with a pointer, and the tab bar and dock toggles are not checked against the touch target or on a phone.
 
 ---
-*Last updated: 2026-12-16 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

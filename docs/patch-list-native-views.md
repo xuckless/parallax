@@ -45,8 +45,9 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0226](../patches/0226-windows-new-window-on-work-area.patch) | Windows: a new window is kept on its monitor's work area: a frame larger than it shrinks to fit (never below the window's min size), then slides on, title bar first; windows that fit and fullscreen are untouched |
 | [0227](../patches/0227-windows-menu-bar-press.patch) | Windows: a non-client press on an `HMENU` menu bar (`HTMENU`) is left to `DefWindowProc`, so the menu opens |
 | [0228](../patches/0228-windows-redirection-bitmap-for-opaque-windows.patch) | Windows: `WindowParams` carries `window_background`; under DirectComposition only a see-through window (transparent, blurred, Mica) is created with `WS_EX_NOREDIRECTIONBITMAP`, so an opaque one draws its `HMENU` menu bar ([system-windows.md](system-windows.md)) |
+| [0236](../patches/0236-dmabuf-ownership.patch) | wgpu: a frame takes its dmabuf live images (0214) over from their writer and gives them back, layout and queue family, as Vulkan asks of memory from another driver ([live-images.md](live-images.md#what-a-frame-can-be)) |
 | [0231](../patches/0231-native-view-bounds-while-drawing.patch) | `NativeView::bounds` answers the last frame's place while the next one is drawn (since `b3503fc` it answered none then, and inlays heard that they show again on every frame) |
 
 ---
-*Last updated: 2026-12-21 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

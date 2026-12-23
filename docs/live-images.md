@@ -35,6 +35,10 @@ Alpha is premultiplied in all of them. `frame.part(..)` shows a part of one, or 
 
 A form the renderer can't draw logs why, once, and counts as no frame: keep `bgra8` as the way back.
 
+A dmabuf changes hands: each frame takes it over from its writer and gives it back (patch
+[0236](../patches/0236-dmabuf-ownership.patch)). A decoder or a web view does nothing for that. A writer on Vulkan
+releases its image to `VK_QUEUE_FAMILY_FOREIGN_EXT` in `GENERAL`: the steps are in `from_dmabuf`'s own docs.
+
 ## Glass over a native view
 
 ```rust
@@ -76,5 +80,5 @@ light ([glass.rs](../examples/native-view/src/glass.rs)); `--glass still` shows 
 wgpu renderer are fork patch [0214](../patches/0214-live-images.patch); open ends: [known gaps](known-gaps.md).
 
 ---
-*Last updated: 2026-12-14 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
