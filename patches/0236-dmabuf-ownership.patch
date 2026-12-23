@@ -1,0 +1,354 @@
+gpui_renderer_wgpu: a dmabuf live image is taken over from its writer before a frame reads it, and given back after.
+
+What: a frame that draws dmabuf live images (patch 0214) is submitted between two command buffers of barriers
+(`live_image/dmabuf.rs`, `owned_during`). The first takes each plane's image from `VK_QUEUE_FAMILY_FOREIGN_EXT`, in
+`GENERAL`, and brings it into `SHADER_READ_ONLY_OPTIMAL`; the second does the reverse. `InUse` keeps the images until the
+GPU is done with both, then drops the frame's hold. The device is opened with `VK_EXT_queue_family_foreign` where the GPU
+has it (`wgpu_context/foreign_queue.rs`: wgpu-hal knows the family and does not turn the extension on); elsewhere the
+other side is `VK_QUEUE_FAMILY_EXTERNAL`. `LiveImageFrame::from_dmabuf` says what a writer on Vulkan does on its side.
+
+Why: 0214 sampled an imported image in `SHADER_READ_ONLY_OPTIMAL` with no barrier at all, so by the specification its
+layout was still `UNDEFINED` and its content undefined ("Queue Family Ownership Transfer"; "Resource Sharing Mode", on
+external memory). A driver may have caches or compression to deal with at that point. NVIDIA's shows the picture anyway.
+The specification names no layout for a writer that isn't Vulkan. `GENERAL` is what wlroots takes and leaves such
+buffers in, and it is the only layout that promises nothing about the use before.
+
+Limits: `EXTERNAL` stands for the same GPU and driver only, so without the extension a foreign writer is still outside
+the letter of the specification. Compressed layouts of more than one plane are still refused, and there is no fence.
+
+Verified on an NVIDIA RTX 5060 only, by eye: a Bevy engine's XB24 frames from another process, and NV12 written by the CPU
+into a udmabuf, with either queue family. No validation layer ran. AMD and Intel are unchecked.
+
+Upstream: live images are ours (patch 0214); not filed (patch rule 14).
+
+diff --git a/gpui/src/live_image/linux.rs b/gpui/src/live_image/linux.rs
+index 1644e87..e7ba57f 100644
+--- a/gpui/src/live_image/linux.rs
++++ b/gpui/src/live_image/linux.rs
+@@ -94,6 +94,14 @@ impl LiveImageFrame {
+     /// A dmabuf: a decoded video frame, a web view's or a compositor's picture. Its writer must be done with it: the
+     /// renderer waits for no fence. `hold` is kept until nothing reads the buffer any more, on this side and on the
+     /// GPU, so dropping it is what gives the buffer back to a pool; any thread can drop it.
++    ///
++    /// The renderer takes the picture over from its writer and gives it back, in Vulkan's `GENERAL` layout both times. A
++    /// video decoder, a web view or OpenGL has nothing to do for that. A writer on Vulkan does its half:
++    /// - Before the frame is shown: a barrier from its own queue family to `VK_QUEUE_FAMILY_FOREIGN_EXT` (`EXTERNAL` where
++    ///   its device lacks that) with `GENERAL` as the old and the new layout, after one that brought the image into
++    ///   `GENERAL`; then a wait for the fence of that submit.
++    /// - Once `hold` is dropped: the same barrier with the families swapped, or, to write every pixel anew, none and a
++    ///   transition from `UNDEFINED`.
+     pub fn from_dmabuf(dmabuf: LiveImageDmabuf, hold: Box<dyn Any + Send>) -> Self {
+         Self {
+             size: dmabuf.size,
+diff --git a/gpui_renderer_wgpu/src/wgpu_context.rs b/gpui_renderer_wgpu/src/wgpu_context.rs
+index a6da6ae..8fc3591 100644
+--- a/gpui_renderer_wgpu/src/wgpu_context.rs
++++ b/gpui_renderer_wgpu/src/wgpu_context.rs
+@@ -9,6 +9,9 @@ use std::sync::Arc;
+ use std::sync::atomic::{AtomicBool, Ordering};
+ use wgpu::TextureFormat;
+ 
++#[cfg(target_os = "linux")]
++mod foreign_queue;
++
+ #[derive(Clone)]
+ pub struct WgpuContext {
+     pub instance: wgpu::Instance,
+@@ -465,18 +468,27 @@ impl WgpuContext {
+             .using_resolution(adapter.limits())
+             .using_alignment(adapter.limits());
+ 
+-        let (device, queue) = adapter
+-            .request_device(&wgpu::DeviceDescriptor {
+-                label: Some("gpui_device"),
+-                required_features,
+-                required_limits,
+-                memory_hints: wgpu::MemoryHints::MemoryUsage,
+-                trace: wgpu::Trace::Off,
+-                experimental_features: wgpu::ExperimentalFeatures::disabled(),
+-                default_queue: wgpu::QueueDescriptor::default(),
+-            })
+-            .await
+-            .map_err(|e| anyhow::anyhow!("Failed to create wgpu device: {e}"))?;
++        let descriptor = wgpu::DeviceDescriptor {
++            label: Some("gpui_device"),
++            required_features,
++            required_limits,
++            memory_hints: wgpu::MemoryHints::MemoryUsage,
++            trace: wgpu::Trace::Off,
++            experimental_features: wgpu::ExperimentalFeatures::disabled(),
++            default_queue: wgpu::QueueDescriptor::default(),
++        };
++        // Dmabuf live images come from other drivers (patch 0236).
++        #[cfg(target_os = "linux")]
++        let opened = foreign_queue::open_device(adapter, &descriptor);
++        #[cfg(not(target_os = "linux"))]
++        let opened = None;
++        let (device, queue) = match opened {
++            Some(opened) => opened,
++            None => adapter
++                .request_device(&descriptor)
++                .await
++                .map_err(|e| anyhow::anyhow!("Failed to create wgpu device: {e}"))?,
++        };
+ 
+         Ok((
+             device,
+diff --git a/gpui_renderer_wgpu/src/wgpu_context/foreign_queue.rs b/gpui_renderer_wgpu/src/wgpu_context/foreign_queue.rs
+new file mode 100644
+index 0000000..b4920c6
+--- /dev/null
++++ b/gpui_renderer_wgpu/src/wgpu_context/foreign_queue.rs
+@@ -0,0 +1,42 @@
++//! A Vulkan device that names the queues of other drivers (patch 0236). wgpu-hal can record a transfer to them, but turns
++//! `VK_EXT_queue_family_foreign` on for nobody.
++
++use ash::ext::queue_family_foreign;
++use wgpu::hal::api::Vulkan;
++
++/// What `request_device` makes, with that extension on. `None` where there is no such device: `request_device` then makes
++/// one without it, or says why there is none.
++pub(super) fn open_device(
++    adapter: &wgpu::Adapter,
++    descriptor: &wgpu::DeviceDescriptor<'_>,
++) -> Option<(wgpu::Device, wgpu::Queue)> {
++    let descriptor = wgpu::DeviceDescriptor {
++        // `request_device` adds it, and this way in doesn't.
++        required_features: descriptor.required_features
++            | adapter.features() & wgpu::Features::CORE_FEATURES_AND_LIMITS,
++        ..descriptor.clone()
++    };
++    // SAFETY: the adapter is not destroyed through the guard.
++    let hal = unsafe { adapter.as_hal::<Vulkan>() }?;
++    if !(hal.physical_device_capabilities()).supports_extension(queue_family_foreign::NAME)
++        || !(adapter.features()).contains(descriptor.required_features)
++        || !(descriptor.required_limits).check_limits(&adapter.limits())
++    {
++        return None;
++    }
++    // SAFETY: the adapter has the features, the limits and the extension, asked just now. The callback only adds that.
++    let device = unsafe {
++        hal.open_with_callback(
++            descriptor.required_features,
++            &descriptor.required_limits,
++            &descriptor.memory_hints,
++            Some(Box::new(|device| {
++                device.extensions.push(queue_family_foreign::NAME)
++            })),
++        )
++    }
++    .ok()?;
++    drop(hal);
++    // SAFETY: the device was made just now, by this adapter, with the features of the descriptor.
++    unsafe { adapter.create_device_from_hal::<Vulkan>(device, &descriptor) }.ok()
++}
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+index a66957b..c746a9c 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+@@ -2066,9 +2066,9 @@ impl WgpuRendererCore {
+             timer.end(&mut encoder);
+         }
+ 
+-        self.resources()
+-            .queue
+-            .submit(std::iter::once(encoder.finish()));
++        let resources = self.resources();
++        let commands = (self.live_images).commands(&resources.device, encoder.finish());
++        resources.queue.submit(commands);
+         if let Some(timer) = &self.gpu_timer {
+             timer.submitted();
+         }
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/live_image.rs b/gpui_renderer_wgpu/src/wgpu_renderer/live_image.rs
+index e1bf054..8577836 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer/live_image.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/live_image.rs
+@@ -114,7 +114,7 @@ struct Taken {
+     colors: Colors,
+     planes: u32,
+     #[cfg(target_os = "linux")]
+-    _in_use: Option<dmabuf::InUse>,
++    in_use: Option<dmabuf::InUse>,
+     #[cfg(target_family = "wasm")]
+     readable: web::Readable,
+ }
+@@ -331,6 +331,25 @@ impl LiveImageRenderer {
+         slots.for_each(|slot| self.draw_slot(resources, &mut pass, slot));
+     }
+ 
++    /// What to submit for a frame of these commands: with the dmabufs it reads taken from their writers just before, and
++    /// given back just after (patch 0236).
++    pub(super) fn commands(
++        &self,
++        #[cfg_attr(not(target_os = "linux"), expect(unused_variables))] device: &wgpu::Device,
++        frame: wgpu::CommandBuffer,
++    ) -> Vec<wgpu::CommandBuffer> {
++        #[cfg(target_os = "linux")]
++        {
++            let in_use =
++                (self.pictures.values()).filter_map(|picture| picture.taken.in_use.as_ref());
++            let planes: Vec<_> = in_use.flat_map(dmabuf::InUse::planes).collect();
++            if !planes.is_empty() {
++                return dmabuf::owned_during(device, &planes, frame);
++            }
++        }
++        vec![frame]
++    }
++
+     fn draw_slot(&self, resources: &Resources, pass: &mut wgpu::RenderPass<'_>, slot: usize) {
+         let Some(draw) = self.draws.get(slot) else {
+             return;
+@@ -566,7 +585,7 @@ impl Resources {
+                     colors,
+                     planes: 1,
+                     #[cfg(target_os = "linux")]
+-                    _in_use: None,
++                    in_use: None,
+                     #[cfg(target_family = "wasm")]
+                     readable: Default::default(),
+                 }
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/live_image/dmabuf.rs b/gpui_renderer_wgpu/src/wgpu_renderer/live_image/dmabuf.rs
+index 8d61ad6..5d1dbd7 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer/live_image/dmabuf.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/live_image/dmabuf.rs
+@@ -12,6 +12,13 @@ use std::{
+     os::fd::{AsRawFd, IntoRawFd},
+     sync::Arc,
+ };
++use wgpu::{
++    hal::{
++        CommandEncoder as _, QueueFamily, QueueFamilyOwnershipTransfer, StateTransition,
++        TextureBarrier, api::Vulkan,
++    },
++    wgt::TextureUses,
++};
+ 
+ /// `DRM_FORMAT_MOD_INVALID`: the layout is the driver's own secret.
+ const MODIFIER_INVALID: u64 = 0x00ff_ffff_ffff_ffff;
+@@ -115,9 +122,9 @@ impl Resources {
+                     },
+                 }
+             },
+-            planes: planes.len() as u32,
+-            _in_use: Some(InUse {
+-                frame: ManuallyDrop::new(frame.clone()),
++            planes: format.planes.len() as u32,
++            in_use: Some(InUse {
++                held: ManuallyDrop::new((planes, frame.clone())),
+                 queue: shared.queue.clone(),
+             }),
+         })
+@@ -186,8 +193,8 @@ fn import(
+         )
+     };
+     drop(hal);
+-    // SAFETY: the texture was made just now, on this device, by this descriptor, and holds its maker's pixels. It starts
+-    // in the state it is read in: a barrier from "uninitialised" could throw those pixels away.
++    // SAFETY: the texture was made just now, on this device, by this descriptor, and holds its maker's pixels. wgpu has it
++    // in the state `owned_during` puts it in: a barrier from "uninitialised" could throw those pixels away.
+     Ok(unsafe {
+         device.create_texture_from_hal::<wgpu::hal::api::Vulkan>(
+             texture,
+@@ -198,6 +205,71 @@ fn import(
+     })
+ }
+ 
++/// `frame`'s commands, between those that take `planes` from whoever wrote them and those that give them back (patch
++/// 0236). Vulkan leaves the content of memory from outside undefined without them ("External Resource Sharing"), and a
++/// driver may have caches to clean or a compression to resolve there.
++///
++/// Every frame does both, so a buffer is its writer's again before its hold drops, and two windows can show the same one.
++/// The layout is `GENERAL` outside: a writer that isn't Vulkan has none, and it is what compositors use for them. An
++/// ownership transfer's two halves have to name the same layouts, so it changes none, and a barrier of ours does.
++pub(super) fn owned_during(
++    device: &wgpu::Device,
++    planes: &[&wgpu::Texture],
++    frame: wgpu::CommandBuffer,
++) -> Vec<wgpu::CommandBuffer> {
++    // SAFETY: the device is not destroyed through the guard.
++    let Some(hal) = (unsafe { device.as_hal::<Vulkan>() }) else {
++        return vec![frame];
++    };
++    let ours = QueueFamily::Explicit(hal.queue_family_index());
++    let foreign = ext::queue_family_foreign::NAME;
++    let theirs = match hal.enabled_device_extensions().contains(&foreign) {
++        true => QueueFamily::Foreign,
++        // Of this GPU and driver only, by the letter of Vulkan. It has no other name for a writer.
++        false => QueueFamily::External,
++    };
++    drop(hal);
++    // wgpu-hal's use whose layout is `GENERAL`.
++    const OUTSIDE: TextureUses = TextureUses::STORAGE_READ_WRITE;
++    const READ: TextureUses = TextureUses::RESOURCE;
++    let transfer = |src, dst| Some(QueueFamilyOwnershipTransfer { src, dst });
++    let take = [
++        (OUTSIDE, OUTSIDE, transfer(theirs, ours)),
++        (OUTSIDE, READ, None),
++    ];
++    let give_back = [
++        (READ, OUTSIDE, None),
++        (OUTSIDE, OUTSIDE, transfer(ours, theirs)),
++    ];
++    let commands = |steps: [(TextureUses, TextureUses, Option<_>); 2]| {
++        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
++            label: Some("live_image_dmabufs"),
++        });
++        // SAFETY: only barriers are recorded, of images of this device that `InUse` keeps until the GPU is done. wgpu has
++        // them in `READ` throughout, which they are between the two command buffers.
++        unsafe {
++            encoder.as_hal_mut::<Vulkan, _, _>(|encoder| {
++                let Some(encoder) = encoder else { return };
++                for plane in planes {
++                    let Some(texture) = plane.as_hal::<Vulkan>() else {
++                        continue;
++                    };
++                    for (from, to, queue_family_ownership_transfer) in steps {
++                        encoder.transition_textures(std::iter::once(TextureBarrier {
++                            texture: &*texture,
++                            range: wgpu::ImageSubresourceRange::default(),
++                            usage: StateTransition { from, to },
++                            queue_family_ownership_transfer,
++                        }));
++                    }
++                }
++            });
++        }
++        encoder.finish()
++    };
++    vec![commands(take), frame, commands(give_back)]
++}
++
+ /// Why Vulkan took no dmabuf.
+ #[derive(Debug, thiserror::Error)]
+ enum ImportError {
+@@ -388,16 +460,25 @@ fn rgb_from_yuv(colors: LiveImageYuvColors) -> [[f32; 4]; 3] {
+     ]
+ }
+ 
+-/// Keeps a frame until the GPU is done with what it was submitted: dropped, it waits for the work submitted by then.
++/// Keeps a frame and its imported planes until the GPU is done with what it was submitted: dropped, it waits for the work
++/// submitted by then.
+ pub(super) struct InUse {
+-    frame: ManuallyDrop<Arc<LiveImageFrame>>,
++    /// The planes go first: the writer has its buffer back with no image of ours on it. wgpu doesn't know that
++    /// [`owned_during`]'s commands use them.
++    held: ManuallyDrop<(Vec<wgpu::Texture>, Arc<LiveImageFrame>)>,
+     queue: wgpu::Queue,
+ }
+ 
++impl InUse {
++    pub(super) fn planes(&self) -> &[wgpu::Texture] {
++        &self.held.0
++    }
++}
++
+ impl Drop for InUse {
+     fn drop(&mut self) {
+-        // SAFETY: `frame` is taken here only, and not used after.
+-        let frame = unsafe { ManuallyDrop::take(&mut self.frame) };
+-        self.queue.on_submitted_work_done(move || drop(frame));
++        // SAFETY: `held` is taken here only, and not used after.
++        let held = unsafe { ManuallyDrop::take(&mut self.held) };
++        self.queue.on_submitted_work_done(move || drop(held));
+     }
+ }
