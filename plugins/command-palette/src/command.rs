@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use parallax::gpui::{
-    AnyElement, App, DefiniteLength, Entity, IntoElement, RenderOnce, SharedString,
+    AnyElement, App, DefiniteLength, Entity, FocusHandle, IntoElement, RenderOnce, SharedString,
     StyleRefinement, Styled, Window, rems,
 };
 
@@ -65,6 +65,7 @@ pub struct Command {
     searchable: bool,
     filterable: bool,
     highlight_matches: bool,
+    action_context: Option<FocusHandle>,
     on_query: Option<Rc<OnQuery>>,
     on_select: Option<Rc<OnIndex>>,
     on_confirm: Option<Rc<OnIndex>>,
@@ -81,6 +82,7 @@ impl Command {
             searchable: true,
             filterable: true,
             highlight_matches: false,
+            action_context: None,
             on_query: None,
             on_select: None,
             on_confirm: None,
@@ -136,6 +138,14 @@ impl Command {
     /// `child`.
     pub fn highlight_matches(mut self, highlight: bool) -> Self {
         self.highlight_matches = highlight;
+        self
+    }
+
+    /// Where items with an [`action`](CommandItem::action) dispatch it and look up its key binding, as a menu's
+    /// `action_context`: the app's main view, for a palette in a dialog, which is outside the view's key context.
+    /// Confirming such an item moves the focus there. Without it, both use the palette's own focus.
+    pub fn action_context(mut self, focus: FocusHandle) -> Self {
+        self.action_context = Some(focus);
         self
     }
 
@@ -275,6 +285,7 @@ impl RenderOnce for Command {
             searchable: self.searchable,
             filterable: self.filterable,
             highlight_matches: self.highlight_matches,
+            action_context: self.action_context,
             on_query: self.on_query,
             on_select: self.on_select,
             on_confirm: self.on_confirm,

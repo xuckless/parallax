@@ -11,6 +11,9 @@ Ported from GPUI Kit (`e226cb2`): `Command`, `CommandState`, `CommandItem`, `Com
   `parallax-kit-base`'s `VirtualList` with the theme's scrollbar; the key hint is the text menus show (`menu::shortcut_text`).
 - Up, Down and Enter move and confirm while the search field has the focus: they are bound at the field's depth, over its
   own keys. So call `init` after the widgets', as `parallax::app` does before your code runs.
+- An item's `Action` is dispatched, and its key hint looked up, from the palette's own focus. For actions of a view that does
+  not hold the palette (a dialog is outside it), give `Command::action_context(view_focus_handle)`; confirming then moves the
+  focus there.
 - Strings: `Text::CommandPlaceholder` and `Text::CommandEmpty`.
 - Left out: the spinner while `set_loading` (the flag stays), the field's `aria_label` option, `Size`, and the overscroll bounce
   (the fork's own, patch 0017).
