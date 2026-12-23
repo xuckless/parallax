@@ -55,8 +55,9 @@ accessibility (0047–0095): [patch-list-native-a11y.md](patch-list-native-a11y.
 | [0235](../patches/0235-paint-animation-places.patch) | a paint animation (0132) holds its draw orders in the finished scene, so a present repaints it alone, with no view rendered and nothing replayed; `Window::paint_animation_in(bounds, ..)` says where it paints ([widgets-feedback.md](widgets-feedback.md)) |
 | [0233](../patches/0233-coalesced-touch-samples.patch) | iOS and web: a move delivers every sample the system merged into it, oldest first (`coalescedTouchesForTouch:`, `getCoalescedEvents()`; [touch-time-stamps.md](touch-time-stamps.md#every-sample)) |
 | [0232](../patches/0232-window-input-time.patch) | `Window::input_time(cx)`: when the pointer event being dispatched happened, for a mouse or a wheel as `TouchEvent::timestamp` is for a touch; `PlatformWindow::input_time` and `InputTime` for a backend ([touch-time-stamps.md](touch-time-stamps.md#mouse-and-wheel)) |
+| [0237](../patches/0237-window-request-close.patch) | `Window::request_close(cx)`: closes the window only if `on_window_should_close`'s callback agrees, for a close button the app draws ([widgets-scaffold-chrome.md](widgets-scaffold-chrome.md)) |
 | [0229](../patches/0229-reexport-parallax-items.patch) | `gpui.rs` re-exports the public items of the modules our patches add or grow (upstream lists its own by name since `b3503fc`), and the backends reach each other's items by path ([upstream-notes-2.md](upstream-notes-2.md)) |
 
 ---
-*Last updated: 2026-12-19 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
