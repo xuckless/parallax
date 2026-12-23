@@ -48,9 +48,9 @@ rows say `has_popup: Menu`. The highlighted row is the tree's focus.
 
 ## Styling ([widgets-styling.md](widgets-styling.md))
 
-`Styled` on either menu styles every level's surface. `.part(MenuPart::…, |s| …)` and `.part_state(part, State::…, |s| …)`
-layer over the theme's look; `.motion(|m| …)` changes transitions, reduce motion still applies. Slots: the dropdown's
-trigger (`Button`), a row's `leading` element and `content`.
+`Styled` on either menu styles every level's surface; `.part(MenuPart::…, |s| …)`, `.part_state(part, State::…, |s| …)`
+layer over the theme's look; `.motion(|m| …)` changes transitions, reduce motion still applies. Slots: a row's `leading`
+and `content`, and the trigger. `Button::w_full()` makes that fill its row, in a flex row inside a `div().flex_1()`.
 
 | Parts | States (precedence order) | `MenuMotion` (theme default) |
 |---|---|---|
@@ -80,5 +80,5 @@ context menus (nesting, covered, text field, keyboard corners, reopening), actio
 styling and motion overrides, and the accessibility tree on GPUI's test platform. Demo rows: examples/widgets.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
