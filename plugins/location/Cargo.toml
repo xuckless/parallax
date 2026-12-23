@@ -44,5 +44,5 @@ windows = { version = "0.62", features = ["Devices_Geolocation", "Foundation"] }
 
 # Linux (src/linux.rs): the desktop's location portal, at gpui_linux's ashpd (one ashpd in the build).
 [target.'cfg(target_os = "linux")'.dependencies]
-ashpd = { version = "0.13", default-features = false, features = ["async-io", "location"] }
+ashpd = { version = "0.14", default-features = false, features = ["async-io", "location"] }
 futures = { version = "0.3", default-features = false, features = ["executor"] }

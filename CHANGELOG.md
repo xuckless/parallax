@@ -29,6 +29,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Changed
 
+- Linux: `parallax-platform` and the plugins that ask the desktop portal use ashpd 0.14, as GPUI does, so an app links one
+  copy.
 - A present repaints a paint animation (spinner, skeleton, endless progress) alone and swaps it into the finished scene;
   it no longer replays everything the window shows (fork patch 0235).
 - `parallax-widgets`: the neutral look is denser under a mouse: controls are 32 px tall, not 44 to 48, with paddings,

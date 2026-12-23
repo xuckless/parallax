@@ -31,7 +31,7 @@ frameworks = ["PDFKit"]
 
 # Linux (src/linux.rs): the desktop's print portal, at gpui_linux's ashpd (one ashpd in the build).
 [target.'cfg(target_os = "linux")'.dependencies]
-ashpd = { version = "0.13", default-features = false, features = ["async-io", "print"] }
+ashpd = { version = "0.14", default-features = false, features = ["async-io", "print"] }
 futures = { version = "0.3", default-features = false, features = ["executor"] }
 
 # Windows (src/windows.rs): the common print dialog and Windows.Data.Pdf, on the windows crate gpui_windows uses.

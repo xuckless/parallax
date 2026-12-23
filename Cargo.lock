@@ -340,20 +340,6 @@ dependencies = [
 
 [[package]]
 name = "ashpd"
-version = "0.13.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fb8421aaa9644a5faf26735f258b669b15f063313ef8f8e2bdb28912a1a6f111"
-dependencies = [
- "enumflags2",
- "futures-util",
- "getrandom 0.4.3",
- "serde",
- "serde_repr",
- "zbus 5.19.0",
-]
-
-[[package]]
-name = "ashpd"
 version = "0.14.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b60a01f4fbcba6a522ec4d285893bd0ce36f5987a8b3bf636e6aeb2d2acdf8ac"
@@ -5445,7 +5431,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ec8290d90d67eebc9b4cbd26536f222c52a4ef99c449ee4d462057e70af2fc8"
 dependencies = [
  "aes",
- "ashpd 0.14.3",
+ "ashpd",
  "async-fs",
  "async-io",
  "async-lock",
@@ -5987,7 +5973,7 @@ dependencies = [
 name = "parallax-global-keyboard-shortcuts"
 version = "0.10.1"
 dependencies = [
- "ashpd 0.13.13",
+ "ashpd",
  "futures-channel",
  "futures-util",
  "global-hotkey",
@@ -6186,7 +6172,7 @@ dependencies = [
  "accesskit",
  "anyhow",
  "as-raw-xcb-connection",
- "ashpd 0.14.3",
+ "ashpd",
  "async-process",
  "bytemuck",
  "calloop",
@@ -6520,7 +6506,7 @@ dependencies = [
 name = "parallax-inlay-camera"
 version = "0.10.1"
 dependencies = [
- "ashpd 0.13.13",
+ "ashpd",
  "async-channel",
  "image",
  "js-sys",
@@ -6556,7 +6542,7 @@ dependencies = [
 name = "parallax-inlay-map"
 version = "0.10.1"
 dependencies = [
- "ashpd 0.13.13",
+ "ashpd",
  "async-channel",
  "futures",
  "js-sys",
@@ -6676,7 +6662,7 @@ dependencies = [
 name = "parallax-location"
 version = "0.10.1"
 dependencies = [
- "ashpd 0.13.13",
+ "ashpd",
  "futures",
  "futures-channel",
  "futures-util",
@@ -6794,7 +6780,7 @@ dependencies = [
 name = "parallax-platform"
 version = "0.10.1"
 dependencies = [
- "ashpd 0.13.13",
+ "ashpd",
  "block2 0.6.2",
  "futures",
  "log",
@@ -6828,7 +6814,7 @@ dependencies = [
 name = "parallax-print"
 version = "0.10.1"
 dependencies = [
- "ashpd 0.13.13",
+ "ashpd",
  "futures",
  "futures-channel",
  "parallax",
@@ -7003,7 +6989,7 @@ dependencies = [
 name = "parallax-system"
 version = "0.10.1"
 dependencies = [
- "ashpd 0.13.13",
+ "ashpd",
  "futures-channel",
  "js-sys",
  "log",
