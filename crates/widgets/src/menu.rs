@@ -2098,6 +2098,9 @@ impl DropdownMenu {
     }
 
     /// The button that opens the menu. It reads as expanded while the menu is open.
+    ///
+    /// The dropdown is as wide as a plain `div` around the button would be, so a button with `.w_full()` fills it where
+    /// a `div` stretches: in a block or a column. In a flex row, wrap the dropdown: `div().flex_1().min_w_0()`.
     pub fn trigger(mut self, trigger: Button) -> Self {
         self.trigger = Some(trigger);
         self
