@@ -13,6 +13,9 @@ On Linux the bar stands in for GNOME's header bar: libadwaita's 46 px `headerbar
 window controls (a 24 px circle of the foreground at 10 %, 15 % hovered, 30 % pressed, 3 px apart, in the desktop's
 button layout). Windows keeps full-height caption buttons.
 
+The close button asks `Window::on_window_should_close` first on every desktop, so that is the place for "save your
+changes?". A close button an app draws itself calls `Window::request_close(cx)` (patch 0237); `remove_window` does not ask.
+
 A client-decorated window also gets its frame from the Scaffold ([window_frame.rs](../crates/widgets/src/scaffold/window_frame.rs),
 gpui-kit's `window_border.rs`): the Scaffold's own box is the frame, rounded by `window_radius`, outlined by
 libadwaita's 1 px `$window_outline_color` (white at 7 %) and casting libadwaita's `window.csd` shadow (fainter while
@@ -25,5 +28,5 @@ and follow its corners; popups and toasts keep clear of it (the positioner's fra
 facts ([ledger](../third_party/libadwaita/PORTED.md)).
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

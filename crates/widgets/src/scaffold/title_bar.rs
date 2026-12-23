@@ -216,7 +216,7 @@ fn controls(
                         match button {
                             WindowButton::Minimize => window.minimize_window(),
                             WindowButton::Maximize => window.zoom_window(),
-                            WindowButton::Close => window.remove_window(),
+                            WindowButton::Close => window.request_close(cx),
                         }
                     })
                 })

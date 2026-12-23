@@ -1,0 +1,94 @@
+gpui: `Window::request_close(cx)`, a close that asks `on_window_should_close` first.
+
+What: the window keeps the callback `Window::on_window_should_close` registers, beside the platform's copy.
+`Window::request_close` calls it and removes the window if it answers true, or if there is none.
+
+Why: only the platform could ask it. A close button the app draws (client decorations on Linux) had `remove_window`
+alone, which closes without asking, so an app's "save your changes?" was skipped.
+
+Limits: none known. `remove_window` still closes without asking.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 57607e7..c99f169 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -1422,6 +1422,8 @@ pub struct Window {
+     pub(crate) handle: AnyWindowHandle,
+     pub(crate) invalidator: WindowInvalidator,
+     pub(crate) removed: bool,
++    /// What [`Window::on_window_should_close`] registered, for [`Window::request_close`].
++    should_close: RefCell<Option<Rc<dyn Fn(&mut Window, &mut App) -> bool>>>,
+     pub(crate) platform_window: Box<dyn PlatformWindow>,
+     pub(crate) display_id: Option<DisplayId>,
+     pub(crate) display_observers: SingleSubscriberSet<AnyObserver>,
+@@ -2789,6 +2791,7 @@ impl Window {
+             handle,
+             invalidator,
+             removed: false,
++            should_close: RefCell::new(None),
+             platform_window,
+             display_id,
+             display_observers: SingleSubscriberSet::new(),
+@@ -3125,11 +3128,21 @@ impl Window {
+         );
+     }
+ 
+-    /// Close this window.
++    /// Close this window, without asking [`Window::on_window_should_close`].
+     pub fn remove_window(&mut self) {
+         self.removed = true;
+     }
+ 
++    /// Close this window as the system's close button does: only if [`Window::on_window_should_close`]'s callback,
++    /// when there is one, returns true. For a close button the app draws.
++    pub fn request_close(&mut self, cx: &mut App) {
++        // Cloned out, so the callback may register another.
++        let should_close = self.should_close.borrow().clone();
++        if should_close.is_none_or(|should_close| should_close(self, cx)) {
++            self.remove_window();
++        }
++    }
++
+     /// Accessor for the text system.
+     pub fn text_system(&self) -> &Rc<WindowTextSystem> {
+         &self.text_system
+@@ -8792,6 +8805,8 @@ impl Window {
+         cx: &App,
+         f: impl Fn(&mut Window, &mut App) -> bool + 'static,
+     ) {
++        let f = Rc::new(f);
++        *self.should_close.borrow_mut() = Some(f.clone());
+         let mut cx = self.to_async(cx);
+         self.platform_window.on_should_close(Box::new(move || {
+             cx.update(|window, cx| f(window, cx)).unwrap_or(true)
+@@ -14872,6 +14887,28 @@ mod inspector_tests {
+         DivInspectorState, InspectorElementId, MouseDownEvent, StyleRefinement, TestAppContext, div,
+     };
+ 
++    #[gpui::test]
++    fn request_close_asks_the_should_close_callback(cx: &mut TestAppContext) {
++        for (answer, closes) in [(None, true), (Some(true), true), (Some(false), false)] {
++            let window: AnyWindowHandle = cx.add_window(|_, _| crate::Empty).into();
++            let asked = Rc::new(Cell::new(0));
++            window
++                .update(cx, |_, window, cx| {
++                    if let Some(answer) = answer {
++                        let asked = asked.clone();
++                        window.on_window_should_close(cx, move |_, _| {
++                            asked.set(asked.get() + 1);
++                            answer
++                        });
++                    }
++                    window.request_close(cx);
++                })
++                .unwrap();
++            assert_eq!(asked.get(), answer.iter().count(), "{answer:?}");
++            assert_eq!(!cx.windows().contains(&window), closes, "{answer:?}");
++        }
++    }
++
+     #[gpui::test]
+     fn inspector_only_tracks_its_open_window(cx: &mut TestAppContext) {
+         let windows = [

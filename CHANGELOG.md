@@ -21,6 +21,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-command-palette`: `Command::action_context(focus)`, where items dispatch their actions and look up the keys they
   show, as a menu's. A palette in a dialog can now run and hint the main view's actions
   ([command-palette.md](docs/command-palette.md)).
+- `Window::request_close(cx)`: closes the window as the system's close button does, asking `on_window_should_close` first;
+  for a close button the app draws (fork patch 0237).
 - `Window::paint_animation_in(bounds, paint, cx)`: a paint animation that says where it paints, so what is painted
   elsewhere over the same clip still batches with the rest ([widgets-feedback.md](docs/widgets-feedback.md)).
 - `parallax-animated-svg`, a new plugin: SVG drawings styled and animated by CSS (selectors, custom properties,
@@ -60,6 +62,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - Linux: a live image's dmabuf is taken over from its writer before a frame reads it and given back after, as Vulkan asks;
   without that a driver may show garbage. A writer on Vulkan has a part in it: `LiveImageFrame::from_dmabuf` says which
   ([live-images.md](docs/live-images.md#what-a-frame-can-be), fork patch 0236).
+- `parallax-widgets`: on Linux, the Scaffold's close button asks `on_window_should_close` first, as the system's does. It
+  closed the window at once, so unsaved work was lost without a question.
 - `cargo parallax`: an Android build takes the build-tools the SDK has, from 36.0.0 on, so it works with a read-only SDK
   (Nix) that lacks 36.0.0 itself; `doctor` shows them ([cli-android.md](docs/cli-android.md#requirements); from a report
   in Nohac/rasterra).
