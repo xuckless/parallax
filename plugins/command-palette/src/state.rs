@@ -60,11 +60,17 @@ impl Default for CommandModel {
 
 pub(crate) fn init(cx: &mut App) {
     let context: Option<&str> = Some(CONTEXT);
+    // The search field binds these keys too (text_field::keys). Bound after them, these win at the field's depth, as
+    // the combobox's do.
+    let in_field: Option<&str> = Some("Command > TextField");
     cx.bind_keys([
         KeyBinding::new("escape", Cancel, context),
         KeyBinding::new("enter", Confirm { secondary: false }, context),
         KeyBinding::new("up", SelectUp, context),
         KeyBinding::new("down", SelectDown, context),
+        KeyBinding::new("enter", Confirm { secondary: false }, in_field),
+        KeyBinding::new("up", SelectUp, in_field),
+        KeyBinding::new("down", SelectDown, in_field),
     ]);
 }
 
