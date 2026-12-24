@@ -188,8 +188,9 @@ impl App {
     }
 
     /// `cargo build` of the app crate: `kind` picks its target (`--lib`, or `--bin <name>`), one `--target` per
-    /// triple, `envs` set for cargo and the build scripts. With `link_args` (plugins' native objects on iOS,
-    /// plugin.rs) it is `cargo rustc`, which hands them to the app crate's own link only, so no dependency rebuilds.
+    /// triple, `envs` set for cargo and the build scripts. With `link_args` (plugins' native objects on iOS, plugin.rs;
+    /// Android's packed relocations) it is `cargo rustc`, which hands them to the app crate's own link only, so no
+    /// dependency rebuilds; it takes one `--target`, so each triple is its own run.
     pub fn build(
         &self,
         kind: &[&str],
@@ -198,6 +199,11 @@ impl App {
         envs: &[(&str, &OsStr)],
         link_args: &[String],
     ) -> Result<(), CliError> {
+        if let ([_, _, ..], [_, ..]) = (triples, link_args) {
+            return triples.iter().try_for_each(|triple| {
+                self.build(kind, profile, std::slice::from_ref(triple), envs, link_args)
+            });
+        }
         let mut cmd = Command::new(cargo());
         cmd.arg(match link_args {
             [] => "build",

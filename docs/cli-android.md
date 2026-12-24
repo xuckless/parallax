@@ -36,8 +36,8 @@ foreground: the whole SVG in the centre 72dp of the 108dp layer). `[app.icon]` (
    that declares native code in `[package.metadata.parallax.android]` ([plugins.md](plugins.md)): their Java, Kotlin
    and `res` dirs, Maven libraries, permissions, `<application>` fragments and keep rules. `parallax-android` declares its `java/` (`ParallaxActivity`
    and the ported Flutter embedding) that way; path, git and crates.io dependencies all work.
-4. One `cargo build --lib --target <t>…` for all ABIs. The linker, `CC_*`, `CXX_*` and `AR_*` point at the NDK's
-   `<clang target><min_sdk>-clang` (no cargo-ndk needed). ABI → Rust target → clang is `ABIS`; host OS → NDK layout
+4. One `cargo rustc --lib --target <t>` per ABI, linked with packed relocations ([release-size.md](release-size.md)).
+   The linker, `CC_*`, `CXX_*` and `AR_*` point at the NDK's `<clang target><min_sdk>-clang` (no cargo-ndk needed). ABI → Rust target → clang is `ABIS`; host OS → NDK layout
    is `HOSTS`.
 5. Writes the Gradle project to `<target dir>/parallax/android/<package>/`: `src/` is deleted and every file in
    `PROJECT_FILES` is rewritten; the `.so` files go to `src/main/jniLibs/<abi>/`. Gradle's `build/` and `.gradle/`
@@ -78,5 +78,5 @@ from 36.0.0, AGP 9.3.1's own. Without exactly 36.0.0 the build names the oldest 
 (`buildToolsVersion`), so AGP has nothing to install; `doctor` shows which.
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

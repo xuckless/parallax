@@ -615,7 +615,8 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_os_str()))
         .collect();
-    cargo_app.build(&["--lib"], args.profile, &triples, &env, &[])?;
+    let link_args = PACKED_RELOCATIONS.map(String::from);
+    cargo_app.build(&["--lib"], args.profile, &triples, &env, &link_args)?;
 
     let project = cargo_app.generated(directory);
     let src = project.join("src");
@@ -822,6 +823,13 @@ fn ndk_revision(source_properties: &str) -> Option<String> {
         (key.trim() == "Pkg.Revision").then(|| value.trim().to_string())
     })
 }
+
+/// The app library's relocations in Android's packed form, a few bytes each where the NDK's default takes 24. Android
+/// reads it from API 28, the lowest `min_sdk`; before 30 only under Android's own tags, hence the second flag.
+const PACKED_RELOCATIONS: [&str; 2] = [
+    "-Wl,--pack-dyn-relocs=android+relr",
+    "-Wl,--use-android-relr-tags",
+];
 
 /// Linker and C toolchain env for every ABI, so `cargo build` and `cc`-based build scripts use the NDK's clang
 /// for API `min_sdk`.

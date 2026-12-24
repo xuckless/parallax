@@ -32,6 +32,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `cargo parallax new`: apps get a `[profile.release]` with fat LTO, one codegen unit and no symbols: hello-app is 41 %
   smaller on macOS and its frames up to 14 % faster, for a slower release build. An older app copies the lines from
   [release-size.md](docs/release-size.md). Debug builds of a new app optimise the AVIF decoder.
+- `cargo parallax`: the Android library is linked with packed relocations, about 1 MB less; each ABI is its own cargo run.
 - Linux: `parallax-platform` and the plugins that ask the desktop portal use ashpd 0.14, as GPUI does, so an app links one
   copy.
 - A present repaints a paint animation (spinner, skeleton, endless progress) alone and swaps it into the finished scene;

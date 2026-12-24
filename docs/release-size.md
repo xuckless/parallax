@@ -30,11 +30,16 @@ To keep names for crash reports, leave `strip` out and strip a copy.
 | and `opt-level = "s"` | 7.8 MB | 3.4 MB | 12.5 MB | 5.6 MB | 2.09 ms |
 | and `opt-level = "z"` | 6.2 MB | 3.1 MB | 11.1 MB | 5.4 MB | 3.34 ms |
 
-The Android rows from the second on include packed relocations. A clean release build of the app took 156 s, not
+The Android rows from the second on include packed relocations (below). A clean release build of the app took 156 s, not
 92 s. Take `"s"` when the download matters more than frame time; `"z"` doubles the frame time for little more.
 
 On the web the size level matters most, after `wasm-opt` (which `--release` runs when it is installed): 4.8 MB zipped
 with Cargo's defaults, 4.1 MB with the lines above and `"s"`. `wasm-opt -Oz` gains under 1 % over its `-O`.
+
+## What cargo-parallax adds
+
+- **Android:** the app library is linked with packed relocations (`PACKED_RELOCATIONS` in
+  [android.rs](../crates/cli/src/android.rs)), about 1 MB less, which the NDK's clang does not turn on by itself.
 
 ## `panic = "abort"`
 
