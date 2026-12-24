@@ -25,6 +25,7 @@ targets = ["aarch64-linux-android", "x86_64-linux-android", "aarch64-apple-ios",
 
 ## Cargo.toml
 
+The template also holds the release profile ([release-size.md](release-size.md)).
 `parallax` is the only Parallax dependency ([facade.md](facade.md)): never add `gpui`, `parallax-gpui*`,
 `parallax-widgets` or `parallax-motion` yourself.
 
@@ -76,5 +77,5 @@ Next: a widget ([widgets.md](widgets.md), one page per widget), motion ([motion.
 text fields, gestures and a screen-reader screen: [examples/hello](../examples/hello/src/lib.rs).
 
 ---
-*Last updated: 2026-12-15 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

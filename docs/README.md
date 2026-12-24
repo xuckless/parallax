@@ -247,6 +247,7 @@ How the code works:
 | [cli-ios.md](cli-ios.md) | `cargo parallax run ios` / `build ios`: `[ios]` keys (team, min_ios), simulator and device picking, the Xcode project ported from Flutter's Runner template, signing, log streaming, requirements |
 | [docs-site.md](docs-site.md) | The docs site: docs-gen turning guide/ into static pages (nav from llms.txt, highlighting, SKILL.md hints), the live demos as islands, running it locally |
 | [cli-icon-splash.md](cli-icon-splash.md) | `[app.icon]` and `[app.splash]`: .NET MAUI's MauiIcon and MauiSplashScreen ported (layers, colour, tint, base size), the files each target gets |
+| [release-size.md](release-size.md) | Release size and speed: the `[profile.release]` an app wants, measured per setting, packed relocations, `panic = "abort"`, profile-guided optimisation |
 | [cli-assets.md](cli-assets.md) | `app.assets`: the app's asset directory copied into each build (iOS bundle, APK `assets/`, web site, macOS Resources, next to the desktop binary), where the app finds it per target, the web server's byte ranges |
 | [cli-web.md](cli-web.md) | cargo parallax run/build web: the `[web]` keys, the wasm-bindgen version check, the site it writes, the host page ported from Flutter's template, the built-in server |
 | [cli-shot.md](cli-shot.md) | `cargo parallax shot` / `record`: screenshots and frame strips or videos of the running app on Linux, taken from outside through a private headless Weston; the `[shot]` keys, what is left per target |

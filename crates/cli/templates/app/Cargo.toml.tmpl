@@ -16,3 +16,14 @@ wasm-bindgen = "0.2"
 
 [target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
 env_logger = "0.11"
+
+# What `--release` ships: optimised across every crate, no symbols. Smaller and faster, but slower to build
+# (Parallax's docs/release-size.md: the numbers, and `opt-level = "s"` for a smaller app still).
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+
+# rav1d (GPUI's AVIF decoder) is very slow unoptimised: debug builds optimise it alone.
+[profile.dev.package.sqzer-rav1d]
+opt-level = 3
