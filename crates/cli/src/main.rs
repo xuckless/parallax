@@ -18,6 +18,7 @@ mod macos;
 mod macos_sign;
 mod new;
 mod package;
+mod pgo;
 mod plugin;
 mod privacy;
 mod publish;
@@ -139,11 +140,13 @@ const COMMANDS: [Command; 6] = [
 ];
 
 /// Usage lines that are no single command.
-const USAGE_NOTES: [&str; 10] = [
+const USAGE_NOTES: [&str; 12] = [
     "  cargo parallax publish play|app-store|microsoft-store|flathub [--file <package>] [--track <name>] [--url <https url>] [--public] [--dry-run] …   (the stores' test tracks, docs/publishing.md)",
     "  cargo parallax package windows|linux|macos [--format nsis|wix|msix|deb|appimage|pacman|dmg]…   (the installers, docs/cli.md)",
     "  cargo parallax run|build [--release]   (no target: this machine's desktop)",
     "  cargo parallax run <target> … -- <app args>   (the app's own arguments)",
+    "  cargo parallax pgo record [-- <app args>]   (this machine's desktop app, run to record how it is used, docs/release-size.md)",
+    "  cargo parallax pgo build|run|package …   (that command, optimised for what was recorded)",
     "  cargo parallax doctor   (every tool the targets need, how each is found and the command that fixes it, docs/cli-doctor.md)",
     "  cargo parallax new <name>            (an app crate in ./<name>, docs/new-app.md)",
     "  cargo parallax new --plugin <name>   (a plugin crate in ./<name>, docs/plugins.md)",
@@ -195,6 +198,10 @@ fn main() -> anyhow::Result<()> {
     if let Some(parsed) = package::parse(&args) {
         let (target, formats) = parsed?;
         package::command(&app_dir, &read_config(&app_dir)?, target, &formats)?;
+        return Ok(());
+    }
+    if let Some(parsed) = pgo::parse(&args) {
+        pgo::command(&app_dir, &read_config(&app_dir)?, parsed?)?;
         return Ok(());
     }
     if let Some(parsed) = shot::parse(&args) {

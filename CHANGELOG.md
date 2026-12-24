@@ -26,6 +26,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   elsewhere over the same clip still batches with the rest ([widgets-feedback.md](docs/widgets-feedback.md)).
 - `parallax-animated-svg`, a new plugin: SVG drawings styled and animated by CSS (selectors, custom properties,
   `@keyframes`, `offset-path`, lines that draw themselves), painted by GPUI ([animated-svg.md](docs/animated-svg.md)).
+- `cargo parallax pgo record` and `pgo build|run|package …`: profile-guided optimisation of a desktop app, from a recording
+  of it being used; up to 23 % faster redraws in GPUI's benchmarks ([release-size.md](docs/release-size.md)).
 
 ### Changed
 

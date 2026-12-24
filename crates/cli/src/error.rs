@@ -136,6 +136,16 @@ pub enum CliError {
         status: std::process::ExitStatus,
         hint: String,
     },
+    #[error("no recorded profile. Record one first: cargo parallax pgo record")]
+    NoProfile,
+    #[error(
+        "the app wrote no profile. It does when it ends by itself: quit it from its window or menu, not with Ctrl-C"
+    )]
+    NothingRecorded,
+    #[error(
+        "{0} has a space in it, which rustc's flags cannot hold. Move the app, or set CARGO_TARGET_DIR to a path without one"
+    )]
+    SpacedProfilePath(PathBuf),
     #[error("cargo metadata output did not parse: {0}")]
     Metadata(String),
     #[error(

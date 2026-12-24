@@ -49,18 +49,27 @@ Markdown with `parallax-rich-text`, which catches a known panic of its parser
 
 ## Profile-guided optimisation
 
-rustc can optimise for what the app was seen doing. On GPUI's benchmarks this took the redraw from 1.57 to
-1.20 ms; that is the best case, since the same benchmark made the profile. Use absolute paths, and the same flags in both builds:
+rustc can optimise for what a desktop app was seen doing ([pgo.rs](../crates/cli/src/pgo.rs)). On GPUI's benchmarks this
+took the redraw from 1.57 to 1.20 ms; that is the best case, since the same benchmark made the profile.
 
 ```sh
 rustup component add llvm-tools
-RUSTFLAGS="-Cprofile-generate=/tmp/pgo" cargo parallax run macos --release     # use the app, then quit it
-"$(rustc --print sysroot)"/lib/rustlib/*/bin/llvm-profdata merge -o /tmp/app.profdata /tmp/pgo
-RUSTFLAGS="-Cprofile-use=/tmp/app.profdata" cargo parallax build macos --release
+cargo parallax pgo record                  # an instrumented build, run: use the app as people do, then quit it
+cargo parallax pgo build --release         # or pgo run --release, pgo package <target>: that command, with the profile
 ```
 
-Rust 1.100 also takes a sampling profiler's data (`-Cprofile-sample-use`), which needs no special build but needs
-LLVM's `llvm-profgen`; not tried here. See [rustc's chapter](https://doc.rust-lang.org/rustc/profile-guided-optimization.html).
+- Quit the app from its window or menu: the profile is written as it ends, and Ctrl-C ends it too early.
+- The profile is `<target dir>/parallax/pgo/<package>/<time>.profdata`, the newest recording only; `cargo clean` removes it.
+  Record again after larger changes: code that changed since is optimised as without a profile.
+- Only `pgo …` uses it: a plain `build --release` or `package` stays as it was.
+- The recording builds in its own directory next to the profile, and needs that much disk again.
+- Keep `opt-level` at 2 or 3: rustc's guide asks for it.
+- rustc's flags go in `CARGO_TARGET_<TRIPLE>_RUSTFLAGS`, joining a `[target]` table's in Cargo's config; `[build] rustflags`
+  there is not read then (Cargo takes one of the two).
+
+Rust 1.100 also takes a sampling profiler's data (`-Cprofile-sample-use`), which needs LLVM's `llvm-profgen`; rustup does
+not ship it, so `pgo` records with an instrumented build. See
+[rustc's chapter](https://doc.rust-lang.org/rustc/profile-guided-optimization.html).
 
 ---
 *Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
