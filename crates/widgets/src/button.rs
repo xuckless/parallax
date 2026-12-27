@@ -561,6 +561,10 @@ impl RenderOnce for Button {
             cx,
         );
         let ring_look = ring_style(cx.theme(), overlay.is_some());
+        if !enabled && state.read(cx).pressed {
+            // A button disabled or busy mid-press gets no mouse-up (its handlers are gone): let go here.
+            state.update(cx, |state, _| state.pressed = false);
+        }
         let hovered = enabled && state.read(cx).hovered;
         let morph = cx.theme().parts.press_morph;
         let surface_radius = press_morph::radius(
