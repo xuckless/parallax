@@ -14,9 +14,9 @@ Up: [SKILL.md](../SKILL.md) · See also: [layout](layout.md), [state and widgets
 Hello::new) }` (`parallax::android_app!("Hello", Hello::new);` on Android; on the web call it from
 `#[wasm_bindgen(start)]` after `parallax::platform::web_init()`): it inits widgets, picks the neutral look, loads a
 web fallback font and shows your view as the scrolling body of a `Scaffold` with an app bar
-([facade-app.md](../../../docs/facade-app.md)). A view whose root is a `NavigationShell` or `Split` (anything
+([facade-app.md](../../../docs/facade-app.md)). A view whose root is a `Split` (anything
 full-height that scrolls its own parts) starts with `parallax::app_fixed` / `android_app_fixed!` instead: a fixed
-body, no outer scroll. With `parallax::run` instead: `parallax::widgets::init(cx)`, then set
+body, no outer scroll. A `NavigationShell` is a `Scaffold` itself, so it starts with `parallax::run` and `Root`. With `run`: `parallax::widgets::init(cx)`, then set
 a theme (none is chosen for you), put `Root::new(view, window, cx)` around the window's view, and wrap the screen in `Scaffold::new("home").app_bar(..).bottom_bar(..)
 .drawer(..).child(..)` for ground, insets, keyboard avoidance and a scrolling body (`.fixed()` for full-height
 layouts) ([widgets-scaffold.md](../../../docs/widgets-scaffold.md)). Opening a window yourself: `cx.open_window(..)`

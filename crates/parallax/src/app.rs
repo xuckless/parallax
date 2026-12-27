@@ -29,8 +29,8 @@ const WEB_FALLBACK_FONT: &[u8] = include_bytes!("../fonts/Geist-Regular.ttf");
 pub enum AppBody {
     /// The Scaffold's scrolling body ([`app`]): pages of content.
     Scrolls,
-    /// A fixed body that fills the window under the app bar ([`app_fixed`]): a `NavigationShell`, a `Split`, any
-    /// full-height layout that scrolls its own parts.
+    /// A fixed body that fills the window under the app bar ([`app_fixed`]): a `Split`, any full-height layout that
+    /// scrolls its own parts.
     Fixed,
 }
 
@@ -152,8 +152,8 @@ pub fn app<V: Render>(
 }
 
 /// [`app`] with a fixed body: the view fills the window under the app bar and never scrolls as a whole. For a root
-/// that is a `NavigationShell`, a `Split` or any full-height layout that scrolls its own parts; [`app`] would put it
-/// in a scroll view. Android: [`android_app_fixed!`](crate::android_app_fixed).
+/// that is a `Split` or any full-height layout that scrolls its own parts; [`app`] would put it in a scroll view. A
+/// `NavigationShell` is a Scaffold itself: open it with [`run`](crate::run) and `Root`. Android: [`android_app_fixed!`](crate::android_app_fixed).
 ///
 /// ```ignore
 /// fn main() -> Result<(), parallax::Error> {

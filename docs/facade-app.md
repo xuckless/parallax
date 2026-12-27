@@ -54,12 +54,12 @@ pub fn start() {
 
 `parallax::app_fixed(title, build)` (Android: `parallax::android_app_fixed!(title, build)`) mounts the view as a
 fixed body (`AppBody::Fixed`, `Scaffold::fixed`): it fills the window under the app bar and never scrolls as a whole.
-Use it when the view's root is a `NavigationShell`, a `Split` or any full-height layout that scrolls its own parts;
+Use it when the view's root is a `Split` or any full-height layout that scrolls its own parts;
 under `app` such a root would sit in a scroll view. The choice is the app's, by name: `app` cannot see what a view
 renders (a `Render` impl returns an opaque element), so there is no detection.
 
-For slots (a drawer, a tab bar) return your own `Scaffold` from a view opened with `run` and `Root`: `app`'s view is
-the body, so a second Scaffold inside it would scroll inside the first.
+For slots (a drawer, a tab bar) return your own `Scaffold`, or a [`NavigationShell`](widgets-navigation-shell.md), which is one,
+from a view opened with `run` and `Root`: `app` and `app_fixed` make the view a Scaffold's body, so it would sit inside another.
 
 ---
 *Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
