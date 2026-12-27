@@ -8,19 +8,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 ## [Unreleased]
 
 0.11 is about working on an app while it runs: `cargo parallax dev` shows each save, and `cargo parallax inspect` lets a
-person, a script or an agent see and drive it. It adds a typed router, `Loadable`, animated SVG, rounded clipping and
-`cargo parallax upgrade`, moves GPUI to `dae5f99`, and has breaking changes ([migration guide](docs/migrations/0.11.md)).
+person, a script or an agent see and drive it. It adds a typed router, `Loadable`, your own wgpu drawing on GPUI's device, glTF
+models in `parallax-3d`, animated SVG, rounded clipping and `cargo parallax upgrade`, moves GPUI to `dae5f99`, and has
+breaking changes ([migration guide](docs/migrations/0.11.md)).
 
 ### Added
 
-- `parallax::gpu_textures` (feature `gpu-textures`, off by default): your own wgpu drawing on GPUI's device, shown as a live
-  image without a copy: in paint order, with rounded corners, clips, transforms and opacity, and with glass over it. Every
-  target but Windows ([gpu-textures.md](docs/gpu-textures.md); fork patches 0247 and 0248).
-- `Window::gpu_share` and `Window::on_gpu_share_changed`, `LiveImageFrame::from_gpu_texture` and `LiveImageTexels`: the same for
-  code built on GPUI's own renderer crates.
-- `parallax-3d`: `Model` and `Scene` show a glTF file with a light, its shadow and a `Sky`; `OrbitCamera` turns it under a mouse, a
-  finger or a trackpad (`Viewport3d::set_orbit_camera`), and `Viewport3d::pick` tells what is under a point
-  ([plugin-3d-models.md](docs/plugin-3d-models.md)).
 - `cargo parallax dev <target>`: runs the app and changes it as its files are saved. Theme tokens, translations and pictures
   show without a compile on every target but an iPhone; code is hot-patched through `dx` 0.7.10 on the desktop and the iOS
   simulator, and built again elsewhere ([cli-dev.md](docs/cli-dev.md)).
@@ -34,6 +27,14 @@ person, a script or an agent see and drive it. It adds a typed router, `Loadable
 - `Loadable`, `Loader` and `LoadableView` in `parallax::widgets`: something the app loads. It is waiting, failed or ready; the
   old value stays while it loads again, a newer load drops the older one, and `set` shows a change ahead of the answer.
   The widget morphs between a spinner, a failure with a retry, and the content ([loadable.md](docs/loadable.md)).
+- `parallax::gpu_textures` (feature `gpu-textures`, off by default): your own wgpu drawing on GPUI's device, shown as a live
+  image without a copy: in paint order, with rounded corners, clips, transforms and opacity, and with glass over it. Every
+  target but Windows ([gpu-textures.md](docs/gpu-textures.md); fork patches 0247 and 0248).
+- `Window::gpu_share` and `Window::on_gpu_share_changed`, `LiveImageFrame::from_gpu_texture` and `LiveImageTexels`: the same for
+  code built on GPUI's own renderer crates.
+- `parallax-3d`: `Model` and `Scene` show a glTF file with a light, its shadow and a `Sky`; `OrbitCamera` turns it under a mouse, a
+  finger or a trackpad (`Viewport3d::set_orbit_camera`), and `Viewport3d::pick` tells what is under a point
+  ([plugin-3d-models.md](docs/plugin-3d-models.md)).
 - `cargo parallax upgrade [--dry-run]`: raises every parallax requirement in the app's manifests to the CLI's release
   line, updates the lock and prints what the app may have to change ([cli-upgrade.md](docs/cli-upgrade.md)). It raises only
   the crates Parallax publishes; any other `parallax-*` crate is named and left alone.
@@ -125,7 +126,7 @@ person, a script or an agent see and drive it. It adds a typed router, `Loadable
 - The layout inspector opens with the app live and its tabs usable, and picks once **Pick an element** is pressed; its panel
   takes at most half the window, so it works on a phone. `InspectorMode` has `Open` ([inspector.md](docs/inspector.md)).
 - `cargo parallax new`: apps get a `[profile.release]` with fat LTO, one codegen unit and no symbols: hello-app is 41 %
-  smaller on macOS and its frames up to 14 % faster, for a slower release build. An older app copies the lines from
+  smaller on macOS and its redraw benchmark takes 1.57 ms, not 1.71 ms, for a slower release build. An older app copies the lines from
   [release-size.md](docs/release-size.md). Debug builds of a new app optimise the AVIF decoder.
 - `cargo parallax`: the Android library is linked with packed relocations, about 1 MB less; each ABI is its own cargo run.
 - Linux: `parallax-platform` and the plugins that ask the desktop portal use ashpd 0.14, as GPUI does, so an app links one
