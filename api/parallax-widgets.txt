@@ -3626,7 +3626,8 @@ pub enum parallax_widgets::containers::kit::Clock
 pub parallax_widgets::containers::kit::Clock::Live(std::time::Instant)
 pub parallax_widgets::containers::kit::Clock::Virtual(f64)
 impl parallax_widgets::slider::elastic::Clock
-pub fn parallax_widgets::slider::elastic::Clock::now(&self) -> f64
+pub fn parallax_widgets::slider::elastic::Clock::live(&gpui::app::App) -> Self
+pub fn parallax_widgets::slider::elastic::Clock::now(&self, &gpui::app::App) -> f64
 impl core::clone::Clone for parallax_widgets::slider::elastic::Clock
 pub fn parallax_widgets::slider::elastic::Clock::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::slider::elastic::Clock
@@ -5280,7 +5281,8 @@ pub enum parallax_widgets::feedback::Clock
 pub parallax_widgets::feedback::Clock::Live(std::time::Instant)
 pub parallax_widgets::feedback::Clock::Virtual(f64)
 impl parallax_widgets::slider::elastic::Clock
-pub fn parallax_widgets::slider::elastic::Clock::now(&self) -> f64
+pub fn parallax_widgets::slider::elastic::Clock::live(&gpui::app::App) -> Self
+pub fn parallax_widgets::slider::elastic::Clock::now(&self, &gpui::app::App) -> f64
 impl core::clone::Clone for parallax_widgets::slider::elastic::Clock
 pub fn parallax_widgets::slider::elastic::Clock::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::slider::elastic::Clock
@@ -6102,6 +6104,7 @@ pub parallax_widgets::i18n::Text::High
 pub parallax_widgets::i18n::Text::Hue
 pub parallax_widgets::i18n::Text::List
 pub parallax_widgets::i18n::Text::Loading
+pub parallax_widgets::i18n::Text::LoadingFailed
 pub parallax_widgets::i18n::Text::Low
 pub parallax_widgets::i18n::Text::MoreActions
 pub parallax_widgets::i18n::Text::MoreOptions
@@ -6112,6 +6115,7 @@ pub parallax_widgets::i18n::Text::Open
 pub parallax_widgets::i18n::Text::OpenNavigationMenu
 pub parallax_widgets::i18n::Text::Previous
 pub parallax_widgets::i18n::Text::Refresh
+pub parallax_widgets::i18n::Text::Retry
 pub parallax_widgets::i18n::Text::ScrollView
 pub parallax_widgets::i18n::Text::SelectDate
 pub parallax_widgets::i18n::Text::SheetGrabber
@@ -6159,6 +6163,18 @@ pub fn parallax_widgets::i18n::Language::default() -> Self
 impl core::fmt::Debug for parallax_widgets::i18n::Language
 pub fn parallax_widgets::i18n::Language::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl gpui::global::Global for parallax_widgets::i18n::Language
+pub struct parallax_widgets::i18n::ReloadedStrings
+impl core::clone::Clone for parallax_widgets::i18n::ReloadedStrings
+pub fn parallax_widgets::i18n::ReloadedStrings::clone(&self) -> Self
+impl core::default::Default for parallax_widgets::i18n::ReloadedStrings
+pub fn parallax_widgets::i18n::ReloadedStrings::default() -> Self
+impl core::fmt::Debug for parallax_widgets::i18n::ReloadedStrings
+pub fn parallax_widgets::i18n::ReloadedStrings::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::i18n::ReloadedStrings
+impl rust_i18n_support::backend::Backend for parallax_widgets::i18n::ReloadedStrings
+pub fn parallax_widgets::i18n::ReloadedStrings::available_locales(&self) -> alloc::vec::Vec<alloc::borrow::Cow<'_, str>>
+pub fn parallax_widgets::i18n::ReloadedStrings::messages_for_locale(&self, &str) -> core::option::Option<alloc::vec::Vec<(alloc::borrow::Cow<'_, str>, alloc::borrow::Cow<'_, str>)>>
+pub fn parallax_widgets::i18n::ReloadedStrings::translate(&self, &str, &str) -> core::option::Option<alloc::borrow::Cow<'_, str>>
 pub fn parallax_widgets::i18n::currency(f64, &str) -> alloc::string::String
 pub fn parallax_widgets::i18n::date(jiff::civil::date::Date, parallax_widgets::i18n::DateStyle) -> alloc::string::String
 pub fn parallax_widgets::i18n::is_english() -> bool
@@ -6183,6 +6199,7 @@ pub mod parallax_widgets::inspector
 pub enum parallax_widgets::inspector::InspectorMode
 pub parallax_widgets::inspector::InspectorMode::Hover
 pub parallax_widgets::inspector::InspectorMode::Off
+pub parallax_widgets::inspector::InspectorMode::Open
 pub parallax_widgets::inspector::InspectorMode::Pinned(gpui::inspector::InspectorElementId)
 impl core::clone::Clone for parallax_widgets::inspector::InspectorMode
 pub fn parallax_widgets::inspector::InspectorMode::clone(&self) -> Self
@@ -6211,6 +6228,18 @@ impl core::fmt::Debug for parallax_widgets::inspector::InspectorTokens
 pub fn parallax_widgets::inspector::InspectorTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::inspector::InspectorTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::inspector::InspectorTokens
+#[non_exhaustive] pub struct parallax_widgets::inspector::StackBoxes
+pub parallax_widgets::inspector::StackBoxes::bounds: gpui::geometry::Bounds<gpui::geometry::Pixels>
+pub parallax_widgets::inspector::StackBoxes::children: alloc::vec::Vec<(gpui::geometry::Bounds<gpui::geometry::Pixels>, gpui::geometry::Pixels)>
+pub parallax_widgets::inspector::StackBoxes::gaps: alloc::vec::Vec<gpui::geometry::Bounds<gpui::geometry::Pixels>>
+pub parallax_widgets::inspector::StackBoxes::padding: gpui::geometry::Edges<gpui::geometry::Pixels>
+impl core::clone::Clone for parallax_widgets::inspector::StackBoxes
+pub fn parallax_widgets::inspector::StackBoxes::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::inspector::StackBoxes
+pub fn parallax_widgets::inspector::StackBoxes::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::inspector::StackBoxes
+pub fn parallax_widgets::inspector::StackBoxes::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_widgets::inspector::StackBoxes
 pub struct parallax_widgets::inspector::ToggleInspector
 impl core::clone::Clone for parallax_widgets::inspector::ToggleInspector
 pub fn parallax_widgets::inspector::ToggleInspector::clone(&self) -> Self
@@ -6231,6 +6260,7 @@ pub fn parallax_widgets::inspector::ToggleInspector::documentation() -> core::op
 pub fn parallax_widgets::inspector::ToggleInspector::name(&self) -> &'static str
 pub fn parallax_widgets::inspector::ToggleInspector::name_for_type() -> &'static str where Self: core::marker::Sized
 pub fn parallax_widgets::inspector::ToggleInspector::partial_eq(&self, &dyn gpui::action::Action) -> bool
+pub fn parallax_widgets::inspector::measure_stacks(&mut gpui::window::Window, &mut gpui::app::App, impl core::ops::function::FnOnce(alloc::vec::Vec<parallax_widgets::inspector::StackBoxes>, &mut gpui::app::App) + 'static)
 pub fn parallax_widgets::inspector::set_inspector_tokens(&mut gpui::app::App, parallax_widgets::inspector::InspectorTokens)
 pub fn parallax_widgets::inspector::toggle(&mut gpui::window::Window, &mut gpui::app::App)
 pub mod parallax_widgets::layout
@@ -6817,6 +6847,70 @@ pub fn parallax_widgets::list::SwipeAction::new(impl core::convert::Into<gpui_sh
 pub fn parallax_widgets::list::SwipeAction::tint(self, impl core::convert::Into<gpui::color::Hsla>) -> Self
 impl core::clone::Clone for parallax_widgets::list::SwipeAction
 pub fn parallax_widgets::list::SwipeAction::clone(&self) -> Self
+pub mod parallax_widgets::loadable
+pub enum parallax_widgets::loadable::Loadable<T, E>
+pub parallax_widgets::loadable::Loadable::Failed(E)
+pub parallax_widgets::loadable::Loadable::Ready(T)
+pub parallax_widgets::loadable::Loadable::Waiting
+impl<T, E> core::default::Default for parallax_widgets::loadable::Loadable<T, E>
+pub fn parallax_widgets::loadable::Loadable<T, E>::default() -> Self
+impl<T: core::clone::Clone, E: core::clone::Clone> core::clone::Clone for parallax_widgets::loadable::Loadable<T, E>
+pub fn parallax_widgets::loadable::Loadable<T, E>::clone(&self) -> Self
+impl<T: core::cmp::Eq, E: core::cmp::Eq> core::cmp::Eq for parallax_widgets::loadable::Loadable<T, E>
+impl<T: core::cmp::PartialEq, E: core::cmp::PartialEq> core::cmp::PartialEq for parallax_widgets::loadable::Loadable<T, E>
+pub fn parallax_widgets::loadable::Loadable<T, E>::eq(&self, &Self) -> bool
+impl<T: core::cmp::PartialEq, E: core::cmp::PartialEq> core::marker::StructuralPartialEq for parallax_widgets::loadable::Loadable<T, E>
+impl<T: core::fmt::Debug, E: core::fmt::Debug> core::fmt::Debug for parallax_widgets::loadable::Loadable<T, E>
+pub fn parallax_widgets::loadable::Loadable<T, E>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T: core::marker::Copy, E: core::marker::Copy> core::marker::Copy for parallax_widgets::loadable::Loadable<T, E>
+#[non_exhaustive] pub enum parallax_widgets::loadable::LoadablePart
+pub parallax_widgets::loadable::LoadablePart::Failed
+pub parallax_widgets::loadable::LoadablePart::Message
+pub parallax_widgets::loadable::LoadablePart::Retry
+pub parallax_widgets::loadable::LoadablePart::Waiting
+impl core::clone::Clone for parallax_widgets::loadable::LoadablePart
+pub fn parallax_widgets::loadable::LoadablePart::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::loadable::LoadablePart
+impl core::cmp::PartialEq for parallax_widgets::loadable::LoadablePart
+pub fn parallax_widgets::loadable::LoadablePart::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::loadable::LoadablePart
+pub fn parallax_widgets::loadable::LoadablePart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::loadable::LoadablePart
+impl core::marker::StructuralPartialEq for parallax_widgets::loadable::LoadablePart
+#[non_exhaustive] pub struct parallax_widgets::loadable::LoadableMotion
+pub parallax_widgets::loadable::LoadableMotion::hide: parallax_motion::motion::driver::Transition
+pub parallax_widgets::loadable::LoadableMotion::show: parallax_motion::motion::driver::Transition
+impl parallax_widgets::loadable::LoadableMotion
+pub fn parallax_widgets::loadable::LoadableMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
+pub fn parallax_widgets::loadable::LoadableMotion::hide(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+pub fn parallax_widgets::loadable::LoadableMotion::show(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+impl core::clone::Clone for parallax_widgets::loadable::LoadableMotion
+pub fn parallax_widgets::loadable::LoadableMotion::clone(&self) -> Self
+pub struct parallax_widgets::loadable::LoadableView<T: 'static, E: 'static>
+impl<T: 'static, E: 'static> parallax_widgets::loadable::LoadableView<T, E>
+pub fn parallax_widgets::loadable::LoadableView<T, E>::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::loadable::LoadableView<T, E>::error_message<S: core::convert::Into<gpui_shared_string::SharedString>>(self, impl core::ops::function::Fn(&E) -> S + 'static) -> Self
+pub fn parallax_widgets::loadable::LoadableView<T, E>::motion(self, impl core::ops::function::Fn(parallax_widgets::loadable::LoadableMotion) -> parallax_widgets::loadable::LoadableMotion + 'static) -> Self
+pub fn parallax_widgets::loadable::LoadableView<T, E>::new<R: gpui::element::IntoElement>(impl core::convert::Into<gpui::window::ElementId>, &gpui::app::entity_map::Entity<parallax_widgets::loadable::Loader<T, E>>, impl core::ops::function::Fn(&T, &gpui::window::Window, &gpui::app::App) -> R + 'static) -> Self
+pub fn parallax_widgets::loadable::LoadableView<T, E>::part(self, parallax_widgets::loadable::LoadablePart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+pub fn parallax_widgets::loadable::LoadableView<T, E>::waiting<R: gpui::element::IntoElement>(self, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> R + 'static) -> Self
+impl<T: 'static, E: 'static> gpui::element::IntoElement for parallax_widgets::loadable::LoadableView<T, E>
+pub type parallax_widgets::loadable::LoadableView<T, E>::Element = gpui::view::ViewElement<parallax_widgets::loadable::LoadableView<T, E>>
+pub fn parallax_widgets::loadable::LoadableView<T, E>::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::loadable::LoadableView<T, E>::into_element(self) -> Self::Element
+impl<T: 'static, E: 'static> gpui::element::RenderOnce for parallax_widgets::loadable::LoadableView<T, E>
+pub fn parallax_widgets::loadable::LoadableView<T, E>::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl<T: 'static, E: 'static> gpui::styled::Styled for parallax_widgets::loadable::LoadableView<T, E>
+pub fn parallax_widgets::loadable::LoadableView<T, E>::style(&mut self) -> &mut gpui::style::StyleRefinement
+pub struct parallax_widgets::loadable::Loader<T, E>
+impl<T: 'static, E: 'static> parallax_widgets::loadable::Loader<T, E>
+pub fn parallax_widgets::loadable::Loader<T, E>::is_loading(&self) -> bool
+pub fn parallax_widgets::loadable::Loader<T, E>::load_with<F>(&mut self, impl core::ops::function::Fn(&mut gpui::app::App) -> F + 'static, &mut gpui::app::context::Context<'_, Self>) where F: core::future::future::Future<Output = core::result::Result<T, E>> + 'static
+pub fn parallax_widgets::loadable::Loader<T, E>::new<F>(impl core::ops::function::Fn(&mut gpui::app::App) -> F + 'static, &mut gpui::app::context::Context<'_, Self>) -> Self where F: core::future::future::Future<Output = core::result::Result<T, E>> + 'static
+pub fn parallax_widgets::loadable::Loader<T, E>::reload(&mut self, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::loadable::Loader<T, E>::set(&mut self, T, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::loadable::Loader<T, E>::state(&self) -> &parallax_widgets::loadable::Loadable<T, E>
+pub fn parallax_widgets::loadable::Loader<T, E>::value(&self) -> core::option::Option<&T>
 pub mod parallax_widgets::menu
 pub mod parallax_widgets::menu::elastic
 pub enum parallax_widgets::menu::elastic::Focus
@@ -7375,7 +7469,8 @@ pub enum parallax_widgets::overlays::Clock
 pub parallax_widgets::overlays::Clock::Live(std::time::Instant)
 pub parallax_widgets::overlays::Clock::Virtual(f64)
 impl parallax_widgets::slider::elastic::Clock
-pub fn parallax_widgets::slider::elastic::Clock::now(&self) -> f64
+pub fn parallax_widgets::slider::elastic::Clock::live(&gpui::app::App) -> Self
+pub fn parallax_widgets::slider::elastic::Clock::now(&self, &gpui::app::App) -> f64
 impl core::clone::Clone for parallax_widgets::slider::elastic::Clock
 pub fn parallax_widgets::slider::elastic::Clock::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::slider::elastic::Clock
@@ -10985,7 +11080,7 @@ pub parallax_widgets::select::elastic_list::ElasticListState::model: parallax_wi
 pub parallax_widgets::select::elastic_list::ElasticListState::selected: core::option::Option<usize>
 impl parallax_widgets::select::elastic_list::ElasticListState
 pub fn parallax_widgets::select::elastic_list::ElasticListState::new(alloc::vec::Vec<parallax_widgets::select_list::SelectItem>, core::option::Option<usize>, &mut gpui::app::context::Context<'_, Self>) -> Self
-pub fn parallax_widgets::select::elastic_list::ElasticListState::show(&mut self, parallax_widgets::select::elastic::ListIn)
+pub fn parallax_widgets::select::elastic_list::ElasticListState::show(&mut self, parallax_widgets::select::elastic::ListIn, &gpui::app::App)
 impl gpui::EventEmitter<parallax_widgets::select::SelectEvent> for parallax_widgets::select::elastic_list::ElasticListState
 pub struct parallax_widgets::select::elastic_list::ElasticSelectList
 impl parallax_widgets::select::elastic_list::ElasticSelectList
@@ -11426,7 +11521,8 @@ pub enum parallax_widgets::slider::elastic::Clock
 pub parallax_widgets::slider::elastic::Clock::Live(std::time::Instant)
 pub parallax_widgets::slider::elastic::Clock::Virtual(f64)
 impl parallax_widgets::slider::elastic::Clock
-pub fn parallax_widgets::slider::elastic::Clock::now(&self) -> f64
+pub fn parallax_widgets::slider::elastic::Clock::live(&gpui::app::App) -> Self
+pub fn parallax_widgets::slider::elastic::Clock::now(&self, &gpui::app::App) -> f64
 impl core::clone::Clone for parallax_widgets::slider::elastic::Clock
 pub fn parallax_widgets::slider::elastic::Clock::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::slider::elastic::Clock
@@ -13357,7 +13453,7 @@ impl parallax_widgets::text_field::elastic::ElasticFieldState
 pub fn parallax_widgets::text_field::elastic::ElasticFieldState::new(gpui::app::entity_map::Entity<parallax_widgets::text_field::TextField>, &mut gpui::app::context::Context<'_, Self>) -> Self
 pub fn parallax_widgets::text_field::elastic::ElasticFieldState::set_error(&mut self, core::option::Option<gpui_shared_string::SharedString>, &mut gpui::app::context::Context<'_, Self>)
 pub fn parallax_widgets::text_field::elastic::ElasticFieldState::set_helper(&mut self, core::option::Option<gpui_shared_string::SharedString>, &mut gpui::app::context::Context<'_, Self>)
-pub fn parallax_widgets::text_field::elastic::ElasticFieldState::show(&mut self, parallax_widgets::text_field::elastic::FieldTarget)
+pub fn parallax_widgets::text_field::elastic::ElasticFieldState::show(&mut self, parallax_widgets::text_field::elastic::FieldTarget, &gpui::app::App)
 pub struct parallax_widgets::text_field::elastic::ElasticFieldTokens
 pub parallax_widgets::text_field::elastic::ElasticFieldTokens::metrics: parallax_widgets::text_field::elastic::FieldMetrics
 pub parallax_widgets::text_field::elastic::ElasticFieldTokens::tuning: parallax_widgets::text_field::elastic::FieldTuning
@@ -13815,6 +13911,8 @@ pub parallax_widgets::theme::Theme::styles: parallax_widgets::ThemeStyles
 pub parallax_widgets::theme::Theme::surfaces: parallax_widgets::surface::SurfaceTokens
 pub parallax_widgets::theme::Theme::table: parallax_widgets::TableTokens
 pub parallax_widgets::theme::Theme::text: parallax_widgets::TextTokens
+impl parallax_widgets::theme::Theme
+pub fn parallax_widgets::theme::Theme::apply_file(&mut self, &parallax_widgets::ThemeFile)
 impl parallax_widgets::theme::Theme
 pub fn parallax_widgets::theme::Theme::clear_for_window(gpui::window::WindowId, &mut gpui::app::App)
 pub fn parallax_widgets::theme::Theme::neutral(parallax_widgets::theme::Appearance, &parallax_platform::behaviour::Behaviour) -> Self
@@ -16383,6 +16481,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::expander::Disclosur
 #[non_exhaustive] pub enum parallax_widgets::Error
 pub parallax_widgets::Error::NoRoot
 pub parallax_widgets::Error::NoTheme
+pub parallax_widgets::Error::ThemeFile(alloc::string::String)
 impl core::clone::Clone for parallax_widgets::Error
 pub fn parallax_widgets::Error::clone(&self) -> Self
 impl core::cmp::Eq for parallax_widgets::Error
@@ -16645,6 +16744,35 @@ impl core::fmt::Debug for parallax_widgets::list::ListStyle
 pub fn parallax_widgets::list::ListStyle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::list::ListStyle
 impl core::marker::StructuralPartialEq for parallax_widgets::list::ListStyle
+pub enum parallax_widgets::Loadable<T, E>
+pub parallax_widgets::Loadable::Failed(E)
+pub parallax_widgets::Loadable::Ready(T)
+pub parallax_widgets::Loadable::Waiting
+impl<T, E> core::default::Default for parallax_widgets::loadable::Loadable<T, E>
+pub fn parallax_widgets::loadable::Loadable<T, E>::default() -> Self
+impl<T: core::clone::Clone, E: core::clone::Clone> core::clone::Clone for parallax_widgets::loadable::Loadable<T, E>
+pub fn parallax_widgets::loadable::Loadable<T, E>::clone(&self) -> Self
+impl<T: core::cmp::Eq, E: core::cmp::Eq> core::cmp::Eq for parallax_widgets::loadable::Loadable<T, E>
+impl<T: core::cmp::PartialEq, E: core::cmp::PartialEq> core::cmp::PartialEq for parallax_widgets::loadable::Loadable<T, E>
+pub fn parallax_widgets::loadable::Loadable<T, E>::eq(&self, &Self) -> bool
+impl<T: core::cmp::PartialEq, E: core::cmp::PartialEq> core::marker::StructuralPartialEq for parallax_widgets::loadable::Loadable<T, E>
+impl<T: core::fmt::Debug, E: core::fmt::Debug> core::fmt::Debug for parallax_widgets::loadable::Loadable<T, E>
+pub fn parallax_widgets::loadable::Loadable<T, E>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T: core::marker::Copy, E: core::marker::Copy> core::marker::Copy for parallax_widgets::loadable::Loadable<T, E>
+#[non_exhaustive] pub enum parallax_widgets::LoadablePart
+pub parallax_widgets::LoadablePart::Failed
+pub parallax_widgets::LoadablePart::Message
+pub parallax_widgets::LoadablePart::Retry
+pub parallax_widgets::LoadablePart::Waiting
+impl core::clone::Clone for parallax_widgets::loadable::LoadablePart
+pub fn parallax_widgets::loadable::LoadablePart::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::loadable::LoadablePart
+impl core::cmp::PartialEq for parallax_widgets::loadable::LoadablePart
+pub fn parallax_widgets::loadable::LoadablePart::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::loadable::LoadablePart
+pub fn parallax_widgets::loadable::LoadablePart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::loadable::LoadablePart
+impl core::marker::StructuralPartialEq for parallax_widgets::loadable::LoadablePart
 pub enum parallax_widgets::Matcher
 pub parallax_widgets::Matcher::Custom(alloc::boxed::Box<(dyn core::ops::function::Fn(&jiff::civil::date::Date) -> bool + core::marker::Send + core::marker::Sync)>)
 pub parallax_widgets::Matcher::DayOfWeek(alloc::vec::Vec<u32>)
@@ -17753,6 +17881,21 @@ impl core::fmt::Debug for parallax_widgets::TogglePart
 pub fn parallax_widgets::TogglePart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::TogglePart
 impl core::marker::StructuralPartialEq for parallax_widgets::TogglePart
+pub enum parallax_widgets::TokenValue
+pub parallax_widgets::TokenValue::Color(gpui::color::Hsla)
+pub parallax_widgets::TokenValue::Length(gpui::geometry::Pixels)
+pub parallax_widgets::TokenValue::Number(f32)
+pub parallax_widgets::TokenValue::Time(core::time::Duration)
+impl parallax_widgets::TokenValue
+pub fn parallax_widgets::TokenValue::text(self) -> alloc::string::String
+impl core::clone::Clone for parallax_widgets::TokenValue
+pub fn parallax_widgets::TokenValue::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::TokenValue
+pub fn parallax_widgets::TokenValue::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::TokenValue
+pub fn parallax_widgets::TokenValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::TokenValue
+impl core::marker::StructuralPartialEq for parallax_widgets::TokenValue
 #[non_exhaustive] pub enum parallax_widgets::TooltipPart
 pub parallax_widgets::TooltipPart::Surface
 impl core::clone::Clone for parallax_widgets::tooltip::TooltipPart
@@ -19439,6 +19582,40 @@ impl core::fmt::Debug for parallax_widgets::theme_lists::ListTokens
 pub fn parallax_widgets::theme_lists::ListTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_lists::ListTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_lists::ListTokens
+#[non_exhaustive] pub struct parallax_widgets::LoadableMotion
+pub parallax_widgets::LoadableMotion::hide: parallax_motion::motion::driver::Transition
+pub parallax_widgets::LoadableMotion::show: parallax_motion::motion::driver::Transition
+impl parallax_widgets::loadable::LoadableMotion
+pub fn parallax_widgets::loadable::LoadableMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
+pub fn parallax_widgets::loadable::LoadableMotion::hide(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+pub fn parallax_widgets::loadable::LoadableMotion::show(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+impl core::clone::Clone for parallax_widgets::loadable::LoadableMotion
+pub fn parallax_widgets::loadable::LoadableMotion::clone(&self) -> Self
+pub struct parallax_widgets::LoadableView<T: 'static, E: 'static>
+impl<T: 'static, E: 'static> parallax_widgets::loadable::LoadableView<T, E>
+pub fn parallax_widgets::loadable::LoadableView<T, E>::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::loadable::LoadableView<T, E>::error_message<S: core::convert::Into<gpui_shared_string::SharedString>>(self, impl core::ops::function::Fn(&E) -> S + 'static) -> Self
+pub fn parallax_widgets::loadable::LoadableView<T, E>::motion(self, impl core::ops::function::Fn(parallax_widgets::loadable::LoadableMotion) -> parallax_widgets::loadable::LoadableMotion + 'static) -> Self
+pub fn parallax_widgets::loadable::LoadableView<T, E>::new<R: gpui::element::IntoElement>(impl core::convert::Into<gpui::window::ElementId>, &gpui::app::entity_map::Entity<parallax_widgets::loadable::Loader<T, E>>, impl core::ops::function::Fn(&T, &gpui::window::Window, &gpui::app::App) -> R + 'static) -> Self
+pub fn parallax_widgets::loadable::LoadableView<T, E>::part(self, parallax_widgets::loadable::LoadablePart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+pub fn parallax_widgets::loadable::LoadableView<T, E>::waiting<R: gpui::element::IntoElement>(self, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> R + 'static) -> Self
+impl<T: 'static, E: 'static> gpui::element::IntoElement for parallax_widgets::loadable::LoadableView<T, E>
+pub type parallax_widgets::loadable::LoadableView<T, E>::Element = gpui::view::ViewElement<parallax_widgets::loadable::LoadableView<T, E>>
+pub fn parallax_widgets::loadable::LoadableView<T, E>::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::loadable::LoadableView<T, E>::into_element(self) -> Self::Element
+impl<T: 'static, E: 'static> gpui::element::RenderOnce for parallax_widgets::loadable::LoadableView<T, E>
+pub fn parallax_widgets::loadable::LoadableView<T, E>::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl<T: 'static, E: 'static> gpui::styled::Styled for parallax_widgets::loadable::LoadableView<T, E>
+pub fn parallax_widgets::loadable::LoadableView<T, E>::style(&mut self) -> &mut gpui::style::StyleRefinement
+pub struct parallax_widgets::Loader<T, E>
+impl<T: 'static, E: 'static> parallax_widgets::loadable::Loader<T, E>
+pub fn parallax_widgets::loadable::Loader<T, E>::is_loading(&self) -> bool
+pub fn parallax_widgets::loadable::Loader<T, E>::load_with<F>(&mut self, impl core::ops::function::Fn(&mut gpui::app::App) -> F + 'static, &mut gpui::app::context::Context<'_, Self>) where F: core::future::future::Future<Output = core::result::Result<T, E>> + 'static
+pub fn parallax_widgets::loadable::Loader<T, E>::new<F>(impl core::ops::function::Fn(&mut gpui::app::App) -> F + 'static, &mut gpui::app::context::Context<'_, Self>) -> Self where F: core::future::future::Future<Output = core::result::Result<T, E>> + 'static
+pub fn parallax_widgets::loadable::Loader<T, E>::reload(&mut self, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::loadable::Loader<T, E>::set(&mut self, T, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::loadable::Loader<T, E>::state(&self) -> &parallax_widgets::loadable::Loadable<T, E>
+pub fn parallax_widgets::loadable::Loader<T, E>::value(&self) -> core::option::Option<&T>
 #[non_exhaustive] pub struct parallax_widgets::MaterialTokens
 pub parallax_widgets::MaterialTokens::bar: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::MaterialTokens::control: parallax_widgets::theme_tokens::Material
@@ -21114,6 +21291,8 @@ pub parallax_widgets::Theme::surfaces: parallax_widgets::surface::SurfaceTokens
 pub parallax_widgets::Theme::table: parallax_widgets::TableTokens
 pub parallax_widgets::Theme::text: parallax_widgets::TextTokens
 impl parallax_widgets::theme::Theme
+pub fn parallax_widgets::theme::Theme::apply_file(&mut self, &parallax_widgets::ThemeFile)
+impl parallax_widgets::theme::Theme
 pub fn parallax_widgets::theme::Theme::clear_for_window(gpui::window::WindowId, &mut gpui::app::App)
 pub fn parallax_widgets::theme::Theme::neutral(parallax_widgets::theme::Appearance, &parallax_platform::behaviour::Behaviour) -> Self
 pub fn parallax_widgets::theme::Theme::neutral_sized(parallax_widgets::theme::Appearance, &parallax_platform::behaviour::Behaviour, &parallax_widgets::sizing::Sizing) -> Self
@@ -21130,6 +21309,13 @@ pub fn parallax_widgets::theme::Theme::resolve(&mut self)
 impl core::clone::Clone for parallax_widgets::theme::Theme
 pub fn parallax_widgets::theme::Theme::clone(&self) -> Self
 impl gpui::global::Global for parallax_widgets::theme::Theme
+pub struct parallax_widgets::ThemeFile
+impl parallax_widgets::ThemeFile
+pub fn parallax_widgets::ThemeFile::parse(&str) -> core::result::Result<Self, parallax_widgets::Error>
+impl core::clone::Clone for parallax_widgets::ThemeFile
+pub fn parallax_widgets::ThemeFile::clone(&self) -> Self
+impl core::default::Default for parallax_widgets::ThemeFile
+pub fn parallax_widgets::ThemeFile::default() -> Self
 #[non_exhaustive] pub struct parallax_widgets::ThemeStyles
 pub parallax_widgets::ThemeStyles::app_bar: parallax_widgets::state_style::StyleSheet<parallax_widgets::app_bar::AppBarPart>
 pub parallax_widgets::ThemeStyles::avatar: parallax_widgets::state_style::StyleSheet<parallax_widgets::avatar::AvatarPart>
@@ -21151,6 +21337,7 @@ pub parallax_widgets::ThemeStyles::expander: parallax_widgets::state_style::Styl
 pub parallax_widgets::ThemeStyles::floating_toolbar: parallax_widgets::state_style::StyleSheet<parallax_widgets::floating_toolbar::FloatingToolbarPart>
 pub parallax_widgets::ThemeStyles::level_bar: parallax_widgets::state_style::StyleSheet<parallax_widgets::level_bar::LevelBarPart>
 pub parallax_widgets::ThemeStyles::list: parallax_widgets::VariantSheet<parallax_widgets::list::ListStyle, parallax_widgets::list::ListPart>
+pub parallax_widgets::ThemeStyles::loadable: parallax_widgets::state_style::StyleSheet<parallax_widgets::loadable::LoadablePart>
 pub parallax_widgets::ThemeStyles::menu: parallax_widgets::state_style::StyleSheet<parallax_widgets::menu::MenuPart>
 pub parallax_widgets::ThemeStyles::navigation_drawer: parallax_widgets::state_style::StyleSheet<parallax_widgets::navigation_drawer::NavigationDrawerPart>
 pub parallax_widgets::ThemeStyles::popover: parallax_widgets::state_style::StyleSheet<parallax_widgets::popover::PopoverPart>
@@ -21181,6 +21368,12 @@ impl core::default::Default for parallax_widgets::ThemeStyles
 pub fn parallax_widgets::ThemeStyles::default() -> Self
 impl core::fmt::Debug for parallax_widgets::ThemeStyles
 pub fn parallax_widgets::ThemeStyles::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct parallax_widgets::ThemeToken
+impl parallax_widgets::ThemeToken
+pub fn parallax_widgets::ThemeToken::code(&self) -> alloc::string::String
+pub fn parallax_widgets::ThemeToken::name(&self) -> alloc::string::String
+pub fn parallax_widgets::ThemeToken::read(&self, &mut parallax_widgets::theme::Theme) -> parallax_widgets::TokenValue
+pub fn parallax_widgets::ThemeToken::write(&self, &mut parallax_widgets::theme::Theme, parallax_widgets::TokenValue)
 pub struct parallax_widgets::TimeDial
 impl parallax_widgets::time_dial::TimeDial
 pub fn parallax_widgets::time_dial::TimeDial::accessibility_id(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
@@ -21549,6 +21742,7 @@ pub fn parallax_widgets::zoom_view::ZoomView::style(&mut self) -> &mut gpui::sty
 pub const parallax_widgets::DEFAULT_OFFSETS: [parallax_widgets::level_bar::LevelOffset; 3]
 pub const parallax_widgets::DIALOG_PRIORITY: usize
 pub const parallax_widgets::POPUP_PRIORITY: usize
+pub const parallax_widgets::THEME_TOKENS: &[parallax_widgets::ThemeToken]
 pub const parallax_widgets::TOAST_PRIORITY: usize
 pub const parallax_widgets::TOOLTIP_PRIORITY: usize
 pub trait parallax_widgets::A11yDisabledExt: core::marker::Sized

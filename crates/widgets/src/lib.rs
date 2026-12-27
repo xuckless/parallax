@@ -102,6 +102,7 @@ pub mod banner;
 pub mod bottom_app_bar;
 pub mod feedback;
 pub mod level_bar;
+pub mod loadable;
 pub mod progress;
 mod reveal;
 pub mod skeleton;
@@ -214,6 +215,7 @@ pub use level_bar::{
 pub use list::{
     Accessory, List, ListMotion, ListPart, ListRow, ListSection, ListStyle, Separators, SwipeAction,
 };
+pub use loadable::{Loadable, LoadableMotion, LoadablePart, LoadableView, Loader};
 pub use menu::{
     ContextMenu, DropdownMenu, MenuBuilder, MenuItem, MenuMotion, MenuOptions, MenuPart, MenuState,
     preview::{MenuPreviewTokens, PreviewOn},

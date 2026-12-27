@@ -70,6 +70,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax::load_web_fallback_font(cx)`: the font `parallax::app` gives a web app that has none, for one that calls `run`.
 - `parallax::android::jni_helpers::load_class`: a class of the app or its plugins by name, where `FindClass` only
   sees the system's.
+- `Loadable`, `Loader` and `LoadableView` in `parallax::widgets`: something the app loads. It is waiting, failed or ready; the
+  old value stays while it loads again, a newer load drops the older one, and `set` shows a change ahead of the answer.
+  The widget morphs between a spinner, a failure with a retry, and the content ([loadable.md](docs/loadable.md)).
 
 ### Changed
 

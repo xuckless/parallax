@@ -111,6 +111,8 @@ pub struct ThemeStyles {
     pub level_bar: StyleSheet<crate::LevelBarPart>,
     /// [`List`](crate::List), its sections and rows, by [`ListStyle`].
     pub list: VariantSheet<ListStyle, ListPart>,
+    /// [`LoadableView`](crate::LoadableView).
+    pub loadable: StyleSheet<crate::LoadablePart>,
     /// Menus: [`DropdownMenu`](crate::DropdownMenu) and [`ContextMenu`](crate::ContextMenu).
     pub menu: StyleSheet<MenuPart>,
     /// [`NavigationDrawer`](crate::NavigationDrawer).

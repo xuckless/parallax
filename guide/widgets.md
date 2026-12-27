@@ -47,6 +47,9 @@ cx.open_window(WindowOptions::default(), |window, cx| {
 | [Dates and time](widgets-dates.md) | `calendar::elastic`, `date_picker::elastic`, `time_field::elastic` |
 | [Colour picker](widgets-color.md) | `color_picker::elastic` |
 
+For what comes from a server or a disk, `Loader` loads it and `LoadableView` shows the wait, the failure with a retry, or
+your content ([loadable](../docs/loadable.md)).
+
 Also in the crate: `ElasticButtonGroup`, `ElasticSplitButton`, `ElasticSpinButton`, `ElasticSearchBar`,
 `ElasticBadge`, `ElasticSkeleton`, `ElasticLevelBar`, `time_dial::elastic`, `navigation_drawer::elastic`, and the
 containers `ElasticScroll`, `ElasticCarousel`, `ElasticExpander`, `ElasticRefresh`, `ElasticSwipe`
