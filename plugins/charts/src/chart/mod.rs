@@ -200,6 +200,7 @@ pub(crate) fn point_value_scale<Y>(
 where
     Y: PlotValue,
 {
+    let unpinned = domain.is_none();
     let mut domain: Vec<Y> = match domain {
         Some((min, max)) => vec![min, max],
         None => values.into_iter().chain(Some(Y::zero())).collect(),
@@ -209,6 +210,11 @@ where
     domain.retain(|v| v.to_f64().is_some_and(f64::is_finite));
     if domain.is_empty() {
         domain.push(Y::zero());
+    }
+    // A fitted domain of zeros alone has no height and would draw nothing: give
+    // it one, so the series lies on the baseline.
+    if unpinned && domain.len() > 1 && domain.iter().all(|v| v.is_zero()) {
+        domain.push(Y::one());
     }
     let (lo, hi) = domain
         .iter()
