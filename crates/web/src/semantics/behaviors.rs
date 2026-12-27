@@ -479,7 +479,8 @@ impl AccessibilityFocusManager {
     /// Stops managing the focus of the current element, if any.
     pub fn stop_managing(&mut self) {
         self.last_set_value = None;
-        if self.target.take().is_some() {
+        if let Some(target) = self.target.take() {
+            remove_attribute(&target.element, "tabindex");
             self.generation.set(self.generation.get().wrapping_add(1));
         }
     }
