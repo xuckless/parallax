@@ -1231,7 +1231,8 @@ fn bar_end<V>(
 where
     V: PlotValue,
 {
-    let tick = scale.tick(&value)?;
+    // A scale with no extent (every value zero) still puts its bars on the zero line.
+    let tick = scale.tick(&value).unwrap_or(zero);
     Some(extend_to_min_length(
         tick,
         zero,
