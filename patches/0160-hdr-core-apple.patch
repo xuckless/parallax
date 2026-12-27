@@ -674,8 +674,8 @@ index eec324d..3bd88c8 100644
 -        let image = renderer
 -            .render_scene_to_image(&scene, material_goldens::GOLDEN_SIZE)
 -            .expect("rendered");
--        keep(&format!("golden-{name}"), &image);
--        match material_goldens::check_golden(&goldens, name, &image) {
+-        keep(&format!("golden-{name}"), &material_goldens::rgba(&image));
+-        match material_goldens::check_golden(&goldens, name, &material_goldens::rgba(&image)) {
 -            Ok(diff) => println!("golden {name}: {diff:?}"),
 -            Err(failure) => failed.push(failure),
 +    for range in [gpui::DynamicRange::Standard, gpui::DynamicRange::High] {
@@ -685,8 +685,8 @@ index eec324d..3bd88c8 100644
 +            let image = renderer
 +                .render_scene_to_image(&scene, material_goldens::GOLDEN_SIZE)
 +                .expect("rendered");
-+            keep(&format!("golden-{name}-{range:?}"), &image);
-+            match material_goldens::check_golden(&goldens, name, &image) {
++            keep(&format!("golden-{name}-{range:?}"), &material_goldens::rgba(&image));
++            match material_goldens::check_golden(&goldens, name, &material_goldens::rgba(&image)) {
 +                Ok(diff) => println!("golden {name} ({range:?}): {diff:?}"),
 +                Err(failure) => failed.push(failure),
 +            }
@@ -974,7 +974,7 @@ index 0000000..2ac8733
 +            let image = renderer
 +                .render_scene_to_image(&scene, frame)
 +                .expect("rendered");
-+            image.get_pixel(SIZE as u32 / 2, SIZE as u32 / 2).0[0] as f32 / 255.
++            gpui::material_goldens::rgba(&image).get_pixel(SIZE as u32 / 2, SIZE as u32 / 2).0[0] as f32 / 255.
 +        }
 +        DynamicRange::High => renderer
 +            .render_scene_to_rgba_f32(&scene, frame)
@@ -1433,7 +1433,7 @@ index a1cb42e..de9e0ce 100644
 -            scene.finish();
 -            let image =
 -                renderer.render_scene_to_image(&scene, size(DevicePixels(64), DevicePixels(32)))?;
--            let actual = image.get_pixel(x, y).0;
+-            let actual = gpui::material_goldens::rgba(&image).get_pixel(x, y).0;
 -            assert!(
 -                actual.iter().zip(expected).all(|(a, e)| a.abs_diff(e) <= 3),
 -                "{name}: pixel ({x}, {y}) was {actual:?}, expected {expected:?}"
@@ -1469,7 +1469,7 @@ index a1cb42e..de9e0ce 100644
 +                scene.finish();
 +                let image = renderer
 +                    .render_scene_to_image(&scene, size(DevicePixels(64), DevicePixels(32)))?;
-+                let actual = image.get_pixel(x, y).0;
++                let actual = gpui::material_goldens::rgba(&image).get_pixel(x, y).0;
 +                assert!(
 +                    actual.iter().zip(expected).all(|(a, e)| a.abs_diff(e) <= 3),
 +                    "{name} ({range:?}): pixel ({x}, {y}) was {actual:?}, expected {expected:?}"

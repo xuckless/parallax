@@ -65,8 +65,8 @@ pyramid. The iOS simulator's numbers say nothing about phones; it reports the Lo
 On a Mac, from `build/parallax-gpui/`:
 
 ```sh
-cargo test -p parallax-gpui-apple --features test-support,objc2-core-video/CVBase --lib backdrop
-cargo test -p parallax-gpui-apple --features test-support,objc2-core-video/CVBase,objc2-metal/objc2-core-foundation \
+cargo test -p parallax-gpui-metal --features test-support,gpui/image,objc2-core-video/CVBase,objc2-core-foundation/CFNumber --lib
+cargo test -p parallax-gpui-metal --features test-support,gpui/image,objc2-core-video/CVBase,objc2-core-foundation/CFNumber,objc2-metal/objc2-core-foundation \
     --lib gpu_time -- --ignored --nocapture
 ```
 
@@ -76,5 +76,5 @@ The extra features fill gaps in the crate's own test build (upstream's tests nee
 binary with `xcrun simctl spawn`.
 
 ---
-*Last updated: 2026-12-14 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
