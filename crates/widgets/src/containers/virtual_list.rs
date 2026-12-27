@@ -189,6 +189,14 @@ impl RenderOnce for ElasticVirtualList {
             s.model.tuning = tuning;
             s.model.width = width;
             s.model.metrics = m.scroll;
+            // Rows gone from under the offset: stop at the new end, or no row is visible.
+            let lo = -m.scroll.range();
+            if lo > s.model.axis.lo {
+                s.model.axis.lo = lo;
+                if s.model.axis.pos.x < lo {
+                    s.model.axis.pos = SpringState { x: lo, v: 0. };
+                }
+            }
             s.model.scrollbar = scrollbars;
         });
         let model = state.read(cx).model.clone();
