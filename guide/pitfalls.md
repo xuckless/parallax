@@ -24,13 +24,10 @@ each. A line goes when its fix ships. What Parallax leaves open on purpose is in
   ```
 
   A debug build keeps its console, so you still see the log.
-- **Notifications show nothing**, though `show` returns `Ok`. An app run straight from its `.exe` (not installed from
-  an MSIX) has no app identity, and Windows drops its toasts. Call
-  `cx.set_app_identity("<your app id>", "<your app name>")` before the first one; 0.11 does it for you from
-  parallax.toml.
-- **The log fills with `RefCell already borrowed` while the print dialog is open.** The dialog runs inside the click
-  that opened it, and its repaints find the app busy. Printing works, page range included; 0.11 moves the dialog off
-  the click.
+- **Notifications show nothing**, though `show` returns `Ok`. Windows drops the toasts of an app without an identity. One run,
+  built or packaged by `cargo parallax` has it: `app.id` and `app.name` of parallax.toml, in `<bin>.app-identity` beside
+  the `.exe`. Copy that file along with the `.exe`. After a plain `cargo run`, or under `dx` in `cargo parallax dev`, call
+  `cx.set_app_identity("<your app id>", "<your app name>")` before the first one.
 - **An MSIX refuses to install.** Windows installs only signed packages, and an MSIX needs `[windows] publisher` in
   parallax.toml to match the certificate's subject. For a test install, sign with a self-signed certificate you trust
   on that machine only.

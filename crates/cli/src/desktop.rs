@@ -12,6 +12,16 @@ use crate::config::Config;
 use crate::error::CliError;
 use crate::template;
 
+/// `<bin>.app-identity` beside the Windows executable: `app.id`, then `app.name`, a line each. An app that is not
+/// installed from an MSIX has no identity of its own, and Windows shows no notification of an app without one; the
+/// facade reads the file at launch (crates/parallax/src/app_identity.rs). Answers its name.
+pub fn write_app_identity(config: &Config, binaries: &Path, bin: &str) -> Result<String, CliError> {
+    let name = format!("{bin}.app-identity");
+    let text = format!("{}\n{}\n", config.id, config.name);
+    template::write(&binaries.join(&name), text.as_bytes())?;
+    Ok(name)
+}
+
 /// `run linux|windows [--release] [-- <app args>]` is `cargo run`, the app's arguments after cargo run's own `--`;
 /// `build` is `cargo build`.
 pub fn command(
@@ -25,6 +35,11 @@ pub fn command(
     let found = App::find(app_dir)?;
     let binaries = found.metadata.target_directory.join(profile.row().dir);
     template::copy_assets(app_dir, config, &binaries.join("assets"))?;
+    // A package with no one bin (a library) makes nothing to name.
+    let bin = found.package.bin().ok();
+    if let Some(bin) = bin.as_ref().filter(|_| cfg!(windows)) {
+        write_app_identity(config, &binaries, bin)?;
+    }
     let mut cmd = Command::new(cargo::cargo());
     cmd.args([verb.name(), "--manifest-path"])
         .arg(app_dir.join("Cargo.toml"))
@@ -38,9 +53,8 @@ pub fn command(
         CARGO_FIX,
         "See cargo's output above".into(),
     )?;
-    // A package with no one bin (a library) makes nothing to name.
-    let binary = found.package.bin().ok().filter(|_| verb == Verb::Build);
-    Ok(binary
+    Ok(bin
+        .filter(|_| verb == Verb::Build)
         .map(|bin| binaries.join(format!("{bin}{}", std::env::consts::EXE_SUFFIX)))
         .into_iter()
         .collect())

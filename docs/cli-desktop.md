@@ -63,6 +63,11 @@ otherwise). Linux system packages: [examples-run.md](examples-run.md). App argum
 on macOS to the bundle's executable (`cargo parallax run windows -- --view webview2`). A new app's `main.rs` marks a Windows
 release build a GUI program (`windows_subsystem`), so an installed app opens no console window; a debug build keeps stderr.
 
+**On Windows** `run`, `build` and `package` also write `<bin>.app-identity` beside the executable: `app.id` and `app.name`, a line
+each. `parallax::run` reads it and calls `App::set_app_identity` ([app_identity.rs](../crates/parallax/src/app_identity.rs)),
+without which Windows shows none of the app's notifications. An app that calls it itself keeps its own; one installed from
+an MSIX has the package's. `cargo parallax dev` through `dx` does not write it: `dx` builds into a folder it empties.
+
 ## Checks
 
 - `cargo test -p cargo-parallax`: main.rs `command_table` (verbs, targets, host picks, `WrongHost`), `cargo::bin_table`,
@@ -78,5 +83,5 @@ release build a GUI program (`windows_subsystem`), so an installed app opens no 
   the Windows runner.
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

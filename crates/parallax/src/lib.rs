@@ -109,6 +109,8 @@ use std::{cell::RefCell, rc::Rc};
 use platform::behaviour::{TuningSource, current_behaviour};
 
 mod app;
+#[cfg(windows)]
+mod app_identity;
 mod app_opened;
 mod asset;
 pub mod native_island;
@@ -282,6 +284,8 @@ pub fn run(launch: impl FnOnce(&mut gpui::App) + 'static) -> Result<(), platform
             let fetch = gpui_web::FetchHttpClient::new(cx.foreground_executor().to_send());
             cx.set_http_client(std::sync::Arc::new(fetch));
         }
+        #[cfg(windows)]
+        app_identity::set_from_file(cx);
         apply_platform_behaviour(cx);
         start_inspect(cx);
         if let Links::BeforeLaunch(held) = links.replace(Links::Launched(cx.to_async())) {

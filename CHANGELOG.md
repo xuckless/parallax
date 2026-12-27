@@ -163,6 +163,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   from a report in Nohac/rasterra).
 - `parallax-motion`, `parallax-widgets`: the navigator's back swipe, `ZoomView`'s pan and a toast's swipe measure their
   release speed from when the pointer moved, not from when a slow frame let the events through.
+- Windows: an app that is not installed from an MSIX shows its notifications: `cargo parallax run`, `build` and `package` give it
+  the identity of parallax.toml. An app that calls `set_app_identity` keeps its own ([cli-desktop.md](docs/cli-desktop.md)).
 
 ## [0.10.1] - 2026-12-16
 
