@@ -76,6 +76,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 - Windows: a window's native menu bar opens again for Alt with its letter, when the app leaves that key alone, and for what
   asks by `SC_KEYMENU`, as a screen reader does (fork patch 0240).
+- `Heading` and `Text` headings tell screen readers their text; the node had no name.
 - Shadows with a spread keep the corner shape CSS gives them, and a held Enter or Space no longer clicks an element
   that got the focus meanwhile (both from GPUI).
 - Layout inspector: its marks (rulers, outline, padding, gaps, baselines, flags) paint over the page again; the panel's scroll
