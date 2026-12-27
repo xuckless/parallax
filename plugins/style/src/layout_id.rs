@@ -188,8 +188,8 @@ struct Morph {
 /// fractional positions (scale 1.25) they miss the layout's size by rounding error, and an exact compare never ends.
 const SIZE_TOLERANCE: f32 = 0.01;
 
-/// The layout origins of the morphs being prepainted, innermost last: mirrors GPUI's element-offset stack, and is empty
-/// outside prepaint. A nested morph measures in the space of the top one, whose offset already moves it.
+/// The layout origins of the morphs being prepainted, innermost last, each in the layout space its own descendants
+/// measure in; empty outside prepaint. A nested morph measures from the top one, whose offset already moves it.
 #[derive(Default)]
 struct MorphFrames(Vec<Point<Pixels>>);
 
@@ -421,7 +421,13 @@ impl Element for MorphElement {
                 Bounds::new(painted.origin + frame + offset, painted.size),
             );
         }
-        cx.default_global::<MorphFrames>().0.push(target.origin);
+        // In its slot the child stays in this element's layout space. Laid out alone, it starts a space of its own, at
+        // this element's origin: either way a nested morph measures the same distance from here.
+        let origin = match draw {
+            Draw::InPlace => frame + target.origin,
+            Draw::Resized { .. } => Point::default(),
+        };
+        cx.default_global::<MorphFrames>().0.push(origin);
         match draw {
             Draw::InPlace => window.with_element_offset(painted.origin - target.origin, |window| {
                 self.child.prepaint(window, cx);
