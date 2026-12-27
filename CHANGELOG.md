@@ -165,6 +165,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   release speed from when the pointer moved, not from when a slow frame let the events through.
 - Windows: an app that is not installed from an MSIX shows its notifications: `cargo parallax run`, `build` and `package` give it
   the identity of parallax.toml. An app that calls `set_app_identity` keeps its own ([cli-desktop.md](docs/cli-desktop.md)).
+- Windows: `print_pdf`'s dialog runs on a thread of its own, so the app goes on drawing behind it and logs no
+  `RefCell already borrowed`.
 
 ## [0.10.1] - 2026-12-16
 

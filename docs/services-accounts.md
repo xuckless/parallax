@@ -69,8 +69,8 @@ without its HTML rendering: render to a PDF first. Linux hands the file to the d
 ([linux.rs](../plugins/print/src/linux.rs): `PreparePrint`, then `Print`; no GTK). Windows shows the common print dialog
 (`PrintDlgExW`) and draws each page of the PDF as the bitmap `Windows.Data.Pdf` renders onto the printer
 ([windows.rs](../plugins/print/src/windows.rs)); it prints the dialog's pages (all, or the page ranges typed, up to 16 of them; there is no selection or current page in a
-PDF), once, and the dialog opens on the window's own thread. The path must be one the app may open. The web answers `NotAvailable`.
+PDF), once. The dialog and the printing run on a thread of their own, so the app goes on drawing behind it. The path must be one the app may open. The web answers `NotAvailable`.
 
 ---
-*Last updated: 2026-12-15 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
