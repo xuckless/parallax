@@ -17,6 +17,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `cargo parallax inspect logs`.
 - Theme files: `ThemeFile::parse` and `Theme::apply_file` lay a `theme.toml`'s tokens over a theme
   ([theme-file.md](docs/theme-file.md)).
+- The layout inspector's panel shows the last frames' times against the budget, the semantics tree over the app, and the
+  theme's tokens, editable live and copied as code or for `theme.toml`; animations can play at a quarter speed
+  ([dev-overlay.md](docs/dev-overlay.md)).
 - `parallax::asset_image("photos/hill.webp")`: a picture among the app's assets as an image source on every target, Android's
   APK included, and `parallax::asset_address` ([cli-assets.md](docs/cli-assets.md)).
 - `parallax::widgets::i18n::ReloadedStrings`: the `rust-i18n` backend that takes translations saved while the app runs
@@ -70,6 +73,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Fixed
 
+- The layout inspector no longer panics on the web, where the app's own fonts are the only ones.
 - Layout inspector: its marks (rulers, outline, padding, gaps, baselines, flags) paint over the page again; the panel's scroll
   clipped them to the panel. The top ruler ends at the panel.
 - `parallax-style`: a `layout_id` / `morph_layout` morph at fractional positions (scale 1.25) no longer stays stuck at an old size: the painted size is compared to the layout's within 0.01 px. A window resize jumps the morphs to their new layout instead of trailing it (Framer's `updateBlockedByResize`).

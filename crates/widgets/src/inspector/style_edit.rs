@@ -28,7 +28,7 @@ use crate::{
 };
 
 /// The key context around the editor's fields: Shift+arrows nudge by 10 there.
-const CONTEXT: &str = "InspectorStyle";
+pub(super) const CONTEXT: &str = "InspectorStyle";
 
 /// DevTools' nudges: arrows step 1 (the spin button's own keys), Shift+arrows 10 (its page, bound here).
 pub(super) fn bind_keys(cx: &mut App) {
@@ -53,7 +53,7 @@ pub(super) struct Resolve {
 
 /// How a number is spelled in code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Unit {
+pub(super) enum Unit {
     /// `px(16.)`.
     Px,
     /// `0.5`.
@@ -64,15 +64,15 @@ enum Unit {
 
 /// A number field's limits and steps (the spin button's).
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Steps {
-    min: f64,
-    max: f64,
-    step: f64,
-    page: f64,
-    digits: usize,
+pub(super) struct Steps {
+    pub(super) min: f64,
+    pub(super) max: f64,
+    pub(super) step: f64,
+    pub(super) page: f64,
+    pub(super) digits: usize,
 }
 
-const LENGTH: Steps = Steps {
+pub(super) const LENGTH: Steps = Steps {
     min: 0.,
     max: 10_000.,
     step: 1.,
@@ -90,7 +90,7 @@ const RATIO: Steps = Steps {
     page: 0.1,
     digits: 2,
 };
-const FACTOR: Steps = Steps {
+pub(super) const FACTOR: Steps = Steps {
     max: 100.,
     ..LENGTH
 };
@@ -530,7 +530,7 @@ impl Field {
 }
 
 /// `v` as code: `px(16.)`, `0.5` or `3`, shed of float noise.
-fn number(unit: Unit, v: f32) -> String {
+pub(super) fn number(unit: Unit, v: f32) -> String {
     let v = (v * 100.).round() / 100.;
     let plain = match v.fract() == 0. {
         true => format!("{v:.0}."),
@@ -544,7 +544,7 @@ fn number(unit: Unit, v: f32) -> String {
 }
 
 /// `c` as code: `rgb(0x1e1e2e)`, or `rgba(0x1e1e2e80)` when translucent.
-fn color(c: Hsla) -> String {
+pub(super) fn color(c: Hsla) -> String {
     match to_rgba8(c) {
         [r, g, b, 255] => format!("rgb(0x{r:02x}{g:02x}{b:02x})"),
         [r, g, b, a] => format!("rgba(0x{r:02x}{g:02x}{b:02x}{a:02x})"),

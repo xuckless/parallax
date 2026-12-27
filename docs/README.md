@@ -328,6 +328,7 @@ How the code works:
 | [cli-dev.md](cli-dev.md) | `cargo parallax dev <target>`: change the app while it runs; what is patched, sent or rebuilt per target, the files it follows, measured times |
 | [cli-inspect.md](cli-inspect.md) | `cargo parallax inspect`: see and drive a running debug build from a prompt, a script or an agent (MCP); selectors, how the app is found, what is not available, security |
 | [inspector.md](inspector.md) | The in-app layout inspector (debug builds): Ctrl/Cmd+Shift+I (Alt+Shift+I on the web), GPUI's inspector picking, padding / gap / baseline paint, tap target, contrast, overflow and pixel-grid flags, the shared blueprint painters |
+| [dev-overlay.md](dev-overlay.md) | The inspector's panel for `cargo parallax dev`: frame times as bars, the semantics tree over the app, the theme's tokens to edit and copy, animations at a quarter speed and what they leave alone |
 | [inspector-style-edit.md](inspector-style-edit.md) | The inspector's live style editor: spin buttons, colour pickers and choices over the pinned `Div`'s style through GPUI's `DivInspectorState` hook, Reset, Copy as code, limits |
 | [hot-reload.md](hot-reload.md) | Hot reload on desktop: the facade's `hot-reload` feature (upstream GPUI's subsecond hot patching), running under `dx serve --hot-patch`, what can and can't be patched |
 | [widgets-layout.md](widgets-layout.md) | Container-owned spacing: `VStack` / `HStack` / `Cluster` (Braid Stack / Inline, Flutter `Wrap`), `fill` and the Taffy min-size trap, `Section` gaps as data, `Spacer`, the one-device-pixel `Divider`, `Split` (gpui-kit `Resizable`), `.animated_layout` on stacks |
@@ -378,5 +379,5 @@ How the code works:
 | [motion-reduce.md](motion-reduce.md) | Reduce motion: `ReduceMotion` against the OS setting, the `MotionKind` → `Reduced` table (jump or faster) per kind of animation |
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

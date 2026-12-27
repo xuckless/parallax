@@ -16,9 +16,10 @@ The key is one `TOGGLE_KEY` constant; `parallax::widgets::inspector::toggle(wind
 button on a phone with no keyboard). Try it on any page of `cargo parallax run` in [examples/widgets](../examples/widgets).
 
 - **Hover**: the element under the pointer is picked; the app gets no pointer events. Scroll to pick a deeper
-  element under the same point. **Click** pins it and the app is live again; "Pick another" goes back to hover.
+  element under the same point. **Click** pins it and the app and the panel are live again; "Pick another" goes back to hover.
 - The side panel (GPUI reserves 30 rem on the right while it is open) lists the picked element's source line,
   bounds, content size, padding, gap, font size and line height, and its flags.
+- **Frames, semantics, theme tokens, quarter speed**: [dev-overlay.md](dev-overlay.md).
 - **Edit styles**: a pinned element's style, live, copied as code: [inspector-style-edit.md](inspector-style-edit.md).
 
 ## What is painted
@@ -79,5 +80,5 @@ Sources: Flutter `rendering/debug.dart`, `box.dart`, `debug_overflow_indicator.d
 `flutter_test/accessibility.dart` @ 3.50.1 ([ledger](../third_party/flutter/PORTED.md)); GPUI's `inspector.rs`.
 
 ---
-*Last updated: 2026-12-10 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

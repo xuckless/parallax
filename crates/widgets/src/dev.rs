@@ -3,10 +3,12 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{
-    App, Global, Image, ImageFormat, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderImage, StatefulInteractiveElement as _, Styled as _, div, px, rgb,
+    App, Bounds, Global, Image, ImageFormat, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, RenderImage, StatefulInteractiveElement as _, Styled as _, Window,
+    WindowId, div, px, rgb,
 };
 
 use crate::theme_file::{ThemeFile, ThemeToken, TokenValue};
@@ -137,6 +139,41 @@ pub fn set_problem(file: &str, problem: Option<String>, cx: &mut App) {
     };
     cx.refresh_windows();
 }
+
+/// A frame the overlay draws a bar for.
+#[derive(Clone, Copy, Debug)]
+pub struct FrameBar {
+    /// How long the app worked on it.
+    pub took: Duration,
+    /// How many refreshes of the display it came too late for.
+    pub missed: u64,
+}
+
+/// The last frames of a window, oldest first, and the time its display gives each; `None`: it does not tell.
+pub type FrameBars = (Vec<FrameBar>, Option<Duration>);
+
+/// A node of the semantics tree, as the overlay lists it.
+#[derive(Clone, Debug)]
+pub struct SemanticsRow {
+    /// How many nodes it is in.
+    pub depth: usize,
+    /// Its role, name and state.
+    pub text: String,
+    /// Its box in the window.
+    pub bounds: Option<Bounds<Pixels>>,
+}
+
+/// What the overlay shows and `cargo parallax inspect` reads too, by the same functions; parallax-inspect sets it where the
+/// app has its feature.
+#[derive(Clone, Copy)]
+pub struct Reads {
+    /// The last frames of a window, at most this many.
+    pub frames: fn(WindowId, usize, &App) -> FrameBars,
+    /// A window's semantics tree in reading order, or why there is none.
+    pub semantics: fn(&Window, &App) -> Result<Vec<SemanticsRow>, String>,
+}
+
+impl Global for Reads {}
 
 /// The notice along a window's bottom edge while a saved file does not parse (drawn by [`crate::Root`]).
 pub(crate) fn notice(cx: &App) -> Option<impl IntoElement + use<>> {

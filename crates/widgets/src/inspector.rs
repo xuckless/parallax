@@ -19,6 +19,8 @@
 //! Compiled only with `debug_assertions` or the `inspector` feature, as GPUI's own inspector is: a release build
 //! carries none of it.
 
+#[cfg(debug_assertions)]
+mod dev_panel;
 mod style_edit;
 
 use std::collections::HashMap;
@@ -26,16 +28,17 @@ use std::collections::HashMap;
 use gpui::{
     AnyElement, App, Axis, Bounds, Context, CursorStyle, DefiniteLength, Div, DivInspectorState,
     Edges, EdgesRefinement, FontWeight, Global, Hsla, InspectorElementId, InteractiveElement,
-    IntoElement, KeyBinding, ParentElement, Pixels, Refineable, Size, StatefulInteractiveElement,
-    Styled, Window, WindowId, actions, canvas, deferred, div, fill, point, px, rgb, rgba, size,
+    IntoElement, KeyBinding, ParentElement, Pixels, Refineable, SharedString, Size,
+    StatefulInteractiveElement, Styled, TextStyleRefinement, Window, WindowId, actions, canvas,
+    deferred, div, fill, point, prelude::FluentBuilder as _, px, rgb, rgba, size,
 };
 
-use crate::Theme;
 use crate::blueprint::{
     LABEL_LINE, RulerInk, hair, label, off_grid_edge, outline_outside, paint_ruler,
 };
 use crate::slider::elastic::ElasticBase;
 use crate::surface::contrast;
+use crate::{Root, Theme};
 
 actions!(
     inspector,
@@ -229,6 +232,8 @@ struct OpenWindow {
     records: Vec<StackRecord>,
     watch: Watch,
     edit: style_edit::Edit,
+    #[cfg(debug_assertions)]
+    dev: dev_panel::DevPanel,
 }
 
 impl OpenWindow {
@@ -237,6 +242,8 @@ impl OpenWindow {
             records: Vec::new(),
             watch: Watch::Quiet,
             edit: style_edit::Edit::Idle,
+            #[cfg(debug_assertions)]
+            dev: dev_panel::DevPanel::default(),
         }
     }
 }
@@ -546,6 +553,32 @@ fn findings(f: &Facts) -> Vec<Finding> {
     .collect()
 }
 
+/// The family of the window's text. GPUI draws the panel outside the root, whose family it does not inherit, and in a
+/// browser GPUI's own default is no font.
+fn family(window: &Window, cx: &App) -> Option<SharedString> {
+    Root::read(window, cx).ok()?.family().cloned()
+}
+
+/// What the inspector paints over the app, its labels in `family`. Deferred: the panel scrolls, so it clips what is painted
+/// inside it to itself. GPUI gives a deferred element's paint no text style, so it is set here.
+fn over_the_app(
+    family: Option<SharedString>,
+    paint: impl FnOnce(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let style = TextStyleRefinement {
+        font_family: family,
+        ..TextStyleRefinement::default()
+    };
+    let paint = move |window: &mut Window, cx: &mut App| {
+        window.with_text_style(Some(style), |window| paint(window, cx))
+    };
+    deferred(
+        canvas(|_, _, _| {}, move |_, _, window, cx| paint(window, cx))
+            .absolute()
+            .size_0(),
+    )
+}
+
 /// GPUI's side panel while the inspector is open: the mode, the picked element's rows (from [`picked`]) and the
 /// window-wide stack overlay.
 fn panel(
@@ -584,43 +617,40 @@ fn panel(
         records.len(),
         culprits.len()
     );
-    // Deferred, as the picked element's: the panel scrolls, so it clips what is painted inside it to itself.
-    let overlay = canvas(
-        |_, _, _| {},
-        move |_, _, window, cx| {
-            for r in &records {
-                for band in bands(r.bounds, r.padding) {
-                    window.paint_quad(fill(band, tokens.padding));
-                }
-                for pair in r.children.windows(2) {
-                    if let Some(gap) = gap_between(pair[0], pair[1]) {
-                        window.paint_quad(fill(gap, tokens.gap));
-                    }
+    let overlay = over_the_app(family(window, cx), move |window, cx| {
+        for r in &records {
+            for band in bands(r.bounds, r.padding) {
+                window.paint_quad(fill(band, tokens.padding));
+            }
+            for pair in r.children.windows(2) {
+                if let Some(gap) = gap_between(pair[0], pair[1]) {
+                    window.paint_quad(fill(gap, tokens.gap));
                 }
             }
-            for (child, by) in &culprits {
-                outline_outside(window, *child, tokens.flag);
-                let text = Finding::Overflow { by: *by }.text();
-                let text_px = f32::from(tokens.text_size);
-                label(
-                    window,
-                    cx,
-                    child.origin,
-                    &text,
-                    text_px,
-                    tokens.flag,
-                    Some(tokens.flag_ground),
-                );
-            }
-        },
-    )
-    .absolute()
-    .size_0();
+        }
+        for (child, by) in &culprits {
+            outline_outside(window, *child, tokens.flag);
+            let text = Finding::Overflow { by: *by }.text();
+            let text_px = f32::from(tokens.text_size);
+            label(
+                window,
+                cx,
+                child.origin,
+                &text,
+                text_px,
+                tokens.flag,
+                Some(tokens.flag_ground),
+            );
+        }
+    });
     let ink = blueprint_ink(cx);
     let (title, hint) = match &mode {
         InspectorMode::Off | InspectorMode::Hover => (
             "Layout inspector: hover",
-            format!("Click to pin, scroll to pick deeper, {TOGGLE_KEY} closes."),
+            // GPUI hands the pointer to nothing else meanwhile, this panel included.
+            format!(
+                "Click an element to pin it: then this panel takes clicks. Scroll to pick deeper, {TOGGLE_KEY} closes."
+            ),
         ),
         InspectorMode::Pinned(_) => ("Layout inspector: pinned", format!("{TOGGLE_KEY} closes.")),
     };
@@ -640,8 +670,19 @@ fn panel(
             }))
     });
     let rows = inspector.render_inspector_states(window, cx);
-    div()
+    #[cfg(debug_assertions)]
+    let (top, rows) = (
+        dev_panel::top(tokens, &ink, window, cx),
+        match dev_panel::content(tokens, &ink, window, cx) {
+            Some(content) => vec![content],
+            None => rows,
+        },
+    );
+    let panel = div()
         .id("inspector-panel")
+        .when_some(family(window, cx), |panel, family| {
+            panel.font_family(family)
+        })
         .size_full()
         .overflow_y_scroll()
         .flex()
@@ -651,7 +692,10 @@ fn panel(
         .bg(ink.ground)
         .text_color(ink.text)
         .text_size(tokens.text_size)
-        .child(deferred(overlay))
+        .child(overlay);
+    #[cfg(debug_assertions)]
+    let panel = panel.child(top);
+    panel
         .child(title)
         .child(div().text_color(ink.tick).child(hint))
         .children(pick)
@@ -677,6 +721,9 @@ fn picked(
     let padding = padding_px(&style.padding, bounds.size.width, rem);
     let gap = |len| length_px(len, bounds.size.width, rem);
     let mut text = window.text_style();
+    if let Some(family) = family(window, cx) {
+        text.font_family = family;
+    }
     text.refine(&style.text);
     let font = text.font_size.to_pixels(rem);
     let line = text.line_height_in_pixels(rem);
@@ -746,71 +793,66 @@ fn picked(
     };
     let ink = blueprint_ink(cx);
     let editor = style_edit::editor(&id, state, resolve, tokens, &ink, window, cx);
-    let overlay = canvas(
-        |_, _, _| {},
-        move |_, _, window, cx| {
-            let flagged = !flags.is_empty();
-            for band in bands(bounds, padding) {
-                window.paint_quad(fill(band, tokens.padding));
+    let overlay = over_the_app(family(window, cx), move |window, cx| {
+        let flagged = !flags.is_empty();
+        for band in bands(bounds, padding) {
+            window.paint_quad(fill(band, tokens.padding));
+        }
+        if let Some(first) = baselines {
+            let top = bounds.top() + padding.top;
+            let bottom = bounds.bottom() - padding.bottom;
+            let width = bounds.size.width - padding.left - padding.right;
+            let one = px(1. / window.scale_factor());
+            let mut y = top + first;
+            while y < bottom && line > px(0.) {
+                let at = point(bounds.left() + padding.left, y);
+                hair(window, Bounds::new(at, size(width, one)), tokens.baseline);
+                y += line;
             }
-            if let Some(first) = baselines {
-                let top = bounds.top() + padding.top;
-                let bottom = bounds.bottom() - padding.bottom;
-                let width = bounds.size.width - padding.left - padding.right;
-                let one = px(1. / window.scale_factor());
-                let mut y = top + first;
-                while y < bottom && line > px(0.) {
-                    let at = point(bounds.left() + padding.left, y);
-                    hair(window, Bounds::new(at, size(width, one)), tokens.baseline);
-                    y += line;
-                }
-            }
-            let color = if flagged { tokens.flag } else { tokens.bounds };
-            outline_outside(window, bounds, color);
-            // Stacked under the element, one label line apart.
-            let text_px = f32::from(tokens.text_size);
-            for (i, finding) in flags.iter().enumerate() {
-                let at = point(
-                    bounds.left(),
-                    bounds.bottom() + px(text_px * LABEL_LINE * i as f32),
-                );
-                label(
-                    window,
-                    cx,
-                    at,
-                    &finding.text(),
-                    text_px,
-                    tokens.flag,
-                    Some(tokens.flag_ground),
-                );
-            }
-            // Rulers along the window's top and left, numbered from the element's origin.
-            let ink = blueprint_ink(cx);
-            // Up to the panel, whose title the top ruler would cover.
-            let mut view = window.viewport_size();
-            view.width -= window.rem_size() * PANEL_REMS;
-            let cursor = Some(window.mouse_position());
-            let top = Bounds::new(point(px(0.), px(0.)), size(view.width, tokens.ruler));
-            let left = Bounds::new(point(px(0.), tokens.ruler), size(tokens.ruler, view.height));
-            paint_ruler(
+        }
+        let color = if flagged { tokens.flag } else { tokens.bounds };
+        outline_outside(window, bounds, color);
+        // Stacked under the element, one label line apart.
+        let text_px = f32::from(tokens.text_size);
+        for (i, finding) in flags.iter().enumerate() {
+            let at = point(
+                bounds.left(),
+                bounds.bottom() + px(text_px * LABEL_LINE * i as f32),
+            );
+            label(
                 window,
                 cx,
-                top,
-                Axis::Horizontal,
-                bounds.left(),
-                cursor,
-                &ink,
+                at,
+                &finding.text(),
+                text_px,
+                tokens.flag,
+                Some(tokens.flag_ground),
             );
-            paint_ruler(window, cx, left, Axis::Vertical, bounds.top(), cursor, &ink);
-        },
-    )
-    .absolute()
-    .size_0();
+        }
+        // Rulers along the window's top and left, numbered from the element's origin.
+        let ink = blueprint_ink(cx);
+        // Up to the panel, whose title the top ruler would cover.
+        let mut view = window.viewport_size();
+        view.width -= window.rem_size() * PANEL_REMS;
+        let cursor = Some(window.mouse_position());
+        let top = Bounds::new(point(px(0.), px(0.)), size(view.width, tokens.ruler));
+        let left = Bounds::new(point(px(0.), tokens.ruler), size(tokens.ruler, view.height));
+        paint_ruler(
+            window,
+            cx,
+            top,
+            Axis::Horizontal,
+            bounds.left(),
+            cursor,
+            &ink,
+        );
+        paint_ruler(window, cx, left, Axis::Vertical, bounds.top(), cursor, &ink);
+    });
     div()
         .flex()
         .flex_col()
         .gap(tokens.space / 4.)
-        .child(deferred(overlay))
+        .child(overlay)
         .children(rows.into_iter().map(|row| div().child(row)))
         .children(flag_rows.into_iter().map(|row| {
             div()
