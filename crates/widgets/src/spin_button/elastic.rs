@@ -237,14 +237,16 @@ impl SpinModel {
 
     /// The value in steps from the least.
     pub fn index(&self) -> f32 {
-        ((self.value - self.min) / self.step) as f32
+        // Wider than the value: `max - min` can pass `i32`, as can a step off either end.
+        ((i64::from(self.value) - i64::from(self.min)) / i64::from(self.step)) as f32
     }
 
     /// 1 when stepper `i` can do nothing (at its limit), else 0.
     fn limit_of(&self, i: usize) -> f32 {
+        let (value, step) = (i64::from(self.value), i64::from(self.step));
         let at_limit = match i {
-            MINUS_AT => self.value - self.step < self.min,
-            _ => self.value + self.step > self.max,
+            MINUS_AT => value - step < i64::from(self.min),
+            _ => value + step > i64::from(self.max),
         };
         f32::from(u8::from(at_limit))
     }
@@ -261,7 +263,8 @@ impl SpinModel {
 
     /// Moves the value by `steps` steps, clamped.
     fn bump(&mut self, steps: i32) {
-        self.value = (self.value + steps * self.step).clamp(self.min, self.max);
+        let next = i64::from(self.value) + i64::from(steps) * i64::from(self.step);
+        self.value = next.clamp(self.min.into(), self.max.into()) as i32;
     }
 }
 
@@ -381,7 +384,10 @@ impl Motion for SpinModel {
 pub fn roll_rows(model: &SpinModel) -> [(i32, f32); 2] {
     let at = model.shown.x;
     let base = at.floor();
-    let value = |i: f32| model.min + i as i32 * model.step;
+    let value = |i: f32| {
+        let value = i64::from(model.min) + i as i64 * i64::from(model.step);
+        value.clamp(i32::MIN.into(), i32::MAX.into()) as i32
+    };
     [(value(base), base - at), (value(base + 1.), base + 1. - at)]
 }
 
