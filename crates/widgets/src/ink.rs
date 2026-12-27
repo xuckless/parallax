@@ -382,7 +382,7 @@ fn paint(
         let Some(spec) = spec else {
             return;
         };
-        let now = cx.background_executor().now();
+        let now = parallax_motion::animation_now(cx);
         let mut moving = false;
         ripples.update(cx, |r, _| {
             r.presses.retain(|press| {

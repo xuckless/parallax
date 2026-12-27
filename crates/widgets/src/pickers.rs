@@ -431,8 +431,8 @@ impl<S: Subject> EventEmitter<Changed> for PickerState<S> {}
 impl<S: Subject> PickerState<S> {
     /// Over `model` on the live clock.
     pub fn new(mut model: S, cx: &mut Context<Self>) -> Self {
-        let clock = Clock::Live(web_time::Instant::now());
-        model.set_time(clock.now());
+        let clock = Clock::live(cx);
+        model.set_time(clock.now(cx));
         Self {
             model,
             clock,
@@ -447,7 +447,7 @@ impl<S: Subject> PickerState<S> {
     /// Applies `input` now: records it, advances the model, emits a change.
     pub fn input(&mut self, input: S::Input, cx: &mut Context<Self>) {
         let timed = Timed {
-            t: self.clock.now(),
+            t: self.clock.now(cx),
             input,
         };
         if let Some(journal) = &mut self.journal {
@@ -546,8 +546,8 @@ impl<S: Subject> RenderOnce for Picker<S> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (metrics, tuning) = resolved::<S>(cx, self.metrics, self.tuning);
         let state = self.state.clone();
-        state.update(cx, |s, _| {
-            let now = s.clock.now();
+        state.update(cx, |s, cx| {
+            let now = s.clock.now(cx);
             s.model.advance_to(now);
             s.model.set_tuning(tuning);
             s.model.fit(&metrics);

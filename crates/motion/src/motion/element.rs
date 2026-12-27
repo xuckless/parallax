@@ -21,7 +21,7 @@ impl<T: MotionValue> Motion<T> {
     /// rendering the view that shows the value.
     pub fn sample(&mut self, window: &mut Window, cx: &App) -> T {
         if self.tick(
-            cx.background_executor().now(),
+            crate::animation_now(cx),
             crate::AppReduceMotion::resolve(cx),
         ) {
             window.request_animation_frame();
@@ -38,7 +38,7 @@ impl AnimationController {
     /// rendering a view that shows the value.
     pub fn sample(&mut self, window: &mut Window, cx: &mut Context<Self>) -> f64 {
         if self.tick(
-            cx.background_executor().now(),
+            crate::animation_now(cx),
             crate::AppReduceMotion::resolve(cx),
         ) {
             window.request_animation_frame();

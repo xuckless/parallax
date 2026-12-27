@@ -313,7 +313,7 @@ impl Refresher {
     fn spin(&mut self, reduce: bool, window: &mut Window, cx: &App) -> f32 {
         match (self.state.is_refreshing(), reduce) {
             (true, false) => {
-                let now = cx.background_executor().now();
+                let now = parallax_motion::animation_now(cx);
                 let since = *self.spin_since.get_or_insert(now);
                 window.request_animation_frame();
                 (now - since).as_secs_f32() * TAU

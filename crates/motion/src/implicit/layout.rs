@@ -163,7 +163,7 @@ impl Element for LayoutAnimated {
         let layout = Bounds::new(bounds.origin - offset, bounds.size);
         let previous = window.record_bounds(self.id.clone(), bounds);
         let (now, reduce) = (
-            cx.background_executor().now(),
+            crate::animation_now(cx),
             crate::AppReduceMotion::resolve(cx),
         );
         let (painted, opacity) =

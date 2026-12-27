@@ -241,7 +241,7 @@ where
     };
     let state = track(id, window, cx);
     let probe = state.clone();
-    let now = cx.background_executor().now();
+    let now = parallax_motion::animation_now(cx);
     let material = state.update(cx, |glow, _| glow.light(material, now, window));
     listen(element.relative().backdrop(material), &state).child(
         canvas(

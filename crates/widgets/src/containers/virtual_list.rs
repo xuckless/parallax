@@ -183,8 +183,8 @@ impl RenderOnce for ElasticVirtualList {
             .unwrap_or(cx.theme().parts.containers.scroll.tuning);
         let state = self.state.clone();
         let (width, m, scrollbars) = (self.width, self.metrics, self.scrollbars);
-        state.update(cx, |s, _| {
-            let now = s.clock.now();
+        state.update(cx, |s, cx| {
+            let now = s.clock.now(cx);
             s.model.advance_to(now);
             s.model.tuning = tuning;
             s.model.width = width;

@@ -5,8 +5,8 @@
 // Only `Ticker`'s clock: a started ticker takes the time stamp of its first frame as its start, and reports each
 // frame's time since then (`_tick`: `_startTime ??= timeStamp; onTick(timeStamp - _startTime)`). Dropped: frame
 // scheduling (GPUI's `Window::request_animation_frame`, see element.rs), `TickerFuture`, muting, `absorbTicker`,
-// `TickerProvider`, `timeDilation` (a debug global in Flutter; Parallax has none, and tests drive GPUI's fake clock
-// with `advance_clock`, which is the injectable time source).
+// `TickerProvider`, `timeDilation` (a debug global in Flutter; here it is the app's animation clock, clock.rs, and tests
+// drive GPUI's fake clock with `advance_clock`, which is the injectable time source).
 
 use std::time::Duration;
 

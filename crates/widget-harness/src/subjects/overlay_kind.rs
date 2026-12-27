@@ -271,7 +271,7 @@ impl Subject for OverlaySubject {
         let kind = self.kind;
         if matches!(kind, OverlayKind::Popover | OverlayKind::Menu) {
             self.state.update(cx, |s, cx| {
-                let now = s.clock.now();
+                let now = s.clock.now(cx);
                 let mut model = OverlayModel::new(kind, false, now);
                 model.apply(Timed {
                     t: now,

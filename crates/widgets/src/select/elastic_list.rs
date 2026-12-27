@@ -45,7 +45,7 @@ impl EventEmitter<SelectEvent> for ElasticListState {}
 impl ElasticListState {
     /// A list of `items` with `selected` chosen, on the live clock.
     pub fn new(items: Vec<SelectItem>, selected: Option<usize>, cx: &mut Context<Self>) -> Self {
-        let clock = Clock::Live(web_time::Instant::now());
+        let clock = Clock::live(cx);
         let target = ListTarget {
             open: true,
             active: selected,
@@ -53,7 +53,7 @@ impl ElasticListState {
             shown: Shown::from_fn(items.len(), |_| true),
         };
         Self {
-            model: ListModel::new(ListMetrics::DESIGN, target, clock.now()),
+            model: ListModel::new(ListMetrics::DESIGN, target, clock.now(cx)),
             items,
             selected,
             active: selected,
@@ -74,9 +74,9 @@ impl ElasticListState {
     }
 
     /// Sends the model's input now, recording it.
-    pub fn show(&mut self, input: ListIn) {
+    pub fn show(&mut self, input: ListIn, cx: &App) {
         let timed = Timed {
-            t: self.clock.now(),
+            t: self.clock.now(cx),
             input,
         };
         if let Some(journal) = &mut self.journal {
@@ -106,7 +106,7 @@ impl ElasticListState {
             cx.emit(SelectEvent::Change(Some(ix)));
         }
         let target = self.target();
-        self.show(ListIn::Show(target));
+        self.show(ListIn::Show(target), cx);
         cx.notify();
     }
 }
@@ -195,8 +195,8 @@ impl RenderOnce for ElasticSelectList {
                 s.items.len(),
             )
         };
-        state.update(cx, |s, _| {
-            let now = s.clock.now();
+        state.update(cx, |s, cx| {
+            let now = s.clock.now(cx);
             s.model.advance_to(now);
             s.model.metrics = metrics;
             s.model.tuning = tuning;
@@ -307,7 +307,7 @@ impl RenderOnce for ElasticSelectList {
                                         ScrollDelta::Lines(d) => -d.y * 20.,
                                     };
                                     state.update(cx, |s, cx| {
-                                        s.show(ListIn::Wheel(dy));
+                                        s.show(ListIn::Wheel(dy), cx);
                                         cx.notify();
                                     });
                                 }

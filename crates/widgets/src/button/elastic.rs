@@ -1072,9 +1072,9 @@ impl EventEmitter<ButtonClicked> for ElasticButtonState {}
 impl ElasticButtonState {
     /// Idle, showing `icon` when the button has one (the arrow otherwise), on the live clock.
     pub fn new(icon: Icon, cx: &mut Context<Self>) -> Self {
-        let clock = Clock::Live(web_time::Instant::now());
+        let clock = Clock::live(cx);
         Self {
-            model: ButtonModel::new(icon, clock.now()),
+            model: ButtonModel::new(icon, clock.now(cx)),
             clock,
             journal: None,
             disabled: false,
@@ -1102,7 +1102,7 @@ impl ElasticButtonState {
             return;
         }
         let timed = Timed {
-            t: self.clock.now(),
+            t: self.clock.now(cx),
             input,
         };
         if let Some(journal) = &mut self.journal {
@@ -1325,8 +1325,8 @@ impl RenderOnce for ElasticButton {
             .unwrap_or_else(|| tokens.metrics.sized(self.size, &theme.size, &theme.text));
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
-        state.update(cx, |s, _| {
-            let now = s.clock.now();
+        state.update(cx, |s, cx| {
+            let now = s.clock.now(cx);
             s.model.advance_to(now);
             s.model.tuning = tuning;
         });

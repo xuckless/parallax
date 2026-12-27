@@ -1029,9 +1029,9 @@ impl EventEmitter<SwitchChanged> for ElasticSwitchState {}
 impl ElasticSwitchState {
     /// At `on`, on the live clock.
     pub fn new(on: bool, cx: &mut Context<Self>) -> Self {
-        let clock = Clock::Live(web_time::Instant::now());
+        let clock = Clock::live(cx);
         Self {
-            model: SwitchModel::new(on, clock.now()),
+            model: SwitchModel::new(on, clock.now(cx)),
             clock,
             journal: None,
             disabled: false,
@@ -1056,7 +1056,7 @@ impl ElasticSwitchState {
             },
         };
         let timed = Timed {
-            t: self.clock.now(),
+            t: self.clock.now(cx),
             input,
         };
         if let Some(journal) = &mut self.journal {
@@ -1172,8 +1172,8 @@ impl RenderOnce for ElasticSwitch {
         let metrics = self.metrics.unwrap_or(tokens.metrics);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
-        state.update(cx, |s, _| {
-            let now = s.clock.now();
+        state.update(cx, |s, cx| {
+            let now = s.clock.now(cx);
             s.model.advance_to(now);
             s.model.tuning = tuning;
         });

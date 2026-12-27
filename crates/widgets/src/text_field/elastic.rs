@@ -972,11 +972,11 @@ pub struct ElasticFieldState {
 
 impl ElasticFieldState {
     /// A field over `field`, on the live clock. Give the editor its placeholder (and accessible name) when you make it.
-    pub fn new(field: Entity<TextField>, _cx: &mut Context<Self>) -> Self {
-        let clock = Clock::Live(web_time::Instant::now());
+    pub fn new(field: Entity<TextField>, cx: &mut Context<Self>) -> Self {
+        let clock = Clock::live(cx);
         Self {
             field,
-            model: FieldModel::new(FieldTarget::default(), clock.now()),
+            model: FieldModel::new(FieldTarget::default(), clock.now(cx)),
             clock,
             journal: None,
             disabled: false,
@@ -1003,10 +1003,10 @@ impl ElasticFieldState {
     }
 
     /// Moves the model to show `target` at the clock's now.
-    pub fn show(&mut self, target: FieldTarget) {
+    pub fn show(&mut self, target: FieldTarget, cx: &App) {
         if self.model.target != target {
             let timed = Timed {
-                t: self.clock.now(),
+                t: self.clock.now(cx),
                 input: FieldInput::Show(target),
             };
             if let Some(journal) = &mut self.journal {
@@ -1233,16 +1233,19 @@ impl RenderOnce for ElasticField {
         };
         let focused = focus.is_focused(window) && !disabled;
         let filled = !field.read(cx).text().is_empty();
-        state.update(cx, |s, _| {
-            let now = s.clock.now();
+        state.update(cx, |s, cx| {
+            let now = s.clock.now(cx);
             s.model.advance_to(now);
             s.model.tuning = tuning;
-            s.show(FieldTarget {
-                focused,
-                filled,
-                error: invalid,
-                value_id: 0,
-            });
+            s.show(
+                FieldTarget {
+                    focused,
+                    filled,
+                    error: invalid,
+                    value_id: 0,
+                },
+                cx,
+            );
         });
         // The editor's box, on whole pixels; it fades in as the label leaves its place (empty field).
         let scale = window.scale_factor();

@@ -154,7 +154,7 @@ fn overlay(size: f32, line: Hsla) -> Div {
 impl Render for IconsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl parallax::gpui::IntoElement {
         if let Clock::Live(_) = self.clock {
-                let now = self.clock.now();
+                let now = self.clock.now(cx);
                 self.model.advance_to(now);
         }
         if self.model.moving() && matches!(self.clock, Clock::Live(_)) {
@@ -222,7 +222,7 @@ impl Render for IconsPage {
             row = row.child(
                 chip(format!("{} / {}", p.a, p.b), i == self.model.pair, cx).id(("pair", i)).on_click(cx.listener(
                     move |page, _, _, cx| {
-                        let t = page.clock.now();
+                        let t = page.clock.now(cx);
                         page.model.apply(Timed { t, input: IconsInput::Play(i) });
                         cx.notify();
                     },
@@ -234,7 +234,7 @@ impl Render for IconsPage {
         for stop in 0..=20u32 {
             let v = stop as f32 / 20.;
             let set = move |page: &mut IconsPage, cx: &mut Context<IconsPage>| {
-                let at = page.clock.now();
+                let at = page.clock.now(cx);
                 let pair = page.model.pair;
                 page.model.apply(Timed { t: at, input: IconsInput::Scrub(pair, v) });
                 cx.notify();
@@ -341,7 +341,7 @@ pub fn new(_window: &mut Window, cx: &mut App) -> Box<dyn DynSubject> {
             cx.observe(&search, |_, _, cx| cx.notify()).detach();
             IconsPage {
                 model: IconsModel { time: 0., pair: 0, from: 0., to: 0., since: 0. },
-                clock: Clock::Live(web_time::Instant::now()),
+                clock: Clock::live(cx),
                 size: SIZE_LARGE,
                 stroke: icons::STROKE_AT_GRID,
                 color: 0,

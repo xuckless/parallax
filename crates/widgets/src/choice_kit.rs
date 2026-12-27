@@ -178,9 +178,9 @@ impl<M: Motion> EventEmitter<Changed<M::Value>> for ChoiceState<M> {}
 impl<M: Motion> ChoiceState<M> {
     /// On the live clock; `make` builds the model at the clock's time.
     pub fn new(make: impl FnOnce(f64) -> M, cx: &mut Context<Self>) -> Self {
-        let clock = Clock::Live(web_time::Instant::now());
+        let clock = Clock::live(cx);
         Self {
-            model: make(clock.now()),
+            model: make(clock.now(cx)),
             clock,
             journal: None,
             disabled: false,
@@ -204,7 +204,7 @@ impl<M: Motion> ChoiceState<M> {
             }
         };
         let timed = Timed {
-            t: self.clock.now(),
+            t: self.clock.now(cx),
             input,
         };
         if let Some(journal) = &mut self.journal {
@@ -231,7 +231,7 @@ impl<M: Motion> ChoiceState<M> {
     /// (a held stepper repeating) is emitted here.
     pub fn prepare(&mut self, tuning: M::Tuning, cx: &mut Context<Self>) {
         let was = self.model.value();
-        self.model.advance_to(self.clock.now());
+        self.model.advance_to(self.clock.now(cx));
         self.model.set_tuning(tuning);
         if self.model.value() != was {
             cx.emit(Changed(self.model.value()));

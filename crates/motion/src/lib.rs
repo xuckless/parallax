@@ -7,6 +7,10 @@
 /// curves.dart + tween.dart: Curve, every Flutter curve, Lerp for GPUI types, Tween.
 pub mod curves;
 pub use curves::{Animatable, Curve, Curves, Lerp, Tween};
+mod clock; // the clock every animation reads, which a debug build can slow down
+#[cfg(debug_assertions)]
+pub use clock::{MotionSpeed, motion_speed, set_motion_speed};
+pub use clock::{animation_now, animation_time};
 pub mod chain; // flutter_animate chains as data + Reanimated entering/exiting presets, Presence
 pub use chain::{
     Animate, AnimateExt, AnimateList, AnimateListExt, AnimationBuilder, BaseAnimationBuilder,

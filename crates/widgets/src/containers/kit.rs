@@ -361,8 +361,8 @@ pub struct ContainerState<M: Motion> {
 impl<M: Motion> ContainerState<M> {
     /// Around `model`, on the live clock.
     pub fn new(mut model: M, cx: &mut Context<Self>) -> Self {
-        let clock = Clock::Live(web_time::Instant::now());
-        model.set_time(clock.now());
+        let clock = Clock::live(cx);
+        model.set_time(clock.now(cx));
         Self {
             model,
             clock,
@@ -379,7 +379,7 @@ impl<M: Motion> ContainerState<M> {
             return;
         }
         let timed = Timed {
-            t: self.clock.now(),
+            t: self.clock.now(cx),
             input,
         };
         if let Some(journal) = &mut self.journal {
@@ -405,8 +405,8 @@ pub fn canvas_surface<M: Motion>(
     gpui::canvas(
         move |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
         move |bounds, hitbox, window, cx| {
-            state.update(cx, |s, _| {
-                let now = s.clock.now();
+            state.update(cx, |s, cx| {
+                let now = s.clock.now(cx);
                 s.model.advance_to(now);
             });
             let model = state.read(cx).model.clone();

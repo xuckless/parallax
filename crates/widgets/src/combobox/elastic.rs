@@ -58,12 +58,12 @@ pub struct ElasticComboboxState {
 impl ElasticComboboxState {
     /// Over `combo`, on the live clock.
     pub fn new(combo: gpui::Entity<ComboboxState>, cx: &mut Context<Self>) -> Self {
-        let clock = Clock::Live(web_time::Instant::now());
+        let clock = Clock::live(cx);
         let text_field = combo.read(cx).field.clone();
         let field = cx.new(|cx| ElasticFieldState::new(text_field, cx));
         let target = Self::target(combo.read(cx));
         Self {
-            list: ListModel::new(ListMetrics::DESIGN, target, clock.now()),
+            list: ListModel::new(ListMetrics::DESIGN, target, clock.now(cx)),
             combo,
             field,
             clock,
@@ -209,7 +209,7 @@ fn host(state: &gpui::Entity<ElasticComboboxState>, parts: Option<PartsHook>) ->
         }),
         wheel: Rc::new(move |dy, cx| {
             wheel.update(cx, |s, cx| {
-                let t = s.clock.now();
+                let t = s.clock.now(cx);
                 s.list.apply(Timed {
                     t,
                     input: ListIn::Wheel(dy),
@@ -307,8 +307,8 @@ impl RenderOnce for ElasticCombobox {
         let in_sheet = combo.read(cx).surface().in_sheet();
         let target = ElasticComboboxState::target(combo.read(cx));
         let rows = ElasticComboboxState::rows(combo.read(cx));
-        state.update(cx, |s, _| {
-            let now = s.clock.now();
+        state.update(cx, |s, cx| {
+            let now = s.clock.now(cx);
             s.list.advance_to(now);
             s.list.metrics = metrics;
             s.list.tuning = tuning;

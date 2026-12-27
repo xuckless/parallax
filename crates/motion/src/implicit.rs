@@ -120,7 +120,7 @@ impl<T: MotionValue> Implicit<T> {
         let value = self.update(
             target,
             transition,
-            cx.background_executor().now(),
+            crate::animation_now(cx),
             crate::AppReduceMotion::resolve(cx),
         );
         if self.phase == Phase::Animating {

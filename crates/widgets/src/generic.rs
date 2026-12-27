@@ -187,7 +187,7 @@ fn show_choice<M: Motion>(
     input: M::Input,
     cx: &mut Context<ChoiceState<M>>,
 ) {
-    let t = s.clock.now();
+    let t = s.clock.now(cx);
     s.model.apply(Timed { t, input });
     cx.notify();
 }
@@ -205,7 +205,7 @@ impl Controlled for ElasticSwitchState {
         matches!(self.model.hold, crate::switch::elastic::Hold::Held { .. })
     }
     fn show(&mut self, on: bool, _: &mut Window, cx: &mut Context<Self>) {
-        let t = self.clock.now();
+        let t = self.clock.now(cx);
         self.model.apply(Timed {
             t,
             input: SwitchInput::Set(on),
@@ -236,7 +236,7 @@ impl Controlled for ElasticSliderState {
         // start, release or change event leaves and the journal stays the user's. The last-emitted value moves
         // with it, so the next user change is measured from the app's value.
         let fraction = (value - self.min) / (self.max - self.min);
-        let t = self.clock.now();
+        let t = self.clock.now(cx);
         self.model.apply(Timed {
             t,
             input: Input::Jump(fraction.clamp(0., 1.)),
@@ -301,7 +301,7 @@ impl Controlled for RadioState {
         match value {
             Some(i) => show_choice(self, RadioInput::Set(i), cx),
             None => {
-                let t = self.clock.now();
+                let t = self.clock.now(cx);
                 self.model.clear(t);
                 cx.notify();
             }
@@ -1555,7 +1555,7 @@ impl Controlled for OverlayState {
         self.held() || self.model.open()
     }
     fn show(&mut self, chosen: usize, _: &mut Window, cx: &mut Context<Self>) {
-        let t = self.clock.now();
+        let t = self.clock.now(cx);
         self.model.apply(Timed {
             t,
             input: OverlayInput::Pick(chosen),
@@ -1576,7 +1576,7 @@ fn choosing(
 ) -> OverlayState {
     let mut state = OverlayState::new(OverlayKind::Tabs, cx);
     state.model = OverlayModel {
-        time: state.clock.now(),
+        time: state.clock.now(cx),
         body,
     };
     state.content = Content {
@@ -1920,7 +1920,7 @@ impl Controlled for GroupState {
         self.model.held()
     }
     fn show(&mut self, mask: u8, _: &mut Window, cx: &mut Context<Self>) {
-        let t = self.clock.now();
+        let t = self.clock.now(cx);
         self.model.set_mask(mask, t);
         cx.notify();
     }
@@ -2120,7 +2120,7 @@ impl Controlled for DateState {
         self.model.open
     }
     fn show(&mut self, date: Option<Date>, _: &mut Window, cx: &mut Context<Self>) {
-        let t = self.clock.now();
+        let t = self.clock.now(cx);
         self.model.set_date(date, t);
         cx.notify();
     }
@@ -2211,7 +2211,7 @@ impl RenderOnce for DatePicker {
             |date, _, cx| {
                 let tuning = cx.theme().parts.pickers.date_picker.tuning;
                 let mut state = PickerState::new(DatePickerModel::on(tuning, 0., today), cx);
-                let now = state.clock.now();
+                let now = state.clock.now(cx);
                 state.model.set_date(*date, now);
                 state
             },

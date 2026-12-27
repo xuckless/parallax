@@ -53,20 +53,28 @@ pub struct Live<M: Motion> {
 impl<M: Motion> Live<M> {
     /// A state whose model `make` builds at the clock's time now.
     pub fn new(make: impl FnOnce(f64) -> M) -> Self {
-        let clock = Clock::Live(web_time::Instant::now());
         Self {
-            model: make(clock.now()),
-            clock,
+            model: make(0.),
+            clock: Clock::Live(web_time::Instant::now()),
             disabled: false,
             journal: None,
             touch: TouchHold::IDLE,
         }
     }
 
+    /// The clock's time now. The state is made without the app at hand, so where the animations' clock was slowed
+    /// before, its start is still ahead of that clock: it starts here instead.
+    fn time(&mut self, cx: &App) -> f64 {
+        if let Clock::Live(start) = &mut self.clock {
+            *start = (*start).min(parallax_motion::animation_now(cx));
+        }
+        self.clock.now(cx)
+    }
+
     /// Applies `input` now: records it, advances the model, asks for a frame.
     pub fn input(&mut self, input: M::Input, cx: &mut Context<Self>) {
         let timed = Timed {
-            t: self.clock.now(),
+            t: self.time(cx),
             input,
         };
         if let Some(journal) = &mut self.journal {
@@ -79,8 +87,8 @@ impl<M: Motion> Live<M> {
 
 /// The model of `state` advanced to now, and whether it should be drawn disabled. Call once per paint.
 pub fn frame_of<M: Motion>(state: &Entity<Live<M>>, cx: &mut App) -> (M, bool) {
-    state.update(cx, |s, _| {
-        let now = s.clock.now();
+    state.update(cx, |s, cx| {
+        let now = s.time(cx);
         s.model.advance_to(now);
         (s.model.clone(), s.disabled)
     })

@@ -1638,13 +1638,13 @@ impl EventEmitter<OverlayEvent> for OverlayState {}
 impl OverlayState {
     /// A widget of `kind` at rest, closed (a bar: shown), on the live clock.
     pub fn new(kind: OverlayKind, cx: &mut Context<Self>) -> Self {
-        let clock = Clock::Live(web_time::Instant::now());
+        let clock = Clock::live(cx);
         let shown = kind == OverlayKind::BottomAppBar;
-        let mut model = OverlayModel::new(kind, shown, clock.now());
+        let mut model = OverlayModel::new(kind, shown, clock.now(cx));
         // Popover and menu open once on page load, so the widget is plainly there (owner: no proper visible widget).
         if matches!(kind, OverlayKind::Popover | OverlayKind::Menu) {
             model.apply(Timed {
-                t: clock.now(),
+                t: clock.now(cx),
                 input: Input::Open(true),
             });
         }
@@ -1676,7 +1676,7 @@ impl OverlayState {
             !self.disabled && self.model.kind() == OverlayKind::Menu && !self.model.open() && {
                 let mut next = self.model.clone();
                 next.apply(Timed {
-                    t: self.clock.now(),
+                    t: self.clock.now(cx),
                     input,
                 });
                 next.open()
@@ -1719,12 +1719,12 @@ impl OverlayState {
             None,
             move |_, cx| {
                 let chosen = state.read(cx).model.chosen();
-                list.update(cx, |list, _| {
+                list.update(cx, |list, cx| {
                     let target = ListTarget {
                         selected: Some(chosen),
                         ..list.target()
                     };
-                    list.show(target)
+                    list.show(target, cx)
                 });
                 let (pick, hover) = (state.clone(), list.clone());
                 let act = move |input, window: &mut Window, cx: &mut App| match input {
@@ -1742,7 +1742,7 @@ impl OverlayState {
                             active: Some(i),
                             ..list.target()
                         };
-                        list.show(target);
+                        list.show(target, cx);
                         cx.notify();
                     }),
                     ListInput::Open(_)
@@ -1793,7 +1793,7 @@ impl OverlayState {
             return;
         }
         let timed = Timed {
-            t: self.clock.now(),
+            t: self.clock.now(cx),
             input,
         };
         if let Some(journal) = &mut self.journal {
@@ -1884,9 +1884,9 @@ impl RenderOnce for ElasticOverlay {
         let tokens = cx.theme().parts.clone();
         let state = self.state.clone();
         let (metrics, tuning, presentation) = (self.metrics, self.tuning, self.presentation);
-        state.update(cx, |s, _| {
+        state.update(cx, |s, cx| {
             s.presentation = presentation;
-            let now = s.clock.now();
+            let now = s.clock.now(cx);
             s.model.advance_to(now);
             s.model.adopt(&tokens);
             if let Some(m) = metrics {
