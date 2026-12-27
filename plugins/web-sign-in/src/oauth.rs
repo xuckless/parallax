@@ -406,15 +406,19 @@ fn secure(what: &str, url: &str) -> Result<(), Error> {
     let https = url
         .get(..8)
         .is_some_and(|s| s.eq_ignore_ascii_case("https://"));
+    // The host must be the whole authority but for a numeric port: `localhost:80@other.host` is `other.host`.
     let loopback = ["http://localhost", "http://127.0.0.1", "http://[::1]"]
         .iter()
         .any(|prefix| {
             url.get(..prefix.len())
                 .is_some_and(|s| s.eq_ignore_ascii_case(prefix))
-                && matches!(
-                    url.as_bytes().get(prefix.len()),
-                    None | Some(b':' | b'/' | b'?' | b'#')
-                )
+                && {
+                    let rest = &url[prefix.len()..];
+                    let rest = rest.strip_prefix(':').map_or(rest, |port| {
+                        port.trim_start_matches(|c: char| c.is_ascii_digit())
+                    });
+                    rest.is_empty() || rest.starts_with(['/', '?', '#'])
+                }
         });
     if https || loopback {
         Ok(())
