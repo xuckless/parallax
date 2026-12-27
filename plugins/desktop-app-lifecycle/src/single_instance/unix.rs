@@ -42,7 +42,7 @@ impl Drop for Lock {
 }
 
 fn socket_path(app_id: &str) -> PathBuf {
-    let name = format!("{}_si.sock", app_id.replace(['.', '-'], "_"));
+    let name = format!("{app_id}_si.sock");
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, PathBuf::from);
     let path = dir.join(&name);
     match path.as_os_str().len() > LONGEST_SOCKET_PATH {
