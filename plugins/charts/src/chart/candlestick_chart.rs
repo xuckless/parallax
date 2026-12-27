@@ -354,7 +354,9 @@ where
         let y = ScaleLinear::new(
             self.data
                 .iter()
-                .flat_map(|d| [high_fn(d), low_fn(d), open_fn(d), close_fn(d)]),
+                .flat_map(|d| [high_fn(d), low_fn(d), open_fn(d), close_fn(d)])
+                // One NaN or infinity would otherwise take the scale's min/max with it.
+                .filter(|v| v.to_f64().is_some_and(f64::is_finite)),
             [height, 10.],
         );
 
@@ -407,10 +409,11 @@ where
                 let close = close_fn(d);
 
                 // Convert values to pixel coordinates
-                let open_y = y.tick(&open);
-                let high_y = y.tick(&high);
-                let low_y = y.tick(&low);
-                let close_y = y.tick(&close);
+                let finite = |value| y.tick(value).filter(|tick| tick.is_finite());
+                let open_y = finite(&open);
+                let high_y = finite(&high);
+                let low_y = finite(&low);
+                let close_y = finite(&close);
 
                 let (Some(open_y), Some(high_y), Some(low_y), Some(close_y)) =
                     (open_y, high_y, low_y, close_y)
