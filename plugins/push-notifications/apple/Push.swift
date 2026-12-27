@@ -56,7 +56,10 @@ private func payload(_ info: [AnyHashable: Any]) -> [String: Any] {
   }
   if let aps = info["aps"] as? [String: Any] {
     if let alert = aps["alert"] as? [String: Any] {
-      for k in ["title", "body"] { if let v = alert[k] as? String { out[k] = v } }
+      if let title = alert["title"] as? String { out["title"] = title }
+      // The subtitle is a first line of the body, as in Rust's `message_json`.
+      let body = ["subtitle", "body"].compactMap { alert[$0] as? String }.joined(separator: "\n")
+      if !body.isEmpty { out["body"] = body }
     } else if let alert = aps["alert"] as? String {
       out["body"] = alert
     }
