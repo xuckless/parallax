@@ -230,8 +230,10 @@ impl Morph {
     fn draw(&mut self, window: &mut Window, cx: &App) -> Draw {
         let painted = self.sample(window, cx).size;
         let near = |a: Pixels, b: Pixels| f32::from(a - b).abs() <= SIZE_TOLERANCE;
-        match near(painted.width, self.target.size.width)
-            && near(painted.height, self.target.size.height)
+        // A resized window jumps (`Self::frame`, once the new layout is known): lay that layout out, not the old morph.
+        match window.viewport_size() != self.viewport
+            || near(painted.width, self.target.size.width)
+                && near(painted.height, self.target.size.height)
         {
             true => Draw::InPlace,
             false => Draw::Resized {
