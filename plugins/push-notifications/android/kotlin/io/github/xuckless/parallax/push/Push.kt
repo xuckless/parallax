@@ -151,11 +151,17 @@ class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         val event = JSONObject()
-        message.messageId?.let { event.put("id", it) }
-        message.notification?.title?.let { event.put("title", it) }
-        message.notification?.body?.let { event.put("body", it) }
-        message.data["link"]?.let { event.put("link", it) }
-        event.put("silent", message.notification == null)
+        // A server's data message (parallax-push-sender's) carries what it shows in `data`, not in `notification`.
+        val data = message.data
+        val title = message.notification?.title ?: data["title"]
+        val body = message.notification?.body
+            // The subtitle is a first line of the body, as in Rust's `message_json`.
+            ?: listOfNotNull(data["subtitle"], data["body"]).takeIf { it.isNotEmpty() }?.joinToString("\n")
+        (data["id"] ?: message.messageId)?.let { event.put("id", it) }
+        title?.let { event.put("title", it) }
+        body?.let { event.put("body", it) }
+        data["link"]?.let { event.put("link", it) }
+        event.put("silent", data["silent"] == "true" || (title == null && body == null))
         event.put("data", JSONObject(message.data as Map<*, *>))
         Push.tell(this, "message", event)
     }
