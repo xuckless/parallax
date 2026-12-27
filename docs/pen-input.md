@@ -33,6 +33,9 @@ moved the mouse (Windows, the web), it still does.
 | Web | `altitudeAngle`, `azimuthAngle` (else from `tiltX`, `tiltY`), `twist` | a pen `pointermove` with no contact | no |
 
 On the web a pen's tip and eraser are touches; its barrel button, pressed as the pen hovers, stays a right mouse button.
+Checked with simulated pens only: Chromium (tilt, twist, pressure, hover, tap, scroll) and the Android emulator (pressure, tap,
+scroll). iPad and Windows are compiled, not tried; no real pen has been.
+
 No platform tells an app the eraser from the tip. Desktop Linux and macOS tablets are not read ([known gaps](known-gaps.md)).
 
 ---
