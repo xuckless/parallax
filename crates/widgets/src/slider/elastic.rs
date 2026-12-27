@@ -1275,19 +1275,22 @@ impl ElasticSliderState {
             self.model.hold = Hold::Free { target: fraction };
         }
         let value = self.value();
-        let event = match input {
-            Input::Press(_) => Some(SliderEvent::Start(SliderValue::Single(value))),
-            Input::Release | Input::Jump(_) => {
-                Some(SliderEvent::Release(SliderValue::Single(value)))
-            }
-            Input::Move(_) | Input::Width(_) => None,
-        };
-        if let Some(event) = event {
-            cx.emit(event);
+        if let Input::Press(_) = input {
+            cx.emit(SliderEvent::Start(SliderValue::Single(value)));
         }
-        if value != self.last {
+        let changed = value != self.last;
+        if changed {
             self.last = value;
             cx.emit(SliderEvent::Change(SliderValue::Single(value)));
+        }
+        // A pointer's release always ends its drag; a jump is a whole gesture, and only when it moved.
+        let released = match input {
+            Input::Release => true,
+            Input::Jump(_) => changed,
+            Input::Press(_) | Input::Move(_) | Input::Width(_) => false,
+        };
+        if released {
+            cx.emit(SliderEvent::Release(SliderValue::Single(value)));
         }
         cx.notify();
     }
