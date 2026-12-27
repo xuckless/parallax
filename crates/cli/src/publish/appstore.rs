@@ -613,7 +613,11 @@ pub fn check_ipa(ipa: &Path, e: &Expected) -> Result<Report, String> {
         check_device_capabilities(&mut r, &what, &info);
         // cargo parallax writes no manifest into an extension; one that is there must be sound.
         let manifest = privacy_manifest(&appex.join("PrivacyInfo.xcprivacy"));
-        if !manifest.is_null() {
+        if manifest.is_null() {
+            r.warnings.push(format!(
+                "{what} has no privacy manifest; Apple asks for one if it uses a required-reason API (UserDefaults is one)"
+            ));
+        } else {
             check_privacy(&mut r, &what, &manifest, None, true);
         }
         signature(&mut r, &what, &appex, e);
