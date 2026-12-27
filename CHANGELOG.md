@@ -195,6 +195,7 @@ breaking changes ([migration guide](docs/migrations/0.11.md)).
   drag, or none. They now take the ones they can use, and a swipe past their end scrolls the page.
 - `ElasticScroll` and `ElasticVirtualList` thousands of pixels long never came to rest after a pull past their end, and
   went on drawing: the settle's last steps were lost in rounding.
+- A mouse wheel over an elastic scroll container that can still move that way scrolls it alone, not the page around it too.
 
 ### Migration
 

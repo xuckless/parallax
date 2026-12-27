@@ -128,6 +128,11 @@ pub trait Motion: Clone + 'static {
             down: true,
         }
     }
+    /// Whether a wheel turned by `dy` (positive: towards the start) scrolls the widget from where it is now. Then what
+    /// holds the widget does not scroll too.
+    fn wheel_scrolls(&self, _dy: f32) -> bool {
+        false
+    }
     /// The clock time reached, s.
     fn time(&self) -> f64;
     /// Sets the clock time.
@@ -554,11 +559,18 @@ pub fn bind_pointer<M: Motion>(
     window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
         if phase.bubble() && hitbox.is_hovered(window) {
             let d = event.delta.pixel_delta(px(16.), hitbox.bounds.size);
-            s.update(cx, |s, cx| {
-                if s.touch.is_free(window) {
-                    s.send(Act::Ptr(Ptr::Wheel(f32::from(d.x), f32::from(d.y))), cx)
+            let (dx, dy) = (f32::from(d.x), f32::from(d.y));
+            let scrolls = s.update(cx, |s, cx| {
+                let free = s.touch.is_free(window);
+                let scrolls = free && s.model.wheel_scrolls(dy);
+                if free {
+                    s.send(Act::Ptr(Ptr::Wheel(dx, dy)), cx)
                 }
+                scrolls
             });
+            if scrolls {
+                cx.stop_propagation();
+            }
         }
     });
 }

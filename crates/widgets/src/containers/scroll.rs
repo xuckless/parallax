@@ -354,6 +354,11 @@ impl Motion for ScrollModel {
             down: moving || self.axis.hi - at >= 1.,
         }
     }
+    fn wheel_scrolls(&self, dy: f32) -> bool {
+        // By position alone: a bounce at an end does not hold the page back.
+        (dy > 0. && self.axis.pos.x - self.axis.lo >= 1.)
+            || (dy < 0. && self.axis.hi - self.axis.pos.x >= 1.)
+    }
     fn time(&self) -> f64 {
         self.time
     }
