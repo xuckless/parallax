@@ -861,10 +861,9 @@ impl Harness {
     fn judge(&mut self, verdict: Verdict, window: &mut Window, cx: &mut Context<Self>) {
         let widget = self.widget();
         let shot = self.shot(window, cx).and_then(|image| {
-            let stamp = jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S").to_string();
             let path = notes::root()
                 .join(&widget)
-                .join(format!("verdict-{stamp}.png"));
+                .join(format!("verdict-{}.png", notes::stamp()));
             std::fs::create_dir_all(path.parent()?).ok()?;
             image.save(&path).ok()?;
             Some(path.display().to_string())

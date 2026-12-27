@@ -79,10 +79,16 @@ pub struct Sent<'a> {
     pub sent_at: String,
 }
 
+/// Now, for a file name: to the millisecond, so two sends in one second don't share it.
+pub fn stamp() -> String {
+    jiff::Timestamp::now()
+        .strftime("%Y%m%d-%H%M%S%.3f")
+        .to_string()
+}
+
 /// Writes notes.json and shot.png into a new timestamped folder; returns it.
 pub fn send(sent: &Sent, shot: Option<&image::RgbaImage>) -> std::io::Result<PathBuf> {
-    let stamp = jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S").to_string();
-    let dir = root().join(sent.widget).join(stamp);
+    let dir = root().join(sent.widget).join(stamp());
     std::fs::create_dir_all(&dir)?;
     std::fs::write(
         dir.join("notes.json"),
