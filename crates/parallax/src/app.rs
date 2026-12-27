@@ -20,8 +20,7 @@ const APP_CHROME: widgets::WindowChrome = cfg_select! {
     _ => widgets::WindowChrome::Native,
 };
 
-/// The UI font [`app`] loads on the web when the app loaded none: a browser gives GPUI no system fonts. Geist Regular
-/// (126 KB, SIL OFL 1.1, fonts/OFL.txt), the docs site's face.
+/// [`load_web_fallback_font`]'s: Geist Regular (126 KB, SIL OFL 1.1, fonts/OFL.txt), the docs site's face.
 #[cfg(target_family = "wasm")]
 const WEB_FALLBACK_FONT: &[u8] = include_bytes!("../fonts/Geist-Regular.ttf");
 
@@ -57,12 +56,10 @@ impl<V: Render> Render for AppShell<V> {
     }
 }
 
-/// Once per process, for [`app`] and [`android_app!`](crate::android_app): the widgets' keys and overlays, and on
-/// the web a fallback UI font if the app loaded none. Public only for the macro.
-#[doc(hidden)]
-pub fn app_launch(cx: &mut App) {
-    widgets::init(cx);
-    #[cfg(target_family = "wasm")]
+/// Loads the facade's UI font (Geist Regular, 126 KB, SIL OFL 1.1) if the app has loaded no font. For the web's `start`,
+/// before a window opens: a browser gives GPUI no system fonts, and the first text drawn without any panics. [`app`] calls it.
+#[cfg(target_family = "wasm")]
+pub fn load_web_fallback_font(cx: &App) {
     if cx.text_system().all_font_names().is_empty()
         && let Err(error) = cx
             .text_system()
@@ -70,6 +67,15 @@ pub fn app_launch(cx: &mut App) {
     {
         log::error!("cannot load the fallback UI font: {error:#}");
     }
+}
+
+/// Once per process, for [`app`] and [`android_app!`](crate::android_app): the widgets' keys and overlays, and on
+/// the web a fallback UI font if the app loaded none. Public only for the macro.
+#[doc(hidden)]
+pub fn app_launch(cx: &mut App) {
+    widgets::init(cx);
+    #[cfg(target_family = "wasm")]
+    load_web_fallback_font(cx);
 }
 
 /// Opens [`app`]'s window: the neutral look (following the OS's light or dark setting), widgets' `Root` around a

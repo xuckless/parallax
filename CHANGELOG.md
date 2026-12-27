@@ -58,6 +58,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   of it being used; up to 23 % faster redraws in GPUI's benchmarks ([release-size.md](docs/release-size.md)).
 - `Window::is_a11y_requested()`: whether the system asks for the accessibility tree, a kept tree aside (fork patch 0241).
 - `Inspector::stop_picking()`: ends the pick of GPUI's inspector from code (fork patch 0250).
+- `parallax::load_web_fallback_font(cx)`: the font `parallax::app` gives a web app that has none, for one that calls `run`.
 - `parallax::android::jni_helpers::load_class`: a class of the app or its plugins by name, where `FindClass` only
   sees the system's.
 
@@ -107,6 +108,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: a checked `Checkbox` has no light pixels in its corners.
 - A toast with an action times out while `cargo parallax inspect` is attached.
 - `cargo parallax inspect screenshot` on Android is adb's picture of the whole screen; an emulator gave none.
+- `cargo parallax new`: the web build of an app and of a plugin's example loads a font; it panicked at the first text.
 - The layout inspector no longer panics on the web, where the app's own fonts are the only ones.
 - Windows: a window's native menu bar opens again for Alt with its letter, when the app leaves that key alone, and for what
   asks by `SC_KEYMENU`, as a screen reader does (fork patch 0240).

@@ -114,6 +114,8 @@ mod asset;
 pub mod native_island;
 #[doc(hidden)]
 pub mod visibility_lifecycle;
+#[cfg(target_family = "wasm")]
+pub use app::load_web_fallback_font;
 pub use app::{AppBody, app, app_fixed};
 #[doc(hidden)]
 pub use app::{app_launch, open_app_window, open_app_window_as};

@@ -24,7 +24,8 @@ pub fn start() {
 
 1. Applies the platform behaviour row, as [`run`](platform-feel.md) does (gesture feel, page transitions, back keys).
 2. `widgets::init`; on the web, when the app loaded no font, the facade's fallback UI font (Geist Regular, 126 KB,
-   SIL OFL 1.1, [fonts/](../crates/parallax/fonts/OFL.txt)): a browser gives GPUI none.
+   SIL OFL 1.1, [fonts/](../crates/parallax/fonts/OFL.txt)): a browser gives GPUI none
+   (`parallax::load_web_fallback_font`, for an app that calls `run` itself).
 3. Opens one window titled `title` (on Android one per Activity), with the chrome of its target's row (below).
 4. Picks the look: the neutral theme on every target, sized for the input and the screen ([sizes](widgets-sizing.md)),
    following the OS's light or dark setting (`Theme::sync_window`) while the window lives. A different look: use `run` and set it.
@@ -61,5 +62,5 @@ For slots (a drawer, a tab bar) return your own `Scaffold` from a view opened wi
 the body, so a second Scaffold inside it would scroll inside the first.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
