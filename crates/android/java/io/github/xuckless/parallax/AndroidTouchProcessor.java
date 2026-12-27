@@ -10,7 +10,8 @@
 // Parallax changes: package; the packet goes to Rust through ParallaxSurfaceView's
 // nativeDispatchPointerDataPacket, tagged with the view's Activity id (the constructor takes it in
 // place of the FlutterRenderer) and, for onTouchEvent, the native view that has the touches too, its
-// answer returned in place of true; a move sends the samples Android batched into it; androidx annotations and
+// answer returned in place of true; a move sends the samples Android batched into it; a stylus sends its distance
+// range and the end of its hover; androidx annotations and
 // io.flutter.Build.API_LEVELS dropped (not on Parallax's classpath). Ledger: third_party/flutter/PORTED.md.
 
 package io.github.xuckless.parallax;
@@ -285,11 +286,17 @@ public class AndroidTouchProcessor {
     boolean isMovementEvent =
         (event.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE
             || event.getActionMasked() == MotionEvent.ACTION_SCROLL);
-    if (!isPointerEvent || !isMovementEvent) {
+    // Parallax: a pen's hover ends, as it leaves range or touches down; Flutter drops it.
+    int toolType = event.getToolType(event.getActionIndex());
+    boolean isPenLeaving =
+        event.getActionMasked() == MotionEvent.ACTION_HOVER_EXIT
+            && (toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER);
+    if (!isPointerEvent || !(isMovementEvent || isPenLeaving)) {
       return false;
     }
 
-    int pointerChange = getPointerChangeForAction(event.getActionMasked());
+    int pointerChange =
+        isPenLeaving ? PointerChange.REMOVE : getPointerChangeForAction(event.getActionMasked());
     ByteBuffer packet =
         ByteBuffer.allocateDirect(
             event.getPointerCount() * POINTER_DATA_FIELD_COUNT * BYTES_PER_FIELD);
@@ -450,7 +457,12 @@ public class AndroidTouchProcessor {
 
     if (pointerKind == PointerDeviceKind.STYLUS) {
       packet.putDouble(event.getAxisValue(MotionEvent.AXIS_DISTANCE, pointerIndex)); // distance
-      packet.putDouble(0.0); // distance_max
+      // Parallax: the digitizer's range, so Rust can report a hover's height as a fraction.
+      InputDevice.MotionRange distanceRange =
+          event.getDevice() == null
+              ? null
+              : event.getDevice().getMotionRange(MotionEvent.AXIS_DISTANCE);
+      packet.putDouble(distanceRange == null ? 0.0 : distanceRange.getMax()); // distance_max
     } else {
       packet.putDouble(0.0); // distance
       packet.putDouble(0.0); // distance_max

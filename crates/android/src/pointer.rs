@@ -14,9 +14,10 @@ use std::{
 
 use gpui::{
     Modifiers, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent,
-    NavigationDirection, Pixels, PlatformInput, Point, PointerDevice, ScrollDelta, ScrollEvent,
-    ScrollSource, TouchEvent, TouchId, TouchPhase, point, px,
+    NavigationDirection, PenHoverEvent, Pixels, PlatformInput, Point, PointerDevice, ScrollDelta,
+    ScrollEvent, ScrollSource, TouchEvent, TouchId, TouchPhase, point, px,
 };
+use std::f64::consts::{FRAC_PI_2, TAU};
 
 use crate::Error;
 
@@ -169,9 +170,10 @@ pub(crate) enum MouseAction {
 
 /// Packet value → Flutter's change, what a touch or pen gets (`None` sends nothing) and what a mouse or trackpad
 /// gets, indexed by Flutter's value; column 0 names that value and is not read. Add and remove are Flutter's own
-/// bookkeeping (a remove follows every touch up). A pen's hover has no `TouchEvent` meaning, and pan/zoom comes only
-/// from a trackpad. A mouse hover is a move with no button held (Android's hover moves come through
-/// `onGenericMotionEvent`; hover enter and exit are not sent). To follow Flutter: append new values in its order; to
+/// bookkeeping (a remove follows every touch up). A pen's hover is no `TouchEvent` but a `PenHoverEvent`, which a
+/// hover starts or moves and a remove or a down ends; pan/zoom comes only from a trackpad. A mouse hover is a move
+/// with no button held (Android's hover moves come through `onGenericMotionEvent`; hover enter is not sent, and exit
+/// only for a pen, as a remove). To follow Flutter: append new values in its order; to
 /// route a change somewhere else, change its row.
 const CHANGES: [(PointerChange, Option<TouchPhase>, MouseAction); 10] = [
     (
@@ -238,6 +240,8 @@ pub(crate) struct PointerData {
     pub(crate) touch: Option<TouchPhase>,
     /// Flutter's `change`, as what a mouse gets (`CHANGES`).
     pub(crate) mouse: MouseAction,
+    /// Flutter's `change`, for what a pen's hover does with it.
+    pub(crate) change: PointerChange,
     /// Flutter's `kind`, as where it goes (`DEVICE_KINDS`).
     pub(crate) route: Route,
     /// Flutter's `signal_kind`, as the action it forces (`SIGNAL_KINDS`).
@@ -253,6 +257,13 @@ pub(crate) struct PointerData {
     pub(crate) pressure: f64,
     pub(crate) pressure_min: f64,
     pub(crate) pressure_max: f64,
+    /// A stylus's `AXIS_DISTANCE` and its range; both 0 for others.
+    pub(crate) distance: f64,
+    pub(crate) distance_max: f64,
+    /// A stylus's `AXIS_TILT`: radians from upright.
+    pub(crate) tilt: f64,
+    /// `AXIS_ORIENTATION`: radians, 0 pointing up the screen, clockwise.
+    pub(crate) orientation: f64,
     /// How far to scroll, Flutter's sign (positive scrolls down and right).
     pub(crate) scroll_delta: Point<f64>,
     /// A trackpad pan's offset from where it started.
@@ -274,12 +285,13 @@ pub(crate) fn decode(packet: &[u8]) -> Result<Vec<PointerData>, Error> {
             let double = |field: Field| f64::from_le_bytes(fields[field as usize]);
             // A Flutter enum value as an index into its table.
             let index = |field: Field| usize::try_from(long(field)).ok();
-            let (_, touch, mouse) = index(Field::Change)
+            let (change, touch, mouse) = index(Field::Change)
                 .and_then(|index| CHANGES.get(index))
                 .ok_or(Error::PointerChange(long(Field::Change)))?;
             Ok(PointerData {
                 touch: *touch,
                 mouse: *mouse,
+                change: *change,
                 route: index(Field::Kind)
                     .and_then(|index| DEVICE_KINDS.get(index))
                     .map(|(_, route)| *route)
@@ -296,6 +308,10 @@ pub(crate) fn decode(packet: &[u8]) -> Result<Vec<PointerData>, Error> {
                 pressure: double(Field::Pressure),
                 pressure_min: double(Field::PressureMin),
                 pressure_max: double(Field::PressureMax),
+                distance: double(Field::Distance),
+                distance_max: double(Field::DistanceMax),
+                tilt: double(Field::Tilt),
+                orientation: double(Field::Orientation),
                 scroll_delta: Point::new(double(Field::ScrollDeltaX), double(Field::ScrollDeltaY)),
                 pan: Point::new(double(Field::PanX), double(Field::PanY)),
             })
@@ -428,6 +444,15 @@ impl Clock {
     }
 }
 
+/// A pen's angles as `TouchEvent` gives them, from Android's tilt (from upright) and orientation (where the tip
+/// points, clockwise from up the screen): the far end leans the opposite way, a quarter turn on from +x.
+fn pen_angles(data: &PointerData) -> (f32, f32) {
+    (
+        (FRAC_PI_2 - data.tilt).clamp(0.0, FRAC_PI_2) as f32,
+        (data.orientation + FRAC_PI_2).rem_euclid(TAU) as f32,
+    )
+}
+
 /// A finger or pen that is down.
 #[derive(Clone, Copy, Debug)]
 struct Touch {
@@ -441,6 +466,8 @@ pub(crate) struct Pointers {
     next_touch: u64,
     touches: HashMap<i64, Touch>,
     mouse: Mouse,
+    /// The `device` of the pen hovering in range.
+    hovering_pen: Option<i64>,
     /// Where the last pointer event was, in logical pixels: GPUI's `mouse_position`.
     pub(crate) last_position: Point<Pixels>,
 }
@@ -470,7 +497,14 @@ impl Pointers {
                     (None, Route::Mouse) => {
                         self.mouse(data.mouse, data, position, logical, modifiers)
                     }
-                    (None, Route::Touch(device)) => self.touch(data, device, position, clock),
+                    (None, Route::Touch(device)) => {
+                        let mut inputs = match device {
+                            PointerDevice::Pen => self.pen_hover(data, position),
+                            PointerDevice::Touch | PointerDevice::Mouse => Vec::new(),
+                        };
+                        inputs.extend(self.touch(data, device, position, clock));
+                        inputs
+                    }
                 };
                 if !inputs.is_empty() {
                     self.last_position = position;
@@ -481,9 +515,48 @@ impl Pointers {
             .collect()
     }
 
+    /// What a pen's record does to its hover: a hover starts or moves it; a down, remove or cancel ends it.
+    fn pen_hover(&mut self, data: &PointerData, position: Point<Pixels>) -> Vec<PlatformInput> {
+        let was = self.hovering_pen;
+        let phase = match data.change {
+            PointerChange::Hover => {
+                self.hovering_pen = Some(data.device);
+                match was {
+                    Some(_) => TouchPhase::Moved,
+                    None => TouchPhase::Started,
+                }
+            }
+            PointerChange::Down | PointerChange::Remove | PointerChange::Cancel
+                if was.is_some() =>
+            {
+                self.hovering_pen = None;
+                TouchPhase::Ended
+            }
+            PointerChange::Down
+            | PointerChange::Remove
+            | PointerChange::Cancel
+            | PointerChange::Add
+            | PointerChange::Move
+            | PointerChange::Up
+            | PointerChange::PanZoomStart
+            | PointerChange::PanZoomUpdate
+            | PointerChange::PanZoomEnd => return Vec::new(),
+        };
+        let (altitude, azimuth) = pen_angles(data);
+        vec![PlatformInput::PenHover(
+            PenHoverEvent::new(phase, position)
+                .with_height(
+                    (data.distance_max > 0.0)
+                        .then(|| (data.distance / data.distance_max).clamp(0.0, 1.0) as f32),
+                )
+                .with_altitude(Some(altitude))
+                .with_azimuth(Some(azimuth)),
+        )]
+    }
+
     /// The touches one record makes. A start of a pointer still down lost that one's end: it is cancelled first. A
-    /// move that goes nowhere makes none, as in Flutter's `PointerDataPacketConverter`: Android tells of every finger
-    /// when one moves. A cancel is where the touch last was.
+    /// finger's move that goes nowhere makes none, as in Flutter's `PointerDataPacketConverter`: Android tells of
+    /// every finger when one moves. A pen's does: its pressure or angles may have changed. A cancel is where the touch last was.
     fn touch(
         &mut self,
         data: &PointerData,
@@ -495,9 +568,18 @@ impl Pointers {
             return Vec::new();
         };
         let range = data.pressure_max - data.pressure_min;
+        let (altitude, azimuth) = match device {
+            PointerDevice::Pen => {
+                let (altitude, azimuth) = pen_angles(data);
+                (Some(altitude), Some(azimuth))
+            }
+            PointerDevice::Touch | PointerDevice::Mouse => (None, None),
+        };
         let event = |touch: Touch, phase| {
             PlatformInput::Touch(
                 TouchEvent::new(touch.id, phase, touch.position)
+                    .with_altitude(altitude)
+                    .with_azimuth(azimuth)
                     .with_force((range > 0.0).then(|| {
                         ((data.pressure - data.pressure_min) / range).clamp(0.0, 1.0) as f32
                     }))
@@ -521,7 +603,7 @@ impl Pointers {
                 .collect()
             }
             TouchPhase::Moved => match self.touches.get_mut(&data.device) {
-                Some(touch) if touch.position != position => {
+                Some(touch) if touch.position != position || device == PointerDevice::Pen => {
                     touch.position = position;
                     vec![event(*touch, phase)]
                 }
@@ -695,6 +777,9 @@ mod tests {
                 format!("move {:?} {}", event.pressed_button, at(event.position))
             }
             PlatformInput::MouseExited(event) => format!("exit {}", at(event.position)),
+            PlatformInput::PenHover(event) => {
+                format!("hover {:?} {}", event.phase, at(event.position))
+            }
             PlatformInput::Scroll(event) => {
                 let delta = event.delta.pixel_delta(px(1.), gpui::size(px(1.), px(1.)));
                 format!(
@@ -879,9 +964,9 @@ mod tests {
                 Ok(vec!["touch 0 Started (10, 20)"]),
             ),
             (
-                "pen_hover_ignored",
+                "pen_hover_is_a_hover",
                 vec![record(HOVER, STYLUS, 2, 20., 40.)],
-                Ok(vec![]),
+                Ok(vec!["hover Started (10, 20)"]),
             ),
             (
                 "stylus_is_a_touch",
