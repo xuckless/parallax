@@ -1,0 +1,43 @@
+Windows: `SC_KEYMENU` opens the menu bar of a window that has one.
+
+What: `should_suppress_syscommand` swallows `SC_KEYMENU` only when the window has no `HMENU` menu bar (`GetMenu` is null).
+A window without one keeps GPUI's behaviour: the command is dropped, except Alt+Space's window menu.
+
+Why: since GPUI b3503fc (#549) every `SC_KEYMENU` but Alt+Space's is answered with 0, so `DefWindowProc` never opened a native
+menu bar (`SetMenu`) for it. CI's `system windows` row "File > New from the window's menu bar" stopped there; a mouse
+press on the bar (patch 0227) still worked.
+
+Limits: #549 also answers `WM_SYSCHAR` of a letter, and GPUI `WM_SYSKEYUP` of Alt and F10, before `DefWindowProc` could
+turn them into `SC_KEYMENU`. This patch leaves those as they are, so Alt+F still does not open the bar. Not run on Windows, only compiled for it.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
+index 105eb23..90f337e 100644
+--- a/gpui_platform_windows/src/window/events.rs
++++ b/gpui_platform_windows/src/window/events.rs
+@@ -104,9 +104,13 @@ fn should_suppress_syschar(wparam: WPARAM, is_iconic: bool) -> bool {
+     true
+ }
+ 
+-fn should_suppress_syscommand(wparam: WPARAM, lparam: LPARAM) -> bool {
++fn should_suppress_syscommand(handle: HWND, wparam: WPARAM, lparam: LPARAM) -> bool {
+     let cmd = (wparam.0 & 0xFFF0) as u32;
+-    cmd == SC_KEYMENU && lparam.0 != VK_SPACE.0 as isize
++    cmd == SC_KEYMENU
++        && lparam.0 != VK_SPACE.0 as isize
++        // A window with an `HMENU` menu bar opens it on this command (Parallax patch 0240).
++        // SAFETY: `handle` is the window whose message is being handled.
++        && unsafe { GetMenu(handle) }.is_invalid()
+ }
+ 
+ impl WindowsWindowInner {
+@@ -202,7 +206,7 @@ impl WindowsWindowInner {
+             WM_KEYUP => self.handle_keyup_msg(wparam, lparam),
+             WM_CHAR => self.handle_char_msg(wparam),
+             WM_SYSCHAR => self.handle_syschar_msg(handle, wparam),
+-            WM_SYSCOMMAND => should_suppress_syscommand(wparam, lparam).then_some(0),
++            WM_SYSCOMMAND => should_suppress_syscommand(handle, wparam, lparam).then_some(0),
+             WM_PASTE => self.handle_paste_msg(),
+             WM_IME_STARTCOMPOSITION => self.handle_ime_position(handle),
+             WM_IME_COMPOSITION => self.handle_ime_composition(handle, lparam),

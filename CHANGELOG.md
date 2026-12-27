@@ -60,6 +60,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Fixed
 
+- Windows: a window's native menu bar opens again for what asks by `SC_KEYMENU`, as a screen reader does (fork patch
+  0240). Alt with a letter still does not reach it.
 - Shadows with a spread keep the corner shape CSS gives them, and a held Enter or Space no longer clicks an element
   that got the focus meanwhile (both from GPUI).
 - `parallax-style`: a `layout_id` / `morph_layout` morph at fractional positions (scale 1.25) no longer stays stuck at an old size: the painted size is compared to the layout's within 0.01 px. A window resize jumps the morphs to their new layout instead of trailing it (Framer's `updateBlockedByResize`).

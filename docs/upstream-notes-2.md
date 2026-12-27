@@ -54,6 +54,7 @@ the upstream commit, when upstream surprises you ([AGENTS.md](../AGENTS.md), Wor
 | 2026-12-26 | gpui #986 (`dae5f99`) | `is_window_hovered` is what the backend reports, on every target, and the compiler does not say so. parallax-android answered `false`; hover follows activation there now, as on iOS. |
 | 2026-12-26 | gpui `dae5f99` | Test controls of a window moved to `platform/test/window/simulation.rs`, reached through `cx.platform()`; `add_window_view` returns an owned context; `HeadlessAppContext` is `TestAppContext::builder()`. Patches 0112 and 0128 keep only what GPUI lacks. |
 | 2026-12-26 | gpui #852 (`dae5f99`) | iOS: only the window's back recognizer waits for a claim, every other one begins: patch 0135 is gone. |
+| 2026-12-26 | gpui #549 (`b3503fc`) | Windows: every `SC_KEYMENU` but Alt+Space's is swallowed, so a native menu bar no longer opened for UI Automation; patch 0240 lets it through where the window has one. `WM_SYSCHAR` is swallowed too, so Alt with a letter still does not open it. |
 | 2026-12-26 | gpui `dae5f99` | `cargo check --target x86_64-pc-windows-msvc -p parallax-gpui-wgpu` panics inside cargo 1.100.0 (`did not find features for`): the crate is not in that target's graph. Name only the crates that are. |
 
 ---
