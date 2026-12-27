@@ -31,6 +31,7 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
 - Emoji picker stall on API 28: 100 new emoji cost a median 92 ms once; the off-thread design is in
   [android-emoji.md](android-emoji.md#cost), built only if a real device shows it matters.
 - No hot patches: GPUI's `hot_reload` is gated to desktop and iOS, so [`cargo parallax dev`](cli-dev.md) builds again.
+- A link that starts a second Activity goes to the newest router ([router.md](router.md#what-opens-the-app)).
 - Emulator GL renders RGB 565 (wgpu-hal `choose_config` without sRGB), so dark colours band on emulators only.
 - Rust unit tests still missing for the key-code table, surface state machine, editing-state bridge and fonts.xml parser.
 - With the soft keyboard up inside a sheet, the main thread stalls 20 to 25 s on an emulator without a GPU (CI's); fine
@@ -79,5 +80,5 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
 - **Dock skin on phones**: `parallax-dock-panels` is desktop first: tabs drag with a pointer, and the tab bar and dock toggles are not checked against the touch target or on a phone.
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
