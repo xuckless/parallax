@@ -74,8 +74,20 @@ The entry points (`launch`, `open_window`, `main.rs`, Android's `android_main!`,
 cargo parallax run            # this machine's desktop; add android, ios or web
 ```
 
+## See it, change it
+
+```sh
+cargo parallax dev                              # runs the app and shows each save in it
+cargo parallax inspect tree                     # in another terminal: what is on screen, as a screen reader would hear it
+cargo parallax inspect tap 'role:button[Tap]'   # and drive it
+```
+
+[`dev`](../docs/cli-dev.md) says for each save whether it was shown, patched or built again. [`inspect`](../docs/cli-inspect.md)
+also takes screenshots and serves AI agents over MCP. Both are for debug builds. A later release line is one command:
+[`cargo parallax upgrade`](../docs/cli-upgrade.md) raises the app's requirements and lists what may need a change.
+
 Next: [Make your own widget](make-a-widget.md), [Widgets](widgets.md), [Platforms](platforms.md).
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

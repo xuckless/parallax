@@ -40,12 +40,19 @@ around it that a full app needs:
   in five looks you switch with one line.
 - **Everything moves.** Every widget animates on springs and follows your finger. Page transitions are built in.
 - **CSS-style styling.** Transitions, Tailwind-style variants, shared-element morphs and scroll-driven animation
-  ([`parallax-style`](plugins/style/README.md)).
-- **Graphics extras.** Glass and blur materials, your own WGSL shaders, HDR and a 3D viewport.
+  ([`parallax-style`](plugins/style/README.md)). SVG drawings animated by CSS
+  ([animated SVG](docs/animated-svg.md)).
+- **Graphics extras.** Glass and blur materials, your own WGSL shaders, HDR and a 3D viewport. Rounded elements clip their children to their
+  corners ([rounded clipping](docs/rounded-clipping.md)).
 - **Native where it counts.** The OS's own alerts, menus, pickers and share sheets ([system UI](guide/system.md)), and
   its maps, players, pages and controls as [inlays](guide/inlays.md). Sign-in with [passkeys](guide/passkeys.md).
 - **Accessible.** Screen readers work on every target.
-- **One CLI.** `cargo parallax run android`, `ios`, `web` or this desktop.
+- **One CLI.** `cargo parallax run android`, `ios`, `web` or this desktop; [`upgrade`](docs/cli-upgrade.md) moves an app
+  to a new release line.
+- **See your changes.** [`cargo parallax dev`](docs/cli-dev.md) shows each save in the running app.
+  [`cargo parallax inspect`](docs/cli-inspect.md) lets you, a script or an AI agent see and drive it.
+- **Pages and loading.** A typed [router](docs/router.md) for links and addresses, and [`Loadable`](docs/loadable.md) for
+  what loads, fails and retries.
 - **Under the hood.** 150+ small patches to GPUI fix bugs and add hooks: touch on every desktop OS, mobile text input,
   accessibility, native views and materials. They ship as the `parallax-gpui` crates, so `cargo add` is enough.
 
@@ -88,7 +95,7 @@ Android and the web start the same view with `parallax::android_app!` and from `
 - **Docs site:** https://parallaxrs.dev/ and the [guide](guide/README.md): short pages, live demos
 - **For AI agents:** [SKILL.md](skills/parallax/SKILL.md), [llms.txt](guide/llms.txt)
 - **API:** [docs.rs/parallax](https://docs.rs/parallax), [api/](api/) snapshots
-- [Install and first app](guide/install.md), [Make a widget](guide/make-a-widget.md), [Inlays](guide/inlays.md), [Motion](guide/motion.md), [Moving to 0.10](docs/migrations/0.10.md)
+- [Install and first app](guide/install.md), [Make a widget](guide/make-a-widget.md), [Inlays](guide/inlays.md), [Motion](guide/motion.md), [Moving to 0.11](docs/migrations/0.11.md)
 - [Changelog](CHANGELOG.md), [Known gaps](docs/known-gaps.md), [Internals](docs/README.md), [Contributing rules](AGENTS.md)
 
 ## Status

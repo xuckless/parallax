@@ -31,14 +31,14 @@ State is one `enum`; `div()` is its shape; `.transition(..)` or `window.animated
 colour and size comes from `cx.theme()`; a surface is a fill, glass or your WGSL with a fallback colour; input is
 `.on_click`, or mouse handlers **and** `.on_touch` for a hold or drag; a role and a label make it readable aloud.
 
-**Done when** it works with a mouse, a finger, the keyboard and a screen reader; in light and dark; with reduce motion
+**Done when** you have checked it in the running app (below), and it works with a mouse, a finger, the keyboard and a screen reader; in light and dark; with reduce motion
 on; with a long label; and it draws no frames at rest.
 
 ## See what you made
 
 Don't guess what the app shows: run it, look, act, check ([all of it](../../docs/cli-inspect.md)).
 
-1. **Run**: `cargo parallax dev <target>` in the background: it [applies each save](../../docs/cli-dev.md) and prints how, or the error. Once only: `run <target> --inspect`. For a phone add `--on android` or `--on ios` below.
+1. **Run**: `cargo parallax dev <target>` in the background: it [applies each save](../../docs/cli-dev.md) and prints how, or the error. Once only: `run <target> --inspect`. With a phone target, add `--on android` or `--on ios` to each `inspect` command.
 2. **Inspect**: `cargo parallax inspect tree`: every role, label, value, id and box; `layout`: gaps; `screenshot`: look at it.
 3. **Act**: `cargo parallax inspect tap 'role:button[Save]'`; also `type`, `key`, `scroll`, `drag`, `long-press`, `back`.
    Places: `id:`, `label:`, `text:`, `role:name[Label]`, `a >> b`, `nth=0`, a point `120,48`.
@@ -91,7 +91,7 @@ As MCP tools: `cargo parallax inspect --mcp`. What can't be told on a target is 
 | use a table, chart, palette, dock, code editor, diff or rich text | [app/services](app/services.md) | [ready-made parts](../../guide/ready-made-parts.md) |
 | start, translate, package, publish | [app/services](app/services.md) | [start to store](../../guide/start-translate-publish.md) |
 | know a crate, an exact name, an example | [reference/crates](reference/crates.md), [reference/find](reference/find.md) | [API stability](../../guide/stability.md) |
-| move an app from 0.9 | | [what changed](../../docs/migrations/0.10.md) |
+| move an app from 0.10 | | [what changed](../../docs/migrations/0.11.md), `cargo parallax upgrade` |
 | fix something that isn't working (emulator, Windows, islands on phones) | | [things that trip people up](../../guide/pitfalls.md) |
 | follow the brand | | [brand](../../guide/brand.md) |
 
@@ -100,5 +100,5 @@ file is under `https://github.com/xuckless/parallax/blob/main/`. Changing Parall
 [AGENTS.md](../../AGENTS.md) instead.
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -133,7 +133,7 @@ let router = open_router(config, |_, _| None, window, cx);
 router.update(cx, |router, cx| router.push(Page::Note { id: 3 }, window, cx)); // the web shows /notes/3
 ```
 
-Glass can *arrive* by its optics instead of fading in: `Arrive` ([arrive](../docs/motion-arrive.md)).
+Glass can *arrive* by its optics instead of fading in: `Arrive` ([arrive](../docs/motion-arrive.md)). An SVG that moves by itself: the [animated SVG](../docs/animated-svg.md) plugin.
 
 Reference: [motion](../docs/motion.md), [values](../docs/motion-values.md), [navigator](../docs/motion-navigator.md),
 [page transitions](../docs/motion-page-transitions.md).
@@ -142,5 +142,5 @@ API: [docs.rs/parallax-motion](https://docs.rs/parallax-motion), [api/parallax-m
 Next: [Glass](glass.md). Up: [Guide](README.md).
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
