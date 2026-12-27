@@ -12,7 +12,8 @@
 // InputConnectionCompat) dropped: their framework calls are dropped from TextInputChannel, so
 // BaseInputConnection's defaults answer; androidx annotations dropped; io.flutter.Log →
 // android.util.Log. Added: getCursorAnchorInfo sets the insertion marker from GPUI's caret bounds
-// and the view's screen matrix (Flutter's framework reports neither here).
+// and the view's screen matrix (Flutter's framework reports neither here). Fixed: closeConnection
+// ends every open batch edit.
 // Ledger: third_party/flutter/PORTED.md.
 
 package io.github.xuckless.parallax;

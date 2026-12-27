@@ -8,7 +8,8 @@
 // BSD-3-Clause, see third_party/flutter/LICENSE.
 //
 // Parallax changes: package; FlutterJNI's emoji queries (ICU in the engine) become the same ICU
-// binary properties through android.icu.lang.UCharacter (API 24+, EMOJI* API 28+).
+// binary properties through android.icu.lang.UCharacter (API 24+, EMOJI* API 28+). Fixed:
+// getOffsetAfter over flags after other text, and over a digit, # or * that starts no keycap.
 // Ledger: third_party/flutter/PORTED.md.
 
 package io.github.xuckless.parallax;
