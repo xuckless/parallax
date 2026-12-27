@@ -685,7 +685,7 @@ impl Toasts {
         toast.id = Some(id.clone());
         let theme = cx.theme();
         let reduce = theme.motion.reduce_motion;
-        let countdown = toast.countdown(theme.feedback.toast.duration, window.is_a11y_active());
+        let countdown = toast.countdown(theme.feedback.toast.duration, window.is_a11y_requested());
         let mut motion = ToastMotion::from_theme(&theme.feedback.motion);
         if let Some(all) = &self.config.motion {
             motion = all(motion);

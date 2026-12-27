@@ -48,11 +48,11 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0236](../patches/0236-dmabuf-ownership.patch) | wgpu: a frame takes its dmabuf live images (0214) over from their writer and gives them back, layout and queue family, as Vulkan asks of memory from another driver ([live-images.md](live-images.md#what-a-frame-can-be)) |
 | [0231](../patches/0231-native-view-bounds-while-drawing.patch) | `NativeView::bounds` answers the last frame's place while the next one is drawn (since `b3503fc` it answered none then, and inlays heard that they show again on every frame) |
 | [0240](../patches/0240-windows-menu-bar-key-command.patch) | Windows: `SC_KEYMENU` and `WM_SYSCHAR` are swallowed only in a window without an `HMENU` menu bar, so Alt with a letter and what sends the command open the bar again (GPUI swallows both in every window since `b3503fc`) |
-| [0241](../patches/0241-keep-a11y-tree.patch) | `Window::keep_a11y_tree`, debug builds: the accessibility tree is built with no assistive technology asking, for a tool that reads it ([cli-inspect.md](cli-inspect.md)) |
+| [0241](../patches/0241-keep-a11y-tree.patch) | `Window::keep_a11y_tree`, debug builds: the accessibility tree is built with no assistive technology asking, for a tool that reads it; `Window::is_a11y_requested`: whether the system asks ([cli-inspect.md](cli-inspect.md)) |
 | [0242](../patches/0242-last-a11y-trees.patch) | `Window::a11y_tree_updates`, debug builds: the last frame's trees, the window's own and those grafted for native views |
 | [0243](../patches/0243-capture-frame.patch) | `Window::capture_frame`, debug builds: the last frame as a picture on every platform; on the web once the GPU is done |
 | [0244](../patches/0244-rounded-content-masks.patch) | Content masks with corner radii: a rounded element with hidden overflow clips its children to its shape, on every renderer ([rounded-clipping.md](rounded-clipping.md)) |
 
 ---
-*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

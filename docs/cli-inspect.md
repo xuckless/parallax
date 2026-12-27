@@ -14,7 +14,7 @@ claude mcp add parallax -- cargo parallax inspect --mcp    # any MCP client: tha
 ```
 
 The first question about the tree has GPUI build it from then on, whether or not a screen reader runs
-(`Window::keep_a11y_tree`, patch 0241); `is_a11y_active` is then true, so a toast with an action stays, as for a screen reader.
+(`Window::keep_a11y_tree`, patch 0241); `is_a11y_requested` still says whether one asks, so toasts time out as for anyone.
 
 Commands: `tree`, `layout`, `screenshot`, `tap`, `long-press`, `type`, `scroll`, `drag`, `key`, `back`, `wait`, `idle`,
 `logs`, `frames`, `windows` (`COMMANDS` in [inspect/mod.rs](../crates/cli/src/inspect/mod.rs)). The MCP tools are the same

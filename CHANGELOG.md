@@ -56,6 +56,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `@keyframes`, `offset-path`, lines that draw themselves), painted by GPUI ([animated-svg.md](docs/animated-svg.md)).
 - `cargo parallax pgo record` and `pgo build|run|package …`: profile-guided optimisation of a desktop app, from a recording
   of it being used; up to 23 % faster redraws in GPUI's benchmarks ([release-size.md](docs/release-size.md)).
+- `Window::is_a11y_requested()`: whether the system asks for the accessibility tree, a kept tree aside (fork patch 0241).
 
 ### Changed
 
@@ -94,6 +95,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Fixed
 
+- A toast with an action times out while `cargo parallax inspect` is attached.
 - The layout inspector no longer panics on the web, where the app's own fonts are the only ones.
 - Windows: a window's native menu bar opens again for Alt with its letter, when the app leaves that key alone, and for what
   asks by `SC_KEYMENU`, as a screen reader does (fork patch 0240).
