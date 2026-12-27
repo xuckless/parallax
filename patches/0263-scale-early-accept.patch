@@ -1,0 +1,50 @@
+gpui: a scale gesture accepted before its pointer's first event starts once.
+
+What: `ScaleGestureRecognizer::accept_gesture` before `handle_event` gets the pointer's `Started` leaves the accept
+to that call.
+
+Why: the recognizer is public and this order emitted a start with no pointers, ended it on the down, and started
+again on the first move. Retire with 0015.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/gestures/scale.rs b/gpui/src/gestures/scale.rs
+index 13ddb7d..500119d 100644
+--- a/gpui/src/gestures/scale.rs
++++ b/gpui/src/gestures/scale.rs
+@@ -299,9 +299,6 @@ impl ScaleGestureRecognizer {
+             self.initial_vertical_span = 0.0;
+             self.current_vertical_span = 0.0;
+         }
+-        // Parallax: `accept_gesture` may come before any event reaches `handle_event` (the type is public), so the
+-        // focal point starts at the touch rather than being missing.
+-        self.current_focal_point.get_or_insert(event.position.map(f32::from));
+     }
+ 
+     /// Flutter's `handleEvent`, for an event of a tracked touch (the pointer router routes no other).
+@@ -348,6 +345,11 @@ impl ScaleGestureRecognizer {
+                 &mut out,
+             );
+         }
++        // Parallax: `accept_gesture` may come before this event (the type is public). The arena entry is gone, so
++        // the pointer is accepted now that it is known, as Flutter's arena does after routing a down.
++        if event.phase == TouchPhase::Started && !self.entries.contains(&event.id) {
++            self.accept(&mut out);
++        }
+         // stopTrackingIfPointerNoLongerDown.
+         if matches!(event.phase, TouchPhase::Ended | TouchPhase::Cancelled) {
+             self.stop_tracking_pointer(event.id, &mut out);
+@@ -604,10 +606,11 @@ impl ScaleGestureRecognizer {
+     }
+ 
+     /// Flutter's `acceptGesture`: the arena gave this pointer to the recognizer (it was the only member, or it
+-    /// won). Ignored for a pointer whose arena already resolved.
++    /// won). Ignored for a pointer whose arena already resolved. Before the pointer's [`TouchPhase::Started`]
++    /// reaches [`Self::handle_event`], the gesture starts there instead.
+     pub fn accept_gesture(&mut self, pointer: TouchId) -> Vec<ScaleOutput> {
+         let mut out = Vec::new();
+-        if self.take_entry(pointer) {
++        if self.take_entry(pointer) && self.pointer_queue.contains(&pointer) {
+             self.accept(&mut out);
+         }
+         out
