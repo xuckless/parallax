@@ -53,7 +53,8 @@ vertex and fragment.
 ## Clipping and hit testing
 
 - **Clips**: the clips around a transformed subtree stay exact. A clip inside it (an `overflow_hidden` rotated
-  card) clips to the bounding box of its transformed rectangle, not to the rotated rectangle itself.
+  card) clips to the bounding box of its transformed rectangle, not to the rotated rectangle itself, and
+  loses its rounded corners ([rounded-clipping.md](rounded-clipping.md)).
 - **Hitboxes** ([0178](../patches/0178-transform-hit-testing.patch)) follow the CSS transform, as in CSS: `with_element_transformation` (what `Styled` uses) records the
   inverse of the enclosing element transforms on each hitbox (`HitSpace`), and the hit test maps the mouse into the
   hitbox's space. Its clips are tested there too, an enclosing clip as its bounding box. `with_paint_transform` and

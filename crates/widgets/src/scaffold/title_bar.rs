@@ -254,7 +254,7 @@ pub(crate) fn title_bar(
         TitleBarFill::Ground => None,
         TitleBarFill::Bar => Some(cx.theme().material.bar),
     };
-    // A fill reaches the window's top corners, which GPUI's rectangular clip would leave square.
+    // The bar's material and border follow the window's top corners.
     let corners = window_corner_radii(window, cx);
     div()
         .id("scaffold-title-bar")

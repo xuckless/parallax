@@ -249,7 +249,7 @@ impl RenderOnce for Skeleton {
                                         (highlight, clear),
                                     ),
                                 ];
-                                let mask = ContentMask { bounds };
+                                let mask = ContentMask::rect(bounds);
                                 window.with_content_mask(Some(mask), |window| {
                                     band_paint.paint(band, window, cx, |_, _| {});
                                     for (origin, (from, to)) in halves {

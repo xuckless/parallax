@@ -21,8 +21,9 @@ gpui-kit's `window_border.rs`): the Scaffold's own box is the frame, rounded by 
 libadwaita's 1 px `$window_outline_color` (white at 7 %) and casting libadwaita's `window.csd` shadow (fainter while
 the window is in the background), inside `window_inset` of transparent room (`Window::set_client_inset`). A 4 px band
 either side of the frame's edge resizes it, with the resize cursors. Tiled or maximized, the corners square up and the
-shadow goes, as libadwaita's `.tiled` windows. GPUI clips to rectangles, so content that paints its own background into
-a window corner (a bottom bar) rounds it by `window_corner_radii(window, cx)`; nothing outside the Scaffold may paint
+shadow goes, as libadwaita's `.tiled` windows. The frame clips its content to its corners
+([rounded-clipping.md](rounded-clipping.md)); a border or a shadow of your own that follows a window corner takes its
+radius from `window_corner_radii(window, cx)`; nothing outside the Scaffold may paint
 the whole window, or it covers the room the shadow is drawn in. Dialogs, sheets and their scrim stay inside the frame
 and follow its corners; popups and toasts keep clear of it (the positioner's frame insets). Values: libadwaita `src/stylesheet` @ 1.10.0, read for
 facts ([ledger](../third_party/libadwaita/PORTED.md)).

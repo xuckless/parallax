@@ -1,0 +1,3509 @@
+Rounded content masks: a clip with corner radii.
+
+What: a content mask is a rectangle and at most one rounded shape (`ContentMask::rounded`, `RoundedMask`). An element that
+hides its overflow on both axes and has corner radii clips its children to its rounded shape, inside its border, in its
+`CornerShape`, as CSS does; scrolled content too, and the pointer does not hit what is cut away. Every renderer cuts it
+antialiased, for every primitive: quads, shadows, underlines, glyphs, images, paths, video surfaces, live images, native
+view holes, backdrops and custom materials. Only fragments of a primitive that reaches a corner pay: a primitive away from
+the corners drops the shape as it is painted (`Primitive::cull_rounded_mask`) and keeps the path it had.
+
+Ported from shinycake/quill third_party/gpui* @ b821a22dc51217878afd5379b8a04d356a2b8331, Apache-2.0: the mask, its
+nesting and culling (src/scene/rounded_mask.rs) and the shaders' coverage. Different here: every rounded element with hidden
+overflow clips, not only one that asks; continuous corners, as a negative radius; shapes that share a corner merge, and of
+two that cross the one with the wider corner wins; paint transforms, live images, backdrops, custom materials and native view
+holes; the fragment entry points wrap the shading they had, so its code is as it was.
+
+Why a patch: masks, primitives and shaders are GPUI's. GPUI clips to rectangles, so a list or an image poked out of a rounded
+card's corners.
+
+Cost: 32 bytes for every primitive.
+
+Limits: one rounded shape a mask. Where two shapes cross and neither holds the other, the narrower corner is lost. A rounded
+clip inside a rotated, skewed or unevenly scaled subtree clips to its bounding box; one around it stays exact. A native
+view above the window's content is clipped by its own corners only.
+
+Upstream: not filed (patch rule 14). `ContentMask { bounds }` is `ContentMask::rect(bounds)` now.
+
+diff --git a/gpui/src/backdrop_plan.rs b/gpui/src/backdrop_plan.rs
+index 070d55a..7040d77 100644
+--- a/gpui/src/backdrop_plan.rs
++++ b/gpui/src/backdrop_plan.rs
+@@ -648,8 +648,8 @@ fn walk(
+                     if view.style.stacking == NativeViewStacking::AboveGpuiContent {
+                         continue;
+                     }
+-                    let hole = [view.bounds, view.content_mask.bounds];
+-                    let radii = [view.style.corner_radii];
++                    let hole = [view.content_mask];
++                    let radii = [(view.bounds, view.style.corner_radii)];
+                     let shape = [view.style.corner_shape as u16];
+                     let picture =
+                         scene
+@@ -1118,7 +1118,7 @@ mod tests {
+     fn quad(bounds: Bounds<ScaledPixels>) -> Quad {
+         Quad {
+             bounds,
+-            content_mask: crate::ContentMask { bounds },
++            content_mask: crate::ContentMask::rect(bounds),
+             background: hsla(0.6, 0.5, 0.5, 1.).into(),
+             ..Quad::default()
+         }
+@@ -1155,9 +1155,7 @@ fn material(i: MaterialInput) -> vec4<f32> {
+                     tier: MaterialTier::Full,
+                     corner_shape: Default::default(),
+                     bounds,
+-                    content_mask: crate::ContentMask {
+-                        bounds: at(0., 0., 400., 300.),
+-                    },
++                    content_mask: crate::ContentMask::rect(at(0., 0., 400., 300.)),
+                     corner_radii: Default::default(),
+                     material: CustomMaterial::new(shader, hsla(0., 0., 0.5, 1.)).reach(12.),
+                     time: 0.,
+diff --git a/gpui/src/debug_overlay.rs b/gpui/src/debug_overlay.rs
+index fe3a5d8..d7de0ad 100644
+--- a/gpui/src/debug_overlay.rs
++++ b/gpui/src/debug_overlay.rs
+@@ -109,12 +109,10 @@ impl DebugFrameOverlay {
+         let panel_left = viewport.width.0 - panel_width - cell * PANEL_MARGIN;
+         let panel_top = cell * PANEL_MARGIN;
+ 
+-        let content_mask = ContentMask {
+-            bounds: Bounds {
+-                origin: point(ScaledPixels(0.), ScaledPixels(0.)),
+-                size: viewport,
+-            },
+-        };
++        let content_mask = ContentMask::rect(Bounds {
++            origin: point(ScaledPixels(0.), ScaledPixels(0.)),
++            size: viewport,
++        });
+ 
+         scene.insert_primitive(solid_quad(
+             scaled_bounds(panel_left, panel_top, panel_width, panel_height),
+diff --git a/gpui/src/elements/deferred.rs b/gpui/src/elements/deferred.rs
+index 7bfb660..146aed3 100644
+--- a/gpui/src/elements/deferred.rs
++++ b/gpui/src/elements/deferred.rs
+@@ -319,9 +319,7 @@ mod tests {
+             let overlay = |bounds: Bounds<_>, window: &mut Window, cx: &mut _| {
+                 let mut overlay = div().size(px(200.)).occlude().into_any_element();
+                 overlay.layout_as_root(AvailableSpace::min_size(), window, cx);
+-                let mask = ContentMask {
+-                    bounds: Bounds::new(bounds.origin, size(px(100.), px(200.))),
+-                };
++                let mask = ContentMask::rect(Bounds::new(bounds.origin, size(px(100.), px(200.))));
+                 window.defer_draw(overlay, bounds.origin, 1, Some(mask));
+             };
+             div()
+diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
+index f5f32df..4f72679 100644
+--- a/gpui/src/elements/list.rs
++++ b/gpui/src/elements/list.rs
+@@ -1439,7 +1439,7 @@ impl StateInner {
+                     let displaced =
+                         (self.overscroll).row_displacement(item_origin.y, item.size.height, bounds);
+                     let placed_at = item_origin + point(px(0.), displaced);
+-                    window.with_content_mask(Some(ContentMask { bounds }), |window| {
++                    window.with_content_mask(Some(ContentMask::rect(bounds)), |window| {
+                         item.element.prepaint_at(placed_at, window, cx);
+                     });
+ 
+@@ -1862,7 +1862,7 @@ impl Element for List {
+             }
+         });
+ 
+-        window.with_content_mask(Some(ContentMask { bounds }), |window| {
++        window.with_content_mask(Some(ContentMask::rect(bounds)), |window| {
+             for item in &mut prepaint.layout.item_layouts {
+                 item.element.paint(window, cx);
+             }
+diff --git a/gpui/src/elements/uniform_list.rs b/gpui/src/elements/uniform_list.rs
+index 722c4f0..4feff84 100644
+--- a/gpui/src/elements/uniform_list.rs
++++ b/gpui/src/elements/uniform_list.rs
+@@ -500,7 +500,7 @@ impl Element for UniformList {
+                         (self.render_items)(visible_range.clone(), window, cx)
+                     };
+ 
+-                    let content_mask = ContentMask { bounds };
++                    let content_mask = ContentMask::rect(bounds);
+                     window.with_content_mask(Some(content_mask), |window| {
+                         for (mut item, ix) in items.into_iter().zip(visible_range.clone()) {
+                             let item_top = item_height * ix - scroll_top;
+diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
+index 02193a8..27b1b45 100644
+--- a/gpui/src/gpui.rs
++++ b/gpui/src/gpui.rs
+@@ -71,6 +71,7 @@ mod material_shader;
+ mod path;
+ mod platform;
+ mod platform_scheduler;
++mod rounded_mask;
+ mod scene;
+ mod shared_uri;
+ mod spring;
+@@ -394,6 +395,7 @@ pub use material::*;
+ pub use material_shader::*;
+ pub use platform::*;
+ pub use profiler::*;
++pub use rounded_mask::*;
+ pub use scene::*;
+ pub use style_transform::*;
+ pub use window::*;
+diff --git a/gpui/src/material.rs b/gpui/src/material.rs
+index 2174a05..35edd06 100644
+--- a/gpui/src/material.rs
++++ b/gpui/src/material.rs
+@@ -1317,13 +1317,13 @@ mod tests {
+         // Shaders read the material as eleven vec4 rows and the primitive at these offsets; a new field moves both.
+         assert_eq!(std::mem::size_of::<BackdropMaterial>(), 11 * 16);
+         assert_eq!(std::mem::offset_of!(PaintBackdrop, bounds), 8);
+-        assert_eq!(std::mem::offset_of!(PaintBackdrop, material), 56);
++        assert_eq!(std::mem::offset_of!(PaintBackdrop, material), 88);
+         assert_eq!(std::mem::offset_of!(BackdropMaterial, glow_x), 6 * 16);
+         assert_eq!(std::mem::offset_of!(BackdropMaterial, mask_start_x), 9 * 16);
+         assert_eq!(std::mem::offset_of!(BackdropMaterial, shadow), 10 * 16);
+-        assert_eq!(std::mem::offset_of!(PaintBackdrop, group), 232);
++        assert_eq!(std::mem::offset_of!(PaintBackdrop, group), 264);
+         assert_eq!(std::mem::offset_of!(BackdropGroup, members), 12);
+-        assert_eq!(std::mem::size_of::<PaintBackdrop>(), 264);
++        assert_eq!(std::mem::size_of::<PaintBackdrop>(), 296);
+     }
+ 
+     /// A 20 px element with the house glass behind it, at an opacity.
+diff --git a/gpui/src/material_goldens.rs b/gpui/src/material_goldens.rs
+index df68c2b..7e0781d 100644
+--- a/gpui/src/material_goldens.rs
++++ b/gpui/src/material_goldens.rs
+@@ -49,7 +49,7 @@ fn bounds(x: f32, y: f32, width: f32, height: f32) -> Bounds<ScaledPixels> {
+ fn quad(bounds: Bounds<ScaledPixels>, color: Hsla, radius: f32) -> Quad {
+     Quad {
+         bounds,
+-        content_mask: ContentMask { bounds },
++        content_mask: ContentMask::rect(bounds),
+         background: color.into(),
+         corner_radii: Corners::all(ScaledPixels(radius)),
+         ..Quad::default()
+@@ -93,9 +93,7 @@ pub fn golden_backdrop(material: BackdropMaterial, tier: MaterialTier) -> PaintB
+         tier,
+         corner_shape: Default::default(),
+         bounds: pane,
+-        content_mask: ContentMask {
+-            bounds: bounds(0., 0., 160., 120.),
+-        },
++        content_mask: ContentMask::rect(bounds(0., 0., 160., 120.)),
+         corner_radii: Corners::all(ScaledPixels(16.)),
+         material,
+         group: crate::BackdropGroup::NONE,
+@@ -150,9 +148,7 @@ fn continuous_shadow(shape: Bounds<ScaledPixels>, radius: f32, blur: f32, inset:
+             false => shape.dilate(ScaledPixels(blur * 3.)),
+         },
+         corner_radii: Corners::all(ScaledPixels(radius + 6.)),
+-        content_mask: ContentMask {
+-            bounds: bounds(0., 0., 160., 120.),
+-        },
++        content_mask: ContentMask::rect(bounds(0., 0., 160., 120.)),
+         color: hsla(0.62, 0.6, 0.1, 0.7),
+         shape_bounds: shape,
+         shape_corner_radii: Corners::all(ScaledPixels(radius)),
+diff --git a/gpui/src/material_prelude.wgsl b/gpui/src/material_prelude.wgsl
+index 3ba813e..1848ffb 100644
+--- a/gpui/src/material_prelude.wgsl
++++ b/gpui/src/material_prelude.wgsl
+@@ -75,6 +75,9 @@ struct PreludeMaterial {
+     misc: vec4<f32>,
+     // The fallback colour (RGBA, not premultiplied).
+     fallback: vec4<f32>,
++    // The clip's rounded shape: origin and size, and its radii (all 0: none; negative: continuous corners).
++    clip_shape: vec4<f32>,
++    clip_radii: vec4<f32>,
+     params: array<vec4<f32>, 8>,
+ }
+ 
+diff --git a/gpui/src/material_shader.rs b/gpui/src/material_shader.rs
+index d66df0a..766dbbe 100644
+--- a/gpui/src/material_shader.rs
++++ b/gpui/src/material_shader.rs
+@@ -303,6 +303,10 @@ pub struct MaterialUniforms {
+     pub misc: [f32; 4],
+     /// The fallback colour: RGBA, not premultiplied.
+     pub fallback: [f32; 4],
++    /// The rounded shape of the content mask ([`crate::RoundedMask`]): origin and size, device pixels.
++    pub clip_shape: [f32; 4],
++    /// Its corner radii, all 0 when it has none and negative for continuous corners.
++    pub clip_radii: [f32; 4],
+     /// The material's parameters.
+     pub params: [[f32; 4]; MATERIAL_PARAMS],
+ }
+@@ -314,37 +318,38 @@ impl MaterialUniforms {
+         viewport: [f32; 2],
+         premultiplied_alpha: bool,
+     ) -> Self {
+-        let bounds = material.bounds;
+-        let clip = material.content_mask.bounds;
+-        let radii = material.corner_radii;
+-        let fallback = crate::Rgba::from(material.material.fallback);
+-        Self {
+-            viewport: [
+-                viewport[0],
+-                viewport[1],
+-                premultiplied_alpha as u32 as f32,
+-                material.corner_shape as u16 as f32,
+-            ],
+-            bounds: [
++        let rect = |bounds: Bounds<crate::ScaledPixels>| {
++            [
+                 bounds.origin.x.0,
+                 bounds.origin.y.0,
+                 bounds.size.width.0,
+                 bounds.size.height.0,
+-            ],
+-            clip: [
+-                clip.origin.x.0,
+-                clip.origin.y.0,
+-                clip.size.width.0,
+-                clip.size.height.0,
+-            ],
+-            radii: [
++            ]
++        };
++        let corners = |radii: Corners<crate::ScaledPixels>| {
++            [
+                 radii.top_left.0,
+                 radii.top_right.0,
+                 radii.bottom_right.0,
+                 radii.bottom_left.0,
++            ]
++        };
++        let clip = material.content_mask;
++        let fallback = crate::Rgba::from(material.material.fallback);
++        Self {
++            viewport: [
++                viewport[0],
++                viewport[1],
++                premultiplied_alpha as u32 as f32,
++                material.corner_shape as u16 as f32,
+             ],
++            bounds: rect(material.bounds),
++            clip: rect(clip.bounds),
++            radii: corners(material.corner_radii),
+             misc: [material.material.opacity, material.time, material.scale, 0.],
+             fallback: [fallback.r, fallback.g, fallback.b, fallback.a],
++            clip_shape: rect(clip.rounded.bounds),
++            clip_radii: corners(clip.rounded.radii),
+             params: material.material.params,
+         }
+     }
+@@ -822,12 +827,12 @@ fn material(i: MaterialInput) -> vec4<f32> {
+ 
+     #[test]
+     fn the_uniforms_are_rows_of_four() {
+-        // The prelude's `PreludeMaterial`: six vec4 rows, then the parameters.
++        // The prelude's `PreludeMaterial`: eight vec4 rows, then the parameters.
+         assert_eq!(
+             std::mem::size_of::<MaterialUniforms>(),
+-            (6 + MATERIAL_PARAMS) * 16
++            (8 + MATERIAL_PARAMS) * 16
+         );
+-        assert_eq!(std::mem::offset_of!(MaterialUniforms, params), 6 * 16);
++        assert_eq!(std::mem::offset_of!(MaterialUniforms, params), 8 * 16);
+     }
+ 
+     #[test]
+diff --git a/gpui/src/material_stage.wgsl b/gpui/src/material_stage.wgsl
+index 85c7717..f2a2c1f 100644
+--- a/gpui/src/material_stage.wgsl
++++ b/gpui/src/material_stage.wgsl
+@@ -34,6 +34,21 @@ fn prelude_sdf(p: vec2<f32>, half_size: vec2<f32>, radius: f32) -> f32 {
+     return sd_rounded_rect(p, half_size, radius);
+ }
+ 
++// How much of `pixel` the clip's rounded shape lets through; 1 when it has none.
++fn prelude_clip_coverage(pixel: vec2<f32>) -> f32 {
++    let m = prelude_material;
++    if (all(m.clip_radii == vec4<f32>(0.0))) {
++        return 1.0;
++    }
++    let half_size = m.clip_shape.zw * 0.5;
++    let p = pixel - (m.clip_shape.xy + half_size);
++    let radius = prelude_corner_radius(p, m.clip_radii);
++    if (radius < 0.0) {
++        return clamp(0.5 - sd_continuous_rect(p, half_size, -radius), 0.0, 1.0);
++    }
++    return clamp(0.5 - sd_rounded_rect(p, half_size, radius), 0.0, 1.0);
++}
++
+ @fragment
+ fn prelude_fragment(input: PreludeVarying) -> @location(0) vec4<f32> {
+     let m = prelude_material;
+@@ -48,7 +63,7 @@ fn prelude_fragment(input: PreludeVarying) -> @location(0) vec4<f32> {
+     let p = pixel - (m.bounds.xy + half_size);
+     let radius = prelude_corner_radius(p, m.radii);
+     let sdf = prelude_sdf(p, half_size, radius);
+-    let coverage = clamp(0.5 - sdf, 0.0, 1.0);
++    let coverage = clamp(0.5 - sdf, 0.0, 1.0) * prelude_clip_coverage(pixel);
+     if (coverage <= 0.0) {
+         discard;
+     }
+diff --git a/gpui/src/overscroll/scroll_position.rs b/gpui/src/overscroll/scroll_position.rs
+index e8a9541..f4e7594 100644
+--- a/gpui/src/overscroll/scroll_position.rs
++++ b/gpui/src/overscroll/scroll_position.rs
+@@ -638,7 +638,7 @@ impl OverscrollPosition {
+                 continue;
+             };
+             let color = Hsla::from(rgb(GLOW_COLOR)).opacity(glow.opacity);
+-            window.with_content_mask(Some(ContentMask { bounds: glow.clip }), |window| {
++            window.with_content_mask(Some(ContentMask::rect(glow.clip)), |window| {
+                 window.paint_path(path, color)
+             });
+         }
+diff --git a/gpui/src/path/winding.rs b/gpui/src/path/winding.rs
+index 7e65f12..d5fc6d6 100644
+--- a/gpui/src/path/winding.rs
++++ b/gpui/src/path/winding.rs
+@@ -735,7 +735,7 @@ mod tests {
+         scene.insert_primitive(PaintedPath::new(
+             path,
+             1.5,
+-            ContentMask { bounds: mask },
++            ContentMask::rect(mask),
+             black().into(),
+         ));
+         scene.finish();
+diff --git a/gpui/src/rounded_mask.rs b/gpui/src/rounded_mask.rs
+new file mode 100644
+index 0000000..b983a6f
+--- /dev/null
++++ b/gpui/src/rounded_mask.rs
+@@ -0,0 +1,353 @@
++//! Content masks with rounded corners.
++//!
++//! Ported from shinycake/quill third_party/gpui/src/scene/rounded_mask.rs @ b821a22dc51217878afd5379b8a04d356a2b8331.
++//! Apache-2.0, as the GPUI it patches (see LICENSE-APACHE). Changed here: continuous corners; masks that nest with
++//! their corners on one another; the wider corner wins where two shapes cross; no counter of those.
++//!
++//! A [`ContentMask`] is a rectangle, clipped exactly in the vertex stage, and at most one rounded rectangle, cut per
++//! fragment. This file holds the rounded shape, the rules for nesting two masks, the corner culling that keeps
++//! primitives away from the per-fragment path when they are nowhere near a corner, and the point test hit testing uses.
++
++use std::fmt::Debug;
++
++use crate::{Bounds, ContentMask, CornerShape, Corners, Pixels, Point, ScaledPixels};
++
++/// How far a continuous corner reaches along each edge per unit of radius: `CONTINUOUS_CORNER_EXTENT` in the shaders.
++const CONTINUOUS_CORNER_EXTENT: f32 = 1.528665;
++
++/// The rounded shape of a [`ContentMask`]: one rounded rectangle. All radii zero: no shape, and only the mask's
++/// rectangle applies.
++#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
++#[repr(C)]
++pub struct RoundedMask<P: Clone + Debug + Default + PartialEq> {
++    /// The rounded rectangle's bounds.
++    pub bounds: Bounds<P>,
++    /// Its corner radii, each at most half its shorter side. Negative: that radius with a continuous corner
++    /// ([`CornerShape::Continuous`]), so that the shape adds no word to every primitive.
++    pub radii: Corners<P>,
++}
++
++/// A length a mask can be measured in: [`Pixels`] for the window's mask stack and hitboxes, [`ScaledPixels`] for
++/// primitives.
++pub trait MaskUnit: Copy + Debug + Default + PartialOrd + From<f32> {
++    /// The length as a float.
++    fn to_f32(self) -> f32;
++}
++
++impl MaskUnit for Pixels {
++    fn to_f32(self) -> f32 {
++        self.0
++    }
++}
++
++impl MaskUnit for ScaledPixels {
++    fn to_f32(self) -> f32 {
++        self.0
++    }
++}
++
++#[derive(Clone, Copy, Debug, PartialEq)]
++struct Rect {
++    x0: f32,
++    y0: f32,
++    x1: f32,
++    y1: f32,
++}
++
++impl Rect {
++    fn of<P: MaskUnit>(bounds: &Bounds<P>) -> Self {
++        let (x0, y0) = (bounds.origin.x.to_f32(), bounds.origin.y.to_f32());
++        Rect {
++            x0,
++            y0,
++            x1: x0 + bounds.size.width.to_f32(),
++            y1: y0 + bounds.size.height.to_f32(),
++        }
++    }
++
++    /// Whether the two share an area (touching edges do not count).
++    fn overlaps(&self, other: &Rect) -> bool {
++        self.x0.max(other.x0) < self.x1.min(other.x1)
++            && self.y0.max(other.y0) < self.y1.min(other.y1)
++    }
++
++    fn half_shorter_side(&self) -> f32 {
++        ((self.x1 - self.x0).min(self.y1 - self.y0) * 0.5).max(0.0)
++    }
++
++    /// Top left, top right, bottom right, bottom left.
++    fn points(&self) -> [(f32, f32); 4] {
++        [
++            (self.x0, self.y0),
++            (self.x1, self.y0),
++            (self.x1, self.y1),
++            (self.x0, self.y1),
++        ]
++    }
++}
++
++/// One corner of a rounded shape: how far it reaches along each edge, the square it cuts, and its curve's centre.
++#[derive(Clone, Copy, Debug)]
++struct Corner {
++    reach: f32,
++    square: Rect,
++    centre: (f32, f32),
++}
++
++impl<P: MaskUnit> RoundedMask<P> {
++    fn new(bounds: Bounds<P>, radii: Corners<P>, shape: CornerShape) -> Self {
++        let limit = Rect::of(&bounds).half_shorter_side();
++        let sign = match shape {
++            CornerShape::Circular => 1.,
++            CornerShape::Continuous => -1.,
++        };
++        RoundedMask {
++            bounds,
++            radii: radii.map(|radius| P::from(sign * radius.to_f32().clamp(0., limit))),
++        }
++    }
++
++    /// Whether there is no rounded shape (every radius is zero).
++    pub fn is_none(&self) -> bool {
++        self.radii_f32().iter().all(|radius| *radius == 0.)
++    }
++
++    /// The shape of its corners.
++    pub fn corner_shape(&self) -> CornerShape {
++        match self.radii_f32().iter().any(|radius| *radius < 0.) {
++            true => CornerShape::Continuous,
++            false => CornerShape::Circular,
++        }
++    }
++
++    /// This shape measured in another unit: its corner points through `point`, its radii through `length`.
++    pub(crate) fn map<Q: MaskUnit + std::ops::Sub<Output = Q>>(
++        &self,
++        point: impl Fn(Point<P>) -> Point<Q>,
++        length: impl Fn(P) -> Q,
++    ) -> RoundedMask<Q> {
++        let rect = Rect::of(&self.bounds);
++        RoundedMask {
++            bounds: Bounds::from_corners(
++                point(self.bounds.origin),
++                point(Point::new(P::from(rect.x1), P::from(rect.y1))),
++            ),
++            radii: self.radii.map(|radius| length(*radius)),
++        }
++    }
++
++    fn radii_f32(&self) -> [f32; 4] {
++        [
++            self.radii.top_left.to_f32(),
++            self.radii.top_right.to_f32(),
++            self.radii.bottom_right.to_f32(),
++            self.radii.bottom_left.to_f32(),
++        ]
++    }
++
++    /// The corners with a radius, in the order top left, top right, bottom right, bottom left (a corner without one is
++    /// `None`).
++    fn corners(&self) -> [Option<Corner>; 4] {
++        let rect = Rect::of(&self.bounds);
++        let longest = rect.half_shorter_side();
++        let radii = self.radii_f32();
++        // Towards the inside, along each axis.
++        let inward = [(1., 1.), (-1., 1.), (-1., -1.), (1., -1.)];
++        std::array::from_fn(|index| {
++            let reach = match radii[index] {
++                radius if radius < 0. => (-radius * CONTINUOUS_CORNER_EXTENT).min(longest),
++                radius => radius,
++            };
++            let (x, y) = rect.points()[index];
++            let centre = (x + reach * inward[index].0, y + reach * inward[index].1);
++            (reach > 0.).then_some(Corner {
++                reach,
++                square: Rect {
++                    x0: x.min(centre.0),
++                    y0: y.min(centre.1),
++                    x1: x.max(centre.0),
++                    y1: y.max(centre.1),
++                },
++                centre,
++            })
++        })
++    }
++
++    /// How far the widest corner that can cut something inside `area` reaches: 0 when none can.
++    fn active_reach(&self, area: &Rect) -> f32 {
++        self.corners()
++            .iter()
++            .flatten()
++            .filter(|corner| corner.square.overlaps(area))
++            .fold(0., |widest: f32, corner| widest.max(corner.reach))
++    }
++
++    /// The length of `(x, y)` in the norm whose unit ball the corners are quarters of.
++    fn norm(&self, x: f32, y: f32) -> f32 {
++        match self.corner_shape() {
++            CornerShape::Circular => x.hypot(y),
++            CornerShape::Continuous => (x.powi(4) + y.powi(4)).sqrt().sqrt(),
++        }
++    }
++
++    /// Whether `p` lies inside the shape. A mask with no shape contains every point.
++    pub fn contains(&self, p: &Point<P>) -> bool {
++        let (x, y) = (p.x.to_f32(), p.y.to_f32());
++        // Only a corner's square is cut; its curve is a quarter of a ball around its centre.
++        self.is_none()
++            || (self.bounds_contain(x, y)
++                && self.corners().iter().flatten().all(|corner| {
++                    let square = &corner.square;
++                    let in_square = (square.x0..=square.x1).contains(&x)
++                        && (square.y0..=square.y1).contains(&y);
++                    !in_square
++                        || self.norm(x - corner.centre.0, y - corner.centre.1) <= corner.reach
++                }))
++    }
++
++    fn bounds_contain(&self, x: f32, y: f32) -> bool {
++        let rect = Rect::of(&self.bounds);
++        (rect.x0..=rect.x1).contains(&x) && (rect.y0..=rect.y1).contains(&y)
++    }
++
++    /// Whether `inner` lies inside this shape at every corner of this one that overlaps `area`.
++    fn holds(&self, inner: &Self, area: &Rect) -> bool {
++        let inner_points = Rect::of(&inner.bounds).points();
++        // A continuous corner bulges past a circular one of its reach by the ratio of the two norms.
++        let bulge = match (self.corner_shape(), inner.corner_shape()) {
++            (CornerShape::Circular, CornerShape::Continuous) => std::f32::consts::SQRT_2.sqrt(),
++            _ => 1.,
++        };
++        self.corners()
++            .iter()
++            .zip(inner.corners().iter().zip(inner_points))
++            .all(|(outer, (inner, point))| {
++                let Some(outer) = outer.filter(|outer| outer.square.overlaps(area)) else {
++                    return true;
++                };
++                let (reach, centre) = match inner {
++                    Some(corner) => (corner.reach * bulge, corner.centre),
++                    None => (0., point),
++                };
++                // Sufficient, not exact: a ball inside the outer corner's ball keeps the inner shape inside there.
++                let distance = self.norm(centre.0 - outer.centre.0, centre.1 - outer.centre.1);
++                distance + reach <= outer.reach + 1e-3
++            })
++    }
++
++    /// The shape that is both this one and `other` inside `bounds`, when every corner of either that cuts something
++    /// there sits on a corner of `bounds`: each corner of `bounds` with the wider of the two.
++    fn merged(&self, other: &Self, bounds: Bounds<P>) -> Option<Self> {
++        let area = Rect::of(&bounds);
++        let active = [self, other].map(|shape| {
++            shape
++                .corners()
++                .map(|corner| corner.filter(|c| c.square.overlaps(&area)))
++        });
++        let on_corners = |shape: &Self, corners: &[Option<Corner>; 4]| {
++            let points = Rect::of(&shape.bounds)
++                .points()
++                .into_iter()
++                .zip(area.points());
++            corners.iter().zip(points).all(|(corner, (a, b))| {
++                corner.is_none() || ((a.0 - b.0).abs() < 1e-3 && (a.1 - b.1).abs() < 1e-3)
++            })
++        };
++        if self.corner_shape() != other.corner_shape()
++            || !on_corners(self, &active[0])
++            || !on_corners(other, &active[1])
++        {
++            return None;
++        }
++        let radii = [self.radii_f32(), other.radii_f32()];
++        let radius = |index: usize| {
++            let wide = |shape: usize| match active[shape][index] {
++                Some(_) => radii[shape][index],
++                None => 0.,
++            };
++            match wide(0).abs() >= wide(1).abs() {
++                true => wide(0),
++                false => wide(1),
++            }
++        };
++        let fits = (0..4).all(|index| radius(index).abs() <= area.half_shorter_side() + 1e-3);
++        fits.then(|| RoundedMask {
++            bounds,
++            radii: Corners {
++                top_left: P::from(radius(0)),
++                top_right: P::from(radius(1)),
++                bottom_right: P::from(radius(2)),
++                bottom_left: P::from(radius(3)),
++            },
++        })
++    }
++}
++
++impl<P: MaskUnit> ContentMask<P> {
++    /// A rectangular mask.
++    pub fn rect(bounds: Bounds<P>) -> Self {
++        ContentMask {
++            bounds,
++            rounded: RoundedMask::default(),
++        }
++    }
++
++    /// A mask with rounded corners: `bounds` cut to `radii` at its corners, each at most half the shorter side.
++    pub fn rounded(bounds: Bounds<P>, radii: Corners<P>, shape: CornerShape) -> Self {
++        ContentMask {
++            bounds,
++            rounded: RoundedMask::new(bounds, radii, shape),
++        }
++    }
++
++    /// Whether `point` is inside the mask: inside its rectangle and inside its rounded shape.
++    pub fn contains(&self, point: &Point<P>) -> bool {
++        let rect = Rect::of(&self.bounds);
++        let (x, y) = (point.x.to_f32(), point.y.to_f32());
++        x >= rect.x0 && x < rect.x1 && y >= rect.y0 && y < rect.y1 && self.rounded.contains(point)
++    }
++}
++
++impl<P: MaskUnit> RoundedMask<P> {
++    /// The rounded shape of a mask nested in another, within `bounds`, the intersection of the two rectangles.
++    ///
++    /// A corner is active when its square overlaps `bounds`. In order:
++    /// 1. one shape has no active corner: the other's, exactly (inside `bounds` it is a rectangle);
++    /// 2. one lies inside the other at every active corner of that other: the one inside, exactly;
++    /// 3. the active corners of both are corners of `bounds`: `bounds` with the wider of each, exactly;
++    /// 4. otherwise the one with the wider active corner; the other's rounding is lost there.
++    ///
++    /// A result with no active corner is no shape.
++    pub(crate) fn nested(inner: &Self, outer: &Self, bounds: Bounds<P>) -> Self {
++        if inner.is_none() && outer.is_none() {
++            return Self::default();
++        }
++        let area = Rect::of(&bounds);
++        match (inner.active_reach(&area), outer.active_reach(&area)) {
++            (0., 0.) => Self::default(),
++            (_, 0.) => *inner,
++            (0., _) => *outer,
++            _ if outer.holds(inner, &area) => *inner,
++            _ if inner.holds(outer, &area) => *outer,
++            (inner_reach, outer_reach) => {
++                inner
++                    .merged(outer, bounds)
++                    .unwrap_or(match inner_reach >= outer_reach {
++                        true => *inner,
++                        false => *outer,
++                    })
++            }
++        }
++    }
++
++    /// This shape for a primitive that covers `area`, already clipped to the mask's rectangle: none when `area`
++    /// reaches none of its corners, so the primitive keeps the path without it.
++    #[inline]
++    pub(crate) fn culled_for(&self, area: &Bounds<P>) -> Self {
++        if self.is_none() || self.active_reach(&Rect::of(area)) == 0. {
++            Self::default()
++        } else {
++            *self
++        }
++    }
++}
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
+index c763124..bbb3138 100644
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
+@@ -14,7 +14,8 @@ use crate::{
+     ScaledPixels, Size, TimedTransformation, TransformationMatrix, path::PathTiles,
+ };
+ use crate::{
+-    CornerShape, MaterialShaders, MaterialTier, PaintBackdrop, PaintCustomMaterial, ShaderId,
++    CornerShape, MaterialShaders, MaterialTier, PaintBackdrop, PaintCustomMaterial, RoundedMask,
++    ShaderId,
+ };
+ use gpui_util::collections::FxHashMap;
+ use smallvec::SmallVec;
+@@ -27,13 +28,15 @@ use std::{
+ pub type DrawOrder = u32;
+ 
+ /// Indicates which region of the window is visible. Content falling outside of this mask will not be
+-/// rendered. Currently, only rectangular content masks are supported, but we give the mask its own type
+-/// to leave room to support more complex shapes in the future.
++/// rendered. A rectangle, and one rounded shape that cuts its corners ([`ContentMask::rounded`]).
+ #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+ #[repr(C)]
+ pub struct ContentMask<P: Clone + Debug + Default + PartialEq> {
+     /// The bounds
+     pub bounds: Bounds<P>,
++    /// The rounded shape the content is cut to within `bounds`. Apart from them, because a scrolled viewport inside a
++    /// rounded card narrows the bounds and leaves the card's corners where they are.
++    pub rounded: RoundedMask<P>,
+ }
+ 
+ impl ContentMask<Pixels> {
+@@ -41,13 +44,21 @@ impl ContentMask<Pixels> {
+     pub fn scale(&self, factor: f32) -> ContentMask<ScaledPixels> {
+         ContentMask {
+             bounds: self.bounds.scale(factor),
++            rounded: RoundedMask {
++                bounds: self.rounded.bounds.scale(factor),
++                radii: self.rounded.radii.scale(factor),
++            },
+         }
+     }
+ 
+-    /// Intersect the content mask with the given content mask.
++    /// Intersect the content mask with the given content mask, `self` being the inner one. Of two rounded shapes that
++    /// cross where neither holds the other, the one with the wider corners stays.
+     pub fn intersect(&self, other: &Self) -> Self {
+         let bounds = self.bounds.intersect(&other.bounds);
+-        ContentMask { bounds }
++        ContentMask {
++            bounds,
++            rounded: RoundedMask::nested(&self.rounded, &other.rounded, bounds),
++        }
+     }
+ }
+ 
+@@ -1080,7 +1091,7 @@ impl PaintAnimation {
+         let steps = frame.set_painted(primitives);
+         (!region.is_empty()).then_some(Self {
+             region,
+-            content_mask: ContentMask { bounds: region },
++            content_mask: ContentMask::rect(region),
+             steps,
+             frame,
+         })
+@@ -1264,6 +1275,31 @@ impl Primitive {
+         }
+     }
+ 
++    /// Drops the rounded shape of its mask when none of the shape's corners reaches it: it draws the same, on the
++    /// renderers' path without one. Those not listed are few, and may draw past their bounds.
++    pub(crate) fn cull_rounded_mask(&mut self) {
++        if self.content_mask().rounded.is_none() {
++            return;
++        }
++        let area = self.clipped_bounds();
++        let mask = match self {
++            Primitive::Shadow(shadow) => &mut shadow.content_mask,
++            Primitive::Quad(quad) => &mut quad.content_mask,
++            Primitive::Path(path) => &mut path.paint.content_mask,
++            Primitive::Underline(underline) => &mut underline.content_mask,
++            Primitive::MonochromeSprite(sprite) => &mut sprite.content_mask,
++            Primitive::SubpixelSprite(sprite) => &mut sprite.content_mask,
++            Primitive::PolychromeSprite(sprite) => &mut sprite.content_mask,
++            Primitive::Surface(_)
++            | Primitive::LiveImage(_)
++            | Primitive::NativeView(_)
++            | Primitive::Backdrop(_)
++            | Primitive::CustomMaterial(_)
++            | Primitive::Animation(_) => return,
++        };
++        mask.rounded = mask.rounded.culled_for(&area);
++    }
++
+     /// The bounds that order the primitive against others: what it covers,
+     /// and for a backdrop also what it reads, which must be drawn before it.
+     fn order_bounds(&self) -> Bounds<ScaledPixels> {
+@@ -2095,7 +2131,7 @@ mod tests {
+     fn quad(x: f32) -> Quad {
+         Quad {
+             bounds: square(x),
+-            content_mask: ContentMask { bounds: square(x) },
++            content_mask: ContentMask::rect(square(x)),
+             ..Default::default()
+         }
+     }
+@@ -2105,7 +2141,7 @@ mod tests {
+             order: 0,
+             wave_thickness: ScaledPixels(1.),
+             bounds: square(x),
+-            content_mask: ContentMask { bounds: square(x) },
++            content_mask: ContentMask::rect(square(x)),
+             color: Hsla::default(),
+             thickness: ScaledPixels(1.),
+             wavy: false.into(),
+@@ -2157,7 +2193,7 @@ mod tests {
+             id: NativeViewId::for_test(1),
+             hitbox_id: HitboxId::placeholder(),
+             bounds: square(0.),
+-            content_mask: ContentMask { bounds: square(0.) },
++            content_mask: ContentMask::rect(square(0.)),
+             background: Hsla::default(),
+             style: Default::default(),
+         });
+@@ -2178,7 +2214,7 @@ mod tests {
+             id: NativeViewId::for_test(1),
+             hitbox_id,
+             bounds: square(x),
+-            content_mask: ContentMask { bounds: square(x) },
++            content_mask: ContentMask::rect(square(x)),
+             background: Hsla::default(),
+             style: Default::default(),
+         };
+@@ -2281,7 +2317,7 @@ mod tests {
+             id: NativeViewId::for_test(1),
+             hitbox_id: HitboxId::placeholder(),
+             bounds: square(0.),
+-            content_mask: ContentMask { bounds: square(0.) },
++            content_mask: ContentMask::rect(square(0.)),
+             background: Hsla::default(),
+             style: Default::default(),
+         };
+@@ -2404,7 +2440,7 @@ mod tests {
+             tier,
+             corner_shape: CornerShape::Circular,
+             bounds: square(x),
+-            content_mask: ContentMask { bounds: square(x) },
++            content_mask: ContentMask::rect(square(x)),
+             corner_radii: Corners::default(),
+             material: crate::BackdropMaterial::frosted(frost),
+             group: crate::BackdropGroup::NONE,
+@@ -2420,7 +2456,7 @@ mod tests {
+                 id: NativeViewId::for_test(1),
+                 hitbox_id: HitboxId::placeholder(),
+                 bounds: square(x),
+-                content_mask: ContentMask { bounds: square(x) },
++                content_mask: ContentMask::rect(square(x)),
+                 background: Hsla::default(),
+                 style: Default::default(),
+             }),
+@@ -2567,7 +2603,7 @@ mod tests {
+             tier,
+             corner_shape: CornerShape::Circular,
+             bounds: square(x),
+-            content_mask: ContentMask { bounds: square(x) },
++            content_mask: ContentMask::rect(square(x)),
+             corner_radii: Corners::default(),
+             material: crate::CustomMaterial::new(ShaderId(shader), Hsla::default()).reach(reach),
+             time: 0.,
+@@ -2649,7 +2685,7 @@ mod tests {
+                         id: NativeViewId::for_test(1),
+                         hitbox_id: HitboxId::placeholder(),
+                         bounds: square(x),
+-                        content_mask: ContentMask { bounds: square(x) },
++                        content_mask: ContentMask::rect(square(x)),
+                         background: Hsla::default(),
+                         style: Default::default(),
+                     }),
+@@ -2731,9 +2767,9 @@ mod tests {
+         // Shaders read a quad's second word as its border style and a shadow's last as padding.
+         // Patch 0176 appends a 24-byte `transformation` to each (and pads a quad to 8 bytes): 160 → 192 and
+         // 112 → 136, matched by every shader's record.
+-        assert_eq!(std::mem::size_of::<Quad>(), 48 * 4);
++        assert_eq!(std::mem::size_of::<Quad>(), 56 * 4);
+         assert_eq!(std::mem::offset_of!(Quad, corner_shape), 6);
+         assert_eq!(std::mem::offset_of!(Quad, bounds), 8);
+-        assert_eq!(std::mem::size_of::<Shadow>(), 34 * 4);
++        assert_eq!(std::mem::size_of::<Shadow>(), 42 * 4);
+     }
+ }
+diff --git a/gpui/src/style.rs b/gpui/src/style.rs
+index 3257da2..0461ee1 100644
+--- a/gpui/src/style.rs
++++ b/gpui/src/style.rs
+@@ -662,6 +662,7 @@ impl Style {
+                 y: Overflow::Visible,
+             } => None,
+             _ => {
++                let size = bounds.size;
+                 let mut min = bounds.origin;
+                 let mut max = bounds.bottom_right();
+ 
+@@ -695,10 +696,36 @@ impl Style {
+                     (false, false) => Bounds::from_corners(min, max),
+                 };
+ 
+-                Some(ContentMask { bounds })
++                let clips_both = self.overflow.x != Overflow::Visible
++                    && self.overflow.y != Overflow::Visible;
++                Some(match clips_both {
++                    true => ContentMask::rounded(
++                        bounds,
++                        self.content_radii(size, rem_size),
++                        self.corner_shape,
++                    ),
++                    false => ContentMask::rect(bounds),
++                })
+             }
+         }
+     }
++
++    /// The radii of the corners the element cuts its content to: its own, less the wider of the two borders that meet
++    /// there when they are drawn.
++    fn content_radii(&self, size: Size<Pixels>, rem_size: Pixels) -> Corners<Pixels> {
++        let radii = self.corner_radii.to_pixels(rem_size).clamp_radii_for_quad_size(size);
++        if radii == Corners::default() || self.border_color.is_none_or(|color| color.is_transparent()) {
++            return radii;
++        }
++        let border = self.border_widths.to_pixels(rem_size);
++        let inside = |radius: Pixels, a: Pixels, b: Pixels| (radius - a.max(b)).max(Pixels::ZERO);
++        Corners {
++            top_left: inside(radii.top_left, border.top, border.left),
++            top_right: inside(radii.top_right, border.top, border.right),
++            bottom_right: inside(radii.bottom_right, border.bottom, border.right),
++            bottom_left: inside(radii.bottom_left, border.bottom, border.left),
++        }
++    }
+ }
+ 
+ impl Default for Style {
+diff --git a/gpui/src/text_system/line.rs b/gpui/src/text_system/line.rs
+index ef5b484..c0f261e 100644
+--- a/gpui/src/text_system/line.rs
++++ b/gpui/src/text_system/line.rs
+@@ -1958,7 +1958,7 @@ mod tests {
+                 strikethrough: None,
+             };
+             let bounds = Bounds::new(point(px(0.), px(100.)), size(px(200.), px(30.)));
+-            window.with_content_mask(Some(crate::ContentMask { bounds }), |window| {
++            window.with_content_mask(Some(crate::ContentMask::rect(bounds)), |window| {
+                 let mask = window.content_mask().bounds;
+                 let last = height * (rows - 1);
+                 let placed =
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 7b7a9ef..43a48d4 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -65,7 +65,7 @@ use crate::{
+     MouseUpEvent, NativeViewId, PaintedPath, Path, Pixels, PlatformAtlas, PlatformDisplay,
+     PlatformInput, PlatformInputHandler, PlatformWindow, Point, PolychromeSprite, Priority,
+     PromptButton, PromptLevel, Quad, Rems, Render, RenderGlyphParams, RenderImage, RenderSvgParams,
+-    ResizeEdge, SMOOTH_SVG_SCALE_FACTOR, SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y, ScaledPixels,
++    ResizeEdge, RoundedMask, SMOOTH_SVG_SCALE_FACTOR, SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y, ScaledPixels,
+     Scene, Shadow, SharedString, Size, SpriteAnimationId, StrikethroughStyle, Style,
+     SubpixelSprite, Subscription, Task, TextInputConfiguration, TextInputStateChange,
+     TextRenderingMode, TextStyle, TextStyleRefinement, ThermalState, TransformationMatrix,
+@@ -1089,6 +1089,7 @@ impl Frame {
+             }
+             transform.apply(&mut primitive);
+         }
++        primitive.cull_rounded_mask();
+         if let Some(capture) = &mut self.capture {
+             match (primitive.can_animate(), capture.still) {
+                 (true, _) => {
+@@ -1250,9 +1251,9 @@ impl Frame {
+         let mut hit_test = HitTest::default();
+         let mut occlusion = Occlusion::None;
+         self.records.hitboxes_rev(|hitbox| {
+-            let bounds = hitbox.bounds.intersect(&hitbox.content_mask.bounds);
+             let hit = (hitbox.space.local(position)).is_some_and(|local| {
+-                bounds.contains(&local)
++                hitbox.bounds.contains(&local)
++                    && hitbox.content_mask.contains(&local)
+                     && hitbox
+                         .native_view_style
+                         .is_none_or(|style| style.contains_point(hitbox.bounds, local))
+@@ -4071,6 +4072,7 @@ impl Window {
+                         point(start, bounds.top()),
+                         point(end, bounds.bottom()),
+                     ),
++                    ..underline.content_mask
+                 },
+                 ..underline
+             });
+@@ -4182,8 +4184,19 @@ impl Window {
+ 
+     #[inline]
+     fn snapped_content_mask(&self) -> ContentMask<ScaledPixels> {
++        let mask = self.content_mask();
++        let bounds = self.cover_bounds(mask.bounds);
++        if mask.rounded.is_none() {
++            return ContentMask::rect(bounds);
++        }
++        // The shape's edges are the device pixels its element's quad is drawn to, and nothing passes them.
++        let shape = self.snap_bounds(mask.rounded.bounds);
+         ContentMask {
+-            bounds: self.cover_bounds(self.content_mask().bounds),
++            bounds: bounds.intersect(&shape),
++            rounded: RoundedMask {
++                bounds: shape,
++                radii: mask.rounded.radii.scale(self.scale_factor()),
++            },
+         }
+     }
+ 
+@@ -5682,11 +5695,11 @@ impl Window {
+         self.content_mask_stack
+             .last()
+             .cloned()
+-            .unwrap_or_else(|| ContentMask {
+-                bounds: Bounds {
++            .unwrap_or_else(|| {
++                ContentMask::rect(Bounds {
+                     origin: Point::default(),
+                     size: self.viewport_size,
+-                },
++                })
+             })
+     }
+ 
+@@ -6268,6 +6281,7 @@ impl Window {
+             self.rendered_frame.insert_primitive(Quad {
+                 content_mask: ContentMask {
+                     bounds: quad.content_mask.bounds.intersect(&inner_bounds),
++                    ..quad.content_mask
+                 },
+                 border_widths: Edges::default(),
+                 corner_radii: Corners::default(),
+@@ -6302,6 +6316,7 @@ impl Window {
+             self.rendered_frame.insert_primitive(Quad {
+                 content_mask: ContentMask {
+                     bounds: quad.content_mask.bounds.intersect(&strip),
++                    ..quad.content_mask
+                 },
+                 ..strip_quad
+             });
+@@ -13134,9 +13149,7 @@ mod tests {
+             let scale = window.scale_factor();
+             let original_mask = window.content_mask();
+             let original_opacity = window.element_opacity();
+-            let mask = ContentMask {
+-                bounds: Bounds::from_corners(point(px(4.), px(10.)), point(px(16.), px(12.))),
+-            };
++            let mask = ContentMask::rect(Bounds::from_corners(point(px(4.), px(10.)), point(px(16.), px(12.))));
+             let style = UnderlineStyle {
+                 thickness: px(2.),
+                 color: Some(hsla(0.25, 0.5, 0.75, 0.5)),
+@@ -13235,9 +13248,7 @@ mod tests {
+     #[gpui::test]
+     fn test_empty_content_masks_remain_empty_when_snapped(cx: &mut TestAppContext) {
+         test_paint_at_scales(cx, |window| {
+-            let viewport = ContentMask {
+-                bounds: Bounds::from_corners(point(px(20.), px(20.)), point(px(100.), px(100.))),
+-            };
++            let viewport = ContentMask::rect(Bounds::from_corners(point(px(20.), px(20.)), point(px(100.), px(100.))));
+             for fraction in [0., 0.25, 0.5, 0.75] {
+                 for bounds in [
+                     Bounds::new(point(px(30.), px(120. + fraction)), size(px(40.), px(20.))),
+@@ -13256,7 +13267,7 @@ mod tests {
+                     ),
+                 ] {
+                     window.with_content_mask(Some(viewport), |window| {
+-                        window.with_content_mask(Some(ContentMask { bounds }), |window| {
++                        window.with_content_mask(Some(ContentMask::rect(bounds)), |window| {
+                             assert!(window.content_mask().bounds.is_empty());
+                             assert!(
+                                 window.snapped_content_mask().bounds.is_empty(),
+@@ -13282,7 +13293,7 @@ mod tests {
+     fn test_nonempty_content_masks_keep_covering_fractional_edges(cx: &mut TestAppContext) {
+         test_paint_at_scales(cx, |window| {
+             let bounds = Bounds::new(point(px(30.25), px(40.25)), size(px(0.125), px(0.125)));
+-            window.with_content_mask(Some(ContentMask { bounds }), |window| {
++            window.with_content_mask(Some(ContentMask::rect(bounds)), |window| {
+                 let snapped = window.snapped_content_mask().bounds;
+                 let scale = window.scale_factor();
+                 assert_eq!(snapped, window.cover_bounds(bounds));
+@@ -13488,12 +13499,10 @@ mod tests {
+             canvas(
+                 |_, _, _| {},
+                 move |_, _, window, _| {
+-                    window.content_mask_stack.push(ContentMask {
+-                        bounds: Bounds::from_corners(
+-                            point(px(-1000.), px(-1000.)),
+-                            point(px(1000.), px(1000.)),
+-                        ),
+-                    });
++                    window.content_mask_stack.push(ContentMask::rect(Bounds::from_corners(
++                        point(px(-1000.), px(-1000.)),
++                        point(px(1000.), px(1000.)),
++                    )));
+                     paint(window);
+                     window.content_mask_stack.pop();
+                 },
+diff --git a/gpui/src/window/image_atlas.rs b/gpui/src/window/image_atlas.rs
+index ce75a4a..3a45bd7 100644
+--- a/gpui/src/window/image_atlas.rs
++++ b/gpui/src/window/image_atlas.rs
+@@ -678,9 +678,7 @@ mod tests {
+     fn test_fully_clipped_images_skip_atlas_and_paint_recording(cx: &mut TestAppContext) {
+         let (_, mut cx) = cx.add_window_view(|_, _| {
+             PaintTestView(Rc::new(|window| {
+-                let mask = ContentMask {
+-                    bounds: Bounds::new(point(px(0.), px(0.)), size(px(16.), px(16.))),
+-                };
++                let mask = ContentMask::rect(Bounds::new(point(px(0.), px(0.)), size(px(16.), px(16.))));
+                 window.with_content_mask(Some(mask), |window| {
+                     for (left, visible) in [(12., true), (16., false), (20., false)] {
+                         let image = make_test_render_image(1, 8, 8);
+@@ -1195,9 +1193,7 @@ mod tests {
+                 canvas(
+                     |_, _, _| (),
+                     move |bounds, _, window, _| {
+-                        let mask = ContentMask {
+-                            bounds: Bounds::new(bounds.top_right(), bounds.size),
+-                        };
++                        let mask = ContentMask::rect(Bounds::new(bounds.top_right(), bounds.size));
+                         window.with_content_mask(clipped.then_some(mask), |window| {
+                             window
+                                 .paint_image(bounds, bounds, Corners::default(), image, 0, false)
+diff --git a/gpui/src/window/native_view_placement.rs b/gpui/src/window/native_view_placement.rs
+index d793656..70eea5e 100644
+--- a/gpui/src/window/native_view_placement.rs
++++ b/gpui/src/window/native_view_placement.rs
+@@ -203,7 +203,10 @@ pub fn hole_quad(view: &PaintNativeView, inset: ScaledPixels) -> Quad {
+ /// The holes a batch of the scene's native views (`range`, indices into `views`) cuts, as runs each one draw can
+ /// cover, in paint order. A view above the window's content cuts none.
+ pub fn holes_in_batch(views: &[PaintNativeView], range: Range<usize>) -> impl Iterator<Item = (HoleShape, Range<usize>)> {
+-    let hole = |view: &PaintNativeView| match (view.style.stacking, view.style.corner_radii != Corners::default()) {
++    let is_rounded = |view: &PaintNativeView| {
++        view.style.corner_radii != Corners::default() || !view.content_mask.rounded.is_none()
++    };
++    let hole = move |view: &PaintNativeView| match (view.style.stacking, is_rounded(view)) {
+         (NativeViewStacking::AboveGpuiContent, _) => None,
+         (NativeViewStacking::BelowGpuiContent, false) => Some(HoleShape::Square),
+         (NativeViewStacking::BelowGpuiContent, true) => Some(HoleShape::Rounded),
+@@ -252,7 +255,7 @@ mod tests {
+             id: NativeViewId::for_test(1),
+             hitbox_id: HitboxId::placeholder(),
+             bounds,
+-            content_mask: ContentMask { bounds: mask },
++            content_mask: ContentMask::rect(mask),
+             background,
+             style: Default::default(),
+         }
+@@ -448,7 +451,7 @@ mod tests {
+     #[test]
+     fn a_view_in_a_group_is_placed_in_its_content() {
+         let mask = |view: PaintNativeView, mask| PaintNativeView {
+-            content_mask: ContentMask { bounds: mask },
++            content_mask: ContentMask::rect(mask),
+             ..view
+         };
+         let viewport = device(0., 100., 100., 100.);
+diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
+index 0ff6da6..7137002 100644
+--- a/gpui/src/window/paint_transform.rs
++++ b/gpui/src/window/paint_transform.rs
+@@ -268,10 +268,23 @@ impl DevicePaintTransform {
+ 
+     fn mask(&self, mask: ContentMask<ScaledPixels>) -> ContentMask<ScaledPixels> {
+         let bounds = self.bounds(mask.bounds);
+-        ContentMask {
+-            bounds: match self.mapping {
+-                Mapping::Uniform { .. } => bounds,
+-                Mapping::Matrix(_) => bounds.intersect(&self.outer_mask.bounds),
++        let outer = self.outer_mask;
++        match self.mapping {
++            Mapping::Uniform { scale, translation } => ContentMask {
++                bounds,
++                // A subtree turned and turned back has no shape of its own; the one around it still cuts it.
++                rounded: match mask.rounded.is_none() {
++                    true => outer.rounded,
++                    false => mask.rounded.map(
++                        |at| point(at.x * scale + translation.x, at.y * scale + translation.y),
++                        |radius| radius * scale,
++                    ),
++                },
++            },
++            // A shape inside the subtree is not one the shaders can cut: only the one around it stays.
++            Mapping::Matrix(_) => ContentMask {
++                bounds: bounds.intersect(&outer.bounds),
++                rounded: outer.rounded,
+             },
+         }
+     }
+@@ -431,21 +444,28 @@ impl DevicePaintTransform {
+         }
+     }
+ }
+-/// The bounds whose content `matrix` paints within `bounds`: exact under a uniform scale, their
++/// The mask whose content `matrix` paints within `mask`: exact under a uniform scale, its
+ /// bounding box otherwise, and empty when nothing shows.
+-fn pulled_back(matrix: TransformationMatrix, bounds: Bounds<Pixels>) -> Bounds<Pixels> {
++fn pulled_back(matrix: TransformationMatrix, mask: ContentMask<Pixels>) -> ContentMask<Pixels> {
++    let bounds = mask.bounds;
+     if !matrix.paints() {
+-        return Bounds::new(bounds.origin, Default::default());
++        return ContentMask::rect(Bounds::new(bounds.origin, Default::default()));
+     }
+     match matrix.uniform_scale() {
+         Some(scale) => {
+             let [x, y] = matrix.translation;
+-            Bounds {
+-                origin: (bounds.origin - point(px(x), px(y))) / scale,
+-                size: bounds.size / scale,
++            ContentMask {
++                bounds: Bounds {
++                    origin: (bounds.origin - point(px(x), px(y))) / scale,
++                    size: bounds.size / scale,
++                },
++                rounded: (mask.rounded).map(
++                    |at| (at - point(px(x), px(y))) / scale,
++                    |radius| radius / scale,
++                ),
+             }
+         }
+-        None => matrix.inverse().bounding_box(bounds),
++        None => ContentMask::rect(matrix.inverse().bounding_box(bounds)),
+     }
+ }
+ 
+@@ -509,7 +529,8 @@ impl Window {
+     /// invertible or finite paints nothing.
+     ///
+     /// Under rotation, skew or a non-uniform scale, a clip inside the subtree clips to its
+-    /// bounding box once transformed; the clips around the subtree stay exact.
++    /// bounding box once transformed, without its rounded corners; the clips around the subtree
++    /// stay exact.
+     ///
+     /// Call it with the same matrix in prepaint and paint, as [`Window::with_paint_transform`].
+     ///
+@@ -539,8 +560,7 @@ impl Window {
+         // enclosing mask taken back through `matrix`; an empty one when nothing shows.
+         let painting = self.invalidator.inner.borrow().draw_phase == DrawPhase::Paint;
+         if painting {
+-            let bounds = pulled_back(matrix, enclosing.bounds);
+-            self.content_mask_stack.push(ContentMask { bounds });
++            self.content_mask_stack.push(pulled_back(matrix, enclosing));
+         }
+         let result = f(self);
+         if painting {
+@@ -571,9 +591,9 @@ impl Window {
+         }
+         let previous = self.element_transformation;
+         self.element_transformation = previous.compose(matrix);
+-        let bounds = pulled_back(matrix, self.content_mask().bounds);
++        let mask = pulled_back(matrix, self.content_mask());
+         let result = self.with_paint_transformation(matrix, |window| {
+-            window.content_mask_stack.push(ContentMask { bounds });
++            window.content_mask_stack.push(mask);
+             let result = f(window);
+             window.content_mask_stack.pop();
+             result
+@@ -623,6 +643,9 @@ impl Window {
+             return (path, content_mask);
+         };
+         let matrix = device.matrix;
++        let scale_factor = self.scale_factor();
++        let device_mask = device.mask(content_mask.scale(scale_factor));
++        let logical = |length: ScaledPixels| px(length.0 / scale_factor);
+         let bounds = match matrix.uniform_scale() {
+             Some(scale) => {
+                 let [x, y] = matrix.translation;
+@@ -633,21 +656,19 @@ impl Window {
+                 transform.apply_bounds(content_mask.bounds)
+             }
+             None => {
+-                let scale_factor = self.scale_factor();
+-                let device_mask = device.mask(content_mask.scale(scale_factor)).bounds;
++                let Bounds { origin, size: extent } = device_mask.bounds;
+                 Bounds {
+-                    origin: point(
+-                        px(device_mask.origin.x.0 / scale_factor),
+-                        px(device_mask.origin.y.0 / scale_factor),
+-                    ),
+-                    size: size(
+-                        px(device_mask.size.width.0 / scale_factor),
+-                        px(device_mask.size.height.0 / scale_factor),
+-                    ),
++                    origin: point(logical(origin.x), logical(origin.y)),
++                    size: size(logical(extent.width), logical(extent.height)),
+                 }
+             }
+         };
+-        (path.transformed(&matrix), ContentMask { bounds })
++        let mask = ContentMask {
++            bounds,
++            rounded: (device_mask.rounded)
++                .map(|at| point(logical(at.x), logical(at.y)), logical),
++        };
++        (path.transformed(&matrix), mask)
+     }
+ }
+ 
+diff --git a/gpui_platform/benches/atlas_upload.rs b/gpui_platform/benches/atlas_upload.rs
+index d66a173..8e3cb9c 100644
+--- a/gpui_platform/benches/atlas_upload.rs
++++ b/gpui_platform/benches/atlas_upload.rs
+@@ -217,7 +217,7 @@ fn tile_scene(tile: AtlasTile) -> Scene {
+             ScaledPixels(tile.bounds.size.height.0 as f32),
+         ),
+     };
+-    let content_mask = ContentMask { bounds };
++    let content_mask = ContentMask::rect(bounds);
+     let mut scene = Scene::default();
+     match tile.texture_id.kind {
+         AtlasTextureKind::Monochrome => scene.insert_primitive(MonochromeSprite {
+diff --git a/gpui_platform/benches/primitives.rs b/gpui_platform/benches/primitives.rs
+index 1e335ad..7defb2f 100644
+--- a/gpui_platform/benches/primitives.rs
++++ b/gpui_platform/benches/primitives.rs
+@@ -410,9 +410,7 @@ fn glyph_tile(index: usize) -> AtlasTile {
+ }
+ 
+ fn scene_content_mask() -> ContentMask<Pixels> {
+-    ContentMask {
+-        bounds: Bounds::new(point(px(0.), px(0.)), size(px(1_024.), px(1_024.))),
+-    }
++    ContentMask::rect(Bounds::new(point(px(0.), px(0.)), size(px(1_024.), px(1_024.))))
+ }
+ 
+ fn build_scene(scene: &mut Scene, rectangles: &[Rectangle]) {
+diff --git a/gpui_platform/tests/renderer.rs b/gpui_platform/tests/renderer.rs
+index d386b0f..2b140c4 100644
+--- a/gpui_platform/tests/renderer.rs
++++ b/gpui_platform/tests/renderer.rs
+@@ -295,7 +295,7 @@ fn monochrome_sprites_sample_only_inside_their_tile() -> Result<()> {
+             animation: Default::default(),
+             tile,
+             bounds,
+-            content_mask: ContentMask { bounds },
++            content_mask: ContentMask::rect(bounds),
+             color: gpui::red(),
+             transformation: TransformationMatrix::unit(),
+         });
+@@ -449,7 +449,7 @@ fn solid_quad(x: f32, y: f32, width: f32, height: f32, color: Hsla) -> Quad {
+         order: 0,
+         border_style: BorderStyle::Solid,
+         bounds,
+-        content_mask: ContentMask { bounds },
++        content_mask: ContentMask::rect(bounds),
+         background: color.into(),
+         border_color: color,
+         corner_radii: Corners::default(),
+@@ -474,7 +474,7 @@ fn sprite_scene(tile: AtlasTile, side: f32) -> Scene {
+         grayscale: false.into(),
+         opacity: 1.0,
+         bounds,
+-        content_mask: ContentMask { bounds },
++        content_mask: ContentMask::rect(bounds),
+         corner_radii: Corners::default(),
+     });
+     scene.finish();
+diff --git a/gpui_platform_apple/src/native_view_placement.rs b/gpui_platform_apple/src/native_view_placement.rs
+index 9ab1e4e..85333c2 100644
+--- a/gpui_platform_apple/src/native_view_placement.rs
++++ b/gpui_platform_apple/src/native_view_placement.rs
+@@ -312,7 +312,7 @@ mod tests {
+                 id: NativeViewId::for_test(1),
+                 hitbox_id: HitboxId::placeholder(),
+                 bounds,
+-                content_mask: ContentMask { bounds: mask },
++                content_mask: ContentMask::rect(mask),
+                 background: Hsla::transparent_black(),
+                 style: Default::default(),
+             };
+@@ -331,9 +331,7 @@ mod tests {
+             id: NativeViewId::for_test(id),
+             hitbox_id: HitboxId::placeholder(),
+             bounds: scaled(x, 0., 10., 10.),
+-            content_mask: ContentMask {
+-                bounds: scaled(0., 0., 100., 100.),
+-            },
++            content_mask: ContentMask::rect(scaled(0., 0., 100., 100.)),
+             background: Hsla::transparent_black(),
+             style: Default::default(),
+         };
+diff --git a/gpui_platform_linux/src/linux/wayland/window/native_view.rs b/gpui_platform_linux/src/linux/wayland/window/native_view.rs
+index 934e66c..b95319e 100644
+--- a/gpui_platform_linux/src/linux/wayland/window/native_view.rs
++++ b/gpui_platform_linux/src/linux/wayland/window/native_view.rs
+@@ -876,7 +876,7 @@ mod tests {
+             id: NativeViewId::for_test(1),
+             hitbox_id: gpui::HitboxId::placeholder(),
+             bounds,
+-            content_mask: gpui::ContentMask { bounds: clip },
++            content_mask: gpui::ContentMask::rect(clip),
+             background: gpui::Hsla::transparent_black(),
+             style: Default::default(),
+         }
+diff --git a/gpui_platform_web/src/native_view_layout.rs b/gpui_platform_web/src/native_view_layout.rs
+index 03073d0..ebde8c5 100644
+--- a/gpui_platform_web/src/native_view_layout.rs
++++ b/gpui_platform_web/src/native_view_layout.rs
+@@ -251,9 +251,7 @@ mod tests {
+             id: NativeViewId::for_test(1),
+             hitbox_id: HitboxId::placeholder(),
+             bounds: scaled(bounds),
+-            content_mask: ContentMask {
+-                bounds: scaled(mask),
+-            },
++            content_mask: ContentMask::rect(scaled(mask)),
+             background: Hsla::default(),
+             style: Default::default(),
+         }
+diff --git a/gpui_renderer_d3d11/src/directx_renderer/custom_material.rs b/gpui_renderer_d3d11/src/directx_renderer/custom_material.rs
+index 628bcbf..db8567e 100644
+--- a/gpui_renderer_d3d11/src/directx_renderer/custom_material.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer/custom_material.rs
+@@ -327,9 +327,7 @@ fn material(i: MaterialInput) -> vec4<f32> {
+             tier: MaterialTier::Full,
+             corner_shape: Default::default(),
+             bounds: bounds([x, 0., width, 32.]),
+-            content_mask: ContentMask {
+-                bounds: bounds([x, 0., clip_width, 32.]),
+-            },
++            content_mask: ContentMask::rect(bounds([x, 0., clip_width, 32.])),
+             corner_radii: Corners::all(8.0.into()),
+             material,
+             time: 0.,
+diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
+index 072fa08..c77ce35 100644
+--- a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
+@@ -76,9 +76,7 @@ pub(in crate::directx_renderer) fn bounds(rect: [f32; 4]) -> Bounds<ScaledPixels
+ }
+ 
+ fn whole_target(target: [u32; 2]) -> ContentMask<ScaledPixels> {
+-    ContentMask {
+-        bounds: bounds([0., 0., target[0] as f32, target[1] as f32]),
+-    }
++    ContentMask::rect(bounds([0., 0., target[0] as f32, target[1] as f32]))
+ }
+ 
+ pub(in crate::directx_renderer) fn quad(rect: [f32; 4], color: Hsla, target: [u32; 2]) -> Quad {
+@@ -264,9 +262,7 @@ fn far_apart_panes_capture_a_rect_each_and_reuse_them() -> Result<()> {
+ fn an_off_screen_batch_leaves_no_gap_in_the_pyramids() -> Result<()> {
+     const SIZE: [u32; 2] = [256, 160];
+     let mut renderer = renderer(SIZE)?;
+-    let everywhere = ContentMask {
+-        bounds: bounds([-400., -400., 1200., 1200.]),
+-    };
++    let everywhere = ContentMask::rect(bounds([-400., -400., 1200., 1200.]));
+     let mut scene = Scene::default();
+     stripes(&mut scene, SIZE);
+     // Off the target, then a quad over it and the target's corner, then glass over that quad: three draw orders,
+diff --git a/gpui_renderer_d3d11/src/headless.rs b/gpui_renderer_d3d11/src/headless.rs
+index fc5a472..51de6c4 100644
+--- a/gpui_renderer_d3d11/src/headless.rs
++++ b/gpui_renderer_d3d11/src/headless.rs
+@@ -340,7 +340,7 @@ mod tests {
+             border_style: BorderStyle::Solid,
+             corner_shape: Default::default(),
+             bounds,
+-            content_mask: ContentMask { bounds },
++            content_mask: ContentMask::rect(bounds),
+             background: color.into(),
+             border_color: color,
+             corner_radii: Corners::default(),
+diff --git a/gpui_renderer_d3d11/src/material.hlsl b/gpui_renderer_d3d11/src/material.hlsl
+index 803a138..ae01c30 100644
+--- a/gpui_renderer_d3d11/src/material.hlsl
++++ b/gpui_renderer_d3d11/src/material.hlsl
+@@ -39,12 +39,12 @@ struct BackdropGroup {
+     Bounds bounds;
+ };
+ 
+-// `PaintBackdrop`, 264 bytes.
++// `PaintBackdrop`, 296 bytes.
+ struct Backdrop {
+     uint order;
+     uint tier_and_corner_shape; // the tier in the low half, the corner shape in the high half
+     Bounds bounds;
+-    Bounds content_mask;
++    ContentMask content_mask;
+     Corners corner_radii;
+     BackdropMaterial material;
+     BackdropGroup group;
+@@ -209,7 +209,7 @@ BackdropFragmentInput backdrop_material_vertex(uint vertex_id: SV_VertexID, uint
+     area.origin = shape.bounds.xy - grow;
+     area.size = shape.bounds.zw + 2.0 * grow;
+     float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+-    ClippedVertex vertex = clip_to_mask(unit_vertex, area, backdrop.content_mask);
++    ClippedVertex vertex = clip_to_mask(unit_vertex, area, backdrop.content_mask.bounds);
+ 
+     BackdropFragmentInput output;
+     output.position = to_device_position_impl(vertex.position);
+@@ -221,7 +221,7 @@ BackdropFragmentInput backdrop_material_vertex(uint vertex_id: SV_VertexID, uint
+ 
+ // Mode 0, glass, over the smooth union of a group's panes (one pane alone). Blur draws frost, tint, saturation,
+ // luminosity and glow; Full adds the bezel's refraction, dispersion, the dark rim and the rim light.
+-float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
++float4 unmasked_backdrop_material(BackdropFragmentInput input) {
+     Backdrop backdrop = backdrops[input.backdrop_id];
+     bool full = (backdrop.tier_and_corner_shape & 0xffffu) == BACKDROP_TIER_FULL;
+     float2 p = input.position.xy;
+@@ -386,3 +386,8 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
+     float alpha = 1.0 - (1.0 - a_glass) * (1.0 - shadow);
+     return float4(saturate(c) * a_glass / max(alpha, 1e-4), alpha);
+ }
++
++float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
++    float4 color = unmasked_backdrop_material(input);
++    return mask_color(color, input.position, backdrops[input.backdrop_id].content_mask);
++}
+diff --git a/gpui_renderer_d3d11/src/native_views.rs b/gpui_renderer_d3d11/src/native_views.rs
+index d047f67..bb88551 100644
+--- a/gpui_renderer_d3d11/src/native_views.rs
++++ b/gpui_renderer_d3d11/src/native_views.rs
+@@ -158,7 +158,7 @@ mod tests {
+                 id: NativeViewId::for_test(1),
+                 hitbox_id: HitboxId::placeholder(),
+                 bounds: device_bounds(x, y, w, h),
+-                content_mask: ContentMask { bounds: device_bounds(mx, my, mw, mh) },
++                content_mask: ContentMask::rect(device_bounds(mx, my, mw, mh)),
+                 background: Hsla::transparent_black(),
+                 style: Default::default(),
+             };
+@@ -191,7 +191,7 @@ mod tests {
+             id: NativeViewId::for_test(id),
+             hitbox_id: HitboxId::placeholder(),
+             bounds: device_bounds(x, 0., 10., 10.),
+-            content_mask: ContentMask { bounds: device_bounds(0., 0., 100., 100.) },
++            content_mask: ContentMask::rect(device_bounds(0., 0., 100., 100.)),
+             background,
+             style: Default::default(),
+         };
+diff --git a/gpui_renderer_d3d11/src/shaders.hlsl b/gpui_renderer_d3d11/src/shaders.hlsl
+index f4a9e2b..43b7a0d 100644
+--- a/gpui_renderer_d3d11/src/shaders.hlsl
++++ b/gpui_renderer_d3d11/src/shaders.hlsl
+@@ -35,6 +35,17 @@ struct Corners {
+     float bottom_left;
+ };
+ 
++// The rounded shape of a content mask; radii all zero: none, negative: continuous corners.
++struct RoundedMask {
++    Bounds bounds;
++    Corners radii;
++};
++
++struct ContentMask {
++    Bounds bounds;
++    RoundedMask rounded;
++};
++
+ struct Edges {
+     float top;
+     float right;
+@@ -579,7 +590,7 @@ struct Quad {
+     // The border style in the low half, the corner shape in the high half.
+     uint border_style;
+     Bounds bounds;
+-    Bounds content_mask;
++    ContentMask content_mask;
+     Background background;
+     Hsla border_color;
+     Corners corner_radii;
+@@ -606,6 +617,28 @@ bool is_shaped(Quad quad) {
+     return has_rounded_corners(quad.corner_radii) || has_border(quad.border_widths);
+ }
+ 
++// How much of the fragment at `position` (device pixels) a content mask's rounded shape lets through; 1 when it has
++// none.
++float rounded_mask_coverage(float2 position, RoundedMask mask) {
++    if (!has_rounded_corners(mask.radii)) {
++        return 1.0;
++    }
++    Corners radii = mask.radii;
++    bool continuous = radii.top_left < 0.0 || radii.top_right < 0.0
++        || radii.bottom_right < 0.0 || radii.bottom_left < 0.0;
++    radii.top_left = abs(radii.top_left);
++    radii.top_right = abs(radii.top_right);
++    radii.bottom_right = abs(radii.bottom_right);
++    radii.bottom_left = abs(radii.bottom_left);
++    return saturate(0.5 - quad_sdf(position, mask.bounds, radii, continuous ? CORNER_SHAPE_CONTINUOUS : CORNER_SHAPE_CIRCULAR));
++}
++
++// A finished fragment, whose alpha is not multiplied in, at the coverage of its content mask's rounded shape.
++float4 mask_color(float4 color, float4 position, ContentMask mask) {
++    color.a *= rounded_mask_coverage(position.xy, mask.rounded);
++    return color;
++}
++
+ struct QuadFragmentInput {
+     nointerpolation uint quad_id: TEXCOORD0;
+     float4 position: SV_Position;
+@@ -620,6 +653,7 @@ bool is_opaque_rectangle(Quad quad) {
+         && quad.background.solid.a >= 1.0
+         && !has_rounded_corners(quad.corner_radii)
+         && !has_border(quad.border_widths)
++        && !has_rounded_corners(quad.content_mask.rounded.radii)
+         && is_unit_transformation(quad.transformation);
+ }
+ 
+@@ -636,7 +670,7 @@ QuadFragmentInput quad_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_
+     }
+ 
+     float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+-    PlacedVertex vertex = place_vertex(unit_vertex, quad.bounds, quad.content_mask, quad.transformation);
++    PlacedVertex vertex = place_vertex(unit_vertex, quad.bounds, quad.content_mask.bounds, quad.transformation);
+ 
+     float4 border_color = hsla_to_rgba(quad.border_color);
+ 
+@@ -646,20 +680,21 @@ QuadFragmentInput quad_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_
+     output.local_position = vertex.local_position;
+     output.border_color = border_color;
+     bool simple = !is_shaped(quad) && quad.background.tag == 0u
++        && !has_rounded_corners(quad.content_mask.rounded.radii)
+         && is_unit_transformation(quad.transformation);
+     output.quad_id = quad_id | (simple ? SIMPLE_PRIMITIVE_FLAG : 0u);
+     output.background = prepare_background(quad.background);
+     return output;
+ }
+ 
+-float4 quad_fragment(QuadFragmentInput input): SV_Target {
++float4 unmasked_quad(QuadFragmentInput input) {
+     if ((input.quad_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
+         return input.background.color0;
+     }
+ 
+     Quad quad = quads[input.quad_id];
+     float2 local_position = measured_position(input.position.xy, input.local_position, quad.transformation);
+-    if (!is_unit_transformation(quad.transformation) && outside_mask(input.position.xy, quad.content_mask)) {
++    if (!is_unit_transformation(quad.transformation) && outside_mask(input.position.xy, quad.content_mask.bounds)) {
+         return float4(0., 0., 0., 0.);
+     }
+     float4 background =
+@@ -942,6 +977,14 @@ float4 quad_fragment(QuadFragmentInput input): SV_Target {
+     return color * float4(1.0, 1.0, 1.0, saturate(antialias_threshold - outer_sdf));
+ }
+ 
++float4 quad_fragment(QuadFragmentInput input): SV_Target {
++    float4 color = unmasked_quad(input);
++    if ((input.quad_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
++        return color;
++    }
++    return mask_color(color, input.position, quads[input.quad_id].content_mask);
++}
++
+ /*
+ **
+ **              Opaque quads
+@@ -965,7 +1008,7 @@ OpaqueQuadFragmentInput opaque_quad_vertex(uint vertex_id: SV_VertexID, uint ins
+     }
+ 
+     float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+-    ClippedVertex vertex = clip_to_mask(unit_vertex, quad.bounds, quad.content_mask);
++    ClippedVertex vertex = clip_to_mask(unit_vertex, quad.bounds, quad.content_mask.bounds);
+ 
+     output.position = to_device_position_impl(vertex.position);
+     output.position.z = quad_depth(quad_id);
+@@ -988,7 +1031,7 @@ struct Shadow {
+     float blur_radius;
+     Bounds bounds;
+     Corners corner_radii;
+-    Bounds content_mask;
++    ContentMask content_mask;
+     Hsla color;
+     Bounds shape_bounds;
+     Corners shape_corner_radii;
+@@ -1085,7 +1128,7 @@ ShadowFragmentInput shadow_vertex(uint vertex_id: SV_VertexID, uint instance_id:
+     uint shadow_id = batch_start_index + instance_id;
+     Shadow shadow = shadows[shadow_id];
+ 
+-    PlacedVertex vertex = place_vertex(unit_vertex, shadow.bounds, shadow.content_mask, shadow.transformation);
++    PlacedVertex vertex = place_vertex(unit_vertex, shadow.bounds, shadow.content_mask.bounds, shadow.transformation);
+     float4 color = hsla_to_rgba(shadow.color);
+ 
+     ShadowFragmentInput output;
+@@ -1099,10 +1142,10 @@ ShadowFragmentInput shadow_vertex(uint vertex_id: SV_VertexID, uint instance_id:
+     return output;
+ }
+ 
+-float4 shadow_fragment(ShadowFragmentInput input): SV_TARGET {
++float4 unmasked_shadow(ShadowFragmentInput input) {
+     Shadow shadow = shadows[input.shadow_id];
+     float2 local_position = measured_position(input.position.xy, input.local_position, shadow.transformation);
+-    if (!is_unit_transformation(shadow.transformation) && outside_mask(input.position.xy, shadow.content_mask)) {
++    if (!is_unit_transformation(shadow.transformation) && outside_mask(input.position.xy, shadow.content_mask.bounds)) {
+         return float4(0., 0., 0., 0.);
+     }
+     uint corner_shape = shadow.corner_shape & 0xffffu;
+@@ -1129,6 +1172,11 @@ float4 shadow_fragment(ShadowFragmentInput input): SV_TARGET {
+     return input.color * float4(1., 1., 1., alpha);
+ }
+ 
++float4 shadow_fragment(ShadowFragmentInput input): SV_TARGET {
++    float4 color = unmasked_shadow(input);
++    return mask_color(color, input.position, shadows[input.shadow_id].content_mask);
++}
++
+ /*
+ **
+ **              Path Tiles
+@@ -1158,7 +1206,7 @@ struct PathTile {
+ 
+ struct PathPaint {
+     Bounds bounds;
+-    Bounds content_mask;
++    ContentMask content_mask;
+     Background color;
+     uint even_odd;
+     uint pad;
+@@ -1172,6 +1220,8 @@ struct PathTileFragmentInput {
+     float4 position: SV_Position;
+     nointerpolation uint tile_id: TEXCOORD0;
+     nointerpolation float4 curve_box: TEXCOORD1;
++    // 1 when the paint's content mask has a rounded shape.
++    nointerpolation uint masked: TEXCOORD3;
+     PreparedBackground background;
+ };
+ 
+@@ -1183,8 +1233,8 @@ PathTileFragmentInput path_tile_vertex(uint vertex_id: SV_VertexID, uint tile_id
+     // Neighboring tiles store their shared edge as the same number, so clipping each corner on its
+     // own gives them bit-identical edges, which the rasterizer neither overlaps nor leaves gaps
+     // between. Interpolating from an origin and a size would not.
+-    float2 mask_top_left = paint.content_mask.origin;
+-    float2 mask_bottom_right = paint.content_mask.origin + paint.content_mask.size;
++    float2 mask_top_left = paint.content_mask.bounds.origin;
++    float2 mask_bottom_right = paint.content_mask.bounds.origin + paint.content_mask.bounds.size;
+     float2 top_left = clamp(tile.top_left, mask_top_left, mask_bottom_right);
+     float2 bottom_right = clamp(tile.bottom_right, top_left, mask_bottom_right);
+     float2 position = float2(
+@@ -1194,6 +1244,7 @@ PathTileFragmentInput path_tile_vertex(uint vertex_id: SV_VertexID, uint tile_id
+     PathTileFragmentInput output;
+     output.position = to_device_position_impl(position);
+     output.tile_id = tile_index;
++    output.masked = has_rounded_corners(paint.content_mask.rounded.radii) ? 1u : 0u;
+     output.curve_box = float4(tile.curves_top_left, tile.curves_bottom_right);
+     output.background = prepare_background(paint.color);
+     return output;
+@@ -1264,7 +1315,7 @@ void correct_for_endpoint(float2 endpoint, float step, float2 reference, float2
+     }
+ }
+ 
+-float4 path_tile_fragment(PathTileFragmentInput input): SV_Target {
++float4 unmasked_path_tile(PathTileFragmentInput input) {
+     float2 center = floor(input.position.xy) + 0.5;
+     if (input.background.tag == 0u
+         && (any(center < input.curve_box.xy) || any(center > input.curve_box.zw))) {
+@@ -1306,6 +1357,14 @@ float4 path_tile_fragment(PathTileFragmentInput input): SV_Target {
+     return float4(color.rgb, color.a * coverage);
+ }
+ 
++float4 path_tile_fragment(PathTileFragmentInput input): SV_Target {
++    float4 color = unmasked_path_tile(input);
++    if (input.masked == 0u) {
++        return color;
++    }
++    return mask_color(color, input.position, path_paints[path_tiles[input.tile_id].paint].content_mask);
++}
++
+ /*
+ **
+ **              Underlines
+@@ -1316,7 +1375,7 @@ struct Underline {
+     uint order;
+     float wave_thickness;
+     Bounds bounds;
+-    Bounds content_mask;
++    ContentMask content_mask;
+     Hsla color;
+     float thickness;
+     uint wavy;
+@@ -1336,19 +1395,20 @@ UnderlineFragmentInput underline_vertex(uint vertex_id: SV_VertexID, uint instan
+     float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+     uint underline_id = batch_start_index + instance_id;
+     Underline underline = underlines[underline_id];
+-    PlacedVertex vertex = place_vertex(unit_vertex, underline.bounds, underline.content_mask, underline.transformation);
++    PlacedVertex vertex = place_vertex(unit_vertex, underline.bounds, underline.content_mask.bounds, underline.transformation);
+     float4 color = hsla_to_rgba(underline.color);
+ 
+     UnderlineFragmentInput output;
+     output.position = vertex.position;
+     output.local_position = vertex.local_position;
+     output.color = color;
+-    bool simple = underline.wavy == 0u && is_unit_transformation(underline.transformation);
++    bool simple = underline.wavy == 0u && !has_rounded_corners(underline.content_mask.rounded.radii)
++        && is_unit_transformation(underline.transformation);
+     output.underline_id = underline_id | (simple ? SIMPLE_PRIMITIVE_FLAG : 0u);
+     return output;
+ }
+ 
+-float4 underline_fragment(UnderlineFragmentInput input): SV_Target {
++float4 unmasked_underline(UnderlineFragmentInput input) {
+     const float WAVE_FREQUENCY = 2.0;
+     const float WAVE_HEIGHT_RATIO = 0.8;
+ 
+@@ -1358,7 +1418,7 @@ float4 underline_fragment(UnderlineFragmentInput input): SV_Target {
+ 
+     Underline underline = underlines[input.underline_id];
+     float2 local_position = measured_position(input.position.xy, input.local_position, underline.transformation);
+-    if (!is_unit_transformation(underline.transformation) && outside_mask(input.position.xy, underline.content_mask)) {
++    if (!is_unit_transformation(underline.transformation) && outside_mask(input.position.xy, underline.content_mask.bounds)) {
+         return float4(0., 0., 0., 0.);
+     }
+     if (underline.wavy == 0u) {
+@@ -1385,6 +1445,14 @@ float4 underline_fragment(UnderlineFragmentInput input): SV_Target {
+     return input.color * float4(1., 1., 1., alpha);
+ }
+ 
++float4 underline_fragment(UnderlineFragmentInput input): SV_Target {
++    float4 color = unmasked_underline(input);
++    if ((input.underline_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
++        return color;
++    }
++    return mask_color(color, input.position, underlines[input.underline_id].content_mask);
++}
++
+ /*
+ **
+ **              Monochrome sprites
+@@ -1396,7 +1464,7 @@ struct MonochromeSprite {
+     uint pad;
+     AtlasTile tile;
+     Bounds bounds;
+-    Bounds content_mask;
++    ContentMask content_mask;
+     Hsla color;
+     TransformationMatrix transformation;
+ };
+@@ -1407,6 +1475,8 @@ struct MonochromeSpriteFragmentInput {
+     nointerpolation float4 color: COLOR;
+     float4 clip_distance: SV_ClipDistance;
+     nointerpolation float4 tile_texel_centers: TEXCOORD2;
++    // One past the sprite's index when its content mask has a rounded shape, else 0.
++    nointerpolation uint masked_sprite: TEXCOORD3;
+ };
+ 
+ StructuredBuffer<MonochromeSprite> mono_sprites: register(t1);
+@@ -1427,7 +1497,7 @@ MonochromeSpriteFragmentInput monochrome_sprite_vertex(uint vertex_id: SV_Vertex
+     MonochromeSprite sprite = mono_sprites[sprite_id];
+     float4 device_position =
+         to_device_position_transformed(unit_vertex, sprite.bounds, sprite.transformation);
+-    float4 clip_distance = distance_from_clip_rect_transformed(unit_vertex, sprite.bounds, sprite.content_mask, sprite.transformation);
++    float4 clip_distance = distance_from_clip_rect_transformed(unit_vertex, sprite.bounds, sprite.content_mask.bounds, sprite.transformation);
+     float2 tile_position = to_tile_position(unit_vertex, sprite.tile);
+     float4 color = hsla_to_rgba(sprite.color);
+ 
+@@ -1437,6 +1507,7 @@ MonochromeSpriteFragmentInput monochrome_sprite_vertex(uint vertex_id: SV_Vertex
+     output.color = color;
+     output.clip_distance = clip_distance;
+     output.tile_texel_centers = tile_texel_centers(sprite.tile);
++    output.masked_sprite = has_rounded_corners(sprite.content_mask.rounded.radii) ? sprite_id + 1u : 0u;
+     return output;
+ }
+ 
+@@ -1496,7 +1567,11 @@ float4 monochrome_sprite_fragment(MonochromeSpriteFragmentInput input): SV_Targe
+         input.tile_position, input.tile_texel_centers.xy, input.tile_texel_centers.zw);
+     float sample = t_sprite.Sample(s_sprite, tile_position).r;
+     float alpha_corrected = apply_contrast_and_gamma_correction(sample, input.color.rgb, grayscale_enhanced_contrast, gamma_ratios);
+-    return float4(input.color.rgb, input.color.a * alpha_corrected);
++    float4 color = float4(input.color.rgb, input.color.a * alpha_corrected);
++    if (input.masked_sprite == 0u) {
++        return color;
++    }
++    return mask_color(color, input.position, mono_sprites[input.masked_sprite - 1u].content_mask);
+ }
+ 
+ MonochromeSpriteFragmentInput subpixel_sprite_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
+@@ -1516,6 +1591,10 @@ SubpixelSpriteFragmentOutput subpixel_sprite_fragment(MonochromeSpriteFragmentIn
+     SubpixelSpriteFragmentOutput output;
+     output.foreground = float4(input.color.rgb, 1.0f);
+     output.alpha = float4(input.color.a * alpha_corrected, 1.0f);
++    if (input.masked_sprite != 0u) {
++        RoundedMask mask = mono_sprites[input.masked_sprite - 1u].content_mask.rounded;
++        output.alpha.rgb *= rounded_mask_coverage(input.position.xy, mask);
++    }
+     return output;
+ }
+ 
+@@ -1532,7 +1611,7 @@ struct PolychromeSprite {
+     uint grayscale;
+     float opacity;
+     Bounds bounds;
+-    Bounds content_mask;
++    ContentMask content_mask;
+     Corners corner_radii;
+     TransformationMatrix transformation;
+ };
+@@ -1552,7 +1631,7 @@ PolychromeSpriteFragmentInput polychrome_sprite_vertex(uint vertex_id: SV_Vertex
+     float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+     uint sprite_id = batch_start_index + instance_id;
+     PolychromeSprite sprite = poly_sprites[sprite_id];
+-    PlacedVertex vertex = place_vertex(unit_vertex, sprite.bounds, sprite.content_mask, sprite.transformation);
++    PlacedVertex vertex = place_vertex(unit_vertex, sprite.bounds, sprite.content_mask.bounds, sprite.transformation);
+     float2 tile_position = to_tile_position(vertex.unit_vertex, sprite.tile);
+ 
+     PolychromeSpriteFragmentInput output;
+@@ -1560,6 +1639,7 @@ PolychromeSpriteFragmentInput polychrome_sprite_vertex(uint vertex_id: SV_Vertex
+     output.local_position = vertex.local_position;
+     output.tile_position = tile_position;
+     bool simple = !has_rounded_corners(sprite.corner_radii) && sprite.grayscale == 0u
++        && !has_rounded_corners(sprite.content_mask.rounded.radii)
+         && is_unit_transformation(sprite.transformation);
+     output.sprite_id = sprite_id | (simple ? SIMPLE_PRIMITIVE_FLAG : 0u);
+     output.opacity = sprite.opacity;
+@@ -1567,7 +1647,7 @@ PolychromeSpriteFragmentInput polychrome_sprite_vertex(uint vertex_id: SV_Vertex
+     return output;
+ }
+ 
+-float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Target {
++float4 unmasked_polychrome_sprite(PolychromeSpriteFragmentInput input) {
+     // An image drawn bigger than it is samples past its outermost texel centers.
+     float2 tile_position = clamp(
+         input.tile_position, input.tile_texel_centers.xy, input.tile_texel_centers.zw);
+@@ -1578,7 +1658,7 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
+ 
+     PolychromeSprite sprite = poly_sprites[input.sprite_id];
+     float2 local_position = measured_position(input.position.xy, input.local_position, sprite.transformation);
+-    if (!is_unit_transformation(sprite.transformation) && outside_mask(input.position.xy, sprite.content_mask)) {
++    if (!is_unit_transformation(sprite.transformation) && outside_mask(input.position.xy, sprite.content_mask.bounds)) {
+         return float4(0., 0., 0., 0.);
+     }
+     if (sprite.grayscale != 0u) {
+@@ -1589,6 +1669,14 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
+     return color;
+ }
+ 
++float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Target {
++    float4 color = unmasked_polychrome_sprite(input);
++    if ((input.sprite_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
++        return color;
++    }
++    return mask_color(color, input.position, poly_sprites[input.sprite_id].content_mask);
++}
++
+ /*
+ **
+ **              Live images (patch 0216)
+@@ -1598,7 +1686,7 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
+ // `LiveImageRecord` in directx_live_image.rs.
+ struct LiveImage {
+     Bounds bounds;
+-    Bounds content_mask;
++    ContentMask content_mask;
+     // Where the whole picture lies; a negative size mirrors it.
+     Bounds image_bounds;
+     Corners corner_radii;
+@@ -1623,7 +1711,7 @@ LiveImageFragmentInput live_image_vertex(uint vertex_id: SV_VertexID, uint insta
+     float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+     uint image_id = batch_start_index + instance_id;
+     LiveImage image = live_images[image_id];
+-    PlacedVertex vertex = place_vertex(unit_vertex, image.bounds, image.content_mask, image.transformation);
++    PlacedVertex vertex = place_vertex(unit_vertex, image.bounds, image.content_mask.bounds, image.transformation);
+ 
+     LiveImageFragmentInput output;
+     output.position = vertex.position;
+@@ -1682,7 +1770,7 @@ float3 linear_to_extended_srgb(float3 light) {
+ // Colours multiplied by their alpha, as the picture has them and both pipelines blend them.
+ float4 live_image_fragment(LiveImageFragmentInput input): SV_Target {
+     LiveImage image = live_images[input.image_id];
+-    if (!is_unit_transformation(image.transformation) && outside_mask(input.position.xy, image.content_mask)) {
++    if (!is_unit_transformation(image.transformation) && outside_mask(input.position.xy, image.content_mask.bounds)) {
+         return float4(0.0, 0.0, 0.0, 0.0);
+     }
+     float2 at = (input.local_position - image.image_bounds.origin) / image.image_bounds.size;
+@@ -1707,7 +1795,9 @@ float4 live_image_fragment(LiveImageFragmentInput input): SV_Target {
+         color.rgb = linear_to_extended_srgb(light) * color.a;
+     }
+     float distance = quad_sdf(input.local_position, image.bounds, image.corner_radii, CORNER_SHAPE_CIRCULAR);
+-    return color * (image.opacity * saturate(0.5 - distance));
++    float2 at_window = mul(input.local_position, image.transformation.rotation_scale) + image.transformation.translation;
++    float mask = rounded_mask_coverage(at_window, image.content_mask.rounded);
++    return color * (image.opacity * saturate(0.5 - distance) * mask);
+ }
+ 
+ /*
+@@ -1728,7 +1818,7 @@ NativeViewFragmentInput native_view_vertex(uint vertex_id: SV_VertexID, uint ins
+     float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+     uint hole_id = batch_start_index + instance_id;
+     Quad hole = native_view_holes[hole_id];
+-    ClippedVertex vertex = clip_to_mask(unit_vertex, hole.bounds, hole.content_mask);
++    ClippedVertex vertex = clip_to_mask(unit_vertex, hole.bounds, hole.content_mask.bounds);
+ 
+     NativeViewFragmentInput output;
+     output.position = to_device_position_impl(vertex.position);
+@@ -1750,7 +1840,7 @@ NativeViewFragmentInput rounded_native_view_vertex(uint vertex_id: SV_VertexID,
+ float4 rounded_native_view_fragment(NativeViewFragmentInput input): SV_Target {
+     Quad hole = native_view_holes[input.hole_id];
+     float distance = quad_sdf(input.position.xy, hole.bounds, hole.corner_radii, hole.border_style >> 16u);
+-    return float4(0.0, 0.0, 0.0, saturate(0.5 - distance));
++    return mask_color(float4(0.0, 0.0, 0.0, saturate(0.5 - distance)), input.position, hole.content_mask);
+ }
+ 
+ #include "material.hlsl"
+diff --git a/gpui_renderer_metal/build.rs b/gpui_renderer_metal/build.rs
+index 2543817..f95ae2e 100644
+--- a/gpui_renderer_metal/build.rs
++++ b/gpui_renderer_metal/build.rs
+@@ -247,6 +247,7 @@ fn generate_shader_bindings(crate_dir: &Path, out_dir: &Path) -> PathBuf {
+         "Pixels".into(),
+         "Hsla".into(),
+         "ContentMask".into(),
++        "RoundedMask".into(),
+         "Uniforms".into(),
+         "AtlasTile".into(),
+         "GlobalInputIndex".into(),
+@@ -288,6 +289,8 @@ fn generate_shader_bindings(crate_dir: &Path, out_dir: &Path) -> PathBuf {
+     // Source files from gpui that define types used in shaders
+     let gpui_src_paths = [
+         gpui_dir.join("src/scene.rs"),
++            // `RoundedMask`, which `ContentMask` carries (Parallax patch 0244).
++            gpui_dir.join("src/rounded_mask.rs"),
+         gpui_dir.join("src/path.rs"),
+         gpui_dir.join("src/transformation.rs"),
+         gpui_dir.join("src/geometry.rs"),
+diff --git a/gpui_renderer_metal/src/live_image.metal b/gpui_renderer_metal/src/live_image.metal
+index fa324d8..b436564 100644
+--- a/gpui_renderer_metal/src/live_image.metal
++++ b/gpui_renderer_metal/src/live_image.metal
+@@ -111,5 +111,11 @@ fragment float4 live_image_fragment(
+     color = live_image_from_light(color, look->peak, look->headroom);
+   }
+   float distance = quad_sdf(input.local_position, placement->bounds, placement->corner_radii, CORNER_SHAPE_CIRCULAR);
+-  return color * placement->opacity * saturate(0.5 - distance);
++  // Where the fragment is in the window: not `position`, as above.
++  TransformationMatrix moved = placement->transformation;
++  float2 at_window = float2(dot(input.local_position, float2(moved.rotation_scale[0][0], moved.rotation_scale[0][1])),
++                            dot(input.local_position, float2(moved.rotation_scale[1][0], moved.rotation_scale[1][1]))) +
++                     float2(moved.translation[0], moved.translation[1]);
++  float mask = rounded_mask_coverage(at_window, placement->content_mask.rounded);
++  return color * placement->opacity * saturate(0.5 - distance) * mask;
+ }
+diff --git a/gpui_renderer_metal/src/material.metal b/gpui_renderer_metal/src/material.metal
+index 3a95382..2908c54 100644
+--- a/gpui_renderer_metal/src/material.metal
++++ b/gpui_renderer_metal/src/material.metal
+@@ -202,11 +202,11 @@ float3 backdrop_back(texture2d<float> pyramid, constant BackdropUniforms *u, flo
+ 
+ constant float3 BACKDROP_LUMA = float3(.2126, .7152, .0722);
+ 
+-fragment float4 backdrop_material_fragment(
+-    BackdropFragmentInput input [[stage_in]],
+-    constant BackdropInstance *backdrops [[buffer(BackdropInputIndex_Backdrops)]],
+-    constant BackdropUniforms *u [[buffer(BackdropInputIndex_Uniforms)]],
+-    texture2d<float> pyramid [[texture(BackdropInputIndex_Pyramid)]]) {
++float4 unmasked_backdrop_material(
++    BackdropFragmentInput input,
++    constant BackdropInstance *backdrops,
++    constant BackdropUniforms *u,
++    texture2d<float> pyramid) {
+   BackdropInstance backdrop = backdrops[input.backdrop_id];
+   float2 p = input.position.xy;
+ 
+@@ -339,3 +339,12 @@ fragment float4 backdrop_material_fragment(
+   float a_glass = cov * opacity, alpha = 1. - (1. - a_glass) * (1. - shadow);
+   return float4(saturate(c) * a_glass / max(alpha, 1e-4), alpha);
+ }
++
++fragment float4 backdrop_material_fragment(
++    BackdropFragmentInput input [[stage_in]],
++    constant BackdropInstance *backdrops [[buffer(BackdropInputIndex_Backdrops)]],
++    constant BackdropUniforms *u [[buffer(BackdropInputIndex_Uniforms)]],
++    texture2d<float> pyramid [[texture(BackdropInputIndex_Pyramid)]]) {
++  float4 color = unmasked_backdrop_material(input, backdrops, u, pyramid);
++  return mask_color(color, input.position, backdrops[input.backdrop_id].content_mask);
++}
+diff --git a/gpui_renderer_metal/src/metal_backdrop_tests.rs b/gpui_renderer_metal/src/metal_backdrop_tests.rs
+index 0f071a0..50855a6 100644
+--- a/gpui_renderer_metal/src/metal_backdrop_tests.rs
++++ b/gpui_renderer_metal/src/metal_backdrop_tests.rs
+@@ -17,7 +17,7 @@ fn quad(order: u32, bounds: Bounds<ScaledPixels>, color: Hsla) -> Quad {
+     Quad {
+         order,
+         bounds,
+-        content_mask: ContentMask { bounds },
++        content_mask: ContentMask::rect(bounds),
+         background: color.into(),
+         ..Quad::default()
+     }
+@@ -33,9 +33,7 @@ fn backdrop(
+         tier,
+         corner_shape: CornerShape::Circular,
+         bounds,
+-        content_mask: ContentMask {
+-            bounds: px(0., 0., 1e4, 1e4),
+-        },
++        content_mask: ContentMask::rect(px(0., 0., 1e4, 1e4)),
+         corner_radii: Corners::all(ScaledPixels(16.)),
+         material,
+         group: gpui::BackdropGroup::NONE,
+@@ -79,7 +77,7 @@ fn opaque_prepass_segments_end_at_each_backdrop() {
+ #[test]
+ fn the_shader_reads_the_rust_layouts() {
+     // material.metal's BackdropInstance and scene.h's BackdropUniforms.
+-    assert_eq!(mem::size_of::<PaintBackdrop>(), 264);
++    assert_eq!(mem::size_of::<PaintBackdrop>(), 296);
+     assert_eq!(mem::size_of::<BackdropUniforms>(), 36);
+ }
+ 
+@@ -183,9 +181,7 @@ fn material(i: MaterialInput) -> vec4<f32> {
+             tier: MaterialTier::Full,
+             corner_shape: CornerShape::Circular,
+             bounds: px(custom.0, custom.1, 100., 60.),
+-            content_mask: ContentMask {
+-                bounds: px(0., 0., 1e4, 1e4),
+-            },
++            content_mask: ContentMask::rect(px(0., 0., 1e4, 1e4)),
+             corner_radii: Corners::all(ScaledPixels(16.)),
+             material: gpui::CustomMaterial::new(shader, hsla(0., 0., 0., 1.)).reach(28.),
+             time: 0.,
+@@ -540,9 +536,7 @@ fn phone_scene(panes: usize, width: f32, height: f32, shift: f32) -> Scene {
+         let (x, y) = (60. + (i % 2) as f32 * 540., 200. + (i / 2) as f32 * 420.);
+         scene.insert_primitive(PaintBackdrop {
+             order: 0,
+-            content_mask: ContentMask {
+-                bounds: px(0., 0., width, height),
+-            },
++            content_mask: ContentMask::rect(px(0., 0., width, height)),
+             corner_radii: Corners::all(ScaledPixels(48.)),
+             ..backdrop(
+                 px(x, y, 510., 360.),
+diff --git a/gpui_renderer_metal/src/metal_hdr_tests.rs b/gpui_renderer_metal/src/metal_hdr_tests.rs
+index aa16460..40954f4 100644
+--- a/gpui_renderer_metal/src/metal_hdr_tests.rs
++++ b/gpui_renderer_metal/src/metal_hdr_tests.rs
+@@ -85,7 +85,7 @@ fn red_at_centre(range: DynamicRange, fill: Background, corner: f32) -> f32 {
+     let mut scene = Scene::default();
+     scene.insert_primitive(Quad {
+         bounds,
+-        content_mask: ContentMask { bounds },
++        content_mask: ContentMask::rect(bounds),
+         background: fill,
+         corner_radii: Corners::all(ScaledPixels(corner)),
+         ..Quad::default()
+@@ -254,7 +254,7 @@ fn hdr_tile_rows() {
+             grayscale: false.into(),
+             opacity: 1.,
+             bounds,
+-            content_mask: ContentMask { bounds },
++            content_mask: ContentMask::rect(bounds),
+             corner_radii: Corners::default(),
+             transformation: Default::default(),
+         });
+diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
+index 7e175ec..024ee1b 100644
+--- a/gpui_renderer_metal/src/metal_renderer.rs
++++ b/gpui_renderer_metal/src/metal_renderer.rs
+@@ -1408,6 +1408,11 @@ impl MetalRenderer {
+                 instance_bindings.surfaces.offset,
+                 SurfaceInputIndex::Surfaces as usize,
+             );
++            command_encoder.setFragmentBuffer_offset_atIndex(
++                Some(&instance_bindings.surfaces.buffer),
++                instance_bindings.surfaces.offset,
++                SurfaceInputIndex::Surfaces as usize,
++            );
+         }
+ 
+         for (index, surface) in surfaces.iter().enumerate() {
+@@ -2036,7 +2041,7 @@ mod tests {
+         let mut scene = Scene::default();
+         scene.insert_primitive(gpui::Quad {
+             bounds,
+-            content_mask: ContentMask { bounds },
++            content_mask: ContentMask::rect(bounds),
+             background: gpui::red().into(),
+             ..Default::default()
+         });
+@@ -2125,7 +2130,7 @@ mod tests {
+         scene.insert_primitive(PaintSurface {
+             order: 0,
+             bounds,
+-            content_mask: ContentMask { bounds },
++            content_mask: ContentMask::rect(bounds),
+             image_buffer: image_buffer.clone(),
+         });
+         drop(image_buffer);
+diff --git a/gpui_renderer_metal/src/metal_renderer/custom_material.rs b/gpui_renderer_metal/src/metal_renderer/custom_material.rs
+index de9e0ce..385e460 100644
+--- a/gpui_renderer_metal/src/metal_renderer/custom_material.rs
++++ b/gpui_renderer_metal/src/metal_renderer/custom_material.rs
+@@ -214,7 +214,7 @@ fn material(i: MaterialInput) -> vec4<f32> {
+         let bounds = Bounds::new(point(x.into(), 0.0.into()), size(width.into(), 32.0.into()));
+         Quad {
+             bounds,
+-            content_mask: ContentMask { bounds },
++            content_mask: ContentMask::rect(bounds),
+             background: color.into(),
+             ..Default::default()
+         }
+@@ -263,7 +263,7 @@ fn material(i: MaterialInput) -> vec4<f32> {
+                     tier: MaterialTier::Full,
+                     corner_shape: Default::default(),
+                     bounds,
+-                    content_mask: ContentMask { bounds },
++                    content_mask: ContentMask::rect(bounds),
+                     corner_radii: Corners::all(8.0.into()),
+                     material: CustomMaterial::new(behind, gpui::green())
+                         .param(0, [offset, 0., 0., 0.])
+@@ -346,7 +346,7 @@ fn material(i: MaterialInput) -> vec4<f32> {
+                 tier: MaterialTier::Full,
+                 corner_shape: Default::default(),
+                 bounds,
+-                content_mask: ContentMask { bounds: clip },
++                content_mask: ContentMask::rect(clip),
+                 corner_radii: Corners::all(8.0.into()),
+                 material,
+                 time: 0.,
+diff --git a/gpui_renderer_metal/src/shaders.metal b/gpui_renderer_metal/src/shaders.metal
+index b87af76..74227e5 100644
+--- a/gpui_renderer_metal/src/shaders.metal
++++ b/gpui_renderer_metal/src/shaders.metal
+@@ -129,6 +129,14 @@ float4 background_color(PreparedBackground prepared, Background background,
+ bool has_rounded_corners(Corners_ScaledPixels corner_radii);
+ bool has_border(Edges_ScaledPixels border_widths);
+ bool is_shaped(Quad quad);
++float rounded_mask_coverage(float2 position, RoundedMask_ScaledPixels mask);
++
++// A finished fragment, whose alpha is not multiplied in, at the coverage of its
++// content mask's rounded shape.
++float4 mask_color(float4 color, float4 position, ContentMask_ScaledPixels mask) {
++  color.a *= rounded_mask_coverage(position.xy, mask.rounded);
++  return color;
++}
+ 
+ struct QuadFragmentInput {
+   uint quad_id [[flat]];
+@@ -149,6 +157,7 @@ bool is_opaque_rectangle(Quad quad) {
+   return quad.background.tag == 0u && quad.background.solid.a >= 1.0 &&
+          !has_rounded_corners(quad.corner_radii) &&
+          !has_border(quad.border_widths) &&
++         !has_rounded_corners(quad.content_mask.rounded.radii) &&
+          is_unit_transformation(quad.transformation);
+ }
+ 
+@@ -173,6 +182,7 @@ vertex QuadFragmentInput quad_vertex(
+   device_position.z = quad_depth(quad_id, *depth_scale);
+   float4 border_color = hsla_to_rgba(quad.border_color);
+   bool simple = !is_shaped(quad) && quad.background.tag == 0u &&
++                !has_rounded_corners(quad.content_mask.rounded.radii) &&
+                 is_unit_transformation(quad.transformation);
+   PreparedBackground background = prepare_background(quad.background);
+ 
+@@ -184,9 +194,9 @@ vertex QuadFragmentInput quad_vertex(
+       placed.local_position};
+ }
+ 
+-fragment float4 quad_fragment(QuadFragmentInput input [[stage_in]],
+-                              constant Quad *quads
+-                              [[buffer(QuadInputIndex_Quads)]]) {
++float4 unmasked_quad(
++    QuadFragmentInput input,
++    constant Quad *quads) {
+   if ((input.quad_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
+     return input.background.color0;
+   }
+@@ -484,6 +494,16 @@ fragment float4 quad_fragment(QuadFragmentInput input [[stage_in]],
+   return color * float4(1.0, 1.0, 1.0, saturate(antialias_threshold - outer_sdf));
+ }
+ 
++fragment float4 quad_fragment(QuadFragmentInput input [[stage_in]],
++                              constant Quad *quads
++                              [[buffer(QuadInputIndex_Quads)]]) {
++  float4 color = unmasked_quad(input, quads);
++  if ((input.quad_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
++    return color;
++  }
++  return mask_color(color, input.position, quads[input.quad_id].content_mask);
++}
++
+ // Returns the dash velocity of a corner given the dash velocity of the two
+ // sides, by returning the slower velocity (larger dashes).
+ //
+@@ -677,9 +697,9 @@ vertex ShadowFragmentInput shadow_vertex(
+       placed.local_position};
+ }
+ 
+-fragment float4 shadow_fragment(ShadowFragmentInput input [[stage_in]],
+-                                constant Shadow *shadows
+-                                [[buffer(ShadowInputIndex_Shadows)]]) {
++float4 unmasked_shadow(
++    ShadowFragmentInput input,
++    constant Shadow *shadows) {
+   Shadow shadow = shadows[input.shadow_id];
+   float2 local_position = measured_position(input.position.xy, input.local_position,
+                                             shadow.transformation);
+@@ -714,6 +734,13 @@ fragment float4 shadow_fragment(ShadowFragmentInput input [[stage_in]],
+   return input.color * float4(1., 1., 1., alpha);
+ }
+ 
++fragment float4 shadow_fragment(ShadowFragmentInput input [[stage_in]],
++                                constant Shadow *shadows
++                                [[buffer(ShadowInputIndex_Shadows)]]) {
++  float4 color = unmasked_shadow(input, shadows);
++  return mask_color(color, input.position, shadows[input.shadow_id].content_mask);
++}
++
+ struct UnderlineFragmentInput {
+   float4 position [[position]];
+   float4 color [[flat]];
+@@ -733,6 +760,7 @@ vertex UnderlineFragmentInput underline_vertex(
+                    underline.transformation, viewport_size);
+   float4 color = hsla_to_rgba(underline.color);
+   bool simple = underline.wavy == 0u &&
++                !has_rounded_corners(underline.content_mask.rounded.radii) &&
+                 is_unit_transformation(underline.transformation);
+   return UnderlineFragmentInput{
+       placed.position,
+@@ -741,9 +769,9 @@ vertex UnderlineFragmentInput underline_vertex(
+       placed.local_position};
+ }
+ 
+-fragment float4 underline_fragment(UnderlineFragmentInput input [[stage_in]],
+-                                   constant Underline *underlines
+-                                   [[buffer(UnderlineInputIndex_Underlines)]]) {
++float4 unmasked_underline(
++    UnderlineFragmentInput input,
++    constant Underline *underlines) {
+   const float WAVE_FREQUENCY = 2.0;
+   const float WAVE_HEIGHT_RATIO = 0.8;
+ 
+@@ -785,12 +813,25 @@ fragment float4 underline_fragment(UnderlineFragmentInput input [[stage_in]],
+   return input.color * float4(1., 1., 1., alpha);
+ }
+ 
++fragment float4 underline_fragment(UnderlineFragmentInput input [[stage_in]],
++                                   constant Underline *underlines
++                                   [[buffer(UnderlineInputIndex_Underlines)]]) {
++  float4 color = unmasked_underline(input, underlines);
++  if ((input.underline_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
++    return color;
++  }
++  return mask_color(color, input.position, underlines[input.underline_id].content_mask);
++}
++
+ struct MonochromeSpriteFragmentInput {
+   float4 position [[position]];
+   float2 tile_position;
+   float4 color [[flat]];
+   float4 clip_distance;
+   float4 tile_texel_centers [[flat]];
++  // One past the sprite's index when its content mask has a rounded shape,
++  // else 0.
++  uint masked_sprite [[flat]];
+ };
+ 
+ vertex MonochromeSpriteFragmentInput monochrome_sprite_vertex(
+@@ -813,7 +854,8 @@ vertex MonochromeSpriteFragmentInput monochrome_sprite_vertex(
+       tile_position,
+       color,
+       {clip_distance.x, clip_distance.y, clip_distance.z, clip_distance.w},
+-      tile_texel_centers(sprite.tile, atlas_size)};
++      tile_texel_centers(sprite.tile, atlas_size),
++      has_rounded_corners(sprite.content_mask.rounded.radii) ? sprite_id + 1u : 0u};
+ }
+ 
+ fragment float4 monochrome_sprite_fragment(
+@@ -832,7 +874,10 @@ fragment float4 monochrome_sprite_fragment(
+   float4 sample = atlas_texture.sample(atlas_texture_sampler, tile_position);
+   float4 color = input.color;
+   color.a *= sample.a;
+-  return color;
++  if (input.masked_sprite == 0u) {
++    return color;
++  }
++  return mask_color(color, input.position, sprites[input.masked_sprite - 1u].content_mask);
+ }
+ 
+ struct PolychromeSpriteFragmentInput {
+@@ -860,6 +905,7 @@ vertex PolychromeSpriteFragmentInput polychrome_sprite_vertex(
+       to_tile_position(placed.unit_vertex, sprite.tile, atlas_size);
+   bool simple = !has_rounded_corners(sprite.corner_radii) &&
+                 sprite.grayscale == 0u &&
++                !has_rounded_corners(sprite.content_mask.rounded.radii) &&
+                 is_unit_transformation(sprite.transformation);
+   return PolychromeSpriteFragmentInput{
+       placed.position,
+@@ -870,10 +916,10 @@ vertex PolychromeSpriteFragmentInput polychrome_sprite_vertex(
+       placed.local_position};
+ }
+ 
+-fragment float4 polychrome_sprite_fragment(
+-    PolychromeSpriteFragmentInput input [[stage_in]],
+-    constant PolychromeSprite *sprites [[buffer(SpriteInputIndex_Sprites)]],
+-    texture2d<float> atlas_texture [[texture(SpriteInputIndex_AtlasTexture)]]) {
++float4 unmasked_polychrome_sprite(
++    PolychromeSpriteFragmentInput input,
++    constant PolychromeSprite *sprites,
++    texture2d<float> atlas_texture) {
+   constexpr sampler atlas_texture_sampler(mag_filter::linear,
+                                           min_filter::linear);
+   // An image drawn bigger than it is samples past its outermost texel centers.
+@@ -903,9 +949,22 @@ fragment float4 polychrome_sprite_fragment(
+   return color;
+ }
+ 
++fragment float4 polychrome_sprite_fragment(
++    PolychromeSpriteFragmentInput input [[stage_in]],
++    constant PolychromeSprite *sprites [[buffer(SpriteInputIndex_Sprites)]],
++    texture2d<float> atlas_texture [[texture(SpriteInputIndex_AtlasTexture)]]) {
++  float4 color = unmasked_polychrome_sprite(input, sprites, atlas_texture);
++  if ((input.sprite_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
++    return color;
++  }
++  return mask_color(color, input.position, sprites[input.sprite_id].content_mask);
++}
++
+ struct PathTileFragmentInput {
+   float4 position [[position]];
+   uint tile_id [[flat]];
++  // 1 when the paint's content mask has a rounded shape.
++  uint masked [[flat]];
+   float4 curve_box [[flat]];
+   PreparedBackground background;
+ };
+@@ -935,6 +994,7 @@ vertex PathTileFragmentInput path_tile_vertex(
+   return PathTileFragmentInput{
+       to_device_position_impl(position, viewport_size),
+       tile_id,
++      uint(has_rounded_corners(paint.content_mask.rounded.radii)),
+       float4(tile.curves_top_left.x, tile.curves_top_left.y,
+              tile.curves_bottom_right.x, tile.curves_bottom_right.y),
+       prepare_background(paint.color)};
+@@ -1008,11 +1068,11 @@ void correct_for_endpoint(float2 endpoint, float step, float2 reference,
+   }
+ }
+ 
+-fragment float4 path_tile_fragment(
+-    PathTileFragmentInput input [[stage_in]],
+-    constant PathTile *tiles [[buffer(PathTileInputIndex_Tiles)]],
+-    constant PathCurve *curves [[buffer(PathTileInputIndex_Curves)]],
+-    constant PathPaint *paints [[buffer(PathTileInputIndex_Paints)]]) {
++float4 unmasked_path_tile(
++    PathTileFragmentInput input,
++    constant PathTile *tiles,
++    constant PathCurve *curves,
++    constant PathPaint *paints) {
+   float2 center = floor(input.position.xy) + 0.5;
+   if (input.background.tag == 0u &&
+       (any(center < input.curve_box.xy) || any(center > input.curve_box.zw))) {
+@@ -1056,14 +1116,28 @@ fragment float4 path_tile_fragment(
+   return float4(color.rgb, color.a * coverage);
+ }
+ 
++fragment float4 path_tile_fragment(
++    PathTileFragmentInput input [[stage_in]],
++    constant PathTile *tiles [[buffer(PathTileInputIndex_Tiles)]],
++    constant PathCurve *curves [[buffer(PathTileInputIndex_Curves)]],
++    constant PathPaint *paints [[buffer(PathTileInputIndex_Paints)]]) {
++  float4 color = unmasked_path_tile(input, tiles, curves, paints);
++  if (input.masked == 0u) {
++    return color;
++  }
++  return mask_color(color, input.position, paints[tiles[input.tile_id].paint].content_mask);
++}
++
+ struct SurfaceVertexOutput {
+   float4 position [[position]];
+   float2 texture_position;
++  uint surface_id [[flat]];
+ };
+ 
+ struct SurfaceFragmentInput {
+   float4 position [[position]];
+   float2 texture_position;
++  uint surface_id [[flat]];
+ };
+ 
+ vertex SurfaceVertexOutput surface_vertex(
+@@ -1084,10 +1158,13 @@ vertex SurfaceVertexOutput surface_vertex(
+   float2 texture_position = clipped.unit_vertex;
+   return SurfaceVertexOutput{
+       device_position,
+-      texture_position};
++      texture_position,
++      surface_id};
+ }
+ 
+ fragment float4 surface_fragment(SurfaceFragmentInput input [[stage_in]],
++                                 constant SurfaceBounds *surfaces
++                                 [[buffer(SurfaceInputIndex_Surfaces)]],
+                                  texture2d<float> y_texture
+                                  [[texture(SurfaceInputIndex_YTexture)]],
+                                  texture2d<float> cb_cr_texture
+@@ -1102,7 +1179,8 @@ fragment float4 surface_fragment(SurfaceFragmentInput input [[stage_in]],
+       y_texture.sample(texture_sampler, input.texture_position).r,
+       cb_cr_texture.sample(texture_sampler, input.texture_position).rg, 1.0);
+ 
+-  return ycbcrToRGBTransform * ycbcr;
++  return mask_color(ycbcrToRGBTransform * ycbcr, input.position,
++                    surfaces[input.surface_id].content_mask);
+ }
+ 
+ struct NativeViewVertexOutput {
+@@ -1136,7 +1214,8 @@ fragment float4 rounded_native_view_fragment(
+   Quad native_view = native_views[input.native_view_id];
+   float distance = quad_sdf(input.position.xy, native_view.bounds,
+                             native_view.corner_radii, native_view.corner_shape);
+-  return float4(0., 0., 0., saturate(0.5 - distance));
++  return mask_color(float4(0., 0., 0., saturate(0.5 - distance)), input.position,
++                    native_view.content_mask);
+ }
+ 
+ float4 hsla_to_rgba(Hsla hsla) {
+@@ -1537,6 +1616,24 @@ float4 background_color(PreparedBackground prepared, Background background,
+   return color;
+ }
+ 
++// How much of the fragment at `position` (device pixels) a content mask's
++// rounded shape lets through; 1 when it has none. Negative radii are
++// continuous corners.
++float rounded_mask_coverage(float2 position, RoundedMask_ScaledPixels mask) {
++  if (!has_rounded_corners(mask.radii)) {
++    return 1.;
++  }
++  Corners_ScaledPixels radii = mask.radii;
++  bool continuous = radii.top_left < 0. || radii.top_right < 0. ||
++                    radii.bottom_right < 0. || radii.bottom_left < 0.;
++  radii.top_left = abs(radii.top_left);
++  radii.top_right = abs(radii.top_right);
++  radii.bottom_right = abs(radii.bottom_right);
++  radii.bottom_left = abs(radii.bottom_left);
++  uint corner_shape = continuous ? CORNER_SHAPE_CONTINUOUS : CORNER_SHAPE_CIRCULAR;
++  return saturate(0.5 - quad_sdf(position, mask.bounds, radii, corner_shape));
++}
++
+ bool has_rounded_corners(Corners_ScaledPixels corner_radii) {
+   return corner_radii.top_left != 0.0 || corner_radii.top_right != 0.0 ||
+          corner_radii.bottom_right != 0.0 || corner_radii.bottom_left != 0.0;
+diff --git a/gpui_renderer_wgpu/src/cosmic_text_system.rs b/gpui_renderer_wgpu/src/cosmic_text_system.rs
+index b8feb73..ea63ee5 100644
+--- a/gpui_renderer_wgpu/src/cosmic_text_system.rs
++++ b/gpui_renderer_wgpu/src/cosmic_text_system.rs
+@@ -1962,7 +1962,7 @@ mod tests {
+                                 point(px(x_clip.start), px(y_clip.start)),
+                                 point(px(x_clip.end), px(y_clip.end)),
+                             );
+-                            window.with_content_mask(Some(ContentMask { bounds }), |window| {
++                            window.with_content_mask(Some(ContentMask::rect(bounds)), |window| {
+                                 let glyph = &line.runs[0].glyphs[0];
+                                 let baseline =
+                                     (px(height) - line.ascent - line.descent) / 2. + line.ascent;
+diff --git a/gpui_renderer_wgpu/src/shaders.wgsl b/gpui_renderer_wgpu/src/shaders.wgsl
+index c2eee9d..25f5005 100644
+--- a/gpui_renderer_wgpu/src/shaders.wgsl
++++ b/gpui_renderer_wgpu/src/shaders.wgsl
+@@ -110,7 +110,14 @@ const SIMPLE_PRIMITIVE_FLAG: u32 = 0x80000000u;
+ // Set beside the instance id of a primitive under a paint transform: only its fragments read the
+ // instance again, for the mask.
+ const TRANSFORMED_PRIMITIVE_FLAG: u32 = 0x40000000u;
+-const PRIMITIVE_ID_MASK: u32 = 0x3fffffffu;
++// Set beside the instance id of a primitive whose content mask has a rounded shape: only its fragments read the
++// instance for that shape and pay for it.
++const MASKED_PRIMITIVE_FLAG: u32 = 0x20000000u;
++const PRIMITIVE_ID_MASK: u32 = 0x1fffffffu;
++
++fn masked_flag(mask: ContentMask) -> u32 {
++    return select(0u, MASKED_PRIMITIVE_FLAG, has_rounded_corners(mask.rounded.radii));
++}
+ 
+ fn transformed_flag(transform: TransformationMatrix) -> u32 {
+     return select(TRANSFORMED_PRIMITIVE_FLAG, 0u, is_unit_transformation(transform));
+@@ -128,6 +135,17 @@ struct Corners {
+     bottom_left: f32,
+ }
+ 
++// The rounded shape of a content mask; radii all zero: none, negative: continuous corners.
++struct RoundedMask {
++    bounds: Bounds,
++    radii: Corners,
++}
++
++struct ContentMask {
++    bounds: Bounds,
++    rounded: RoundedMask,
++}
++
+ fn corners_to_vec4(corners: Corners) -> vec4<f32> {
+     return vec4<f32>(corners.top_left, corners.top_right, corners.bottom_right,
+         corners.bottom_left);
+@@ -495,6 +513,24 @@ fn corner_sdf(corner_center_to_point: vec2<f32>, corner_radius: f32, corner_shap
+         + min(0.0, max(c.x, c.y));
+ }
+ 
++// How much of the fragment at `position` (device pixels) a content mask's rounded shape lets through; 1 when it has
++// none.
++fn rounded_mask_coverage(position: vec2<f32>, mask: RoundedMask) -> f32 {
++    if (!has_rounded_corners(mask.radii)) {
++        return 1.0;
++    }
++    let radii = corners_to_vec4(mask.radii);
++    let corner_shape = select(CORNER_SHAPE_CIRCULAR, CORNER_SHAPE_CONTINUOUS, any(radii < vec4<f32>(0.0)));
++    return saturate(0.5 - quad_sdf(position, mask.bounds, vec4_to_corners(abs(radii)), corner_shape));
++}
++
++// A finished fragment, as `blend_color` returns it, at a rounded mask's coverage.
++fn mask_color(color: vec4<f32>, position: vec4<f32>, mask: ContentMask) -> vec4<f32> {
++    let coverage = rounded_mask_coverage(position.xy, mask.rounded);
++    let multiplier = select(1.0, coverage, globals.premultiplied_alpha != 0u);
++    return vec4<f32>(color.rgb * multiplier, color.a * coverage);
++}
++
+ // Abstract away the final color transformation based on the
+ // target alpha compositing mode.
+ fn blend_color(color: vec4<f32>, alpha_factor: f32) -> vec4<f32> {
+@@ -634,7 +670,7 @@ struct Quad {
+     // The border style in the low half, the corner shape in the high half.
+     border_style: u32,
+     bounds: Bounds,
+-    content_mask: Bounds,
++    content_mask: ContentMask,
+     background: Background,
+     border_color: Hsla,
+     corner_radii: Corners,
+@@ -673,6 +709,7 @@ fn is_opaque_rectangle(quad: Quad) -> bool {
+         && quad.background.solid.a >= 1.0
+         && !has_rounded_corners(quad.corner_radii)
+         && !has_border(quad.border_widths)
++        && !has_rounded_corners(quad.content_mask.rounded.radii)
+         && is_unit_transformation(quad.transformation);
+ }
+ 
+@@ -708,15 +745,16 @@ fn vs_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) insta
+     }
+ 
+     let unit_vertex = vec2<f32>(f32(vertex_id & 1u), 0.5 * f32(vertex_id & 2u));
+-    let placed = place_vertex(unit_vertex, quad.bounds, quad.content_mask, quad.transformation);
++    let placed = place_vertex(unit_vertex, quad.bounds, quad.content_mask.bounds, quad.transformation);
+     out.position = placed.position;
+     out.position.z = quad_depth(instance_id);
+     out.local_position = placed.local_position;
+ 
+     out.border_color = hsla_to_rgba(quad.border_color);
+-    let simple = !is_shaped(quad) && quad.background.tag == 0u
++    let masked = masked_flag(quad.content_mask);
++    let simple = !is_shaped(quad) && quad.background.tag == 0u && masked == 0u
+         && is_unit_transformation(quad.transformation);
+-    out.quad_id = instance_id | select(0u, SIMPLE_PRIMITIVE_FLAG, simple) | transformed_flag(quad.transformation);
++    out.quad_id = instance_id | select(0u, SIMPLE_PRIMITIVE_FLAG, simple) | transformed_flag(quad.transformation) | masked;
+     let background = prepare_background(quad.background);
+     out.background_color0 = background.color0;
+     out.background_color1 = background.color1;
+@@ -733,6 +771,14 @@ fn vs_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) insta
+ 
+ @fragment
+ fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
++    let color = unmasked_quad(input);
++    if ((input.quad_id & MASKED_PRIMITIVE_FLAG) == 0u) {
++        return color;
++    }
++    return mask_color(color, input.position, load_quad(input.quad_id & PRIMITIVE_ID_MASK).content_mask);
++}
++
++fn unmasked_quad(input: QuadVarying) -> vec4<f32> {
+     if ((input.quad_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
+         return blend_color(input.background_color0, 1.0);
+     }
+@@ -750,7 +796,7 @@ fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
+     quad.background.colors[1].percentage = input.background_params.z;
+     let transformed = (input.quad_id & TRANSFORMED_PRIMITIVE_FLAG) != 0u;
+     let local_position = measured_position(input.position.xy, input.local_position, transformed);
+-    if (transformed && outside_mask(input.position.xy, load_quad(input.quad_id & PRIMITIVE_ID_MASK).content_mask)) {
++    if (transformed && outside_mask(input.position.xy, load_quad(input.quad_id & PRIMITIVE_ID_MASK).content_mask.bounds)) {
+         return vec4<f32>(0.0);
+     }
+     let prepared = PreparedBackground(input.background_color0, input.background_color1,
+@@ -1139,7 +1185,7 @@ fn vs_opaque_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
+     }
+ 
+     let unit_vertex = vec2<f32>(f32(vertex_id & 1u), 0.5 * f32(vertex_id & 2u));
+-    let clipped = clip_to_mask(unit_vertex, quad.bounds, quad.content_mask);
++    let clipped = clip_to_mask(unit_vertex, quad.bounds, quad.content_mask.bounds);
+     out.position = to_device_position_impl(clipped.position);
+     out.position.z = quad_depth(quad_id);
+     out.color = blend_color(prepare_background(quad.background).color0, 1.0);
+@@ -1160,7 +1206,7 @@ struct Shadow {
+     // that an inset shadow is clipped to.
+     bounds: Bounds,
+     corner_radii: Corners,
+-    content_mask: Bounds,
++    content_mask: ContentMask,
+     color: Hsla,
+     // The shape that is blurred: the silhouette of a drop shadow, or the hole of an
+     // inset shadow.
+@@ -1272,11 +1318,11 @@ fn vs_shadow(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) ins
+     var shadow = load_shadow(instance_id);
+ 
+     var out = ShadowVarying();
+-    let placed = place_vertex(unit_vertex, shadow.bounds, shadow.content_mask, shadow.transformation);
++    let placed = place_vertex(unit_vertex, shadow.bounds, shadow.content_mask.bounds, shadow.transformation);
+     out.position = placed.position;
+     out.local_position = placed.local_position;
+     out.color = hsla_to_rgba(shadow.color);
+-    out.shadow_id = instance_id | transformed_flag(shadow.transformation);
++    out.shadow_id = instance_id | transformed_flag(shadow.transformation) | masked_flag(shadow.content_mask);
+     let blur = prepare_blurred_rounded_rect(shadow.shape_bounds.size, shadow.shape_corner_radii,
+                                             shadow.blur_radius, shadow.corner_shape & 0xffffu);
+     out.blur_shape = blur.shape;
+@@ -1294,6 +1340,14 @@ fn vs_shadow(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) ins
+ 
+ @fragment
+ fn fs_shadow(input: ShadowVarying) -> @location(0) vec4<f32> {
++    let color = unmasked_shadow(input);
++    if ((input.shadow_id & MASKED_PRIMITIVE_FLAG) == 0u) {
++        return color;
++    }
++    return mask_color(color, input.position, load_shadow(input.shadow_id & PRIMITIVE_ID_MASK).content_mask);
++}
++
++fn unmasked_shadow(input: ShadowVarying) -> vec4<f32> {
+     var shadow: Shadow;
+     shadow.blur_radius = input.blur_inset_and_corner_shape.x;
+     shadow.inset = u32(input.blur_inset_and_corner_shape.y);
+@@ -1304,7 +1358,7 @@ fn fs_shadow(input: ShadowVarying) -> @location(0) vec4<f32> {
+     let corner_shape = u32(input.blur_inset_and_corner_shape.z);
+     let transformed = (input.shadow_id & TRANSFORMED_PRIMITIVE_FLAG) != 0u;
+     let local_position = measured_position(input.position.xy, input.local_position, transformed);
+-    if (transformed && outside_mask(input.position.xy, load_shadow(input.shadow_id & PRIMITIVE_ID_MASK).content_mask)) {
++    if (transformed && outside_mask(input.position.xy, load_shadow(input.shadow_id & PRIMITIVE_ID_MASK).content_mask.bounds)) {
+         return vec4<f32>(0.0);
+     }
+ 
+@@ -1355,7 +1409,7 @@ struct PathCurve {
+ 
+ struct PathPaint {
+     bounds: Bounds,
+-    content_mask: Bounds,
++    content_mask: ContentMask,
+     color: Background,
+     even_odd: u32,
+     pad: u32,
+@@ -1376,8 +1430,8 @@ fn vs_path_tile(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index)
+     let tile = load_path_tile(instance_id);
+     let paint = load_path_paint(tile.paint);
+ 
+-    let mask_top_left = paint.content_mask.origin;
+-    let mask_bottom_right = paint.content_mask.origin + paint.content_mask.size;
++    let mask_top_left = paint.content_mask.bounds.origin;
++    let mask_bottom_right = paint.content_mask.bounds.origin + paint.content_mask.bounds.size;
+     let top_left = clamp(tile.top_left, mask_top_left, mask_bottom_right);
+     let bottom_right = clamp(tile.bottom_right, top_left, mask_bottom_right);
+     let position = vec2<f32>(
+@@ -1387,7 +1441,7 @@ fn vs_path_tile(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index)
+ 
+     var out = PathTileVarying();
+     out.position = to_device_position_impl(position);
+-    out.tile_id = instance_id;
++    out.tile_id = instance_id | masked_flag(paint.content_mask);
+     out.curve_box = vec4<f32>(tile.curves_top_left, tile.curves_bottom_right);
+     let background = prepare_background(paint.color);
+     out.background_color0 = background.color0;
+@@ -1460,12 +1514,20 @@ fn correct_for_endpoint(endpoint: vec2<f32>, step: f32, reference: vec2<f32>, ce
+ 
+ @fragment
+ fn fs_path_tile(input: PathTileVarying) -> @location(0) vec4<f32> {
++    let color = unmasked_path_tile(input);
++    if ((input.tile_id & MASKED_PRIMITIVE_FLAG) == 0u) {
++        return color;
++    }
++    return mask_color(color, input.position, load_path_paint(load_path_tile(input.tile_id & PRIMITIVE_ID_MASK).paint).content_mask);
++}
++
++fn unmasked_path_tile(input: PathTileVarying) -> vec4<f32> {
+     let center = floor(input.position.xy) + 0.5;
+     if (input.background_tag == 0u
+         && (any(center < input.curve_box.xy) || any(center > input.curve_box.zw))) {
+         return blend_color(input.background_color0, 1.0);
+     }
+-    let tile = load_path_tile(input.tile_id);
++    let tile = load_path_tile(input.tile_id & PRIMITIVE_ID_MASK);
+     let paint = load_path_paint(tile.paint);
+ 
+     var winding = vec2<f32>(f32(tile.backdrop));
+@@ -1509,7 +1571,7 @@ struct Underline {
+     order: u32,
+     wave_thickness: f32,
+     bounds: Bounds,
+-    content_mask: Bounds,
++    content_mask: ContentMask,
+     color: Hsla,
+     thickness: f32,
+     wavy: u32,
+@@ -1536,13 +1598,14 @@ fn vs_underline(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index)
+     let underline = load_underline(instance_id);
+ 
+     var out = UnderlineVarying();
+-    let placed = place_vertex(unit_vertex, underline.bounds, underline.content_mask, underline.transformation);
++    let placed = place_vertex(unit_vertex, underline.bounds, underline.content_mask.bounds, underline.transformation);
+     out.position = placed.position;
+     out.local_position = placed.local_position;
+     out.color = hsla_to_rgba(underline.color);
+-    let simple = underline.wavy == 0u && is_unit_transformation(underline.transformation);
++    let masked = masked_flag(underline.content_mask);
++    let simple = underline.wavy == 0u && masked == 0u && is_unit_transformation(underline.transformation);
+     out.underline_id = instance_id | select(0u, SIMPLE_PRIMITIVE_FLAG, simple)
+-        | transformed_flag(underline.transformation);
++        | transformed_flag(underline.transformation) | masked;
+     out.bounds = vec4<f32>(underline.bounds.origin, underline.bounds.size);
+     out.thicknesses = vec2<f32>(underline.thickness, underline.wave_thickness);
+     return out;
+@@ -1550,6 +1613,14 @@ fn vs_underline(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index)
+ 
+ @fragment
+ fn fs_underline(input: UnderlineVarying) -> @location(0) vec4<f32> {
++    let color = unmasked_underline(input);
++    if ((input.underline_id & MASKED_PRIMITIVE_FLAG) == 0u) {
++        return color;
++    }
++    return mask_color(color, input.position, load_underline(input.underline_id & PRIMITIVE_ID_MASK).content_mask);
++}
++
++fn unmasked_underline(input: UnderlineVarying) -> vec4<f32> {
+     const WAVE_FREQUENCY: f32 = 2.0;
+     const WAVE_HEIGHT_RATIO: f32 = 0.8;
+ 
+@@ -1563,11 +1634,14 @@ fn fs_underline(input: UnderlineVarying) -> @location(0) vec4<f32> {
+     underline.wave_thickness = input.thicknesses.y;
+     let transformed = (input.underline_id & TRANSFORMED_PRIMITIVE_FLAG) != 0u;
+     let local_position = measured_position(input.position.xy, input.local_position, transformed);
+-    if (transformed) {
++    if ((input.underline_id & (TRANSFORMED_PRIMITIVE_FLAG | MASKED_PRIMITIVE_FLAG)) != 0u) {
+         let instance = load_underline(input.underline_id & PRIMITIVE_ID_MASK);
+-        if (outside_mask(input.position.xy, instance.content_mask)) {
++        if (transformed && outside_mask(input.position.xy, instance.content_mask.bounds)) {
+             return vec4<f32>(0.0);
+         }
++        if (instance.wavy == 0u && !transformed) {
++            return blend_color(input.color, input.color.a);
++        }
+         if (instance.wavy == 0u) {
+             // A straight underline under a transformation: antialias its edges.
+             let edge = quad_sdf(local_position, underline.bounds, Corners(0.0, 0.0, 0.0, 0.0), CORNER_SHAPE_CIRCULAR);
+@@ -1597,7 +1671,7 @@ struct MonochromeSprite {
+     pad: u32,
+     tile: AtlasTile,
+     bounds: Bounds,
+-    content_mask: Bounds,
++    content_mask: ContentMask,
+     color: Hsla,
+     transformation: TransformationMatrix,
+ }
+@@ -1609,6 +1683,8 @@ struct MonoSpriteVarying {
+     @location(1) @interpolate(flat) color: vec4<f32>,
+     @location(2) @interpolate(flat) tile_texel_centers: vec4<f32>,
+     @location(3) clip_distances: vec4<f32>,
++    // The instance id and `MASKED_PRIMITIVE_FLAG` when the mask has a rounded shape, else 0.
++    @location(4) @interpolate(flat) masked_sprite: u32,
+ }
+ 
+ @vertex
+@@ -1621,8 +1697,10 @@ fn vs_mono_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
+ 
+     out.tile_position = to_tile_position(unit_vertex, sprite.tile);
+     out.color = hsla_to_rgba(sprite.color);
+-    out.clip_distances = distance_from_clip_rect_transformed(unit_vertex, sprite.bounds, sprite.content_mask, sprite.transformation);
++    out.clip_distances = distance_from_clip_rect_transformed(unit_vertex, sprite.bounds, sprite.content_mask.bounds, sprite.transformation);
+     out.tile_texel_centers = tile_texel_centers(sprite.tile);
++    let masked = masked_flag(sprite.content_mask);
++    out.masked_sprite = select(0u, instance_id | masked, masked != 0u);
+     return out;
+ }
+ 
+@@ -1639,7 +1717,11 @@ fn fs_mono_sprite(input: MonoSpriteVarying) -> @location(0) vec4<f32> {
+         return vec4<f32>(0.0);
+     }
+ 
+-    return blend_color(input.color, alpha_corrected);
++    let color = blend_color(input.color, alpha_corrected);
++    if (input.masked_sprite == 0u) {
++        return color;
++    }
++    return mask_color(color, input.position, load_mono_sprite(input.masked_sprite & PRIMITIVE_ID_MASK).content_mask);
+ }
+ 
+ // --- polychrome sprites --- //
+@@ -1651,7 +1733,7 @@ struct PolychromeSprite {
+     grayscale: u32,
+     opacity: f32,
+     bounds: Bounds,
+-    content_mask: Bounds,
++    content_mask: ContentMask,
+     corner_radii: Corners,
+     transformation: TransformationMatrix,
+ }
+@@ -1687,13 +1769,15 @@ fn vs_poly_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
+     let sprite = load_poly_sprite(instance_id);
+ 
+     var out = PolySpriteVarying();
+-    let placed = place_vertex(unit_vertex, sprite.bounds, sprite.content_mask, sprite.transformation);
++    let placed = place_vertex(unit_vertex, sprite.bounds, sprite.content_mask.bounds, sprite.transformation);
+     out.position = placed.position;
+     out.local_position = placed.local_position;
+     out.tile_position = to_tile_position(placed.unit_vertex, sprite.tile);
+-    let simple = !has_rounded_corners(sprite.corner_radii) && sprite.grayscale == 0u
++    let masked = masked_flag(sprite.content_mask);
++    let simple = !has_rounded_corners(sprite.corner_radii) && sprite.grayscale == 0u && masked == 0u
+         && is_unit_transformation(sprite.transformation);
+-    out.sprite_id = instance_id | select(0u, SIMPLE_PRIMITIVE_FLAG, simple) | transformed_flag(sprite.transformation);
++    out.sprite_id = instance_id | select(0u, SIMPLE_PRIMITIVE_FLAG, simple) | transformed_flag(sprite.transformation)
++        | masked;
+     out.opacity = sprite.opacity;
+     out.tile_texel_centers = tile_texel_centers(sprite.tile);
+     out.bounds = vec4<f32>(sprite.bounds.origin, sprite.bounds.size);
+@@ -1704,6 +1788,14 @@ fn vs_poly_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
+ 
+ @fragment
+ fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
++    let color = unmasked_poly_sprite(input);
++    if ((input.sprite_id & MASKED_PRIMITIVE_FLAG) == 0u) {
++        return color;
++    }
++    return mask_color(color, input.position, load_poly_sprite(input.sprite_id & PRIMITIVE_ID_MASK).content_mask);
++}
++
++fn unmasked_poly_sprite(input: PolySpriteVarying) -> vec4<f32> {
+     // An image drawn bigger than it is samples past its outermost texel centers.
+     let tile_position = clamp(
+         input.tile_position, input.tile_texel_centers.xy, input.tile_texel_centers.zw);
+@@ -1714,7 +1806,7 @@ fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
+ 
+     let transformed = (input.sprite_id & TRANSFORMED_PRIMITIVE_FLAG) != 0u;
+     let local_position = measured_position(input.position.xy, input.local_position, transformed);
+-    if (transformed && outside_mask(input.position.xy, load_poly_sprite(input.sprite_id & PRIMITIVE_ID_MASK).content_mask)) {
++    if (transformed && outside_mask(input.position.xy, load_poly_sprite(input.sprite_id & PRIMITIVE_ID_MASK).content_mask.bounds)) {
+         return vec4<f32>(0.0);
+     }
+     if (input.grayscale != 0u) {
+diff --git a/gpui_renderer_wgpu/src/shaders_live_image.wgsl b/gpui_renderer_wgpu/src/shaders_live_image.wgsl
+index d557c63..2092f38 100644
+--- a/gpui_renderer_wgpu/src/shaders_live_image.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_live_image.wgsl
+@@ -6,7 +6,9 @@ struct LiveImageParams {
+     target_origin: vec2<f32>,
+     target_size: vec2<f32>,
+     bounds: Bounds,
+-    content_mask: Bounds,
++    // A ContentMask's two parts: WebGL allows a uniform four levels of nesting, and it would be one more.
++    mask_bounds: Bounds,
++    rounded_mask: RoundedMask,
+     image_bounds: Bounds,
+     corner_radii: Corners,
+     rotation_scale: vec4<f32>,
+@@ -43,7 +45,7 @@ fn live_transformation() -> TransformationMatrix {
+ @vertex
+ fn vs_live_image(@builtin(vertex_index) vertex_id: u32) -> LiveImageVarying {
+     let unit_vertex = vec2<f32>(f32(vertex_id & 1u), 0.5 * f32(vertex_id & 2u));
+-    let placed = place_vertex(unit_vertex, live.bounds, live.content_mask, live_transformation());
++    let placed = place_vertex(unit_vertex, live.bounds, live.mask_bounds, live_transformation());
+     // From the whole frame to the part the target holds.
+     let device = (placed.position.xy * vec2<f32>(0.5, -0.5) + 0.5) * globals.viewport_size;
+     let unit = (device - live.target_origin) / live.target_size;
+@@ -129,9 +131,10 @@ fn fs_live_image(input: LiveImageVarying) -> @location(0) vec4<f32> {
+         color = vec4<f32>(encode_extended(light * scale) * color.a, color.a);
+     }
+ 
+-    if (!is_unit_transformation(transformation) && outside_mask(device_position, live.content_mask)) {
++    if (!is_unit_transformation(transformation) && outside_mask(device_position, live.mask_bounds)) {
+         return vec4<f32>(0.0);
+     }
+     let distance = quad_sdf(local_position, live.bounds, live.corner_radii, CORNER_SHAPE_CIRCULAR);
+-    return color * live.opacity * saturate(0.5 - distance);
++    let mask = rounded_mask_coverage(device_position, live.rounded_mask);
++    return color * live.opacity * saturate(0.5 - distance) * mask;
+ }
+diff --git a/gpui_renderer_wgpu/src/shaders_material.wgsl b/gpui_renderer_wgpu/src/shaders_material.wgsl
+index ac772a2..5012bce 100644
+--- a/gpui_renderer_wgpu/src/shaders_material.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_material.wgsl
+@@ -14,24 +14,26 @@
+ // with integers (`pcg2d`) so every backend draws the same grain, `luminosity` is new, and the plain mode is the
+ // blit of an indirect frame. Layers, ink, drawn shapes, water and damage are not ported.
+ //
+-// Lengths are device pixels, y down. A `PaintBackdrop` record (264 bytes; `material.rs` pins the layout) is read
++// Lengths are device pixels, y down. A `PaintBackdrop` record (296 bytes; `material.rs` pins the layout) is read
+ // in rows of four words at these word offsets:
+-const BACKDROP_WORDS: u32 = 66u;
++const BACKDROP_WORDS: u32 = 74u;
+ const ROW_HEAD: u32 = 0u; // order, tier and corner shape
+ const ROW_BOUNDS: u32 = 2u;
+ const ROW_CONTENT_MASK: u32 = 6u;
+-const ROW_RADII: u32 = 10u; // top left, top right, bottom right, bottom left
+-const ROW_SHAPE: u32 = 14u; // bezel, curve, depth, soft
+-const ROW_OPTICS: u32 = 18u; // ior, dispersion, gap, frost
+-const ROW_SHOW: u32 = 22u; // milk, stain, saturation, luminosity
+-const ROW_FINISH: u32 = 26u; // grain, edge, shine, opacity
+-const ROW_TINT: u32 = 30u; // hsla
+-const ROW_GLOW: u32 = 38u; // x, y (from the bounds' origin), radius, intensity
+-const ROW_MORPH: u32 = 42u; // the rect it morphs from: x, y (from the bounds' origin), width, height
+-const ROW_MORPH_MASK: u32 = 46u; // morph radius, morph progress, mask alpha at start, at end
+-const ROW_MASK: u32 = 50u; // mask start x, y, end x, y (from the bounds' origin)
+-const ROW_LIGHT: u32 = 54u; // shadow, light x, light y, drawn shape id (patch 0160)
+-const ROW_GROUP: u32 = 58u; // group id, merge, member, members
++const ROW_MASK_SHAPE: u32 = 10u; // the content mask's rounded shape: origin and size
++const ROW_MASK_RADII: u32 = 14u; // its radii, 0 for none (`RoundedMask`)
++const ROW_RADII: u32 = 18u; // top left, top right, bottom right, bottom left
++const ROW_SHAPE: u32 = 22u; // bezel, curve, depth, soft
++const ROW_OPTICS: u32 = 26u; // ior, dispersion, gap, frost
++const ROW_SHOW: u32 = 30u; // milk, stain, saturation, luminosity
++const ROW_FINISH: u32 = 34u; // grain, edge, shine, opacity
++const ROW_TINT: u32 = 38u; // hsla
++const ROW_GLOW: u32 = 46u; // x, y (from the bounds' origin), radius, intensity
++const ROW_MORPH: u32 = 50u; // the rect it morphs from: x, y (from the bounds' origin), width, height
++const ROW_MORPH_MASK: u32 = 54u; // morph radius, morph progress, mask alpha at start, at end
++const ROW_MASK: u32 = 58u; // mask start x, y, end x, y (from the bounds' origin)
++const ROW_LIGHT: u32 = 62u; // shadow, light x, light y, drawn shape id (patch 0160)
++const ROW_GROUP: u32 = 66u; // group id, merge, member, members
+ 
+ // Where the pyramid sits in the frame and how much of it holds the capture. For the build mode it describes the
+ // level read.
+@@ -111,6 +113,8 @@ struct BackdropVarying {
+     @location(0) @interpolate(flat) group: vec3<u32>,
+     @location(1) @interpolate(flat) merge: f32,
+     @location(2) @interpolate(flat) tier: u32,
++    // 1 when the content mask has a rounded shape.
++    @location(3) @interpolate(flat) masked: u32,
+ }
+ 
+ @vertex
+@@ -133,6 +137,7 @@ fn vs_backdrop(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) i
+     out.group = vec3<u32>(instance_id - group.z, min(group.w, MAX_GROUP_MEMBERS), instance_id);
+     out.merge = merge;
+     out.tier = head.y & 0xffffu;
++    out.masked = select(0u, 1u, any(backdrop_row(instance_id, ROW_MASK_RADII) != vec4<f32>(0.0)));
+     return out;
+ }
+ 
+@@ -207,6 +212,17 @@ fn back(q: vec2<f32>, blur: f32, grain: f32, px: vec2<f32>) -> vec3<f32> {
+ 
+ @fragment
+ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
++    let color = unmasked_backdrop(input);
++    if (input.masked == 0u) {
++        return color;
++    }
++    let shape = backdrop_row(input.group.z, ROW_MASK_SHAPE);
++    let radii = vec4_to_corners(backdrop_row(input.group.z, ROW_MASK_RADII));
++    let rounded = RoundedMask(Bounds(shape.xy, shape.zw), radii);
++    return mask_color(color, input.position, ContentMask(rounded.bounds, rounded));
++}
++
++fn unmasked_backdrop(input: BackdropVarying) -> vec4<f32> {
+     let p = input.position.xy;
+     let first = input.group.x;
+     let members = input.group.y;
+diff --git a/gpui_renderer_wgpu/src/shaders_native_view.wgsl b/gpui_renderer_wgpu/src/shaders_native_view.wgsl
+index 2378a19..e7e7fe4 100644
+--- a/gpui_renderer_wgpu/src/shaders_native_view.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_native_view.wgsl
+@@ -6,7 +6,7 @@
+ // the color, and its depth test keeps opaque quads painted after the view on top. Holes
+ // are passed as quads, so both instance transports already decode them.
+ 
+-// A view with rounded corners shows through its shape instead: the pipeline multiplies what
++// A view with rounded corners, or in a mask with them, shows through its shape instead: the pipeline multiplies what
+ // was drawn by 1 - coverage, the antialiased inside of a quad with those corners (patch 0181).
+ 
+ struct NativeViewHoleVarying {
+@@ -18,7 +18,7 @@ struct NativeViewHoleVarying {
+ fn vs_native_view_hole(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) instance_id: u32) -> NativeViewHoleVarying {
+     let hole = load_quad(instance_id);
+     let unit_vertex = vec2<f32>(f32(vertex_id & 1u), 0.5 * f32(vertex_id & 2u));
+-    let clipped = clip_to_mask(unit_vertex, hole.bounds, hole.content_mask);
++    let clipped = clip_to_mask(unit_vertex, hole.bounds, hole.content_mask.bounds);
+     return NativeViewHoleVarying(to_device_position_impl(clipped.position), instance_id);
+ }
+ 
+@@ -31,5 +31,6 @@ fn fs_native_view_hole() -> @location(0) vec4<f32> {
+ fn fs_rounded_native_view_hole(input: NativeViewHoleVarying) -> @location(0) vec4<f32> {
+     let hole = load_quad(input.hole_id);
+     let distance = quad_sdf(input.position.xy, hole.bounds, hole.corner_radii, hole.border_style >> 16u);
+-    return vec4<f32>(0.0, 0.0, 0.0, saturate(0.5 - distance));
++    let mask = rounded_mask_coverage(input.position.xy, hole.content_mask.rounded);
++    return vec4<f32>(0.0, 0.0, 0.0, saturate(0.5 - distance) * mask);
+ }
+diff --git a/gpui_renderer_wgpu/src/shaders_subpixel.wgsl b/gpui_renderer_wgpu/src/shaders_subpixel.wgsl
+index 47d0283..ca11546 100644
+--- a/gpui_renderer_wgpu/src/shaders_subpixel.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_subpixel.wgsl
+@@ -26,5 +26,9 @@ fn fs_subpixel_sprite(input: MonoSpriteVarying) -> SubpixelSpriteFragmentOutput
+     var out = SubpixelSpriteFragmentOutput();
+     out.foreground = vec4<f32>(input.color.rgb, 1.0);
+     out.alpha = vec4<f32>(input.color.a * alpha_corrected, 1.0);
++    if (input.masked_sprite != 0u) {
++        let mask = load_mono_sprite(input.masked_sprite & PRIMITIVE_ID_MASK).content_mask.rounded;
++        out.alpha = vec4<f32>(out.alpha.rgb * rounded_mask_coverage(input.position.xy, mask), 1.0);
++    }
+     return out;
+ }
+diff --git a/gpui_renderer_wgpu/src/shaders_webgl.wgsl b/gpui_renderer_wgpu/src/shaders_webgl.wgsl
+index 103b190..9a58cb9 100644
+--- a/gpui_renderer_wgpu/src/shaders_webgl.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_webgl.wgsl
+@@ -83,6 +83,10 @@ fn read_corners(cursor: ptr<function, InstanceCursor>) -> Corners {
+     );
+ }
+ 
++fn read_content_mask(cursor: ptr<function, InstanceCursor>) -> ContentMask {
++    return ContentMask(read_bounds(cursor), RoundedMask(read_bounds(cursor), read_corners(cursor)));
++}
++
+ fn read_edges(cursor: ptr<function, InstanceCursor>) -> Edges {
+     return Edges(
+         read_f32(cursor),
+@@ -138,7 +142,7 @@ fn read_transformation(cursor: ptr<function, InstanceCursor>) -> TransformationM
+ fn load_quad(instance_id: u32) -> Quad {
+     // Keep this fixed-layout decoder explicit. Some WebGL shader compilers fail
+     // to optimize the cursor's branches and dynamic vector indexing for quads.
+-    let first_texel_index = instance_id * 12u;
++    let first_texel_index = instance_id * 14u;
+     let width = textureDimensions(t_instances).x;
+     let texel0 = fetch_instance_texel(first_texel_index, width);
+     let texel1 = fetch_instance_texel(first_texel_index + 1u, width);
+@@ -152,6 +156,8 @@ fn load_quad(instance_id: u32) -> Quad {
+     let texel9 = fetch_instance_texel(first_texel_index + 9u, width);
+     let texel10 = fetch_instance_texel(first_texel_index + 10u, width);
+     let texel11 = fetch_instance_texel(first_texel_index + 11u, width);
++    let texel12 = fetch_instance_texel(first_texel_index + 12u, width);
++    let texel13 = fetch_instance_texel(first_texel_index + 13u, width);
+ 
+     let values0 = bitcast<vec4<f32>>(texel0);
+     let values1 = bitcast<vec4<f32>>(texel1);
+@@ -165,45 +171,53 @@ fn load_quad(instance_id: u32) -> Quad {
+     let values9 = bitcast<vec4<f32>>(texel9);
+     let values10 = bitcast<vec4<f32>>(texel10);
+     let values11 = bitcast<vec4<f32>>(texel11);
++    let values12 = bitcast<vec4<f32>>(texel12);
++    let values13 = bitcast<vec4<f32>>(texel13);
+ 
+     return Quad(
+         texel0.x,
+         texel0.y,
+         Bounds(values0.zw, values1.xy),
+-        Bounds(values1.zw, values2.xy),
++        ContentMask(
++            Bounds(values1.zw, values2.xy),
++            RoundedMask(
++                Bounds(values2.zw, values3.xy),
++                Corners(values3.z, values3.w, values4.x, values4.y),
++            ),
++        ),
+         Background(
+-            texel2.z,
+-            texel2.w,
+-            Hsla(values3.x, values3.y, values3.z, values3.w),
+-            values4.x,
++            texel4.z,
++            texel4.w,
++            Hsla(values5.x, values5.y, values5.z, values5.w),
++            values6.x,
+             array<LinearColorStop, 2>(
+                 LinearColorStop(
+-                    Hsla(values4.y, values4.z, values4.w, values5.x),
+-                    values5.y,
++                    Hsla(values6.y, values6.z, values6.w, values7.x),
++                    values7.y,
+                 ),
+                 LinearColorStop(
+-                    Hsla(values5.z, values5.w, values6.x, values6.y),
+-                    values6.z,
++                    Hsla(values7.z, values7.w, values8.x, values8.y),
++                    values8.z,
+                 ),
+             ),
+-            values6.w,
++            values8.w,
+         ),
+-        Hsla(values7.x, values7.y, values7.z, values7.w),
+-        Corners(values8.x, values8.y, values8.z, values8.w),
+-        Edges(values9.x, values9.y, values9.z, values9.w),
+-        TransformationMatrix(mat2x2<f32>(values10.xy, values10.zw), values11.xy),
+-        texel11.zw,
++        Hsla(values9.x, values9.y, values9.z, values9.w),
++        Corners(values10.x, values10.y, values10.z, values10.w),
++        Edges(values11.x, values11.y, values11.z, values11.w),
++        TransformationMatrix(mat2x2<f32>(values12.xy, values12.zw), values13.xy),
++        texel13.zw,
+     );
+ }
+ 
+ fn load_shadow(instance_id: u32) -> Shadow {
+-    var cursor = instance_cursor(instance_id * 34u);
++    var cursor = instance_cursor(instance_id * 42u);
+     return Shadow(
+         read_word(&cursor),
+         read_f32(&cursor),
+         read_bounds(&cursor),
+         read_corners(&cursor),
+-        read_bounds(&cursor),
++        read_content_mask(&cursor),
+         read_hsla(&cursor),
+         read_bounds(&cursor),
+         read_corners(&cursor),
+@@ -242,10 +256,10 @@ fn load_path_curve(index: u32) -> PathCurve {
+ }
+ 
+ fn load_path_paint(index: u32) -> PathPaint {
+-    var cursor = instance_cursor((globals.path_paint_base + index) * 28u);
++    var cursor = instance_cursor((globals.path_paint_base + index) * 36u);
+     return PathPaint(
+         read_bounds(&cursor),
+-        read_bounds(&cursor),
++        read_content_mask(&cursor),
+         read_background(&cursor),
+         read_word(&cursor),
+         read_word(&cursor),
+@@ -253,12 +267,12 @@ fn load_path_paint(index: u32) -> PathPaint {
+ }
+ 
+ fn load_underline(instance_id: u32) -> Underline {
+-    var cursor = instance_cursor(instance_id * 22u);
++    var cursor = instance_cursor(instance_id * 30u);
+     return Underline(
+         read_word(&cursor),
+         read_f32(&cursor),
+         read_bounds(&cursor),
+-        read_bounds(&cursor),
++        read_content_mask(&cursor),
+         read_hsla(&cursor),
+         read_f32(&cursor),
+         read_word(&cursor),
+@@ -267,20 +281,20 @@ fn load_underline(instance_id: u32) -> Underline {
+ }
+ 
+ fn load_mono_sprite(instance_id: u32) -> MonochromeSprite {
+-    var cursor = instance_cursor(instance_id * 28u);
++    var cursor = instance_cursor(instance_id * 36u);
+     return MonochromeSprite(
+         read_word(&cursor),
+         read_word(&cursor),
+         read_atlas_tile(&cursor),
+         read_bounds(&cursor),
+-        read_bounds(&cursor),
++        read_content_mask(&cursor),
+         read_hsla(&cursor),
+         read_transformation(&cursor),
+     );
+ }
+ 
+ fn load_poly_sprite(instance_id: u32) -> PolychromeSprite {
+-    var cursor = instance_cursor(instance_id * 30u);
++    var cursor = instance_cursor(instance_id * 38u);
+     return PolychromeSprite(
+         read_word(&cursor),
+         read_word(&cursor),
+@@ -288,7 +302,7 @@ fn load_poly_sprite(instance_id: u32) -> PolychromeSprite {
+         read_word(&cursor),
+         read_f32(&cursor),
+         read_bounds(&cursor),
+-        read_bounds(&cursor),
++        read_content_mask(&cursor),
+         read_corners(&cursor),
+         read_transformation(&cursor),
+     );
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+index efb8522..e471471 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+@@ -3682,7 +3682,7 @@ mod tests {
+             border_style: BorderStyle::Solid,
+             corner_shape: Default::default(),
+             bounds,
+-            content_mask: ContentMask { bounds },
++            content_mask: ContentMask::rect(bounds),
+             background: color.into(),
+             border_color: color,
+             corner_radii: Corners::default(),
+@@ -3713,12 +3713,10 @@ mod tests {
+         builder.line_to(gpui::point(gpui::px(16.), gpui::px(16.)));
+         builder.close();
+         let path = builder.build()?;
+-        let content_mask = ContentMask {
+-            bounds: gpui::Bounds {
+-                origin: gpui::point(gpui::px(0.), gpui::px(0.)),
+-                size: gpui::size(gpui::px(32.), gpui::px(32.)),
+-            },
+-        };
++        let content_mask = ContentMask::rect(gpui::Bounds {
++            origin: gpui::point(gpui::px(0.), gpui::px(0.)),
++            size: gpui::size(gpui::px(32.), gpui::px(32.)),
++        });
+         let mut path_scene = Scene::default();
+         path_scene.insert_primitive(solid_quad(0.0, 0.0, 32.0, 32.0, gpui::red()));
+         path_scene.insert_primitive(PaintedPath::new(
+@@ -3820,15 +3818,15 @@ mod tests {
+ 
+     #[test]
+     fn webgl_record_sizes_match_shader_word_strides() {
+-        assert_eq!(std::mem::size_of::<Quad>(), 48 * 4);
+-        assert_eq!(std::mem::size_of::<Shadow>(), 34 * 4);
++        assert_eq!(std::mem::size_of::<Quad>(), 56 * 4);
++        assert_eq!(std::mem::size_of::<Shadow>(), 42 * 4);
+         assert_eq!(std::mem::size_of::<PathTile>(), 14 * 4);
+         assert_eq!(std::mem::size_of::<PathCurve>(), 10 * 4);
+-        assert_eq!(std::mem::size_of::<PathPaint>(), 28 * 4);
+-        assert_eq!(std::mem::size_of::<Underline>(), 22 * 4);
+-        assert_eq!(std::mem::size_of::<MonochromeSprite>(), 28 * 4);
+-        assert_eq!(std::mem::size_of::<SubpixelSprite>(), 28 * 4);
+-        assert_eq!(std::mem::size_of::<PolychromeSprite>(), 30 * 4);
++        assert_eq!(std::mem::size_of::<PathPaint>(), 36 * 4);
++        assert_eq!(std::mem::size_of::<Underline>(), 30 * 4);
++        assert_eq!(std::mem::size_of::<MonochromeSprite>(), 36 * 4);
++        assert_eq!(std::mem::size_of::<SubpixelSprite>(), 36 * 4);
++        assert_eq!(std::mem::size_of::<PolychromeSprite>(), 38 * 4);
+     }
+ 
+     #[test]
+@@ -3858,6 +3856,18 @@ mod tests {
+                         height: 8.0.into(),
+                     },
+                 },
++                rounded: gpui::RoundedMask {
++                    bounds: gpui::bounds(
++                        gpui::point(42.0.into(), 43.0.into()),
++                        gpui::size(44.0.into(), 45.0.into()),
++                    ),
++                    radii: Corners {
++                        top_left: 46.0.into(),
++                        top_right: 47.0.into(),
++                        bottom_right: 48.0.into(),
++                        bottom_left: 49.0.into(),
++                    },
++                },
+             },
+             background: linear_gradient(
+                 11.0,
+@@ -3921,6 +3931,14 @@ mod tests {
+                 6.0_f32.to_bits(),
+                 7.0_f32.to_bits(),
+                 8.0_f32.to_bits(),
++                42.0_f32.to_bits(),
++                43.0_f32.to_bits(),
++                44.0_f32.to_bits(),
++                45.0_f32.to_bits(),
++                46.0_f32.to_bits(),
++                47.0_f32.to_bits(),
++                48.0_f32.to_bits(),
++                49.0_f32.to_bits(),
+                 1,
+                 1,
+                 0,
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/live_image.rs b/gpui_renderer_wgpu/src/wgpu_renderer/live_image.rs
+index 8577836..fed2bb6 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer/live_image.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/live_image.rs
+@@ -50,6 +50,8 @@ struct Params {
+     target: PodBounds,
+     bounds: PodBounds,
+     content_mask: PodBounds,
++    mask_shape: PodBounds,
++    mask_radii: [f32; 4],
+     image_bounds: PodBounds,
+     corner_radii: [f32; 4],
+     rotation_scale: [[f32; 2]; 2],
+@@ -256,18 +258,23 @@ impl LiveImageRenderer {
+                 continue;
+             };
+             let placement = draw.placement.showing(frame);
+-            let radii = &placement.corner_radii;
++            let corners = |radii: &gpui::Corners<gpui::ScaledPixels>| {
++                [
++                    radii.top_left.0,
++                    radii.top_right.0,
++                    radii.bottom_right.0,
++                    radii.bottom_left.0,
++                ]
++            };
++            let rounded = &placement.content_mask.rounded;
+             let params = Params {
+                 target: draw.target,
+                 bounds: placement.bounds.into(),
+                 content_mask: placement.content_mask.bounds.into(),
++                mask_shape: rounded.bounds.into(),
++                mask_radii: corners(&rounded.radii),
+                 image_bounds: placement.image_bounds.into(),
+-                corner_radii: [
+-                    radii.top_left.0,
+-                    radii.top_right.0,
+-                    radii.bottom_right.0,
+-                    radii.bottom_left.0,
+-                ],
++                corner_radii: corners(&placement.corner_radii),
+                 rotation_scale: placement.transformation.rotation_scale,
+                 translation: placement.transformation.translation,
+                 opacity: placement.opacity,
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
+index 1adc5d9..807b9e1 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
+@@ -281,9 +281,9 @@ fn backdrop_shaders_are_valid_wgsl() {
+ }
+ 
+ #[test]
+-fn backdrop_records_are_66_words() {
+-    // `shaders_material.wgsl` reads 66 words per backdrop (`BACKDROP_WORDS`).
+-    assert_eq!(std::mem::size_of::<gpui::PaintBackdrop>(), 66 * 4);
++fn backdrop_records_are_74_words() {
++    // `shaders_material.wgsl` reads 74 words per backdrop (`BACKDROP_WORDS`).
++    assert_eq!(std::mem::size_of::<gpui::PaintBackdrop>(), 74 * 4);
+ }
+ 
+ #[test]
+@@ -606,12 +606,10 @@ fn material(i: MaterialInput) -> vec4<f32> {
+             tier: MaterialTier::Full,
+             corner_shape: Default::default(),
+             bounds,
+-            content_mask: gpui::ContentMask {
+-                bounds: Bounds::new(
+-                    gpui::point(0.0.into(), 0.0.into()),
+-                    gpui::size(1920.0.into(), 1080.0.into()),
+-                ),
+-            },
++            content_mask: gpui::ContentMask::rect(Bounds::new(
++                gpui::point(0.0.into(), 0.0.into()),
++                gpui::size(1920.0.into(), 1080.0.into()),
++            )),
+             corner_radii: gpui::Corners::all(16.0.into()),
+             material: gpui::CustomMaterial::new(shader, gpui::black()).reach(28.),
+             time: 0.,
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/custom_material.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/custom_material.rs
+index ad8263b..2178ed1 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer/tests/custom_material.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/custom_material.rs
+@@ -31,7 +31,7 @@ fn custom(x: f32, width: f32, material: CustomMaterial, clip_width: f32) -> Pain
+         tier: MaterialTier::Full,
+         corner_shape: Default::default(),
+         bounds,
+-        content_mask: ContentMask { bounds: clip },
++        content_mask: ContentMask::rect(clip),
+         corner_radii: Corners::all(8.0.into()),
+         material,
+         time: 0.,
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/hdr_image.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/hdr_image.rs
+index 686a1dd..2694cdc 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer/tests/hdr_image.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/hdr_image.rs
+@@ -67,7 +67,7 @@ fn hdr_image_reads_past_white_on_float_targets() -> anyhow::Result<()> {
+             grayscale: false.into(),
+             opacity: 1.0,
+             bounds,
+-            content_mask: ContentMask { bounds },
++            content_mask: ContentMask::rect(bounds),
+             corner_radii: Corners::default(),
+             transformation: Default::default(),
+         });
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/native_view_hole.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/native_view_hole.rs
+index b66b85e..b5db70c 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer/tests/native_view_hole.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/native_view_hole.rs
+@@ -56,7 +56,7 @@ fn native_view_hole_is_cut_in_paint_order() -> anyhow::Result<()> {
+             id: gpui::NativeViewId::for_test(1),
+             hitbox_id: gpui::HitboxId::placeholder(),
+             bounds: view_bounds,
+-            content_mask: ContentMask { bounds: clip },
++            content_mask: ContentMask::rect(clip),
+             background: Hsla::default(),
+             style: Default::default(),
+         });
+@@ -177,12 +177,10 @@ fn holes_clamp_small_views_to_zero_size() {
+                 origin: Point { x: 4.0.into(), y: 6.0.into() },
+                 size: Size { width: w.into(), height: h.into() },
+             },
+-            content_mask: gpui::ContentMask {
+-                bounds: Bounds {
+-                    origin: Point { x: 0.0.into(), y: 0.0.into() },
+-                    size: Size { width: 64.0.into(), height: 64.0.into() },
+-                },
+-            },
++            content_mask: gpui::ContentMask::rect(Bounds {
++                origin: Point { x: 0.0.into(), y: 0.0.into() },
++                size: Size { width: 64.0.into(), height: 64.0.into() },
++            }),
+             background: gpui::Hsla::transparent_black(),
+             style: Default::default(),
+         };

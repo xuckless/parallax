@@ -808,59 +808,53 @@ pub(crate) fn paint_list(
     let row_h = even(m.row_h * s);
     let pad = dev(m.field.pad_x * s);
     let trow = even(m.field.value_row * s);
-    window.with_content_mask(
-        Some(ContentMask {
-            bounds: logical(&area, s),
-        }),
-        |window| {
-            // Hover first, the chosen box over it; both are shared travelling boxes (Encouraged #20).
-            for (name, colour) in [("highlight", boxes.hover), ("selected", boxes.selected)] {
-                if let Some(p) = part(name) {
-                    window.paint_quad(
-                        gpui::fill(logical(&p.bounds, s), colour)
-                            .corner_radii(gpui::Corners::all(px(m.row_r))),
-                    );
-                }
-            }
-            let selected_top = part("selected").map(|p| p.bounds.origin.y);
-            for (i, (row, (top, reveal))) in rows.iter().zip(&tracks).enumerate() {
-                let alpha = reveal * model.rows.get(i).map_or(1., |r| r.x / UNIT);
-                if alpha <= 0. {
-                    continue;
-                }
-                let rise = (1. - reveal) * m.base.field.u * s;
-                let at = point(
-                    px((panel.origin.x + pad) / s),
-                    px((top + (row_h - trow) / 2. + rise) / s),
-                );
-                // The text turns on-primary as the chosen box slides under its row (a fraction of the row covered).
-                let covered =
-                    selected_top.map_or(0., |y| (1. - (y - top).abs() / row_h).clamp(0., 1.));
-                let colour = match row.disabled {
-                    true => paints.quiet,
-                    false => mix(paints.text, boxes.selected_text, covered),
-                };
-                paint_text(
-                    window,
-                    cx,
-                    &row.label,
-                    font,
-                    m.field.font,
-                    fade(colour, alpha),
-                    at,
-                    px(trow / s),
+    window.with_content_mask(Some(ContentMask::rect(logical(&area, s))), |window| {
+        // Hover first, the chosen box over it; both are shared travelling boxes (Encouraged #20).
+        for (name, colour) in [("highlight", boxes.hover), ("selected", boxes.selected)] {
+            if let Some(p) = part(name) {
+                window.paint_quad(
+                    gpui::fill(logical(&p.bounds, s), colour)
+                        .corner_radii(gpui::Corners::all(px(m.row_r))),
                 );
             }
-            if let Some(p) = part("check") {
-                crate::text_field::elastic::paint_check(
-                    window,
-                    logical(&p.bounds, s),
-                    fade(boxes.selected_text, model.check_on.x / UNIT),
-                    m.base.field.u,
-                );
+        }
+        let selected_top = part("selected").map(|p| p.bounds.origin.y);
+        for (i, (row, (top, reveal))) in rows.iter().zip(&tracks).enumerate() {
+            let alpha = reveal * model.rows.get(i).map_or(1., |r| r.x / UNIT);
+            if alpha <= 0. {
+                continue;
             }
-        },
-    );
+            let rise = (1. - reveal) * m.base.field.u * s;
+            let at = point(
+                px((panel.origin.x + pad) / s),
+                px((top + (row_h - trow) / 2. + rise) / s),
+            );
+            // The text turns on-primary as the chosen box slides under its row (a fraction of the row covered).
+            let covered = selected_top.map_or(0., |y| (1. - (y - top).abs() / row_h).clamp(0., 1.));
+            let colour = match row.disabled {
+                true => paints.quiet,
+                false => mix(paints.text, boxes.selected_text, covered),
+            };
+            paint_text(
+                window,
+                cx,
+                &row.label,
+                font,
+                m.field.font,
+                fade(colour, alpha),
+                at,
+                px(trow / s),
+            );
+        }
+        if let Some(p) = part("check") {
+            crate::text_field::elastic::paint_check(
+                window,
+                logical(&p.bounds, s),
+                fade(boxes.selected_text, model.check_on.x / UNIT),
+                m.base.field.u,
+            );
+        }
+    });
 }
 
 /// The select's model: the field's (label, indicator, chevron) and the list's, one clock.

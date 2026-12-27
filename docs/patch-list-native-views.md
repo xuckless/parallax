@@ -51,6 +51,7 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0241](../patches/0241-keep-a11y-tree.patch) | `Window::keep_a11y_tree`, debug builds: the accessibility tree is built with no assistive technology asking, for a tool that reads it ([cli-inspect.md](cli-inspect.md)) |
 | [0242](../patches/0242-last-a11y-trees.patch) | `Window::a11y_tree_updates`, debug builds: the last frame's trees, the window's own and those grafted for native views |
 | [0243](../patches/0243-capture-frame.patch) | `Window::capture_frame`, debug builds: the last frame as a picture on every platform; on the web once the GPU is done |
+| [0244](../patches/0244-rounded-content-masks.patch) | Content masks with corner radii: a rounded element with hidden overflow clips its children to its shape, on every renderer ([rounded-clipping.md](rounded-clipping.md)) |
 
 ---
 *Last updated: 2026-12-23 · Audited for Parallax 0.10.x*

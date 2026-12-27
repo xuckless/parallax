@@ -15,6 +15,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `parallax`'s `inspect` feature ([cli-inspect.md](docs/cli-inspect.md)).
 - GPUI, debug builds: `Window::keep_a11y_tree`, `Window::a11y_tree_updates` and `Window::capture_frame`, for a tool that reads
   an open window: its accessibility tree with no assistive technology asking, and its picture (fork patches 0241 to 0243).
+- `ContentMask::rounded(bounds, radii, corner_shape)`: a clip with rounded corners, for custom painting
+  ([rounded-clipping.md](docs/rounded-clipping.md)).
 - `parallax::set_logger(logger, level)`: installs the app's logger; with `inspect` its last lines are kept for
   `cargo parallax inspect logs`.
 - `parallax::widgets::inspector::measure_stacks`: the boxes, gaps and overflows of a window's stacks as data.
@@ -45,6 +47,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Changed
 
+- An element with rounded corners and hidden overflow clips its children to its rounded shape, as CSS does; before, to its
+  square box. To let a child reach past the corners, drop `overflow_hidden` or move the child out (fork patch 0244, ported
+  from Quill; [rounded-clipping.md](docs/rounded-clipping.md)).
+- **Breaking**: `ContentMask { bounds }` is `ContentMask::rect(bounds)`.
 - `cargo parallax new`: apps get a `[profile.release]` with fat LTO, one codegen unit and no symbols: hello-app is 41 %
   smaller on macOS and its frames up to 14 % faster, for a slower release build. An older app copies the lines from
   [release-size.md](docs/release-size.md). Debug builds of a new app optimise the AVIF decoder.

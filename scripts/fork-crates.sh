@@ -65,6 +65,7 @@ ported=(
     "gpui_renderer_d3d11|MIT|third_party/winui/LICENSE:LICENSE-WINUI|Some patches take values from [microsoft-ui-xaml](https://github.com/microsoft/microsoft-ui-xaml) (Copyright (c) Microsoft Corporation), under the MIT License (see LICENSE-WINUI); each such file names its source."
     "gpui_renderer_d3d11|||Some patches port code from [wgpu](https://github.com/gfx-rs/wgpu) (Copyright The gfx-rs developers), under the Apache License 2.0 (wgpu is MIT OR Apache-2.0); each ported file names its source."
     "gpui-macros|||Some patches port code from [GPUI Kit](https://github.com/longbridge/gpui-kit) (Copyright 2024 - 2026 Longbridge), under the Apache License 2.0; each ported file names its source."
+    "gpui gpui_renderer_wgpu gpui_renderer_metal gpui_renderer_d3d11|||A patch ports rounded content masks from the GPUI vendored in [Quill](https://github.com/shinycake/quill) (Copyright 2026 shinycake), under the Apache License 2.0; each ported file names its source."
     "gpui_scheduler|||A patch ports [async-task](https://github.com/smol-rs/async-task) (Copyright the async-task contributors), under the Apache License 2.0 (async-task is Apache-2.0 OR MIT); each ported file names its source."
     "gpui_platform_web|||Some patches port code from [page-lifecycle](https://github.com/GoogleChromeLabs/page-lifecycle) (Copyright 2018 Google Inc.), under the Apache License 2.0; each ported file names its source."
 )

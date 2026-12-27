@@ -782,12 +782,10 @@ impl RenderOnce for ElasticBanner {
                             return;
                         };
                         fill_part(window, &strip, s, dev(metrics.radius * s), paints.fill);
-                        let mask = ContentMask {
-                            bounds: Bounds::new(
-                                point(px(strip.origin.x / s), px(strip.origin.y / s)),
-                                size(px(strip.size.width / s), px(strip.size.height / s)),
-                            ),
-                        };
+                        let mask = ContentMask::rect(Bounds::new(
+                            point(px(strip.origin.x / s), px(strip.origin.y / s)),
+                            size(px(strip.size.width / s), px(strip.size.height / s)),
+                        ));
                         window.with_content_mask(Some(mask), |window| {
                             let ink = |alpha: f32| {
                                 let mut c = paints.ink;

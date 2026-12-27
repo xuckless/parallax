@@ -4,8 +4,8 @@
 // The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 //
 // Dropped: the vertical shift `_getYShiftPosition` (GPUI's `BackGestureEvent` carries the start position and progress,
-// not the finger's current position: the page moves sideways only), the rounded clip `ClipRRect` (GPUI clips to
-// rectangles), `PredictiveBackFullscreenPageTransitionsBuilder`. The gesture's phase comes from the navigator
+// not the finger's current position: the page moves sideways only), the rounded clip `ClipRRect`,
+// `PredictiveBackFullscreenPageTransitionsBuilder`. The gesture's phase comes from the navigator
 // (`PopGesture`) instead of a `WidgetsBindingObserver`.
 
 //! Android's predictive back: while a system back gesture runs, the page shrinks to 90% and shifts toward the edge

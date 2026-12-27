@@ -46,9 +46,8 @@ const OUTLINE: Hsla = Hsla {
 const TILED_BORDER_OPACITY: f32 = 0.15;
 
 /// The window's corner radii: `ScaffoldTokens::window_radius` on every corner of a client-decorated window that is
-/// neither tiled nor maximized, square otherwise (and always square under server decorations). Content that paints
-/// its own background into a window corner (a bottom bar) rounds that corner by these too: GPUI clips children to a
-/// rectangle, so the frame's radius alone leaves their square corner showing.
+/// neither tiled nor maximized, square otherwise (and always square under server decorations). The frame
+/// clips the Scaffold's content to them; take them for a border or a shadow of your own that follows a window corner.
 pub fn window_corner_radii(window: &Window, cx: &App) -> Corners<Pixels> {
     let radius = cx.theme().layout.scaffold.window_radius;
     match window.window_decorations() {

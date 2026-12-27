@@ -145,6 +145,11 @@ parallax-gpui-scheduler includes code ported from async-task (https://github.com
 under the Apache License 2.0 or the MIT License, used under the Apache License 2.0
 (third_party/async-task/PORTED.md). Copyright the async-task contributors.
 
+parallax-gpui, parallax-gpui-wgpu, parallax-gpui-metal and parallax-gpui-d3d11 include code ported from Quill's GPUI
+(https://github.com/shinycake/quill, third_party/gpui* @ b821a22), its rounded content masks (patch 0244,
+rounded_mask.rs and the shaders), licensed under the Apache License 2.0 (third_party/quill/PORTED.md).
+Copyright 2026 shinycake; copyright 2022 - 2025 Zed Industries, Inc.
+
 parallax-gpui-web includes code ported from GoogleChromeLabs/page-lifecycle
 (https://github.com/GoogleChromeLabs/page-lifecycle) 0.1.2, its page lifecycle state machine
 (patch 0035, page_lifecycle.rs), licensed under the Apache License 2.0. Copyright 2018 Google Inc.

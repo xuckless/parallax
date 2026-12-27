@@ -1509,7 +1509,7 @@ pub fn paint_pieces(
         )
     };
     let font = elastic_font(window, cx);
-    window.with_content_mask(Some(gpui::ContentMask { bounds: clip }), |window| {
+    window.with_content_mask(Some(gpui::ContentMask::rect(clip)), |window| {
         for piece in pieces.iter().filter(|p| p.part.opacity > 0.) {
             let b = logical(&piece.part.bounds);
             let o = piece.part.opacity.min(1.);

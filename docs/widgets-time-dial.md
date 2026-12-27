@@ -49,7 +49,7 @@ Defaults are Flutter's M3 sizes (`_TimePickerDefaultsM3`: dial 256, selector 48,
 period 52 × 80) with the theme's tokens: face `muted`, hand and selector `primary`, labels `foreground` and
 `primary_foreground`, toggles the secondary button, toggle text `text.display`, labels `text.body` (OS scale up to 2).
 The labels are placed for the face's measured size; a label is a box the selector's size, so restyle its text, not its
-size. The labels under the selector are clipped to its box (GPUI clips to rectangles, Flutter to the circle).
+size. The labels under the selector are clipped to its circle.
 
 ## Parity
 

@@ -186,5 +186,5 @@ impl Element for AnimatedSize {
 /// The box as a content mask while the child overflows it (`_hasVisualOverflow`), else no mask of its own.
 fn mask(bounds: Bounds<Pixels>, child: Size<Pixels>) -> Option<ContentMask<Pixels>> {
     let overflows = bounds.size.width < child.width || bounds.size.height < child.height;
-    overflows.then_some(ContentMask { bounds })
+    overflows.then_some(ContentMask::rect(bounds))
 }
