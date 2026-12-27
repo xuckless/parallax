@@ -4,6 +4,8 @@
 
 use std::process::Command;
 
+use serde_json::{Value, json};
+
 use crate::config::{ANDROID_DEFAULTS, Config, MACOS_DEFAULTS};
 use crate::error::CliError;
 use crate::template::render;
@@ -322,7 +324,8 @@ fn fix(row: &Row, have: &str, needs: &Needs) -> String {
 }
 
 /// `doctor`: every row for this host, as a table; fails when a row needed by some target is not met.
-pub fn doctor(host: &str, needs: &Needs) -> Result<(), CliError> {
+/// `tools` gets each row as `--json` gives it (docs/cli-json.md).
+pub fn doctor(host: &str, needs: &Needs, tools: &mut Vec<Value>) -> Result<(), CliError> {
     let mut failing = 0;
     println!(
         "{:<8} {:<16} {:<34} {:<40} found by",
@@ -348,6 +351,14 @@ pub fn doctor(host: &str, needs: &Needs) -> Result<(), CliError> {
             "{status:<8} {:<16} {found:<34.34} {:<40.40} {}",
             row.tool, row.want, row.find
         );
+        tools.push(json!({
+            "tool": row.tool,
+            "status": status.to_ascii_lowercase(),
+            "found": found,
+            "want": row.want,
+            "find": row.find,
+            "fix": how_to_fix,
+        }));
         if let Some(how_to_fix) = how_to_fix {
             println!("         fix: {how_to_fix}");
         }

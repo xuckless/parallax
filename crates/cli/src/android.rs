@@ -492,7 +492,7 @@ pub fn command(
     config: &Config,
     flags: &[String],
     app: &[String],
-) -> Result<(), CliError> {
+) -> Result<Vec<PathBuf>, CliError> {
     let args = parse_args(verb, flags)?;
     let extras = intent_extras(app)?;
     let sdk = Sdk::find()?;
@@ -518,7 +518,7 @@ pub fn command(
     let apk = package(app_dir, config, &args, &sdk)?;
     let Some((adb, serial)) = device else {
         println!("cargo parallax: built {}", apk.display());
-        return Ok(());
+        return Ok(vec![apk]);
     };
 
     let install = || {
@@ -556,7 +556,7 @@ pub fn command(
         String::new(),
     )?;
     println!("cargo parallax: launched {component} on {serial}. Logs: adb -s {serial} logcat");
-    Ok(())
+    Ok(Vec::new())
 }
 
 /// Builds the Rust library, writes the Gradle project and runs Gradle; returns the APK, App Bundle or repository.

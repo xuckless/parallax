@@ -217,7 +217,7 @@ pub fn command(
     config: &Config,
     flags: &[String],
     app_args: &[String],
-) -> Result<(), CliError> {
+) -> Result<Vec<PathBuf>, CliError> {
     if !is_bundle_id(&config.id) {
         return Err(CliError::BadBundleId(config.id.clone()));
     }
@@ -225,7 +225,8 @@ pub fn command(
         Verb::Run => parse_run(flags)?,
         Verb::Build => match Profile::and_native_islands(flags)? {
             (profile, true) => {
-                return apple_library::command(app_dir, config, profile, &library(config)?);
+                let package = apple_library::command(app_dir, config, profile, &library(config)?)?;
+                return Ok(vec![package]);
             }
             (profile, false) => IosArgs {
                 profile,
@@ -406,9 +407,10 @@ pub fn command(
             Signing::Team(team) => format!("signed for team {team}"),
         };
         println!("cargo parallax: built {}, {signed}", app.display());
-        return Ok(());
+        return Ok(vec![app]);
     };
-    (row.launch)(&target, &app, &config.id, app_args)
+    (row.launch)(&target, &app, &config.id, app_args)?;
+    Ok(Vec::new())
 }
 
 /// Signs each of `parts` ad hoc (`codesign -s -`), extensions first and the app last, with its entitlements when it has

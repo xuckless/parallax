@@ -134,17 +134,18 @@ pub fn command(
     config: &Config,
     flags: &[String],
     app: &[String],
-) -> Result<(), CliError> {
+) -> Result<Vec<PathBuf>, CliError> {
     let args = parse_args(verb, flags)?;
     match verb {
-        Verb::Build => build_dist(app_dir, config, args.profile).map(|_| ()),
+        Verb::Build => build_dist(app_dir, config, args.profile).map(|dist| vec![dist]),
         Verb::Run => {
             // Bound before the long build, so a port in use fails in a second.
             let addr = args.addr;
             let listener =
                 TcpListener::bind(addr).map_err(|source| CliError::Bind { addr, source })?;
             let dist = build_dist(app_dir, config, args.profile)?;
-            serve(listener, &dist, &page_url(addr, app), args.open)
+            serve(listener, &dist, &page_url(addr, app), args.open)?;
+            Ok(Vec::new())
         }
     }
 }

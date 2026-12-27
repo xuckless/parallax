@@ -78,7 +78,8 @@ pub fn command(
 ) -> Result<(), CliError> {
     if target == "macos" {
         let flags = ["--release".to_string(), "--dmg".to_string()];
-        return macos::command(Verb::Build, app_dir, config, &flags, &[]);
+        macos::command(Verb::Build, app_dir, config, &flags, &[])?;
+        return Ok(());
     }
     let app = App::find(app_dir)?;
     let bin = app.package.bin()?;

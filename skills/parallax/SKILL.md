@@ -39,7 +39,8 @@ on; with a long label; and it draws no frames at rest.
 1. **Depend on `parallax = "0.10"` only**, plus `parallax-looks` and the plugins you use. Never `gpui`, `parallax-gpui*`,
    `parallax-widgets` or `parallax-motion`: they are inside, as `parallax::gpui`, `parallax::widgets`, ….
 2. **Build with the CLI**: `cargo parallax run [android|ios|web]`, no target for this desktop. Plain `cargo run` builds no
-   Swift or Kotlin. `upgrade` moves every parallax requirement to the CLI's line.
+   Swift or Kotlin. `upgrade` moves every parallax requirement to the CLI's line; `doctor --json` and `build --json`
+   answer with [one JSON object](../../docs/cli-json.md).
 3. **Theme, never numbers**: no hex colour, font size or pixel gap in a widget. [Layout](app/layout.md)
 4. **You keep the state**: a widget shows your value and reports changes; what you don't store springs back.
    [State](app/state.md)

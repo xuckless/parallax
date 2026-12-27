@@ -3,7 +3,7 @@
 //! pick the windowing backends (docs/cli-desktop.md). `app.assets` is copied to `assets/` next to the binary first.
 //! macOS builds a real `.app` instead (macos.rs).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::Verb;
@@ -20,12 +20,10 @@ pub fn command(
     config: &Config,
     flags: &[String],
     app: &[String],
-) -> Result<(), CliError> {
+) -> Result<Vec<PathBuf>, CliError> {
     let profile = Profile::from_flags(flags)?;
-    let binaries = App::find(app_dir)?
-        .metadata
-        .target_directory
-        .join(profile.row().dir);
+    let found = App::find(app_dir)?;
+    let binaries = found.metadata.target_directory.join(profile.row().dir);
     template::copy_assets(app_dir, config, &binaries.join("assets"))?;
     let mut cmd = Command::new(cargo::cargo());
     cmd.args([verb.name(), "--manifest-path"])
@@ -39,5 +37,11 @@ pub fn command(
         "cargo",
         CARGO_FIX,
         "See cargo's output above".into(),
-    )
+    )?;
+    // A package with no one bin (a library) makes nothing to name.
+    let binary = found.package.bin().ok().filter(|_| verb == Verb::Build);
+    Ok(binary
+        .map(|bin| binaries.join(format!("{bin}{}", std::env::consts::EXE_SUFFIX)))
+        .into_iter()
+        .collect())
 }

@@ -53,17 +53,24 @@ pub fn command(
     config: &Config,
     flags: &[String],
     app: &[String],
-) -> Result<(), CliError> {
+) -> Result<Vec<PathBuf>, CliError> {
     let flags = parse_flags(verb, flags)?;
     // Checked before the long build.
     let signing = macos_sign::resolve(verb, &config.macos, flags.notarize)?;
+    let dmg = flags.dmg || config.macos.dmg;
     let signing = match flags.dmg {
         true => signing.with_dmg(),
         false => signing,
     };
     let executable = bundle(app_dir, config, flags.profile, &signing, flags.mode)?;
     if verb == Verb::Build {
-        return Ok(());
+        // The bundle is three levels over its executable; the dmg, when packed, lies beside it.
+        let app = executable.ancestors().nth(3).map(Path::to_path_buf);
+        let image = app.iter().map(|app| app.with_extension("dmg"));
+        let image = image
+            .filter(|image| dmg && image.exists())
+            .collect::<Vec<_>>();
+        return Ok(app.into_iter().chain(image).collect());
     }
     // Run from inside the bundle (not `open`), so the logs stream here and Ctrl-C stops the app.
     println!("cargo parallax: running {}", executable.display());
@@ -72,7 +79,8 @@ pub fn command(
         "the app",
         "Run cargo parallax build macos and check the bundle",
         String::new(),
-    )
+    )?;
+    Ok(Vec::new())
 }
 
 /// `macos` flags after the verb.

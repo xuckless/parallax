@@ -62,7 +62,7 @@ pub fn command(
     config: &Config,
     profile: Profile,
     library: &Library,
-) -> Result<(), CliError> {
+) -> Result<PathBuf, CliError> {
     let app = App::find(app_dir)?;
     let binary = format!("lib{}.dylib", app.package.cdylib()?);
     let (swift, header) = (app.facade(SWIFT)?, app.facade(HEADER)?);
@@ -156,7 +156,7 @@ pub fn command(
     if !entries.is_empty() {
         println!("  The plugins need these in the host app's Info.plist:\n{entries}");
     }
-    Ok(())
+    Ok(package)
 }
 
 /// Flutter's `produceXCFramework`, without its debug symbols and signing (the host signs what it embeds).

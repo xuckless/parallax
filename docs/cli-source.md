@@ -15,6 +15,7 @@ Up: [cli.md](cli.md)
 | [shot.rs](../crates/cli/src/shot.rs) | `shot` and `record`: parsed before the target commands, own flags, the headless Weston session ([cli-shot.md](cli-shot.md)) |
 | [pgo.rs](../crates/cli/src/pgo.rs) | `pgo`: runs cargo-parallax again with rustc's profile flags in its environment, so no target has code for it ([release-size.md](release-size.md)) |
 | [upgrade.rs](../crates/cli/src/upgrade.rs), [migrations.rs](../crates/cli/src/migrations.rs) | `upgrade`: the manifest edit and lock update; the table of migration rows ([cli-upgrade.md](cli-upgrade.md)) |
+| [json.rs](../crates/cli/src/json.rs) | `--json` on `doctor` and `build`: runs the command as a child and prints its object ([cli-json.md](cli-json.md)) |
 | [error.rs](../crates/cli/src/error.rs) | Every failure, each naming what to set or install |
 
 A target with a host (iOS and macOS: macOS; Linux; Windows) is never cross-built: on another OS the command fails
