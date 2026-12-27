@@ -11,7 +11,7 @@
 ## Start
 
 - [Guide home](https://parallaxrs.dev/docs/README.html): the pages and how demos are marked
-- [Install and first app](https://parallaxrs.dev/docs/install.html): toolchain, `cargo-parallax`, the five files of an app
+- [Install and first app](https://parallaxrs.dev/docs/install.html): toolchain, `cargo-parallax`, the files of an app
 - [The facade and its three tiers](https://parallaxrs.dev/docs/facade.html): Core, Essentials, Plugins
 - [Platforms](https://parallaxrs.dev/docs/platforms.html): `cargo parallax run` and `build` per target
 - [Things that trip people up](https://parallaxrs.dev/docs/pitfalls.html): the Android emulator, Windows notifications and console, islands that won't let the page scroll

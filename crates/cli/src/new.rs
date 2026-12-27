@@ -1,4 +1,4 @@
-//! `cargo parallax new <name>`: an app crate from templates/app/ (the five files of docs/new-app.md).
+//! `cargo parallax new <name>`: an app crate from templates/app/ (the files of docs/new-app.md).
 //! `cargo parallax new --plugin <name>`: a plugin crate in `./<name>` from templates/plugin/: a lib on the
 //! `parallax` facade only, Java and Swift declared in `[package.metadata.parallax]` (plugin.rs), an example app, a
 //! README with the compatibility row, licence files and a CI workflow for its own repository. docs/plugins.md.
@@ -176,7 +176,7 @@ const FILES: [(&str, &str); 18] = [
 ];
 
 /// The app's files, as [`FILES`] are the plugin's: rust-toolchain.toml and .gitignore are the plugin template's.
-const APP_FILES: [(&str, &str); 6] = [
+const APP_FILES: [(&str, &str); 7] = [
     (
         "Cargo.toml",
         include_str!("../templates/app/Cargo.toml.tmpl"),
@@ -190,6 +190,7 @@ const APP_FILES: [(&str, &str); 6] = [
         include_str!("../templates/plugin/rust-toolchain.toml"),
     ),
     (".gitignore", include_str!("../templates/plugin/gitignore")),
+    ("src/app.rs", include_str!("../templates/app/src/app.rs")),
     ("src/lib.rs", include_str!("../templates/app/src/lib.rs")),
     ("src/main.rs", include_str!("../templates/app/src/main.rs")),
 ];
@@ -511,7 +512,7 @@ mod tests {
                 .as_table()
                 .is_some_and(|t| t.contains_key("parallax"))
         );
-        assert!(text("src/main.rs").contains("my_app::launch"));
+        assert!(text("src/app.rs").contains("MyApp: a button"));
         assert!(text("parallax.toml").contains("id = \"com.example.myapp\""));
     }
 

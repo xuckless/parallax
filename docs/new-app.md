@@ -7,7 +7,7 @@ cargo-parallax first: [getting-started.md](getting-started.md), steps 1 and 2. T
 cargo parallax new myapp && cd myapp && cargo parallax run
 ```
 
-`new <name>` makes an app and `new --plugin <name>` makes a plugin. The app command writes the five files below from [templates/app/](../crates/cli/templates/app/) ([new.rs](../crates/cli/src/new.rs));
+`new <name>` makes an app and `new --plugin <name>` makes a plugin. The app command writes the files below from [templates/app/](../crates/cli/templates/app/) ([new.rs](../crates/cli/src/new.rs));
 the name takes lower-case letters, digits, `-` and `_`, and the app id is `com.example.<name>`: change it before you
 publish. A plugin is `new --plugin <name>` ([plugins.md](plugins.md)). The files, for reading or writing by hand
 (checked with 0.9.0 on Linux, 2026-12-12: host build and `cargo check --target wasm32-unknown-unknown`):
@@ -36,7 +36,7 @@ version = "0.1.0"
 edition = "2024"
 
 [lib]
-crate-type = ["cdylib", "rlib"]   # the Android .so and the web .wasm; rlib for main.rs
+crate-type = ["cdylib"]   # the Android .so and the web .wasm; add "rlib" for tests in tests/
 
 [dependencies]
 parallax = "0.10"
@@ -61,9 +61,8 @@ Optional keys per target: [cli.md](cli-toml.md).
 
 ## The code
 
-`src/main.rs` (desktop and iOS) and `src/lib.rs` (the app, Android's and the web's entry points):
-[new-app-code.md](new-app-code.md). The web needs a font file in `fonts/` (any `.ttf` you may ship, e.g. Noto Sans
-from Google Fonts, OFL).
+`src/app.rs` (the app), `src/main.rs` (desktop and iOS start it) and `src/lib.rs` (Android and the web do):
+[new-app-code.md](new-app-code.md).
 
 ## Build and run
 
@@ -77,5 +76,5 @@ Next: a widget ([widgets.md](widgets.md), one page per widget), motion ([motion.
 text fields, gestures and a screen-reader screen: [examples/hello](../examples/hello/src/lib.rs).
 
 ---
-*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

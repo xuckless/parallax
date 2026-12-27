@@ -68,7 +68,7 @@ Details, R8 and checking a bundle: [cli-android-release.md](cli-android-release.
 | `no NDK under …` / `several NDKs under …` | `sdkmanager "ndk;27.1.12297006"` / set `ANDROID_NDK_HOME` |
 | `no Android device online` | start the emulator or plug in the phone; `adb devices` must list it |
 | `several Android devices online` | `--device <serial>` from `adb devices` |
-| `package … has no cdylib target` | `[lib] crate-type = ["cdylib", "rlib"]` in the app's `Cargo.toml` |
+| `package … has no cdylib target` | `[lib] crate-type = ["cdylib"]` in the app's `Cargo.toml` |
 | `does not depend on parallax-android` | depend on `parallax` (it pulls parallax-android in) |
 | `app.id … is not an Android application id` | two or more dot-separated parts, each a letter then letters, digits or `_` |
 | `android.min_sdk … is below 28` | Parallax supports API 28 and up |
@@ -77,5 +77,5 @@ Details, R8 and checking a bundle: [cli-android-release.md](cli-android-release.
 | `gradle … failed` | Gradle's own message is above it; a first run needs the network |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

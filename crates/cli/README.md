@@ -17,7 +17,7 @@ cargo parallax run web [--release] [--port <n>] [--host <address>] [--open]
 cargo parallax build web [--release]
 cargo parallax run|build macos|linux|windows [--release]
 cargo parallax run [--release]   # this machine's desktop
-cargo parallax new --plugin <name>   # a plugin crate; apps have no generator (docs/new-app.md)
+cargo parallax new [--plugin] <name>   # an app, or a plugin crate (docs/new-app.md)
 cargo parallax inlays [--check]   # in a plugin crate: an inlay kind's Rust, Swift and Kotlin from inlays/*.toml
 ```
 

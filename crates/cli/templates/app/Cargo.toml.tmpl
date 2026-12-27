@@ -3,9 +3,10 @@ name = "{{name}}"
 version = "0.1.0"
 edition = "2024"
 
-# cdylib: the Android .so (android_main!) and the web .wasm. rlib: for the desktop and iOS bin in main.rs.
+# The Android .so (android_main!) and the web .wasm. Desktop and iOS run the bin, which has the app's modules itself (main.rs)
+# and needs no library; for tests in tests/, add "rlib".
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 log = "0.4"

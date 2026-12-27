@@ -14,8 +14,9 @@ WebGL2 (gpui_platform_web tries WebGPU, then falls back: [web-webgpu.md](web-web
 
 The app crate needs `wasm-bindgen` under `[target.'cfg(target_family = "wasm")'.dependencies]` and a
 `#[wasm_bindgen(start)]` function that calls `parallax::platform::web_init()` and then `parallax::run`. A browser
-gives GPUI no system fonts: embed the ones you draw with, or the first text draw panics. Both:
-[new-app-code.md](new-app-code.md) (hello's `start` and `WEB_FONTS` in [lib.rs](../examples/hello/src/lib.rs)).
+gives GPUI no system fonts: embed the ones you draw with, or call
+`parallax::load_web_fallback_font`, or the first text draw panics. Both: [new-app-code.md](new-app-code.md) (hello's
+`start` and `WEB_FONTS` in [lib.rs](../examples/hello/src/lib.rs)).
 
 ## Run hello
 
@@ -52,12 +53,12 @@ uses `index` and `assets`.
 | `wasm-bindgen is not on PATH` / `wasm-bindgen on PATH is X, not Y` | `cargo install wasm-bindgen-cli --version Y` (the version it names) |
 | `several wasm-bindgen versions in Cargo.lock` | `cargo update -p wasm-bindgen`, so one CLI fits |
 | `does not depend on wasm-bindgen` | add it for `cfg(target_family = "wasm")` and a `#[wasm_bindgen(start)]` function |
-| `package … has no cdylib target` | `[lib] crate-type = ["cdylib", "rlib"]` |
+| `package … has no cdylib target` | `[lib] crate-type = ["cdylib"]` |
 | `cannot serve on 127.0.0.1:8080` | the port is taken: `--port <n>` |
 | `web.background … is not a CSS hex colour` | `#rgb` or `#rrggbb` |
 | `web.assets file … has the name of a file cargo parallax writes` | rename it; for your own page use `web.index` |
 | A blank window, console says `this window may show nothing` | WebGPU draws nothing there and WebGL2 failed too: [web-webgpu.md](web-webgpu.md) lists the browser setups |
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

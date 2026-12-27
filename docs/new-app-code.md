@@ -1,30 +1,9 @@
 # Your first app: the code
 
-The two source files of [new-app.md](new-app.md)'s crate. Every target runs the same `launch` (once per process) and
-`open_window`; only the entry point differs ([platform-feel.md](platform-feel.md): each one applies the platform's
-feel before your code). `parallax::prelude` holds GPUI's prelude and core types and the common widgets.
+The three source files of [new-app.md](new-app.md)'s crate. Every target runs the same `launch` and `open_window`; only
+the entry point differs, and applies [the platform's feel](platform-feel.md) before your code.
 
-`src/main.rs`, the desktop and iOS entry point:
-
-```rust
-fn main() -> Result<(), parallax::Error> {
-    #[cfg(not(any(target_os = "android", target_family = "wasm")))]
-    {
-        let filter = env_logger::Env::default().default_filter_or("info");
-        let logger = env_logger::Builder::from_env(filter).build();
-        let level = logger.filter();
-        // The only logger there is, so this can't fail.
-        let _ = parallax::set_logger(Box::new(logger), level);
-    }
-    parallax::run(|cx| {
-        myapp::launch(cx);
-        myapp::open_window(cx);
-    })
-}
-```
-
-`src/lib.rs`: a button that counts taps, Android's entry point (`android_main!`: `open_window` once per Activity,
-[android-multi-window.md](android-multi-window.md)) and the web's (`start`):
+`src/app.rs`, the app, a button that counts taps:
 
 ```rust
 use parallax::prelude::*;
@@ -33,6 +12,7 @@ struct Counter { taps: u32 }
 impl Render for Counter {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div().size_full().flex().flex_col().gap(px(12.)).p(px(24.))
+            .bg(cx.theme().colors.background).text_color(cx.theme().colors.foreground)
             .child(format!("Tapped {} times", self.taps))
             .child(Button::new("tap").variant(ButtonVariant::Primary).child("Tap").on_click(
                 cx.listener(|this, _: &ClickEvent, _, cx| { this.taps += 1; cx.notify(); }),
@@ -57,27 +37,46 @@ pub fn open_window(cx: &mut App) {
     })
     .detach_and_log_err(cx);
 }
+```
 
-parallax::android_main!(launch, open_window);
+`Root` draws what lies over the view: dialogs, toasts, the inspector ([widgets.md](widgets.md)). `src/main.rs`, the desktop and iOS entry point. It declares the app's modules itself and uses no library, because
+[`cargo parallax dev`](cli-dev.md) can patch a running app only in the modules of its binary:
 
-/// A browser gives GPUI no system fonts: embed every font you draw with, or the first text draw panics.
-#[cfg(target_family = "wasm")]
-const FONTS: [&[u8]; 1] = [include_bytes!("../fonts/NotoSans-Regular.ttf")];
+```rust
+mod app;
+
+fn main() -> Result<(), parallax::Error> {
+    // `new` also writes the lines that set up env_logger here.
+    parallax::run(|cx| {
+        app::launch(cx);
+        app::open_window(cx);
+    })
+}
+```
+
+`src/lib.rs`, the library Android ([once per Activity](android-multi-window.md)) and the web load. A new module of the app
+goes in app.rs, or as `mod` in both files:
+
+```rust
+pub mod app;
+
+parallax::android_main!(app::launch, app::open_window);
 
 #[cfg(target_family = "wasm")]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
     parallax::platform::web_init(); // panic hook and console logger
-    let started = parallax::run(|cx| {
-        let fonts = FONTS.iter().map(|font| (*font).into()).collect();
-        if let Err(error) = cx.text_system().add_fonts(fonts) { log::error!("no fonts: {error:#}"); }
-        launch(cx);
-        open_window(cx);
-    });
-    if let Err(error) = started { log::error!("no web platform: {error}"); }
+    if let Err(error) = parallax::run(|cx| {
+        // A browser gives an app no fonts. Yours: `cx.text_system().add_fonts` before this line, which then adds none.
+        parallax::load_web_fallback_font(cx);
+        app::launch(cx);
+        app::open_window(cx);
+    }) { log::error!("no web platform: {error}"); }
 }
 ```
-`Root` draws what lies over the view: popovers, dialogs, toasts, the inspector ([widgets.md](widgets.md)).
+
+Without any font the first text drawn panics. `load_web_fallback_font` adds the facade's Geist Regular (126 KB); your own
+file: `cx.text_system().add_fonts(vec![include_bytes!("../fonts/MyFont.ttf").as_slice().into()])`.
 
 ---
 *Last updated: 2026-12-26 · Audited for Parallax 0.10.x*

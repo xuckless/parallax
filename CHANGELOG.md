@@ -64,6 +64,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Changed
 
+- `cargo parallax new`: an app's code is in `src/app.rs`, a module of its binary, so `cargo parallax dev` hot-patches it; the
+  library is a `cdylib` for Android and the web alone. What an older app changes: [cli-dev.md](docs/cli-dev.md).
 - The layout inspector opens with the app live and its tabs usable, and picks once **Pick an element** is pressed; its panel
   takes at most half the window, so it works on a phone. `InspectorMode` has `Open` ([inspector.md](docs/inspector.md)).
 - Animations read one clock, `parallax::motion::animation_now(cx)`, which a debug build can slow down. So
@@ -109,6 +111,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - A toast with an action times out while `cargo parallax inspect` is attached.
 - `cargo parallax inspect screenshot` on Android is adb's picture of the whole screen; an emulator gave none.
 - `cargo parallax new`: the web build of an app and of a plugin's example loads a font; it panicked at the first text.
+- `cargo parallax new`: an app sets its background and text colour; its text was black on black on Android.
 - The layout inspector no longer panics on the web, where the app's own fonts are the only ones.
 - Windows: a window's native menu bar opens again for Alt with its letter, when the app leaves that key alone, and for what
   asks by `SC_KEYMENU`, as a screen reader does (fork patch 0240).
