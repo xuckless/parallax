@@ -376,6 +376,7 @@ impl SemanticRole {
                 }
             }
             RoleKind::Checkable(kind) => {
+                *kind = CheckableKind::from_semantics_flag(node);
                 let kind = *kind;
                 self.base_update(node, dirty, cx);
                 if dirty.is(Field::Flags) {
