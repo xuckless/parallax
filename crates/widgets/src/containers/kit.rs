@@ -331,6 +331,11 @@ impl Axis {
                             tune.settle
                         };
                         spring_step(&mut self.pos, t, k, c, dt);
+                        // Thousands of px down a list, a step this small is lost in the position's rounding: the
+                        // settle would stop short of its target and never come to rest.
+                        if self.pos.x == before && (self.pos.x - t).abs() < 1. {
+                            self.pos = SpringState { x: t, v: 0. };
+                        }
                     }
                     None => {
                         self.pos.v *= (-tune.drag * dt).exp();

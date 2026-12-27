@@ -174,6 +174,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `RefCell already borrowed`.
 - Web islands: `ElasticVirtualList`, `ElasticScroll`, `ElasticRefresh` and the elastic app bars claimed every vertical
   drag, or none. They now take the ones they can use, and a swipe past their end scrolls the page.
+- `ElasticScroll` and `ElasticVirtualList` thousands of pixels long never came to rest after a pull past their end, and
+  went on drawing: the settle's last steps were lost in rounding.
 
 ## [0.10.1] - 2026-12-16
 
