@@ -18,7 +18,7 @@ use crate::i18n::{Text, text};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
+    AnyElement, App, AppContext as _, Context, Div, ElementId, Entity, EventEmitter, FocusHandle,
     Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce, Role,
     SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Window,
     div, prelude::FluentBuilder as _,
@@ -27,7 +27,7 @@ use gpui::{
 use crate::{
     ActiveTheme as _, ComboboxRoot, ControlSize, Customize, LayoutDirection, OverlayPresentation,
     Semantics, StyleSheet, StyledExt as _,
-    actions::{Cancel, SelectDown, SelectUp},
+    actions::{Cancel, Confirm, SelectDown, SelectUp},
     pointer::press_by_touch,
     root::advance_focus,
     select_list::{
@@ -371,6 +371,20 @@ impl ListOwner for ComboboxState {
 
     fn selected(&self) -> Option<usize> {
         self.selected
+    }
+
+    /// The field moved into the sheet, so the root's context and its arrows and Enter go with it.
+    fn sheet_keys(state: &Entity<Self>, body: Div) -> Div {
+        let (up, down, commit) = (state.clone(), state.clone(), state.clone());
+
+        body.key_context(crate::combobox_root::CONTEXT)
+            .on_action(move |_: &SelectUp, window, cx| {
+                apply(&up, ListInput::Highlight(Target::Previous), window, cx)
+            })
+            .on_action(move |_: &SelectDown, window, cx| {
+                apply(&down, ListInput::Highlight(Target::Next), window, cx)
+            })
+            .on_action(move |_: &Confirm, window, cx| apply(&commit, ListInput::Commit, window, cx))
     }
 
     /// Runs `input` through the list's transition table over the rows shown; a commit puts the option's label in

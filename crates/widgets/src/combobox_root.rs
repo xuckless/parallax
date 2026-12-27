@@ -20,7 +20,7 @@ use crate::{
     styled::StyledExt as _,
 };
 
-const CONTEXT: &str = "Combobox";
+pub(crate) const CONTEXT: &str = "Combobox";
 
 pub(crate) fn init(cx: &mut App) {
     cx.bind_keys([

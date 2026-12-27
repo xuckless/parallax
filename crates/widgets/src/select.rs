@@ -15,7 +15,7 @@ use crate::i18n::{Text, text};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
+    AnyElement, App, Context, Div, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Pixels, RenderOnce,
     SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
 };
@@ -23,7 +23,9 @@ use gpui::{
 use crate::{
     ActiveTheme as _, ControlSize, Customize, OverlayPresentation, SelectRoot, State, StyleSheet,
     StyledExt as _,
-    actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
+    actions::{
+        Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp,
+    },
     root::advance_focus,
     select_list::{
         ClearAction, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT, Outline,
@@ -205,6 +207,20 @@ impl ListOwner for SelectState {
 
     fn selected(&self) -> Option<usize> {
         self.selected
+    }
+
+    fn sheet_keys(state: &Entity<Self>, body: Div) -> Div {
+        let (commit, space, keys) = (state.clone(), state.clone(), state.clone());
+
+        body.on_action(move |_: &Confirm, window, cx| {
+            commit.update(cx, |s, cx| s.apply(ListInput::Commit, window, cx))
+        })
+        .on_action(move |_: &TypeSpace, window, cx| space.update(cx, |s, cx| s.space(window, cx)))
+        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+            if elastic::select_key(&keys, event, window, cx) {
+                cx.stop_propagation();
+            }
+        })
     }
 
     /// Runs `input` through the list's transition table and applies the result: focus moves into the list as it

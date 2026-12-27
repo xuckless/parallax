@@ -1818,7 +1818,7 @@ impl SheetList {
 
 /// The select's keys on `select`, wherever its keyboard focus is (the trigger, its list in place or in a sheet):
 /// whether the key was its.
-fn select_key(
+pub(super) fn select_key(
     select: &Entity<SelectState>,
     event: &KeyDownEvent,
     window: &mut Window,
@@ -1856,18 +1856,13 @@ fn select_sheet(
                 let s = select.read(cx);
                 (ElasticSelectState::rows(s), s.list_focus.clone())
             };
-            let (pick, keys) = (select.clone(), select.clone());
+            let pick = select.clone();
             let pick = move |input, window: &mut Window, cx: &mut App| {
                 pick.update(cx, |s: &mut SelectState, cx| s.apply(input, window, cx))
             };
             vec![
                 SheetList::element(&list, rows, pick, cx)
                     .track_focus(&focus)
-                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                        if select_key(&keys, event, window, cx) {
-                            cx.stop_propagation();
-                        }
-                    })
                     .into_any_element(),
             ]
         })

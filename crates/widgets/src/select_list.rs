@@ -16,7 +16,7 @@
 use std::{cell::Cell, ops::Range, rc::Rc};
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable as _,
+    Anchor, AnyElement, App, Bounds, Context, Div, Entity, FocusHandle, Focusable as _,
     InteractiveElement as _, IntoElement, KeyBinding, ListSizingBehavior, MouseButton,
     ParentElement as _, Pixels, Role, ScrollStrategy, SharedString,
     StatefulInteractiveElement as _, Styled as _, UniformListScrollHandle, Window, canvas, div,
@@ -627,6 +627,9 @@ pub(crate) trait ListOwner: Sized + 'static {
     /// The committed option's index among all options.
     fn selected(&self) -> Option<usize>;
     fn apply(&mut self, input: ListInput, window: &mut Window, cx: &mut Context<Self>);
+    /// Gives `body`, which holds the list in a sheet, the widget's keys: the sheet draws outside the widget, and
+    /// its own Enter would close it with nothing chosen.
+    fn sheet_keys(state: &Entity<Self>, body: Div) -> Div;
 }
 
 /// How a select or combobox is drawn this frame.
@@ -1322,6 +1325,12 @@ fn open_sheet<S: ListOwner>(
         }
         SheetLook::Generic { body, .. } => body(window, cx),
     };
+    let keys = state.clone();
+    let body: SheetBody = Box::new(move |window, cx| {
+        let gap = cx.theme().size.control(ControlSize::Medium).gap;
+        let column = div().flex().flex_col().gap(gap).children(body(window, cx));
+        vec![S::sheet_keys(&keys, column).into_any_element()]
+    });
     let closed = state.clone();
     let opened = crate::adaptive::open_sheet(
         look.label(),
