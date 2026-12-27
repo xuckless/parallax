@@ -858,9 +858,9 @@ impl Segments {
     }
 
     /// A press on a segment selects it; a second press on the selected AM/PM toggles it (touch keyboards have no
-    /// `a` / `p` in their number layout).
-    fn press(&mut self, segment: Segment, cx: &mut Context<Self>) {
-        if segment == Segment::Period && self.editor.segment == Segment::Period {
+    /// `a` / `p` in their number layout). Without `focused` the field showed no selection, so the press only selects.
+    fn press(&mut self, segment: Segment, focused: bool, cx: &mut Context<Self>) {
+        if focused && segment == Segment::Period && self.editor.segment == Segment::Period {
             self.edit(cx, |e| e.step(1));
         } else {
             self.edit(cx, |e| e.select_segment(segment));
@@ -1370,8 +1370,9 @@ pub(crate) fn render_segments(
                 // A press on a segment stops here and selects that one.
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     cx.stop_propagation();
+                    let focused = focus.is_focused(window);
                     focus.focus(window, cx);
-                    press.update(cx, |s, cx| s.press(segment, cx));
+                    press.update(cx, |s, cx| s.press(segment, focused, cx));
                 })
                 // Offers Click to screen readers, which GPUI sends as the press above.
                 .on_click(|_, _, _| {});
