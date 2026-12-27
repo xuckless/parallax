@@ -769,6 +769,22 @@ fn parse_node(
                     })
                 }
             }
+            local_name!("hr") => {
+                let mut children = vec![];
+                consume_paragraph(&mut children, paragraph);
+                let rule = BlockNode::HorizontalRule { span: None };
+                if children.is_empty() {
+                    Some(rule)
+                } else {
+                    children.push(rule);
+                    Some(BlockNode::Root {
+                        children,
+                        align: None,
+                        indent: false,
+                        span: None,
+                    })
+                }
+            }
             local_name!("style") | local_name!("script") => None,
             _ => {
                 if BLOCK_ELEMENTS.contains(&name.local.trim()) {
