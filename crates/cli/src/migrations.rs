@@ -69,6 +69,42 @@ pub const MIGRATIONS: &[((u64, u64), &str)] = &[
     ),
     (
         (0, 11),
+        "`ContentMask { bounds }` is `ContentMask::rect(bounds)`",
+    ),
+    (
+        (0, 11),
+        "a rounded element with `overflow_hidden` clips its children to its corners: drop it, or move the child out, to reach past them",
+    ),
+    (
+        (0, 11),
+        "`slider::elastic::Clock::now`, `ElasticFieldState::show` and `ElasticListState::show` take `cx`",
+    ),
+    (
+        (0, 11),
+        "`i18n::Text` has `LoadingFailed` and `Retry`, `InspectorMode` has `Open`: a full `match` needs their arms",
+    ),
+    (
+        (0, 11),
+        "neutral controls are smaller under a mouse (32 px): `Sizing::design` keeps the old sizes",
+    ),
+    (
+        (0, 11),
+        "a touch scroll no longer jumps by the touch slop: the content trails the finger by it",
+    ),
+    (
+        (0, 11),
+        "GPUI: the clipboard is `read_clipboard(ClipboardKind::Standard)` / `write_clipboard(..)`; `pixel_delta` also takes the viewport size; `ScrollDelta` has `Pages`",
+    ),
+    (
+        (0, 11),
+        "GPUI: screenshots are `BgraImage`; `ImageFormat` is a struct (`PNG`, `SVG`); `OwnedMenu` is `Menu`",
+    ),
+    (
+        (0, 11),
+        "GPUI tests: `add_window_view` returns an owned context, windows redraw only when told, `HeadlessAppContext` is `TestAppContext::builder()`",
+    ),
+    (
+        (0, 11),
         "`parallax-tray-icon`: `Tray::set_menu` returns a `Result`: handle it, or `.ok()`",
     ),
 ];
