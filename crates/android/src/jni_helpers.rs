@@ -4,7 +4,7 @@
 use jni::{
     JNIEnv,
     errors::Result,
-    objects::{JObject, JObjectArray, JString},
+    objects::{JClass, JObject, JObjectArray, JString, JValue},
     sys::jint,
 };
 
@@ -25,6 +25,29 @@ pub fn framed<'local, T>(
         let _ = env.exception_clear();
     }
     result
+}
+
+/// The app's class `name` (`io.github.xuckless.parallax.InSurface`), through the class loader of `context` (the Activity,
+/// a View's context). JNI's own lookup by name, which `call_static_method` and `new_object` do for a string, asks Android's
+/// boot class loader when no Java of the app's is on the stack, as in a GPUI callback, and that one has no class of an app.
+pub fn load_class<'local>(
+    env: &mut JNIEnv<'local>,
+    context: &JObject,
+    name: &str,
+) -> Result<JClass<'local>> {
+    let loader = env
+        .call_method(context, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?
+        .l()?;
+    let name = env.new_string(name)?;
+    let class = env
+        .call_method(
+            &loader,
+            "loadClass",
+            "(Ljava/lang/String;)Ljava/lang/Class;",
+            &[JValue::Object(&name)],
+        )?
+        .l()?;
+    Ok(JClass::from(class))
 }
 
 /// A Java string of `text`, or null for `None`.
