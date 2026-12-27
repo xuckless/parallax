@@ -2961,13 +2961,9 @@ impl<M: InputModeKind> InputBaseState<M> {
             if self.display_map.is_spacer_row(row) {
                 continue;
             }
-            let sel_start = self
-                .display_map
-                .display_row_column_to_offset(row, start_col);
-            let sel_end = self.display_map.display_row_column_to_offset(row, end_col);
+            let sel_start = self.columnar_offset(row, start_col);
+            let sel_end = self.columnar_offset(row, end_col);
             let id = self.selections.generate_id();
-            let sel_start = self.text.clip_offset(sel_start, Bias::Left);
-            let sel_end = self.text.clip_offset(sel_end, Bias::Left);
             new_selections.push(CursorSelection::new(id, sel_start, sel_end));
         }
 
@@ -2987,7 +2983,25 @@ impl<M: InputModeKind> InputBaseState<M> {
                     .nearest_visible_display_row(display_point.row)
             });
 
-        (row, display_point.column + point.columns_past_line_end)
+        let row_start = point.offset.saturating_sub(display_point.column);
+        let column = self.text.slice(row_start..point.offset).chars().count();
+
+        (row, column + point.columns_past_line_end)
+    }
+
+    /// The byte offset `column` characters into a display row, or its end.
+    fn columnar_offset(&self, row: usize, column: usize) -> usize {
+        let start = self.display_map.display_row_column_to_offset(row, 0);
+        let end = self
+            .display_map
+            .display_row_column_to_offset(row, self.text.len());
+        let before = self.text.slice(start..end);
+        start
+            + before
+                .chars()
+                .take(column)
+                .map(char::len_utf8)
+                .sum::<usize>()
     }
 
     pub(super) fn on_mouse_down(
