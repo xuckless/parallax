@@ -46,9 +46,10 @@ their `--pid`; several windows: `--window`, from `windows`.
 Such an answer is a `not_available` error that says what to do instead.
 
 - **What the OS draws** is not in a screenshot: a native view, a native title bar, a status bar, the on-screen keyboard. The
-  picture is GPUI's last frame, drawn again off screen (`Window::capture_frame`, patch 0243). For all of it: `adb exec-out
-  screencap -p`, `xcrun simctl io booted screenshot`, the browser. That is the way on the Android emulator too, whose OpenGL
-  gives no pixels back, and for a high dynamic range window, except Apple's.
+  picture is GPUI's last frame, drawn again off screen (`Window::capture_frame`, patch 0243). For all of it, and for
+  a high dynamic range window except Apple's: `xcrun simctl io booted screenshot`, the browser. **On Android** `screenshot` is
+  adb's (`adb exec-out screencap -p`), as an emulator's OpenGL gives an app no pixels back: the whole screen, status bar
+  and all, not cropped to the window, whatever app is in front. The answer says which of the two it `shows`.
 - **The keyboard's cover** is not told: a tap under it reaches the app, where a finger would hit a key.
 - **Text without a role** is in no tree: a `Text` that is no heading, a plain `div`'s words. Tap it by its point, from a
   screenshot. The nodes of a native view show where the app gives GPUI its tree (`NativeView::set_accessibility_tree`).

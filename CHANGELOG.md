@@ -105,6 +105,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   installed family by name, Carrois Gothic SC on API 35 and 36, in small capitals.
 - Android on OpenGL ES: images and colour emoji draw; nothing did on the emulator without a GPU (fork patch 0251).
 - A toast with an action times out while `cargo parallax inspect` is attached.
+- `cargo parallax inspect screenshot` on Android is adb's picture of the whole screen; an emulator gave none.
 - The layout inspector no longer panics on the web, where the app's own fonts are the only ones.
 - Windows: a window's native menu bar opens again for Alt with its letter, when the app leaves that key alone, and for what
   asks by `SC_KEYMENU`, as a screen reader does (fork patch 0240).

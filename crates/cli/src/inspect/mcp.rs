@@ -123,7 +123,8 @@ impl Server {
 
     #[tool(
         description = "A picture of the window as it is drawn now, for what the tree can't tell: colours, images, looks. \
-        Without what the OS draws: native views, title and status bars. The Android emulator has none: use `adb exec-out screencap -p`.",
+        Without what the OS draws: native views, title and status bars. On Android it is the whole screen instead, whatever \
+        shows there, in device pixels: divide by the window's scale for the points the other tools take.",
         annotations(read_only_hint = true)
     )]
     async fn screenshot(&self) -> CallToolResult {
@@ -271,7 +272,7 @@ impl Server {
                 Some(app) => app,
                 none => none.insert(find::connect(&place, &app_dir)?),
             };
-            app.client.request(window, request).map_err(|error| {
+            app.request(window, request).map_err(|error| {
                 // The next tool call looks for it anew; this one is not repeated, as the app may have done it.
                 *connection = None;
                 CliError::Inspect(format!("{error}. Is the app still running? Then try again"))

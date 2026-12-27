@@ -5,7 +5,9 @@ use std::path::Path;
 use std::process::Command;
 use std::time::SystemTime;
 
+use base64::Engine as _;
 use parallax_inspect::client::Client;
+use parallax_inspect::protocol::{Failure, Outcome, Request, Screenshot};
 use parallax_inspect::session::{self, Session};
 
 use crate::cargo::capture;
@@ -58,8 +60,66 @@ pub struct Where {
 /// An attached app.
 pub struct Connection {
     pub client: Client,
+    phone: Option<Phone>,
+}
+
+/// What an app on an Android phone needs besides the client.
+struct Phone {
+    /// `adb exec-out screencap -p`.
+    screencap: Command,
     /// Kept while the client is.
-    _forward: Option<Forward>,
+    _forward: Forward,
+}
+
+impl Connection {
+    /// Asks the app; the one thing asked elsewhere is an Android phone's picture, which is adb's of the whole screen: an
+    /// emulator's OpenGL gives an app no pixels back.
+    pub fn request(
+        &mut self,
+        window: Option<u64>,
+        request: Request,
+    ) -> Result<Outcome, parallax_inspect::Error> {
+        match (&mut self.phone, &request) {
+            (Some(phone), Request::Screenshot) => Ok(phone.screenshot()),
+            _ => self.client.request(window, request),
+        }
+    }
+
+    /// What a screenshot shows.
+    pub fn screenshot_shows(&self) -> &'static str {
+        match self.phone {
+            Some(_) => "the whole screen, by adb",
+            None => "the window",
+        }
+    }
+}
+
+impl Phone {
+    fn screenshot(&mut self) -> Outcome {
+        let png = self.screencap.output().map(|out| out.stdout);
+        let png = png.unwrap_or_default();
+        // A PNG's size: two big-endian numbers after its signature and its first chunk's length and name.
+        let size = png
+            .strip_prefix(b"\x89PNG\r\n\x1a\n")
+            .and_then(|rest| rest.get(8..16))
+            .and_then(|size| Some(size.as_chunks::<4>().0).filter(|size| size.len() == 2))
+            .map(|size| [u32::from_be_bytes(size[0]), u32::from_be_bytes(size[1])]);
+        match size {
+            Some([width, height]) => Outcome::Done {
+                value: serde_json::json!(Screenshot {
+                    width,
+                    height,
+                    png_base64: base64::engine::general_purpose::STANDARD.encode(&png),
+                }),
+            },
+            None => Outcome::Failed {
+                error: Failure::NotAvailable {
+                    what: "a screenshot".into(),
+                    reason: "`adb exec-out screencap -p` gave no picture".into(),
+                },
+            },
+        }
+    }
 }
 
 /// A port of this machine that adb takes to the phone's; given back when dropped.
@@ -126,7 +186,7 @@ fn here(platform: Option<&str>, pid: Option<u64>) -> Result<Connection, CliError
     match attached.len() {
         1 => Ok(Connection {
             client: attached.remove(0),
-            _forward: None,
+            phone: None,
         }),
         0 => Err(failed(format!(
             "no running app to inspect on this machine; {START_ONE} (for a phone also: --on android, --on ios)"
@@ -176,9 +236,14 @@ fn android(device: Option<&str>, id: &str) -> Result<Connection, CliError> {
     let forward = Forward { port, remove };
     let client = Client::attach(forward.port, &file.token)
         .map_err(|error| failed(format!("{id}: {error}; {START_ONE}")))?;
+    let mut screencap = adb();
+    screencap.args(["exec-out", "screencap", "-p"]);
     Ok(Connection {
         client,
-        _forward: Some(forward),
+        phone: Some(Phone {
+            screencap,
+            _forward: forward,
+        }),
     })
 }
 
@@ -226,7 +291,7 @@ impl Started<'_> {
             .find_map(|(_, session)| Client::attach(session.port, &session.token).ok())
             .map(|client| Connection {
                 client,
-                _forward: None,
+                phone: None,
             })
     }
 }
@@ -248,6 +313,6 @@ fn ios(simulator: Option<&str>, id: &str) -> Result<Connection, CliError> {
         .ok_or_else(|| failed(format!("{id} does not run in the simulator; {START_ONE}")))?;
     Ok(Connection {
         client,
-        _forward: None,
+        phone: None,
     })
 }
