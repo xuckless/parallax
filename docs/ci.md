@@ -5,7 +5,7 @@ paths and turns on core (the GPUI fork, platform, backends, accessibility), esse
 plugin, or docs; a core change also runs essentials and plugins, and every change runs docs. `main`, `release/*`, tags and manual runs run
 everything. Runs: [GitHub Actions](https://github.com/xuckless/parallax/actions).
 
-Every build job checks out, installs the toolchain from [rust-toolchain.toml](../rust-toolchain.toml), runs
+A web check starts its Chromium through [chrome.sh](../scripts/chrome.sh): a runner has no GPU. Every build job checks out, installs the toolchain from [rust-toolchain.toml](../rust-toolchain.toml), runs
 [apply-patches.sh](../scripts/apply-patches.sh) to generate `build/` (patched GPUI and the
 [fork crates](gpui-fork-crates.md), never committed), then runs its checks. Cargo output is cached per job, except in
 the `gate5-*` jobs, which build from nothing.
@@ -76,5 +76,5 @@ The commands, the Android NDK setup and the desktop touch runs: [ci-local.md](ci
 3. Add a row to the table above in the same change.
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

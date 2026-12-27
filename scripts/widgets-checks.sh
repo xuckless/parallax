@@ -181,7 +181,7 @@ print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in
     case $browser in
       chromium)
         profile=$(mktemp -d "$WIDGETS_OUT/chrome-XXXXXX")
-        "${CHROMIUM:-chromium-browser}" --headless=new --remote-debugging-port=$cdp --user-data-dir="$profile" \
+        "$repo/scripts/chrome.sh" --remote-debugging-port=$cdp --user-data-dir="$profile" \
           --window-size=412,915 --force-device-scale-factor=1 --touch-events=enabled about:blank \
           >"$WIDGETS_OUT/chrome.log" 2>&1 &
         pids="$pids $!"

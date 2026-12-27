@@ -147,7 +147,7 @@ web_setup() {
   (cd "$repo/examples/hello" && exec cargo parallax run web --port "$http_port") >/dev/null 2>&1 &
   until curl -sf -o /dev/null "http://127.0.0.1:$http_port/"; do sleep 0.5; done
   # Console messages reach the log only through Chromium's own stderr logging.
-  "${CHROMIUM:-chromium-browser}" --headless=new --remote-debugging-port="$cdp_port" --user-data-dir="$work/profile" \
+  "$repo/scripts/chrome.sh" --remote-debugging-port="$cdp_port" --user-data-dir="$work/profile" \
     --window-size=412,915 --force-device-scale-factor=1 --touch-events=enabled --enable-logging=stderr --v=0 \
     about:blank 2>"$work/chrome.log" &
   trap 'kill $(jobs -p) 2>/dev/null' EXIT
