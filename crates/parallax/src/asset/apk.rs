@@ -4,9 +4,7 @@
 
 use std::sync::Arc;
 
-use gpui::{
-    App, Asset, Global, Image, ImageCacheError, ImageFormat, RenderImage, SharedString, Window,
-};
+use gpui::{App, Asset, Global, Image, ImageCacheError, RenderImage, SharedString, Window};
 use parallax_android::{
     self as android,
     jni::{
@@ -15,6 +13,7 @@ use parallax_android::{
     },
     jni_helpers::framed,
 };
+use parallax_ext::image_format::image_format_of;
 
 /// The read buffer: about the size of a feed photo's file, so most take one call.
 const CHUNK: i32 = 64 * 1024;
@@ -83,12 +82,7 @@ impl Asset for ApkImage {
         async move {
             let (vm, manager) = assets.ok_or_else(|| asset_error(&"no AssetManager yet"))?;
             let bytes = read(&vm, &manager, &path).map_err(|error| asset_error(&error))?;
-            // GPUI finds AVIF and HDR files by their bytes; the tag only matters for WebP and JPEG.
-            let format = match path.ends_with(".webp") {
-                true => ImageFormat::WEBP,
-                false => ImageFormat::JPEG,
-            };
-            Image::from_bytes(format, bytes)
+            Image::from_bytes(image_format_of(&path), bytes)
                 .to_image_data(renderer)
                 .map_err(ImageCacheError::from)
         }

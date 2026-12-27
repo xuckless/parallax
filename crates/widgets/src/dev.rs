@@ -6,10 +6,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, Global, Image, ImageFormat, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, RenderImage, StatefulInteractiveElement as _, Styled as _, Window,
-    WindowId, div, px, rgb,
+    App, Bounds, Global, Image, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+    RenderImage, StatefulInteractiveElement as _, Styled as _, Window, WindowId, div, px, rgb,
 };
+
+use parallax_ext::image_format::image_format_of;
 
 use crate::theme_file::{ThemeFile, ThemeToken, TokenValue};
 use crate::{Error, Theme};
@@ -97,7 +98,7 @@ pub fn set_strings(strings: BTreeMap<String, BTreeMap<String, String>>, cx: &mut
 /// Shows `bytes` wherever the app draws its asset `path` with `parallax::asset_image`. Bytes that do not decode change
 /// nothing and say why.
 pub fn set_picture(path: &str, bytes: Vec<u8>, cx: &mut App) -> Result<(), String> {
-    let picture = Image::from_bytes(image_format(path), bytes)
+    let picture = Image::from_bytes(image_format_of(path), bytes)
         .to_image_data(cx.svg_renderer())
         .map_err(|error| format!("{error:#}"))?;
     cx.default_global::<DevChanges>()
@@ -110,17 +111,6 @@ pub fn set_picture(path: &str, bytes: Vec<u8>, cx: &mut App) -> Result<(), Strin
 /// The picture saved last as the asset `path`, if one was since the app started.
 pub fn picture(path: &str, cx: &App) -> Option<Arc<RenderImage>> {
     cx.try_global::<DevChanges>()?.pictures.get(path).cloned()
-}
-
-/// A picture file's format by its name's end; the decoder finds most others by their bytes.
-fn image_format(path: &str) -> ImageFormat {
-    let ending = path.rsplit_once('.').map_or("", |(_, ending)| ending);
-    let kind = match ending.to_ascii_lowercase().as_str() {
-        "svg" => "svg+xml".to_owned(),
-        "jpg" => "jpeg".to_owned(),
-        other => other.to_owned(),
-    };
-    ImageFormat::from_mime_type(&format!("image/{kind}")).unwrap_or(ImageFormat::PNG)
 }
 
 /// Shows in every window what is wrong with `file`; `None` once it is right again.
