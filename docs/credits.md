@@ -26,6 +26,8 @@ crates ([gpui-fork-crates.md](gpui-fork-crates.md)). Not affiliated with or endo
 | [Dart SDK](https://github.com/dart-lang/sdk) (BSD-3-Clause) | The VM's seeded `Random`, so Catmull-Rom curves sample as Flutter's do (`parallax-motion`) | [third_party/dart/PORTED.md](../third_party/dart/PORTED.md) |
 | [winit](https://github.com/rust-windowing/winit) v0.30.13 (Apache-2.0) | Windows touch and pen (`WM_POINTER`), Wayland `wl_touch`, X11 XInput 2 touch | patches [0021](../patches/0021-touch-windows.patch), [0022](../patches/0022-touch-wayland.patch), [0023](../patches/0023-touch-x11.patch) and [NOTICE](../NOTICE) |
 | [wgpu](https://github.com/gfx-rs/wgpu) wgpu-hal v30.0.2 (MIT OR Apache-2.0, used under Apache-2.0) | The DXGI display HDR query (peak nits, SDR white level) for Direct3D 11 headroom; the Vulkan dmabuf import of live images | patches [0163](../patches/0163-hdr-d3d11.patch) and [0214](../patches/0214-live-images.patch), [third_party/wgpu/PORTED.md](../third_party/wgpu/PORTED.md) |
+| [wgpu](https://github.com/gfx-rs/wgpu)'s shadow and skybox examples v31.0.1 (MIT OR Apache-2.0, used under Apache-2.0) | `parallax-3d`'s model scene: the shadow pass and the sky | [third_party/wgpu/PORTED.md](../third_party/wgpu/PORTED.md), how: [plugin-3d-models.md](plugin-3d-models.md) |
+| [bevy_panorbit_camera](https://github.com/Plonq/bevy_panorbit_camera) 0.36.0 (MIT OR Apache-2.0, used under Apache-2.0) | `parallax-3d`'s orbit camera (its maths) | [third_party/bevy_panorbit_camera/PORTED.md](../third_party/bevy_panorbit_camera/PORTED.md), how: [plugin-3d-models.md](plugin-3d-models.md#the-orbit-camera) |
 | [async-task](https://github.com/smol-rs/async-task) 4.8.0 with `WeakWaker` ([Veykril's fork](https://github.com/Veykril/async-task) @ e91a66c; Apache-2.0 OR MIT, used under Apache-2.0) | The tasks of GPUI's scheduler, until a release has `WeakWaker` | patch [0239](../patches/0239-scheduler-async-task.patch), [third_party/async-task/PORTED.md](../third_party/async-task/PORTED.md) |
 | [page-lifecycle](https://github.com/GoogleChromeLabs/page-lifecycle) 0.1.2 (Apache-2.0) | The web page lifecycle state machine | patch [0035](../patches/0035-web-lifecycle-and-keyboard-inset.patch), [web-lifecycle.md](web-lifecycle.md) and [NOTICE](../NOTICE) |
 | [Quill](https://github.com/shinycake/quill)'s vendored GPUI (Apache-2.0) @ b821a22 | Content masks with rounded corners ([rounded-clipping.md](rounded-clipping.md)) | [third_party/quill/PORTED.md](../third_party/quill/PORTED.md), patch [0244](../patches/0244-rounded-content-masks.patch) and [NOTICE](../NOTICE) |
@@ -62,5 +64,5 @@ carries which is in [NOTICE](../NOTICE). "Flutter" and Google marks never appear
 is not affiliated with or endorsed by Google or the Flutter project.
 
 ---
-*Last updated: 2026-12-14 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

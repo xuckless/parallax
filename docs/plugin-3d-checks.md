@@ -4,7 +4,8 @@ Part of [plugin-3d.md](plugin-3d.md). [plugins/3d/example](../plugins/3d/example
 `LitCube` in a 640×400 `Viewport3d` with an opaque div over its top-left corner, and logs once a second
 `3d: gpui frames/s N, 3d frames/s M, presented T`, and once at startup the geometry the checks read
 (`3d: geometry viewport 640x400 narrowest 400 cover 2050d0 gap c000c0`); the plugin logs each surface size at debug
-level (`3d: surface WxH`). `--animate` (web: `?animate`, Android: `--ez animate true`) swings its width between 0.625 and
+level (`3d: surface WxH`). `--model` (web: `?model`, Android: `--ez model true`) shows a glTF still life
+under a sky instead, with an orbit camera, and names what is clicked. `--animate` (web: `?animate`, Android: `--ez animate true`) swings its width between 0.625 and
 1 of itself every frame; `--seconds N` quits.
 
 ```sh
@@ -56,5 +57,5 @@ CI: `plugin 3d` (clippy, tests, Android clippy, wasm check), the device jobs `pa
 `parallax-3d-web`, and the build jobs `plugins-windows-build` and `plugins-apple-build` ([ci.md](ci.md)).
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

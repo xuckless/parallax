@@ -1,11 +1,11 @@
 [package]
 name = "parallax-3d"
-description = "3D in a Parallax app: a wgpu renderer drawing into its own native-view surface under GPUI's window, on every target but X11."
+description = "3D in a Parallax app: glTF models with an orbit camera and picking, or a wgpu renderer of your own, in a native-view surface under GPUI's window, on every target but X11."
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-# Apache-2.0 (LICENSE). The built-in lit cube ports wgpu's examples, `MIT OR Apache-2.0`, used under Apache-2.0 as
-# the fork crates use wgpu (third_party/wgpu/PORTED.md), so the expression is unchanged. Credits in NOTICE.
+# Apache-2.0 (LICENSE). The lit cube and the model scene port wgpu's examples, and the orbit camera bevy_panorbit_camera,
+# both `MIT OR Apache-2.0`, used under Apache-2.0 (third_party/*/PORTED.md), so the expression is unchanged. Credits in NOTICE.
 license = "Apache-2.0"
 repository.workspace = true
 readme = "README.md"

@@ -2,7 +2,8 @@
 
 A plugin ([plugins/3d](../plugins/3d/src/lib.rs)) that shows 3D drawn with wgpu inside a GPUI layout. It is Option 2
 of the 3D plan: the 3D draws into a surface of its own, a [native view](native-view.md) that GPUI shows through a
-hole ([native-view-hole.md](native-view-hole.md)). No GPUI patch, no external-texture primitive (Option 3, later).
+hole ([native-view-hole.md](native-view-hole.md)). No GPUI patch. A picture drawn on GPUI's own
+device, without a surface of its own, is [GPU textures](gpu-textures.md).
 It keeps the plugin contract ([plugins.md](plugins.md)): it depends on `parallax` only.
 
 ```rust
@@ -14,10 +15,10 @@ div().w(px(640.)).h(px(400.)).child(viewport.clone())             // it fills it
 
 | Item | What it is |
 |---|---|
-| `Viewport3d::new(renderer, window, cx) -> Entity<Viewport3d>` | the view; `status()` (`Starting`, `Running(&AdapterInfo)`, `Failed(&Error)`), `frames()`, `set_background`, `set_accessibility_label` (kept for a view made again). Input: handlers on the div that holds it |
-| `trait Renderer` | `init(device, queue, format)`, `resize(SurfaceSize)`, `render(view, FrameTime) -> Next` (`Frame` animates, `Idle` waits for GPUI's next paint) |
+| `Viewport3d::new(renderer, window, cx) -> Entity<Viewport3d>` | the view; `status()` (`Starting`, `Running(&AdapterInfo)`, `Failed(&Error)`), `frames()`, `set_background`, `set_accessibility_label` (kept for a view made again); `set_orbit_camera`, `orbit_camera`, `pick(point)` ([plugin-3d-models.md](plugin-3d-models.md)). Input: handlers on the div that holds it |
+| `trait Renderer` | `init(device, queue, format)`, `resize(SurfaceSize)`, `render(view, FrameTime) -> Next` (`Frame` animates, `Idle` waits for GPUI's next paint); `set_camera(&Camera)` and `pick(at)`, which do nothing by default |
 | `LitCube` | the built-in renderer: wgpu's shadow example's cube and lights, its cube example's camera ([third_party/wgpu/PORTED.md](../third_party/wgpu/PORTED.md)) |
-| `parallax_3d::wgpu` | GPUI's own wgpu (30), so a renderer and GPUI share one copy |
+| `parallax_3d::wgpu` | GPUI's own wgpu (31), so a renderer and GPUI share one copy |
 | `Error` | `View` (no native view here), `Surface`, `CreateSurface`, `Configure`, `Adapter`, `Device`, `DeviceLost` (`#[non_exhaustive]`; `Failed` is for good: make a new viewport) |
 
 Any engine that takes a wgpu device can be the renderer: an app can drive Bevy (its `RenderCreation::Manual` with
@@ -60,11 +61,11 @@ tells no visibility change), and an adapter that cannot present, a failed textur
   commits through `NativeViewBuffers`) does not apply. Keep viewports unclipped there.
 - **One surface per viewport**, and one device per viewport: many small 3D views each cost a native view and a device.
 - A resize rebuilds the swap chain each frame it changes size (Android's 3D frame rate halves while it resizes).
-- Option 3 (an external texture in GPUI's scene) lifts the first three limits.
+- [GPU textures](gpu-textures.md), for your own drawing, have none of the first three limits.
 
 Models, the orbit camera and picking: [plugin-3d-models.md](plugin-3d-models.md). Checks and their results:
 [plugin-3d-checks.md](plugin-3d-checks.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

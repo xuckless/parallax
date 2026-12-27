@@ -4,8 +4,9 @@
 
 3D in [Parallax](https://github.com/xuckless/parallax) apps: a `Viewport3d` shows what a wgpu renderer draws, in a
 native-view surface of its own under GPUI's window, on Wayland, Windows, macOS, iOS, Android and the web (X11 has no
-native views). Bring your own renderer (or drive an engine such as Bevy with the device it hands you), or use the
-built-in lit cube. It keeps the plugin contract (docs/plugins.md): it depends on the `parallax` facade only.
+native views). Bring your own renderer (or drive an engine such as Bevy with the device it hands you), use the
+built-in lit cube, or show a glTF model (`Model`, `Scene`) with a light, its shadow and a sky, turned by an
+`OrbitCamera`, with `Viewport3d::pick` to tell what was clicked (docs/plugin-3d-models.md). It keeps the plugin contract (docs/plugins.md): it depends on the `parallax` facade only.
 
 ```toml
 [dependencies]
@@ -34,5 +35,5 @@ surface per viewport. Guide: docs/plugin-3d.md.
 
 ## Licence
 
-Apache-2.0 ([LICENSE](LICENSE)). The built-in lit cube is ported from wgpu's examples (`MIT OR Apache-2.0`, used
-under Apache-2.0). Credits in [NOTICE](NOTICE).
+Apache-2.0 ([LICENSE](LICENSE)). The built-in lit cube and the model scene's shadow and sky are ported from
+wgpu's examples, and the orbit camera from bevy_panorbit_camera (both `MIT OR Apache-2.0`, used under Apache-2.0). Credits in [NOTICE](NOTICE).
