@@ -43,7 +43,7 @@ fn collect(items: Vec<Item>, inside: &str, found: &mut BTreeMap<String, String>)
             Item::Enum(mut item) => {
                 item.attrs.retain(is_layout);
                 for variant in &mut item.variants {
-                    variant.attrs.clear();
+                    variant.attrs.retain(is_layout);
                     strip(&mut variant.fields);
                 }
                 (item.ident.to_string(), item.to_token_stream())
@@ -65,7 +65,7 @@ fn collect(items: Vec<Item>, inside: &str, found: &mut BTreeMap<String, String>)
                 item.attrs.clear();
                 for part in &mut item.items {
                     if let syn::TraitItem::Fn(method) = part {
-                        method.attrs.clear();
+                        method.attrs.retain(is_layout);
                         method.default = None;
                     }
                 }
