@@ -81,7 +81,7 @@ fn main() -> Result<(), parallax::platform::Error> {
                         cx.notify();
                     });
                 }
-                if report || shot {
+                if report || shot || script.is_some() {
                     // Lets the first frame lay the slider out, then runs every scripted motion's report.
                     let target = h.clone();
                     window.on_next_frame(move |window, cx| {
