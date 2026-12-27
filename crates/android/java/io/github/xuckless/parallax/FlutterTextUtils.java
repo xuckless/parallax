@@ -295,8 +295,17 @@ class FlutterTextUtils {
     }
 
     // Keycaps
+    // Parallax: a digit, # or * takes what follows only when that makes a keycap; Flutter counts one unit more for
+    // every such character.
     if (isKeycapBase(codePoint)) {
-      nextCharCount += Character.charCount(codePoint);
+      int end = nextOffset;
+      int following = Character.codePointAt(text, end);
+      if (isVariationSelector(following)) {
+        end += Character.charCount(following);
+      }
+      if (end < len && Character.codePointAt(text, end) == COMBINING_ENCLOSING_KEYCAP) {
+        return end + 1;
+      }
     }
     if (codePoint == COMBINING_ENCLOSING_KEYCAP) {
       codePoint = Character.codePointBefore(text, nextOffset);
