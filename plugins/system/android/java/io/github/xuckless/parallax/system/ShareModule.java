@@ -187,7 +187,10 @@ public class ShareModule
 
   private boolean fileIsInShareCache(File file) {
     try {
-      return file.getCanonicalPath().startsWith(FileProvider.shareRoot(activity).getCanonicalPath());
+      String path = file.getCanonicalPath();
+      String root = FileProvider.shareRoot(activity).getCanonicalPath();
+      // Parallax: a sibling whose name only begins like the root's is outside it.
+      return path.equals(root) || path.startsWith(root + File.separator);
     } catch (IOException e) {
       return false;
     }
