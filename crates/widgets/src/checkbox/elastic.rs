@@ -579,7 +579,9 @@ impl RenderOnce for ElasticCheckbox {
             .apply(root, hug, metrics.min_row(), self.max_w)
             .h(px(metrics.height))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
-                if key_state.update(cx, |s, cx| s.key(&event.keystroke.key, cx)) {
+                if !crate::slider::chorded(&event.keystroke.modifiers)
+                    && key_state.update(cx, |s, cx| s.key(&event.keystroke.key, cx))
+                {
                     cx.stop_propagation();
                 }
             })

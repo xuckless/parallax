@@ -574,7 +574,9 @@ impl RenderOnce for ElasticSegmented {
             .flex_none()
             .h(px(height))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
-                if key_state.update(cx, |s, cx| s.key(&event.keystroke.key, cx)) {
+                if !crate::slider::chorded(&event.keystroke.modifiers)
+                    && key_state.update(cx, |s, cx| s.key(&event.keystroke.key, cx))
+                {
                     cx.stop_propagation();
                 }
             })
