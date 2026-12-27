@@ -153,6 +153,10 @@ pub fn command(
             let addr = args.addr;
             let listener =
                 TcpListener::bind(addr).map_err(|source| CliError::Bind { addr, source })?;
+            // The port it got, which `--port 0` leaves to the system.
+            let addr = listener
+                .local_addr()
+                .map_err(|source| CliError::Bind { addr, source })?;
             let dist = build_dist(app_dir, config, args.profile)?;
             let relay = match args.profile {
                 Profile::Inspect => {
