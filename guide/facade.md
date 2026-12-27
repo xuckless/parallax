@@ -25,7 +25,7 @@ Never name `parallax-gpui*` or a crate behind the door yourself.
 | Tier | What | Crates |
 |---|---|---|
 | **Core** | The GPUI fork, the platform backends and tables, extension traits, the facade and the CLI | `parallax`, `parallax-gpui*`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-web`, `parallax-ext`, `cargo-parallax` |
-| **Essentials** | Everyday widgets, motion, icons, and the looks as theme data | `parallax-widgets`, `parallax-motion`, `parallax-icons`, `parallax-looks` |
+| **Essentials** | Everyday widgets, motion, pages with addresses, icons, and the looks as theme data | `parallax-widgets`, `parallax-motion`, `parallax-router`, `parallax-icons`, `parallax-looks` |
 | **Plugins** | Features added on the facade: OS views, OS dialogs, 3D, CSS-style motion | `parallax-inlay` and `parallax-inlay-*` ([inlays](inlays.md)), `parallax-system` ([system UI](system.md)), `parallax-passkeys` ([passkeys](passkeys.md)), `parallax-3d`, `parallax-style`, `parallax-inlay-code-generator` (the CLI's `inlays`) |
 
 Each crate's exact public API: [docs.rs/parallax](https://docs.rs/parallax), [parallax-widgets](https://docs.rs/parallax-widgets),
@@ -44,6 +44,7 @@ re-export it.
 | `parallax::gpui` | GPUI, whole and not wrapped |
 | `parallax::widgets` | widgets and the `Theme` ([widgets.md](widgets.md)) |
 | `parallax::motion` | curves, springs, navigator ([motion.md](motion.md)) |
+| `parallax::router` | pages as one enum with an address each: links, back, the browser ([motion.md](motion.md#pages)) |
 | `parallax::platform` | target and behaviour tables ([platforms.md](platforms.md)) |
 | `parallax::ext` | extension traits on GPUI elements |
 | `parallax::icons` | Lucide icons |

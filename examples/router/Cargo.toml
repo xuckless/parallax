@@ -1,0 +1,32 @@
+[package]
+name = "router"
+description = "Parallax example: a notes app on the typed router, on every target (docs/router.md)."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+# Examples are never published.
+publish = false
+
+[lints]
+workspace = true
+
+# cdylib: the Android .so (android_app_fixed!) and the web .wasm. rlib: for the desktop and iOS bin in main.rs.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+log = "0.4"
+parallax = { path = "../../crates/parallax" }
+
+# The #[wasm_bindgen(start)] attribute that starts the app in the browser.
+[target.'cfg(target_family = "wasm")'.dependencies]
+wasm-bindgen = "0.2.120"
+
+[target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
+env_logger = "0.11"
+
+# The app's own links: `parallax-router://notes/3`.
+[package.metadata.parallax]
+android.application = "android/links.xml"
+apple.info_plist = { CFBundleURLTypes = [{ CFBundleURLName = "io.github.xuckless.parallax.router", CFBundleURLSchemes = ["parallax-router"] }] }

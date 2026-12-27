@@ -5,7 +5,8 @@ Up: [facade.md](facade.md) · See also: [run-without-a-window.md](run-without-a-
 
 Whatever opens the app (a link, a tapped notification, an icon action, shared content, the tray, Siri, a widget)
 reaches it as one event, and a thing the person can do from outside the window is written once.
-Both live in [app_opened.rs](../crates/parallax/src/app_opened.rs).
+Both live in [app_opened.rs](../crates/parallax/src/app_opened.rs). An app with the [router](router.md) sets no handler: the
+router takes it and opens the page.
 
 ```rust
 parallax::on_app_opened(cx, |opened, cx| match opened.page.as_deref() {

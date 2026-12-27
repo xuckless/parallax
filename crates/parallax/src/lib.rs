@@ -111,6 +111,7 @@ use platform::behaviour::{TuningSource, current_behaviour};
 mod app;
 mod app_opened;
 pub mod native_island;
+pub mod router;
 #[doc(hidden)]
 pub mod visibility_lifecycle;
 pub use app::{AppBody, app, app_fixed};

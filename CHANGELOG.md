@@ -9,6 +9,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `parallax::router` (new crate `parallax-router`): an app's pages as one enum with an address each. Links, notifications, the
+  browser's address, back and forward all go through one table; `push`, `replace`, `go`, a redirect, an unknown page; the pages and
+  a small state of each come back after the OS ended the app ([router.md](docs/router.md)). Optional: `Navigator` is unchanged.
 - The web: an address and a history entry per page with the router (fork patch 0245). `cargo parallax build web` writes `404.html`,
   `[web] base` in `parallax.toml` names the path a site is served under, and `run web` answers a page's address with the app; a
   missing `.js` or `.wasm` is still a 404 ([cli-web.md](docs/cli-web.md)).

@@ -45,6 +45,10 @@ point per target, all through the `parallax` facade.
 
 How to build and run it on each target: [examples-run.md](examples-run.md).
 
+## Router
+
+[examples/router](../examples/router/): notes on the typed [router](router.md), with links, a sign-in redirect and saved stars.
+
 ## Widgets
 
 [examples/widgets](../examples/widgets/): a screen per widget group of parallax-widgets and a light/dark theme

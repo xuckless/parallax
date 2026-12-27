@@ -24,6 +24,7 @@ parallax-icons.workspace = true
 parallax-inspect = { workspace = true, features = ["app"], optional = true }
 parallax-motion.workspace = true
 parallax-platform.workspace = true
+parallax-router.workspace = true
 parallax-widgets.workspace = true
 # `parallax::test` (the `test-support` feature): a test image that `smallvec` frames hold. Ported from GPUI Kit's test kit.
 image = { version = "0.25", default-features = false, optional = true }

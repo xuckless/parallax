@@ -14,3 +14,9 @@ holds (one at least); never compute columns from the window ([widgets-grid.md](.
 "Inbox", "mail", |_, _| inbox())).on_change(…)` shows a bottom tab bar, a rail or a sidebar by window size class;
 each destination's content scrolls itself. Mount it in `Root` from `parallax::run`, not inside `parallax::app`
 ([widgets-navigation-shell.md](../../../docs/widgets-navigation-shell.md)).
+
+**Pages with addresses** (links, the web's address bar and back, pages kept when the phone ends the app): one enum, one
+`PageTable` of `PageRow::new("/notes/{id}", values → Option<Page>, page → Option<PageValues>)`, `.over(..)` for the page under it;
+`parallax::router::open_router(config, |_, _| None, window, cx)`, then draw `router.read(cx).navigator()` and move with `push`,
+`replace`, `go`, `pop`. `redirect` for sign-in, `restore` to come back; never a secret in `PageState`. A few pages and no links: a
+`Navigator` alone is simpler ([router.md](../../../docs/router.md), [example](../../../examples/router/src/lib.rs)).
