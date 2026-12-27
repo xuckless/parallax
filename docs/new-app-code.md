@@ -10,8 +10,11 @@ use parallax::prelude::*;
 
 struct Counter { taps: u32 }
 impl Render for Counter {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().flex().flex_col().gap(px(12.)).p(px(24.))
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Clear of a phone's status bar, home indicator and cutouts; the background goes on under them.
+        let safe = window.insets().safe_area;
+        div().size_full().flex().flex_col().gap(px(12.))
+            .pt(safe.top + px(24.)).pr(safe.right + px(24.)).pb(safe.bottom + px(24.)).pl(safe.left + px(24.))
             .bg(cx.theme().colors.background).text_color(cx.theme().colors.foreground)
             .child(format!("Tapped {} times", self.taps))
             .child(Button::new("tap").variant(ButtonVariant::Primary).child("Tap").on_click(
@@ -39,12 +42,11 @@ pub fn open_window(cx: &mut App) {
 }
 ```
 
-`Root` draws what lies over the view: dialogs, toasts, the inspector ([widgets.md](widgets.md)). `src/main.rs`, the desktop and iOS entry point. It declares the app's modules itself and uses no library, because
-[`cargo parallax dev`](cli-dev.md) can patch a running app only in the modules of its binary:
+`Root` draws what lies over the view: dialogs, toasts, the inspector ([widgets.md](widgets.md)). `src/main.rs`, the desktop and iOS entry point. It declares the app's modules itself (a new one goes in
+both files, or in app.rs): [`cargo parallax dev`](cli-dev.md) patches a running app only in the modules of its binary:
 
 ```rust
 mod app;
-
 fn main() -> Result<(), parallax::Error> {
     // `new` also writes the lines that set up env_logger here.
     parallax::run(|cx| {
@@ -54,8 +56,7 @@ fn main() -> Result<(), parallax::Error> {
 }
 ```
 
-`src/lib.rs`, the library Android ([once per Activity](android-multi-window.md)) and the web load. A new module of the app
-goes in app.rs, or as `mod` in both files:
+`src/lib.rs`, the library Android ([once per Activity](android-multi-window.md)) and the web load:
 
 ```rust
 pub mod app;
@@ -75,8 +76,8 @@ pub fn start() {
 }
 ```
 
-Without any font the first text drawn panics. `load_web_fallback_font` adds the facade's Geist Regular (126 KB); your own
-file: `cx.text_system().add_fonts(vec![include_bytes!("../fonts/MyFont.ttf").as_slice().into()])`.
+Without any font the first text drawn panics. `load_web_fallback_font` adds the facade's Geist Regular (126 KB), or
+`cx.text_system().add_fonts(vec![include_bytes!("../fonts/MyFont.ttf").as_slice().into()])`.
 
 ---
 *Last updated: 2026-12-26 · Audited for Parallax 0.10.x*

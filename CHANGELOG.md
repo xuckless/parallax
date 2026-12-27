@@ -176,6 +176,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   drag, or none. They now take the ones they can use, and a swipe past their end scrolls the page.
 - `ElasticScroll` and `ElasticVirtualList` thousands of pixels long never came to rest after a pull past their end, and
   went on drawing: the settle's last steps were lost in rounding.
+- `cargo parallax new`: the page's text sat under a phone's status bar; it keeps to `window.insets().safe_area`.
 
 ## [0.10.1] - 2026-12-16
 

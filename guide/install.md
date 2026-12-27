@@ -53,8 +53,11 @@ use parallax::prelude::*;
 struct Counter { taps: u32 }
 
 impl Render for Counter {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().flex().flex_col().gap(px(12.)).p(px(24.))
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Clear of a phone's status bar, home indicator and cutouts; the background goes on under them.
+        let safe = window.insets().safe_area;
+        div().size_full().flex().flex_col().gap(px(12.))
+            .pt(safe.top + px(24.)).pr(safe.right + px(24.)).pb(safe.bottom + px(24.)).pl(safe.left + px(24.))
             .bg(cx.theme().colors.background).text_color(cx.theme().colors.foreground)
             .child(format!("Tapped {} times", self.taps))
             .child(Button::new("tap").variant(ButtonVariant::Primary).child("Tap").on_click(
