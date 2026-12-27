@@ -23,7 +23,78 @@ use crate::template::{read, write};
 /// The dependency tables of a manifest, and of each of its `[target.*]`s.
 const KINDS: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
 
-/// The `parallax-*` names that keep their own version scheme: the forks of GPUI and AccessKit.
+/// The library crates this repository publishes, all at the CLI's version. Any other `parallax-*` name is someone
+/// else's and is left alone. A new crate under crates/ or plugins/ without `publish = false`: a row.
+const CRATES: [&str; 65] = [
+    "parallax",
+    "parallax-3d",
+    "parallax-android",
+    "parallax-animated-svg",
+    "parallax-app-icon",
+    "parallax-app-storage",
+    "parallax-background-location",
+    "parallax-background-tasks",
+    "parallax-biometric-unlock",
+    "parallax-charts",
+    "parallax-code-editor",
+    "parallax-command-palette",
+    "parallax-data-table",
+    "parallax-desktop-app-lifecycle",
+    "parallax-desktop-app-updater",
+    "parallax-device-account-sign-in",
+    "parallax-device-and-network-info",
+    "parallax-diff-viewer",
+    "parallax-dock-panels",
+    "parallax-ext",
+    "parallax-global-keyboard-shortcuts",
+    "parallax-home-screen-widgets",
+    "parallax-icons",
+    "parallax-in-app-purchases",
+    "parallax-inlay",
+    "parallax-inlay-app-bars",
+    "parallax-inlay-camera",
+    "parallax-inlay-code-generator",
+    "parallax-inlay-controls",
+    "parallax-inlay-map",
+    "parallax-inlay-pay-button",
+    "parallax-inlay-pdf",
+    "parallax-inlay-video",
+    "parallax-inlay-web-view",
+    "parallax-ios",
+    "parallax-kit-base",
+    "parallax-live-activities",
+    "parallax-location",
+    "parallax-long-running-tasks",
+    "parallax-looks",
+    "parallax-media-keys",
+    "parallax-motion",
+    "parallax-native-ui",
+    "parallax-notifications",
+    "parallax-os-surfaces",
+    "parallax-passkeys",
+    "parallax-permissions",
+    "parallax-platform",
+    "parallax-presets",
+    "parallax-print",
+    "parallax-push-notifications",
+    "parallax-push-sender",
+    "parallax-receive-shared-content",
+    "parallax-rich-text",
+    "parallax-screen-control",
+    "parallax-store-review",
+    "parallax-style",
+    "parallax-syntax-highlighting",
+    "parallax-system",
+    "parallax-system-search",
+    "parallax-tray-icon",
+    "parallax-voice-assistant-actions",
+    "parallax-web",
+    "parallax-web-sign-in",
+    "parallax-widgets",
+];
+
+/// The `parallax-*` names that keep their own version scheme, never named in the output: the forks of GPUI and
+/// AccessKit.
 const FORKS: [&str; 2] = ["parallax-gpui", "parallax-accesskit"];
 
 /// Where a dependency comes from when a version requirement does not decide it; such a one is left alone.
@@ -114,14 +185,17 @@ pub fn command(app_dir: &Path, dry_run: bool) -> Result<(), CliError> {
                     .and_then(Item::as_str)
                     .unwrap_or(key.get())
                     .to_owned();
-                let ours = name == "parallax"
-                    || (name.starts_with("parallax-")
-                        && !FORKS.iter().any(|fork| name.starts_with(fork)));
-                if !ours {
+                if !(name == "parallax" || name.starts_with("parallax-"))
+                    || FORKS.iter().any(|fork| name.starts_with(fork))
+                {
                     continue;
                 }
                 let at = format!("{} [{table}] {name}", path.display());
-                match raise(item, cli, &series) {
+                let change = match CRATES.contains(&name.as_str()) {
+                    true => raise(item, cli, &series),
+                    false => Change::Left("not one of Parallax's own crates"),
+                };
+                match change {
                     Change::Raised { from, line } => {
                         println!("  {at}: {from:?} -> {series:?}");
                         oldest = Some(oldest.map_or(line, |o| o.min(line)));

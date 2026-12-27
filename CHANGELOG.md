@@ -10,7 +10,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 ### Added
 
 - `cargo parallax upgrade [--dry-run]`: raises every parallax requirement in the app's manifests to the CLI's release
-  line, updates the lock and prints what the app may have to change ([cli-upgrade.md](docs/cli-upgrade.md)).
+  line, updates the lock and prints what the app may have to change ([cli-upgrade.md](docs/cli-upgrade.md)). It raises only
+  the crates Parallax publishes; any other `parallax-*` crate is named and left alone.
 - `--json` on `cargo parallax doctor` and `cargo parallax build`: one JSON object on standard output, the human text on
   standard error ([cli-json.md](docs/cli-json.md)).
 - `parallax::android::prompt_for_folder_tree_uri(window)`: the system's folder picker, answering a `content://` tree URI
