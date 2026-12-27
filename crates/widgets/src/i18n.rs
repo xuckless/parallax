@@ -193,7 +193,15 @@ pub fn currency(value: f64, code: &str) -> String {
         code: code.to_owned(),
         display: number::CurrencyDisplay::Symbol,
     };
-    write_number(value, &number_format(style))
+    let digits = number::currency_digits(code);
+    let format = number::Format {
+        rounding: number::Rounding::Fraction {
+            min: digits,
+            max: digits,
+        },
+        ..number_format(style)
+    };
+    write_number(value, &format)
 }
 
 /// `value` in `unit` (ECMA-402's sanctioned units: `kilometer`, `megabyte`, `celsius`), at `width`.
@@ -236,7 +244,9 @@ pub fn date(day: jiff::civil::Date, style: DateStyle) -> String {
 
 /// The name of month `month` (1 is January) in the app's language.
 pub fn month_name(month: i8, width: Width) -> String {
-    let index = usize::try_from(month - 1).unwrap_or(0).min(11);
+    let index = usize::try_from(month.saturating_sub(1))
+        .unwrap_or(0)
+        .min(11);
     with_locale(|locale| {
         let names = locale
             .dates
