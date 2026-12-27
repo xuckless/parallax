@@ -38,7 +38,7 @@ Rules worth knowing:
 
 ## Checks
 
-`scripts/widgets-checks.sh --app system windows` (the `system-windows` CI job) runs the `uia` rows of
+`scripts/widgets-checks.sh --app system windows` (by hand) runs the `uia` rows of
 [checks/expected.json](../plugins/system/example/checks/expected.json). The OS UI is found from the UI Automation
 desktop root, not the app's window ([a11y-uia.ps1](../scripts/a11y-uia.ps1) `os`, `os-do`, `win`; Appium NovaWindows' rule):
 
@@ -62,7 +62,7 @@ then the arrows) or presses that button; `click:<label>` clicks that menu bar it
 centre (NovaWindows' element `click`), so the bar's own non-client press is checked too. `right-click` is touch-inject's
 right button, `hold` its touch held 1 s (the context menu's long press). A locator that never comes up
 
-Owner checks (by hand): the share window by eye with a real target and closed without one (its CI row was removed,
+Owner checks (by hand): the share window by eye with a real target and closed without one (its check row was removed,
 [known-flaky.md](known-flaky.md#removed-checks)), menus with Narrator, the menu bar's Alt key.
 
 ---

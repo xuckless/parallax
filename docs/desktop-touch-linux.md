@@ -72,7 +72,7 @@ Linux ([patch-tests.md](patch-tests.md)):
 | `pointer_emulation_filter` | `x11/event.rs` | real press kept, emulated press dropped |
 
 Live, without a touchscreen: Weston's headless backend, touched through its test plugin, drives hello on Wayland
-and, through Xwayland, on X11 ([traces-desktop.md](traces-desktop.md); CI's `linux-touch` job). Those runs check
+and, through Xwayland, on X11 ([traces-desktop.md](traces-desktop.md)). Those runs, by hand, check
 that a tap clicks once and that ids, phases and logical px hold at scales 1 and 2. Not injectable there:
 `wl_touch.cancel` (`weston_test` sends only down, motion and up; `touches_follow_wl_touch_events` covers it), and
 Xwayland rounds touch positions to whole px.

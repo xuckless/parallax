@@ -1,52 +1,40 @@
-# Tiered CI (docs/ci-tiers.md): the `changes` job reads the changed paths and picks the tiers that run. Core (the GPUI
-# fork, platform, backends, accessibility): six builds, one per target, no feature variants, the Java
-# tests, the patch tests (GPUI's own tests on the patched fork crate), Linux and Windows touch injection (Gate 3), an
-# Android emulator smoke test of examples/hello, and Gate 5: every example on every target through `cargo parallax`
-# from a clean checkout. Essentials (motion and widgets): the six builds, the API checks, and the motion idle and widget
-# checks per target against a cached fork build. Plugins: each plugin's own checks. Docs: link and lean-doc checks.
-# One `tier <name>` job per tier is the required check. See docs/ci.md.
+# Seven jobs, only what users cannot do without (docs/ci.md): one per target, which compiles every workspace crate for
+# it, then builds examples/hello through `cargo parallax` and checks that it opens (docs/ci-gate5.md), and `package`,
+# the published crates through `cargo package`. Run on pull requests and by hand, never on a push.
 name: CI
 
 on:
-  push:
   pull_request:
   workflow_dispatch:
-  # Nightly: every tier, and the jobs only full runs reach (the looks reference-app builds, docs/ci-tiers.md).
-  schedule:
-    - cron: "0 3 * * *"
 
-# A newer run of the same ref and event cancels the one it supersedes (a manual run leaves the push run alone).
+# A newer run of the same ref and event cancels the one it supersedes.
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
+  # Debug info nothing here reads fills a runner's disk.
+  CARGO_PROFILE_DEV_DEBUG: "0"
   # System libraries gpui_platform_linux links (wayland, x11/xcb, xkbcommon, fontconfig, freetype); subset of Zed's script/linux.
   LINUX_PACKAGES: libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
-  # Weston's build dependencies (scripts/build-weston.sh), Xwayland, Mesa's lavapipe for the apps' wgpu renderer,
-  # meson and ninja: linux-touch's traces and essentials-linux's widget checks.
-  WESTON_PACKAGES: >-
-    meson ninja-build libwayland-dev wayland-protocols libpixman-1-dev libinput-dev libevdev-dev libdrm-dev
-    libcairo2-dev libpng-dev libudev-dev libxcb1-dev libxcb-composite0-dev libxcb-shape0-dev libxcb-xfixes0-dev
-    libxcursor-dev libxcb-cursor-dev xwayland libegl1 mesa-vulkan-drivers
   # The library crates published to crates.io. `cargo package` builds each from its packaged tarball against the
   # parallax-gpui* fork crates on crates.io, without the workspace [patch] (docs/ci.md). Add a row when a crate goes public.
   # Listed in publish order, each after the crates it depends on (`cargo publish` takes them one by one); cargo-parallax
   # is published last.
   PUBLISHED_LIBS: -p parallax-web -p parallax-ios -p parallax-android -p parallax-motion -p parallax-router -p parallax-platform -p parallax-ext -p parallax-icons -p parallax-widgets -p parallax-inspect -p parallax
-  # The Android emulator of android-smoke, gate5-android and essentials-android. Each job has two runner steps: the
-  # first creates and caches the AVD with a booted snapshot, the second runs the checks. `-gpu auto` picks lavapipe
-  # (Vulkan) on the GPU-less runner; on SwiftShader's Vulkan (`swiftshader_indirect`, `swangle_indirect`) the renderer
-  # never finishes creating (docs/android-smoke-ci.md#in-ci).
+  # The Android emulator of the android job. It has two runner steps: the first creates and caches the AVD with a
+  # booted snapshot, the second runs hello. `-gpu auto` picks lavapipe (Vulkan) on the GPU-less runner; on
+  # SwiftShader's Vulkan (`swiftshader_indirect`, `swangle_indirect`) the renderer never finishes creating
+  # (docs/android-smoke-ci.md#in-ci).
   EMULATOR_OPTIONS: -no-window -gpu auto -noaudio -no-boot-anim -camera-back none
   # The emulator image, for the runner steps and the AVD cache key.
   AVD_API_LEVEL: 35
   AVD_TARGET: google_apis
   AVD_ARCH: x86_64
   AVD_PROFILE: pixel_7
-  # Part of the AVD cache key: the emulator runner's tag (keep it equal to the `uses:` lines of the emulator jobs,
-  # which cannot read env), and a number to bump by hand to throw away a bad cached AVD.
+  # Part of the AVD cache key: the emulator runner's tag (keep it equal to the android job's `uses:` lines, which
+  # cannot read env), and a number to bump by hand to throw away a bad cached AVD.
   AVD_RUNNER: v2.38.0
   AVD_CACHE_BUMP: 1
 
@@ -55,514 +43,97 @@ defaults:
     shell: bash
 
 jobs:
-  # The tiers this change runs (docs/ci-tiers.md): scripts/ci-tiers.py maps the changed paths through its path and
-  # cascade tables. Pull requests diff from where they left their base, pushes from the commit the branch moved from
-  # (a new branch: from where it left main); main, release/*, tags and manual runs run everything.
-  changes:
-    name: changes
+  linux:
+    name: linux
     runs-on: ubuntu-latest
-    outputs:
-      core: ${{ steps.tiers.outputs.core }}
-      essentials: ${{ steps.tiers.outputs.essentials }}
-      docs: ${{ steps.tiers.outputs.docs }}
-      plugins: ${{ steps.tiers.outputs.plugins }}
-      devices: ${{ steps.tiers.outputs.devices }}
-    steps:
-      # Whole history without file contents: enough for `git diff --name-only` against any base.
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-      - run: scripts/ci-tiers.py --test
-      - id: tiers
-        env:
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [[ -z $BASE || $BASE =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            BASE=$(git merge-base origin/main HEAD 2>/dev/null || true)
-          fi
-          if [[ -n $BASE ]]; then
-            git diff --name-only --no-renames "$BASE...HEAD" | scripts/ci-tiers.py --event "$EVENT" --ref "$REF" | tee -a "$GITHUB_OUTPUT"
-          else
-            scripts/ci-tiers.py --all --event "$EVENT" --ref "$REF" | tee -a "$GITHUB_OUTPUT"
-          fi
-
-  # The builds, one per target: host tests and clippy per target for the essentials tier and above. A row's `core`
-  # commands run only when the core tier does (they check the fork, the accessibility forks, cargo-parallax and
-  # parallax-ios, none of which an essentials change touches).
-  build:
-    name: ${{ matrix.target }}
-    needs: changes
-    if: needs.changes.outputs.essentials == 'true'
-    runs-on: ${{ matrix.os }}
-    env:
-      # The Linux row builds the workspace and then every fork crate again: with debug info that fills its disk.
-      CARGO_PROFILE_DEV_DEBUG: "0"
-    strategy:
-      fail-fast: false
-      # One row per target. To add a target: add a row here and its rustup target in rust-toolchain.toml.
-      # package_target: the target the published libraries are packaged for (none: not packaged on this row).
-      matrix:
-        include:
-          - target: linux
-            os: ubuntu-latest
-            checks: |
-              cargo fmt --all --check
-              cargo clippy --workspace --all-targets -- -D warnings
-              cargo test --workspace
-            core: |
-              # parallax-accesskit-atspi-common's tests: AccessKit's adapter harness, Parallax's property rows among
-              # them (docs/accesskit-fork-crates.md).
-              cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-accesskit-atspi-common --lib --target-dir target/parallax-gpui
-              cargo package -p parallax-inlay-code-generator
-              scripts/publish-fork.sh --dry-run
-            package_target: x86_64-unknown-linux-gnu
-          - target: windows
-            os: windows-latest
-            checks: |
-              cargo clippy --workspace --all-targets -- -D warnings
-              cargo test --workspace
-            core: |
-              # Patch 0153's backdrop rows against the shared goldens (copied beside the fork crates, where the rows
-              # read them) and its GPU timing table, drawn by the Direct3D 11 renderer offscreen on the runner's WARP;
-              # then glass panels in a window, screenshot through touch-inject (docs/material-directx.md).
-              cp -r goldens build/goldens
-              cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-gpui-d3d11 --features test-support --lib directx_backdrop --target-dir target/parallax-gpui -- --nocapture --test-threads=1
-              # Patch 0154's custom material rows: the HLSL naga wrote, compiled by D3DCompile (docs/material-shaders.md).
-              cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-gpui-d3d11 --features test-support --lib custom_material --target-dir target/parallax-gpui -- --test-threads=1
-              scripts/windows-backdrop-check.sh
-          - target: macos
-            os: macos-latest
-            checks: |
-              cargo clippy --workspace --all-targets -- -D warnings
-              cargo test --workspace
-          - target: ios
-            os: macos-latest
-            checks: |
-              cargo check --workspace --target aarch64-apple-ios
-              cargo check --workspace --target aarch64-apple-ios-sim
-            core: |
-              cargo clippy -p parallax-ios --target aarch64-apple-ios-sim --all-targets -- -D warnings
-              # parallax-ios's tests drive UIKit, so they run inside a booted simulator (docs/ios-a11y.md#tests).
-              udid=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["name"].startswith("iPhone")))')
-              xcrun simctl boot "$udid"
-              IPHONEOS_DEPLOYMENT_TARGET=17.0 CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUNNER="xcrun simctl spawn booted" \
-                cargo test -p parallax-ios --target aarch64-apple-ios-sim
-          - target: android
-            os: ubuntu-latest
-            checks: |
-              cargo clippy --workspace --all-targets --target aarch64-linux-android -- -D warnings
-            package_target: aarch64-linux-android
-          - target: wasm
-            os: ubuntu-latest
-            checks: |
-              # The host-only tools (the CLI, the push sender) never run in a browser.
-              cargo check --workspace --exclude cargo-parallax --exclude parallax-push-sender --target wasm32-unknown-unknown
-            package_target: wasm32-unknown-unknown
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
       # rustup reads channel, components and targets from rust-toolchain.toml.
       - run: rustup toolchain install
-      # Every rust-cache saves from main only: branch caches pushed the repo past GitHub's 10 GB, so caches evicted
-      # each other (Robolectric's and the AVD's among them) and downloads failed on Maven's rate limit.
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          key: ${{ matrix.target }}
-      - if: matrix.target == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
-      # The NDK's clang as C compiler and linker, for this step and every later one.
-      - if: matrix.target == 'android'
-        run: |
-          ndk_bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          echo "CC_aarch64_linux_android=$ndk_bin/aarch64-linux-android28-clang" >> "$GITHUB_ENV"
-          echo "AR_aarch64_linux_android=$ndk_bin/llvm-ar" >> "$GITHUB_ENV"
-          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$ndk_bin/aarch64-linux-android28-clang" >> "$GITHUB_ENV"
-      # build/ is generated, never committed: every job rebuilds it (patched GPUI + fork crates) from upstream/ + patches/.
-      - run: scripts/apply-patches.sh
-      - run: ${{ matrix.checks }}
-      - if: needs.changes.outputs.core == 'true' && matrix.core
-        run: ${{ matrix.core }}
-      # The Windows row's backdrop screenshots and logs (scripts/windows-backdrop-check.sh).
-      - if: always() && matrix.target == 'windows' && needs.changes.outputs.core == 'true'
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: backdrop-windows
-          path: target/backdrop-windows/
-          if-no-files-found: ignore
-      # The published libraries resolve parallax-gpui* from crates.io, so they package only once the pinned fork
-      # version is published (docs/gpui-fork-crates.md#publishing). Not yet published: a warning everywhere but release
-      # tags (v*), where it fails: main carries a new pin before it is published (docs/releasing.md step 4). publish-fork.sh exits 1 for "not published"; any other
-      # non-zero exit is an error and fails the job.
-      - if: matrix.package_target
-        env:
-          REQUIRE_FORK: ${{ startsWith(github.ref, 'refs/tags/v') }}
-        run: |
-          status=0
-          scripts/publish-fork.sh --published || status=$?
-          case $status in
-            # cargo-parallax too, on its host: it needs parallax-inspect, whose optional dependencies are the fork's.
-            0) cargo package $PUBLISHED_LIBS ${{ matrix.target == 'linux' && '-p cargo-parallax' || '' }} --target ${{ matrix.package_target }} ;;
-            1)
-              if [[ $REQUIRE_FORK == true ]]; then
-                echo "::error::the pinned parallax-gpui* version is not on crates.io; publish it first (docs/gpui-fork-crates.md)"
-                exit 1
-              fi
-              echo "::warning::the pinned parallax-gpui* version is not on crates.io yet; published libraries not packaged" ;;
-            *) exit "$status" ;;
-          esac
-
-  # The API checks (docs/api-checks.md), on the pinned nightly of api/tools.env: the public-API snapshots in api/ must
-  # match the code, cargo-semver-checks against the last published versions, and apps and plugins naming the facade
-  # only. Essentials tier (a core change cascades to it): the snapshots cover every Tier A crate (API_CRATES), Android's
-  # documented for aarch64-linux-android.
-  api:
-    name: api
-    needs: changes
-    if: needs.changes.outputs.essentials == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: grep '^[A-Z]' api/tools.env >> "$GITHUB_ENV"
-      - run: rustup toolchain install && rustup toolchain install "$API_NIGHTLY" --profile minimal --target aarch64-linux-android
-      - uses: Swatinem/rust-cache@v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          key: api
-      - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
-      - run: scripts/apply-patches.sh
-      # cargo-public-api builds from source (no release binaries; the cache keeps it); cargo-semver-checks is a release
-      # binary.
-      - run: |
-          cargo install --locked cargo-public-api --version "$CARGO_PUBLIC_API"
-          curl -fsSL "https://github.com/obi1kenobi/cargo-semver-checks/releases/download/v$CARGO_SEMVER_CHECKS/cargo-semver-checks-x86_64-unknown-linux-gnu.tar.gz" \
-            | tar xz -C "$HOME/.cargo/bin"
-      - run: scripts/api-snapshot.sh --check
-      - if: ${{ !cancelled() }}
-        run: scripts/semver-check.sh
-      # Apps and plugins depend on the facade only, never parallax-gpui* or an inner crate (docs/api-checks.md).
-      - if: ${{ !cancelled() }}
-        run: scripts/check-facade-deps.sh --test && scripts/check-facade-deps.sh
-      # No service crate drags in another that asks for more (docs/services-desktop.md).
-      - if: ${{ !cancelled() }}
-        run: scripts/check-service-arrows.sh --test && scripts/check-service-arrows.sh
-      # The checked-in Rust, Swift and Kotlin of every crate with inlays match its specs (docs/cli-inlays.md).
-      - if: ${{ !cancelled() }}
-        run: |
-          for crate in plugins/inlay-*/ examples/inlay-wheel/; do
-            (cd "$crate" && cargo run -q -p cargo-parallax --manifest-path ../../Cargo.toml -- parallax inlays --check)
-          done
-
-  # JVM tests of the ported Android Java (docs/android-tests.md). No Rust or build/, so a job of its own.
-  java-tests:
-    name: java-tests
-    needs: changes
-    if: needs.changes.outputs.core == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      # JDK 21: Robolectric needs it for SDK 37. `cache: gradle` keeps Gradle's caches and wrapper.
-      - uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: 21.0.13+9
-          cache: gradle
-      # Robolectric's android-all jars (one per emulated SDK, ~1.5 GB) download outside Gradle's cache.
-      - uses: actions/cache@v6.1.0
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ hashFiles('crates/android/java-tests/build.gradle') }}
-      # The runner's Android SDK (ANDROID_HOME); Gradle fetches platforms;android-37 into it.
-      - run: scripts/java-test.sh
-
-  # GPUI's own lib tests on the patched fork crate parallax-gpui, every patch's tests among them; the build jobs never
-  # compile them (docs/patch-tests.md). Stand-in fonts come from fonts-dejavu-core.
-  patch-tests:
-    name: patch tests
-    needs: changes
-    if: needs.changes.outputs.core == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          key: patch-tests
-      # Mesa lavapipe: parallax-gpui-wgpu's headless renderer tests (patch 0047's hole among them) need a Vulkan device.
-      - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES fonts-dejavu-core mesa-vulkan-drivers
-      - run: scripts/apply-patches.sh
-      - run: scripts/patch-test.sh
-      - run: scripts/fork-version-order.py "$(scripts/fork-version.sh)"
-
-  # Linux touch, live (Gate 3, docs/traces-desktop.md): examples/hello in Weston's headless backend, touched through
-  # Weston's test plugin, records the gesture table on Wayland at output scale 2 and 1 and on X11 through Xwayland;
-  # each recording must replay as the phone and browser traces do. Weston is built from source (scripts/build-weston.sh).
-  # The widget checks moved to essentials-linux.
-  linux-touch:
-    name: linux-touch
-    # Builds and drives a compositor, so like android-smoke it skips plain branch pushes (docs/ci-tiers.md).
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'linux-touch')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          key: linux-touch
-      - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES $WESTON_PACKAGES fonts-dejavu-core
-      - run: scripts/apply-patches.sh
-      # Scale 2 first: its traces must replay like everyone's, in the same logical px (the identity test).
-      - run: WESTON_SCALE=2 scripts/record-traces.sh wayland
-      - run: cargo test -p parallax-platform --test trace_replay -- --nocapture
-      - run: scripts/record-traces.sh wayland && scripts/record-traces.sh x11
-      - run: cargo test -p parallax-platform --test trace_replay -- --nocapture
-      # Mouse and touch selection in hello's text field, live (docs/text-selection.md#live-checks).
-      - if: ${{ !cancelled() }}
-        run: scripts/weston-selection-checks.sh
-      # NativeView on Wayland (docs/native-view-wayland-checks.md): a private headless GNOME Shell, the app on lavapipe,
-      # scales 1 and 1.25. The script skips with a message where the Shell can't run.
-      - if: ${{ !cancelled() }}
-        run: |
-          sudo apt-get install -y --no-install-recommends gnome-shell dbus-user-session fuse3
-          scripts/wayland-native-view-checks.sh
-        timeout-minutes: 15
-      # Accessibility through AT-SPI (docs/desktop-a11y.md): upstream's examples/a11y.rs and hello in Weston, read and
-      # driven with pyatspi in a private D-Bus session, on Wayland and X11. Both run even when the first fails.
-      - if: ${{ !cancelled() }}
-        run: |
-          sudo apt-get install -y --no-install-recommends at-spi2-core python3-pyatspi dbus-daemon
-          status=0
-          scripts/a11y-checks.sh wayland || status=1
-          scripts/a11y-checks.sh x11 || status=1
-          exit $status
-        timeout-minutes: 20
-      # The fresh recordings, to compare with or replace the committed fixtures.
+          key: linux
+      - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES mesa-vulkan-drivers gnome-shell dbus-user-session fuse3 xwayland
+      # The toolchain, build/ from upstream/ + patches/, and cargo-parallax from crates/cli (docs/ci-gate5.md).
+      - uses: ./.github/actions/gate5-setup
+      - run: cargo check --workspace
+      # A private headless GNOME Shell (Wayland), the app on lavapipe, through run-check.sh (docs/ci-gate5.md).
+      - run: scripts/linux-run-check.sh hello "window open"
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: linux-touch-traces
-          path: |
-            crates/platform/tests/traces/wayland
-            crates/platform/tests/traces/x11
-            target/record-traces/*/*.log
-            target/record-traces/wayland/selection/*.log
-            target/native-view-wayland/
-            target/a11y-checks/
+          name: linux
+          path: target/linux-run-check/
 
-  # Gate 3 on Windows (docs/windows-touch-harness.md): examples/hello's desktop bin gets synthetic touch and pen
-  # (crates/touch-inject), records the gesture traces, runs the runtime checks of patch 0021, then replays the fresh
-  # traces beside the committed phone and browser ones, then drives examples/native-view for the NativeView
-  # checks. The runner's desktop session takes injected input. The checks and the replay run even after a failed
-  # recording, so one run reports every failure. The widget checks moved to essentials-windows.
-  windows-touch:
-    name: windows-touch
-    # Drives a desktop session, so like android-smoke it skips plain branch pushes (docs/ci-tiers.md).
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'windows-touch')
+  windows:
+    name: windows
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
+      # rustup reads channel, components and targets from rust-toolchain.toml.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          key: windows-touch
-      - run: scripts/apply-patches.sh
-      # A hung launch or injection fails its step, not the whole job, after this long.
-      - run: scripts/record-traces.sh windows
-        timeout-minutes: 15
-      - if: ${{ !cancelled() }}
-        run: scripts/windows-touch-checks.sh
-        timeout-minutes: 15
-      - if: ${{ !cancelled() }}
-        run: cargo test -p parallax-platform --test trace_replay -- --nocapture
-      # WebView2's Evergreen runtime (native-view --view webview2): the image's when it has one, else installed.
-      - if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-          $version = (Get-ItemProperty -Path $key -ErrorAction SilentlyContinue).pv
-          if ($version) {
-            "WebView2 runtime $version, on the image"
-          } else {
-            $setup = "$env:RUNNER_TEMP\MicrosoftEdgeWebview2Setup.exe"
-            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
-            Start-Process $setup -ArgumentList '/silent', '/install' -Wait
-            "WebView2 runtime $((Get-ItemProperty -Path $key).pv), installed"
-          }
-      # NativeView on Windows (docs/native-view-windows.md): the composed screen, input and frame counts at 100 and
-      # 125 %, for a composition swap chain and a WebView2 page.
-      - if: ${{ !cancelled() }}
-        run: scripts/windows-native-view-checks.sh
-        timeout-minutes: 25
-      # Accessibility through UI Automation (docs/desktop-a11y.md): upstream's examples/a11y.rs, hello and
-      # native-view's WebView2 page, read and driven with System.Windows.Automation, its events included.
-      - if: ${{ !cancelled() }}
-        run: scripts/a11y-checks.sh windows
-        timeout-minutes: 20
-      # parallax-accesskit-windows' own tests (AccessKit's harness: a real window and the UIA client), Parallax's
-      # property rows among them (docs/accesskit-fork-crates.md).
-      - if: ${{ !cancelled() }}
-        run: cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-accesskit-windows --lib --target-dir target/parallax-gpui
-        timeout-minutes: 15
-      # The fresh traces (commit them when they change) and every launch's log.
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: windows-touch
-          path: |
-            crates/platform/tests/traces/windows/
-            target/record-traces/windows/
-            target/native-view-windows/
-            target/a11y-checks/
-
-  # The adb reconnect rows and the shared emulator image: the AVD with a booted snapshot, made once and cached for
-  # gate5-android and essentials-android. hello itself is driven by gate5-android (scripts/gate5-android.sh runs
-  # android-smoke.sh, debug then release), so this job no longer runs it a second time. It skips plain branch pushes
-  # (docs/ci-tiers.md).
-  android-smoke:
-    name: android-smoke
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'android-smoke')
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7.0.1
-      # The reconnect rows (a fake adb, no device): a device dropping off adb mid-step (docs/android-smoke.md).
-      - run: scripts/adb-helpers-test.sh
-      # /dev/kvm opened to the runner user, as the emulator runner's README does, so the x86_64 emulator is
-      # hardware-accelerated.
-      - run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      # The key names everything that shapes the AVD.
-      - uses: actions/cache@v6.1.0
-        id: avd-cache
-        with:
-          path: |
-            ~/.android/avd/*
-            ~/.android/adb*
-          key: avd-${{ env.AVD_API_LEVEL }}-${{ env.AVD_TARGET }}-${{ env.AVD_ARCH }}-${{ env.AVD_PROFILE }}-runner-${{ env.AVD_RUNNER }}-${{ env.AVD_CACHE_BUMP }}
-      - if: steps.avd-cache.outputs.cache-hit != 'true'
-        uses: reactivecircus/android-emulator-runner@v2.38.0
-        with:
-          api-level: ${{ env.AVD_API_LEVEL }}
-          target: ${{ env.AVD_TARGET }}
-          arch: ${{ env.AVD_ARCH }}
-          profile: ${{ env.AVD_PROFILE }}
-          force-avd-creation: false
-          emulator-options: ${{ env.EMULATOR_OPTIONS }}
-          disable-animations: false
-          script: echo "AVD snapshot made for the cache"
-
-  # Gate 5 (docs/ci-gate5.md): every example on every target through the published path, from a clean checkout: no
-  # Cargo cache, build/ generated fresh, `cargo install --path crates/cli`, then `cargo parallax` (gate5-setup). Each
-  # run goes through scripts/run-check.sh (gate5-android.sh on Android), which fails when the log line that proves the
-  # app ran does not show in time, and native-view's `--no-view` checks `run … -- <app args>`. They build GPUI from
-  # nothing, so like the touch jobs they skip plain branch pushes. The motion and widget checks moved to the
-  # essentials-* jobs.
-  gate5-linux:
-    name: gate5 linux
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-linux')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES mesa-vulkan-drivers gnome-shell dbus-user-session fuse3 xwayland
+          key: windows
       - uses: ./.github/actions/gate5-setup
-      # A private headless GNOME Shell (Wayland), the app on lavapipe, through run-check.sh (docs/ci-gate5.md).
-      - run: scripts/linux-run-check.sh hello "window open"
-      - run: |
-          scripts/linux-run-check.sh native-view "native-view: window open" "no native view: no-view" -- --no-view
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: gate5-linux
-          path: target/linux-run-check/
-
-  gate5-windows:
-    name: gate5 windows
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-windows')
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: ./.github/actions/gate5-setup
-      # hello runs until closed: run-check.sh stops it once its line shows. native-view quits by itself after --seconds.
+      - run: cargo check --workspace
+      # hello runs until closed: run-check.sh stops it once its line shows.
       - run: scripts/run-check.sh --log hello-windows.log examples/hello "window open" -- cargo parallax run windows
-      - run: |
-          scripts/run-check.sh --log native-view-windows.log examples/native-view "native-view: window open" \
-            "no native view: no-view" -- cargo parallax run windows -- --no-view --seconds 5
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: gate5-windows
-          path: |
-            *-windows.log
+          name: windows
+          path: '*-windows.log'
 
-  gate5-macos:
-    name: gate5 macos
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-macos')
+  macos:
+    name: macos
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
+      # rustup reads channel, components and targets from rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          key: macos
       - uses: ./.github/actions/gate5-setup
-      # The bundle: Info.plist well-formed, the ad-hoc signature valid.
-      - run: |
-          cd examples/hello
-          cargo parallax build macos
-          app=$(ls -d ../../target/parallax/macos/hello/*.app)
-          plutil -lint "$app/Contents/Info.plist"
-          codesign --verify --strict --verbose=2 "$app"
-      # The Developer ID + notarize + dmg path without credentials: a placeholder identity, printed not run
-      # (docs/cli-macos-signing.md). The runner's checkout is thrown away, so the key is appended in place.
-      - run: |
-          cd examples/hello
-          printf '\n[macos]\nsigning_identity = "Developer ID Application: CI Dry Run (ABCDE12345)"\ndmg = true\n' >> parallax.toml
-          cargo parallax build macos --notarize ci-profile --dry-run | tee dry-run.log
-          grep -q "xcrun notarytool submit .*Hello.zip --keychain-profile ci-profile --wait" dry-run.log
-          grep -q "spctl --assess --type open --context context:primary-signature -vv .*Hello.dmg" dry-run.log
-          git checkout parallax.toml
-      # Launched from inside the bundle (the runner has a window server): hello until its line, native-view by itself.
+      - run: cargo check --workspace
+      # The plugins' Swift, which only cargo-parallax compiles.
+      - run: scripts/inlay-native-code-build.sh macos
+      # Launched from inside the bundle (the runner has a window server).
       - run: scripts/run-check.sh --log hello-macos.log examples/hello "window open" -- cargo parallax run macos
-      - run: |
-          scripts/run-check.sh --log native-view-macos.log examples/native-view "native-view: window open" \
-            "no native view: no-view" -- cargo parallax run macos -- --no-view --seconds 5
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: gate5-macos
-          path: |
-            *-macos.log
+          name: macos
+          path: '*-macos.log'
 
-  gate5-ios:
-    name: gate5 ios
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-ios')
+  ios:
+    name: ios
     runs-on: macos-latest
-    # GitHub's macOS runner time varies by about 50%: set from the slowest measured run (about 18 minutes, run
-    # 47054526547 cut there with hello's build at 9.6 minutes) plus margin.
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
+      # rustup reads channel, components and targets from rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          key: ios
       - uses: ./.github/actions/gate5-setup
-      # One simulator for the whole job, the tallest iPad, as essentials-ios uses (hello, native-view and hello's a11y
-      # check pass there, run 47031827939). A fresh simulator's first boot migrates data for minutes; meanwhile the
-      # runner's xcodebuild saw no simulators (run 47028392913), and right after `bootstatus` returns install fails or a
-      # launched app never draws (run 47006500686). So it boots before anything builds, and the job waits until it
-      # launches an app.
+      - run: |
+          cargo check --workspace --target aarch64-apple-ios
+          cargo check --workspace --target aarch64-apple-ios-sim
+      # The plugins' Swift, which only cargo-parallax compiles, with the native islands' host app.
+      - run: scripts/inlay-native-code-build.sh ios
+      # The tallest iPad. A fresh simulator's first boot migrates data for minutes; meanwhile the runner's xcodebuild saw
+      # no simulators (run 47028392913), and right after `bootstatus` returns install fails or a launched app never draws
+      # (run 47006500686). So it boots before hello builds, and the job waits until it launches an app.
       - run: |
           udid=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; ds=[d for v in json.load(sys.stdin)["devices"].values() for d in v if d["name"].startswith("iPad")]; print(next((d["udid"] for d in ds if "13-inch" in d["name"] or "12.9-inch" in d["name"]), ds[0]["udid"]))')
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
@@ -572,123 +143,26 @@ jobs:
           xcrun simctl terminate "$udid" com.apple.Preferences
       # `run ios` streams the app's log, which run-check.sh stops.
       - run: scripts/run-check.sh --log hello-ios.log examples/hello "window open" -- cargo parallax run ios --simulator "$SIMULATOR"
-      - run: |
-          scripts/run-check.sh --log native-view-ios.log examples/native-view "native-view: window open" \
-            "no native view: no-view" -- cargo parallax run ios --simulator "$SIMULATOR" -- --no-view
-      # VoiceOver's elements for hello's Accessibility screen against expected.json, read through idb
-      # (docs/ios-a11y-checks.md).
-      - run: |
-          brew install facebook/fb/idb-companion
-          python3 -m venv "$RUNNER_TEMP/idb" && "$RUNNER_TEMP/idb/bin/pip" install --quiet fb-idb
-          IDB="$RUNNER_TEMP/idb/bin/idb" scripts/ios-a11y-checks.sh "$SIMULATOR"
       - if: always()
         run: xcrun simctl shutdown all
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: gate5-ios
-          path: |
-            *-ios.log
-            target/ios-a11y-checks/
+          name: ios
+          path: '*-ios.log'
 
-  gate5-web:
-    name: gate5 web
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-web')
+  android:
+    name: android
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    env:
-      # Outside target/: the Rust cache restored there after this install does not keep node_modules.
-      PLAYWRIGHT_DIR: ${{ github.workspace }}/../playwright
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/../playwright/browsers
-      # Playwright 1.56 knows no Ubuntu 26.04 (ubuntu-latest): it takes its 24.04 Firefox build and that build's
-      # system packages, which 26.04 still has.
-      PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
     steps:
       - uses: actions/checkout@v7.0.1
-      # binaryen: wasm-opt, which `--release` runs. Playwright: Firefox (web-checks.mjs drives Chromium over CDP).
-      # Mesa and Xvfb: headless Firefox finds no GL without an X display, so it gets one (llvmpipe); the browser itself
-      # still runs headless.
-      - run: sudo apt-get update && sudo apt-get install -y binaryen libgl1-mesa-dri libegl1 xvfb
-      - run: |
-          mkdir -p "$PLAYWRIGHT_DIR" && cd "$PLAYWRIGHT_DIR" && npm init -y >/dev/null
-          npm install playwright@1.56.1
-          npx playwright install --with-deps firefox || npx playwright install firefox
-      - uses: ./.github/actions/gate5-setup
-      # wasm-bindgen-cli at exactly the wasm-bindgen version in Cargo.lock (cargo parallax checks it).
-      - run: cargo install --locked wasm-bindgen-cli --version "$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "wasm-bindgen"))')"
-      # The servers, left running for the checks: hello, native-view (`-- offset` checks the app-args query) and its
-      # second origin, then hello `--release`, whose wasm-opt must run (no "wasm-opt not found").
-      - run: |
-          scripts/run-check.sh --detach --log hello-web.log examples/hello "at http://127.0.0.1:8765/ " -- \
-            cargo parallax run web --port 8765
-          scripts/run-check.sh --detach --log native-view-web.log examples/native-view "at http://127.0.0.1:8770/?offset " -- \
-            cargo parallax run web --port 8770 -- offset
-          python3 -m http.server 8771 --bind 127.0.0.1 --directory target/parallax/web/native-view > /dev/null 2>&1 &
-          scripts/run-check.sh --detach --log hello-web-release.log examples/hello "at http://127.0.0.1:8766/ " -- \
-            cargo parallax run web --release --port 8766
-          if grep "wasm-opt not found" hello-web-release.log; then exit 1; fi
-      # Fresh headless browsers per suite (docs/web-text-input.md): Chromium over CDP, Firefox through Playwright.
-      - run: |
-          chrome() {
-            local size=$1; shift
-            rm -rf "$RUNNER_TEMP/chrome"
-            CHROMIUM=google-chrome scripts/chrome.sh --remote-debugging-port=9222 --user-data-dir="$RUNNER_TEMP/chrome" \
-              --window-size=$size --force-device-scale-factor=1 --touch-events=enabled about:blank > /dev/null 2>&1 &
-            local pid=$! status=1
-            for _ in $(seq 60); do curl -sf http://127.0.0.1:9222/json/version > /dev/null && break; sleep 0.5; done
-            if curl -sf http://127.0.0.1:9222/json/version > /dev/null; then
-              node scripts/web-checks.mjs "$@" 9222 ${SUITE:-}
-              status=$?
-            else
-              echo "Chromium's DevTools endpoint did not come up within 30 s"
-            fi
-            kill $pid; wait $pid 2>/dev/null
-            return $status
-          }
-          failed=0
-          for mode in desktop mobile; do
-            chrome 412,915 http://127.0.0.1:8765/ $mode || failed=1
-            xvfb-run -a node scripts/web-checks.mjs http://127.0.0.1:8765/ $mode firefox || failed=1
-            SUITE=native-view chrome 900,700 http://127.0.0.1:8770/ $mode || failed=1
-            xvfb-run -a node scripts/web-checks.mjs http://127.0.0.1:8770/ $mode firefox native-view || failed=1
-          done
-          chrome 412,915 http://127.0.0.1:8766/ desktop || failed=1
-          exit $failed
-      # The web semantics tree (docs/web-a11y.md): Flutter's semantics test rows in headless Chrome
-      # (wasm-bindgen-test, the runner's chromedriver), then hello's tree as Chromium's accessibility layer reads it,
-      # at scale 1 and 2, and the native-view example's placeholders owning their views.
-      - run: |
-          CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
-            cargo test -p parallax-web --target wasm32-unknown-unknown --test semantics
-          failed=0
-          # One profile per scale: the killed Chrome's helpers can still be writing the last one (rm -rf fails).
-          for scale in 1 2; do
-            CHROMIUM=google-chrome scripts/chrome.sh --remote-debugging-port=9223 --user-data-dir="$RUNNER_TEMP/chrome-a11y-$scale" \
-              --window-size=800,900 --force-device-scale-factor=$scale about:blank > /dev/null 2>&1 &
-            pid=$!
-            for _ in $(seq 60); do curl -sf http://127.0.0.1:9223/json/version > /dev/null && break; sleep 0.5; done
-            node scripts/web-a11y-checks.mjs http://127.0.0.1:8765/ 9223 || failed=1
-            if [ "$scale" = 1 ]; then node scripts/web-a11y-checks.mjs http://127.0.0.1:8770/ 9223 native-view || failed=1; fi
-            kill $pid; wait $pid 2>/dev/null
-          done
-          exit $failed
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
+      # rustup reads channel, components and targets from rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2.9.3
         with:
-          name: gate5-web
-          path: |
-            *-web*.log
-            target/web-checks/
-
-  gate5-android:
-    name: gate5 android
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-android')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7.0.1
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          key: android
       - uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
@@ -702,7 +176,14 @@ jobs:
       - uses: ./.github/actions/gate5-setup
         with:
           upload-key: true
-      # The emulator image only, from android-smoke's cache (no Cargo or Gradle cache).
+      # The NDK's clang as C compiler and linker, for this step only.
+      - run: |
+          ndk_bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android=$ndk_bin/aarch64-linux-android28-clang
+          export AR_aarch64_linux_android=$ndk_bin/llvm-ar
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$ndk_bin/aarch64-linux-android28-clang
+          cargo check --workspace --target aarch64-linux-android
+      # The emulator image (the AVD with a booted snapshot), cached; no Gradle cache.
       - uses: actions/cache@v6.1.0
         id: avd-cache
         with:
@@ -721,7 +202,7 @@ jobs:
           emulator-options: ${{ env.EMULATOR_OPTIONS }}
           disable-animations: false
           script: echo "AVD snapshot made for the cache"
-      # hello debug and release with android-smoke.sh's steps, then native-view's `-- --no-view` (gate5-android.sh).
+      # hello, debug then R8-shrunk release, each until its first frame is drawn (gate5-android.sh).
       - uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: ${{ env.AVD_API_LEVEL }}
@@ -732,834 +213,84 @@ jobs:
           emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
           disable-animations: true
           script: scripts/gate5-android.sh
-      - if: failure()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: gate5-android
-          path: |
-            target/android-smoke/
 
-  # Release signing (docs/cli-android-release.md): a throwaway upload key made in the job, a signed App Bundle and a
-  # signed universal APK, each checked with the SDK's and Google's tools. No device needed.
-  gate5-release-signing:
-    name: gate5 release-signing
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'gate5-release-signing')
+  web:
+    name: web
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      BUNDLETOOL: 1.17.2
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: 21.0.13+9
-      - run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
-      # The key and its password live only in this job; the password reaches cargo parallax through its env var.
-      - uses: ./.github/actions/gate5-setup
-        with:
-          upload-key: true
-      - run: |
-          cd examples/hello
-          cargo parallax build android --release 2>&1 | tee ../../aab.log
-          cargo parallax build android --release --apk 2>&1 | tee ../../apk.log
-      - run: |
-          aab=$(sed -n 's/^cargo parallax: built //p' aab.log)
-          apk=$(sed -n 's/^cargo parallax: built //p' apk.log)
-          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$apksigner" verify --print-certs "$apk" | tee apksigner.log
-          grep "CN=Parallax CI" apksigner.log
-          keytool -printcert -jarfile "$aab" | grep "CN=Parallax CI"
-          curl -fsSL -o "$RUNNER_TEMP/bundletool.jar" \
-            "https://github.com/google/bundletool/releases/download/$BUNDLETOOL/bundletool-all-$BUNDLETOOL.jar"
-          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$aab"
-          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --mode=universal --bundle="$aab" --output=app.apks \
-            --ks="$RUNNER_TEMP/upload.jks" --ks-key-alias=upload --ks-pass="pass:$PARALLAX_KEYSTORE_PASSWORD"
-          unzip -o app.apks universal.apk
-          "$apksigner" verify --print-certs universal.apk | grep "CN=Parallax CI"
-
-  # Essentials per target (docs/ci-tiers.md): Gate 7's motion idle check (docs/motion-idle-check.md) and Gate 8's widget
-  # checks (docs/widgets-checks.md), each against a cached fork build and cargo-parallax (gate5-setup's `cache-key`).
-  # They drive desktops, simulators, browsers and an emulator, so like the touch jobs they skip plain branch pushes.
-  essentials-linux:
-    name: essentials linux
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-linux')
-    runs-on: ubuntu-latest
-    # The widget checks take about 15 minutes per display server (a fresh app per row).
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y $LINUX_PACKAGES $WESTON_PACKAGES fonts-dejavu-core gnome-shell dbus-user-session fuse3
-          sudo apt-get install -y --no-install-recommends at-spi2-core python3-pyatspi dbus-daemon
+      # rustup reads channel, components and targets from rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          key: wasm
+      # binaryen: wasm-opt, which `--release` runs.
+      - run: sudo apt-get update && sudo apt-get install -y binaryen
       - uses: ./.github/actions/gate5-setup
-        with:
-          cache-key: essentials-linux
-      # The motion demo draws no frame while idle, on Wayland and on the Shell's Xwayland (a private headless GNOME
-      # Shell, as gate5-linux).
-      - run: scripts/motion-idle-check.sh wayland
-      - if: ${{ !cancelled() }}
-        run: scripts/motion-idle-check.sh x11
-      # The checks' engine on a fake backend (widgets-checks.py's STABLE_ROWS) and the macOS OS-UI rules (AX_OS_ROWS).
-      - run: python3 -I scripts/widgets-checks.py --test
-      - run: python3 -I scripts/looks-checks.py --test
-      # Gate 10 level 2: the widgets Gallery rendered headless on lavapipe against its committed goldens
-      # (docs/looks-checks.md).
-      - if: ${{ !cancelled() }}
-        run: scripts/looks-checks.sh host
-      # Every widget of examples/widgets by keyboard, mouse, touch and screen reader in Weston, read through AT-SPI.
-      # Both run even when the first fails.
-      - if: ${{ !cancelled() }}
-        run: |
-          status=0
-          scripts/widgets-checks.sh wayland || status=1
-          scripts/widgets-checks.sh x11 || status=1
-          exit $status
-        timeout-minutes: 50
-      # Speed numbers against scripts/speed-baseline.json (docs/speed.md): a slip past its margin is a warning, and the
-      # step never fails the job.
-      - if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: scripts/speed-numbers.sh linux --machine ci
-        timeout-minutes: 25
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: essentials-linux
-          path: |
-            target/linux-run-check/
-            target/widgets-checks/
-            target/looks-checks/
-            target/speed-numbers/
-
-  essentials-windows:
-    name: essentials windows
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-windows')
-    runs-on: windows-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: ./.github/actions/gate5-setup
-        with:
-          cache-key: essentials-windows
-      - run: scripts/motion-idle-check.sh windows
-      # Every widget of examples/widgets through touch-inject and UI Automation.
-      - if: ${{ !cancelled() }}
-        run: scripts/widgets-checks.sh windows
-        timeout-minutes: 90
-      # The OS accent changed while the widgets demo runs: its snapshot and its Accent chip follow (docs/system-colors.md).
-      - if: ${{ !cancelled() }}
-        run: scripts/system-colors-windows-check.sh
-        timeout-minutes: 15
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: essentials-windows
-          path: |
-            target/motion-idle-check/
-            target/widgets-checks/
-            target/system-colors-checks-windows/
-
-  essentials-macos:
-    name: essentials macos
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-macos')
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: ./.github/actions/gate5-setup
-        with:
-          cache-key: essentials-macos
-      - run: scripts/motion-idle-check.sh macos
-      # Gate 8 on macOS is an owner check (the AX API needs Accessibility access, docs/widgets-checks.md): the demo
-      # opens here.
-      - if: ${{ !cancelled() }}
-        run: |
-          scripts/run-check.sh --log widgets-macos.log examples/widgets "widgets: window open" -- cargo parallax run macos
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: essentials-macos
-          path: |
-            *-macos.log
-            target/motion-idle-check/
-
-  essentials-ios:
-    name: essentials ios
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-ios')
-    runs-on: macos-latest
-    # GitHub's macOS runner time varies by about 50%: set from the slowest measured run (about 40 minutes, run
-    # 47048259285: the widget checks 26) plus margin.
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: ./.github/actions/gate5-setup
-        with:
-          cache-key: essentials-ios
-      # One simulator for the whole job, the tallest iPad: the widget checks never scroll, and an iPhone's screen ends
-      # above the longest screens' last rows (the Lists screen ends near 950 pt), as Weston's tall output and Android's
-      # display. A fresh simulator's first boot migrates data for minutes; meanwhile the runner's xcodebuild saw no
-      # simulators (run 47028392913), and right after `bootstatus` returns install fails or a launched app never draws
-      # (run 47006500686). So it boots before anything builds, and the job waits until it launches an app.
-      - run: |
-          udid=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; ds=[d for v in json.load(sys.stdin)["devices"].values() for d in v if d["name"].startswith("iPad")]; print(next((d["udid"] for d in ds if "13-inch" in d["name"] or "12.9-inch" in d["name"]), ds[0]["udid"]))')
-          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid"
-          for _ in $(seq 1 60); do xcrun simctl launch "$udid" com.apple.Preferences && break; sleep 5; done
-          xcrun simctl terminate "$udid" com.apple.Preferences
-      - run: scripts/motion-idle-check.sh ios "$SIMULATOR"
-      # Every widget of examples/widgets by touch and keyboard through idb (docs/widgets-checks.md).
-      - if: ${{ !cancelled() }}
-        run: |
-          brew install facebook/fb/idb-companion
-          python3 -m venv "$RUNNER_TEMP/idb" && "$RUNNER_TEMP/idb/bin/pip" install --quiet fb-idb
-          IDB="$RUNNER_TEMP/idb/bin/idb" scripts/widgets-checks.sh --device "$SIMULATOR" ios
-      - if: always()
-        run: xcrun simctl shutdown all
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: essentials-ios
-          path: |
-            target/widgets-checks/
-            target/motion-idle-check/
-
-  # The web's essentials in two parallel jobs, each building the demo (release, docs/widgets-checks-targets.md) against
-  # its cached build: Chromium (with the motion checks), and Playwright's Firefox with a mouse, then with touch.
-  essentials-web-chromium:
-    name: essentials web chromium
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-web-chromium')
-    runs-on: ubuntu-latest
-    # About 20 minutes (run 47233302935): a 3-minute release build, then 195 rows at about 3.8 s each.
-    timeout-minutes: 45
-    env: &essentials-web-env
-      # Outside target/: the Rust cache restored there after this install does not keep node_modules.
-      PLAYWRIGHT_DIR: ${{ github.workspace }}/../playwright
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/../playwright/browsers
-      # As gate5-web: Playwright 1.56's 24.04 Firefox build on ubuntu-latest.
-      PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
-    steps:
-      - uses: actions/checkout@v7.0.1
-      # binaryen: wasm-opt for the release build the checks serve. Mesa and Xvfb: headless Firefox finds no GL without
-      # an X display (as gate5-web).
-      - &essentials-web-apt
-        run: sudo apt-get update && sudo apt-get install -y binaryen libgl1-mesa-dri libegl1 xvfb
-      # Playwright drives Chromium over CDP; no browser of its own here.
-      - run: |
-          mkdir -p "$PLAYWRIGHT_DIR" && cd "$PLAYWRIGHT_DIR" && npm init -y >/dev/null
-          npm install playwright@1.56.1
-      - &essentials-web-setup
-        uses: ./.github/actions/gate5-setup
-        with:
-          cache-key: essentials-web
+      # The host-only tools (the CLI, the push sender) never run in a browser.
+      - run: cargo check --workspace --exclude cargo-parallax --exclude parallax-push-sender --target wasm32-unknown-unknown
       # wasm-bindgen-cli at exactly the wasm-bindgen version in Cargo.lock (cargo parallax checks it).
-      - &essentials-web-bindgen
-        run: cargo install --locked wasm-bindgen-cli --version "$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "wasm-bindgen"))')"
-      # The motion demo, left running: no frame and no rAF callback while idle in headless Chromium, then the browser's
-      # back button (docs/web-history.md) on its own fresh one.
+      - run: cargo install --locked wasm-bindgen-cli --version "$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "wasm-bindgen"))')"
+      # hello, debug and `--release` (whose wasm-opt must run), served; each must log "window open" in headless Chrome.
       - run: |
-          scripts/run-check.sh --detach --log motion-web.log examples/motion "at http://127.0.0.1:8772/ " -- \
-            cargo parallax run web --port 8772
-      - run: scripts/motion-idle-check.sh web http://127.0.0.1:8772/ google-chrome
-      - if: ${{ !cancelled() }}
-        run: |
-          CHROMIUM=google-chrome scripts/chrome.sh --remote-debugging-port=9224 --user-data-dir="$RUNNER_TEMP/chrome-back" \
+          scripts/run-check.sh --detach --log hello-web.log examples/hello "at http://127.0.0.1:8765/ " -- \
+            cargo parallax run web --port 8765
+          scripts/run-check.sh --detach --log hello-web-release.log examples/hello "at http://127.0.0.1:8766/ " -- \
+            cargo parallax run web --release --port 8766
+          if grep "wasm-opt not found" hello-web-release.log; then exit 1; fi
+      - run: |
+          CHROMIUM=google-chrome scripts/chrome.sh --remote-debugging-port=9222 --user-data-dir="$RUNNER_TEMP/chrome" \
             about:blank > /dev/null 2>&1 &
-          pid=$! status=0
-          for _ in $(seq 60); do curl -sf http://127.0.0.1:9224/json/version > /dev/null && break; sleep 0.5; done
-          node scripts/web-back-check.mjs http://127.0.0.1:8772/ 9224 || status=$?
-          kill $pid; wait $pid 2>/dev/null || true
-          exit $status
-      # Every widget of examples/widgets through Playwright, read from the semantics DOM.
-      - if: ${{ !cancelled() }}
-        run: CHROMIUM=google-chrome scripts/widgets-checks.sh --browser chromium web
+          for _ in $(seq 60); do curl -sf http://127.0.0.1:9222/json/version > /dev/null && break; sleep 0.5; done
+          for port in 8765 8766; do
+            node scripts/web-checks.mjs http://127.0.0.1:$port/ desktop 9222 open
+          done
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: essentials-web-chromium
-          path: |
-            *-web*.log
-            target/motion-idle-check/
-            target/widgets-checks/
+          name: web
+          path: '*-web*.log'
 
-  essentials-web-firefox:
-    name: essentials web firefox
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-web-firefox')
-    runs-on: ubuntu-latest
-    # About 25 minutes (run 47233302935): a 3-minute release build, then two runs of about 150 rows at 3.3 s each;
-    # plus the glass check (its own step limit, 15 minutes, not yet measured).
-    timeout-minutes: 65
-    env: *essentials-web-env
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - *essentials-web-apt
-      - run: |
-          mkdir -p "$PLAYWRIGHT_DIR" && cd "$PLAYWRIGHT_DIR" && npm init -y >/dev/null
-          npm install playwright@1.56.1
-          npx playwright install --with-deps firefox || npx playwright install firefox
-      - *essentials-web-setup
-      - *essentials-web-bindgen
-      # The widget checks in Playwright's Firefox (a page has a mouse or touch, not both: docs/widgets-checks-targets.md),
-      # under Xvfb for its GL (llvmpipe). One build serves both runs.
-      - if: ${{ !cancelled() }}
-        run: |
-          failed=0
-          xvfb-run -a scripts/widgets-checks.sh --browser firefox web || failed=1
-          xvfb-run -a scripts/widgets-checks.sh --browser firefox-touch web || failed=1
-          exit $failed
-      # The motion demo's Glass screen on WebGL2 in Firefox: the frosted pane blurs what is behind it (docs/material-wgpu.md).
-      - if: ${{ !cancelled() }}
-        run: xvfb-run -a scripts/web-glass-check.sh
-        timeout-minutes: 15
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: essentials-web-firefox
-          path: |
-            target/widgets-checks/
-            target/web-glass-check/
-
-  essentials-android:
-    name: essentials android
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'essentials-android')
+  # The published libraries resolve parallax-gpui* from crates.io, so they package only once the pinned fork version is
+  # published (docs/gpui-fork-crates.md#publishing). Not yet published: a warning everywhere but release tags (v*),
+  # where it fails: main carries a new pin before it is published (docs/releasing.md step 4). publish-fork.sh exits 1
+  # for "not published"; any other non-zero exit is an error and fails the job.
+  package:
+    name: package
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: 21.0.13+9
-          cache: gradle
-      - run: |
-          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: ./.github/actions/gate5-setup
-        with:
-          cache-key: essentials-android
-      # android-smoke's cached AVD.
-      - uses: actions/cache@v6.1.0
-        id: avd-cache
-        with:
-          path: |
-            ~/.android/avd/*
-            ~/.android/adb*
-          key: avd-${{ env.AVD_API_LEVEL }}-${{ env.AVD_TARGET }}-${{ env.AVD_ARCH }}-${{ env.AVD_PROFILE }}-runner-${{ env.AVD_RUNNER }}-${{ env.AVD_CACHE_BUMP }}
-      - if: steps.avd-cache.outputs.cache-hit != 'true'
-        uses: reactivecircus/android-emulator-runner@v2.38.0
-        with:
-          api-level: ${{ env.AVD_API_LEVEL }}
-          target: ${{ env.AVD_TARGET }}
-          arch: ${{ env.AVD_ARCH }}
-          profile: ${{ env.AVD_PROFILE }}
-          force-avd-creation: false
-          emulator-options: ${{ env.EMULATOR_OPTIONS }}
-          disable-animations: false
-          script: echo "AVD snapshot made for the cache"
-      # The motion demo's no-idle-frames check, then every widget by touch, mouse and keyboard through uiautomator.
-      - uses: reactivecircus/android-emulator-runner@v2.38.0
-        with:
-          api-level: ${{ env.AVD_API_LEVEL }}
-          target: ${{ env.AVD_TARGET }}
-          arch: ${{ env.AVD_ARCH }}
-          profile: ${{ env.AVD_PROFILE }}
-          force-avd-creation: false
-          emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
-          disable-animations: true
-          script: |
-            scripts/motion-idle-check.sh android
-            scripts/widgets-checks.sh --ci android
-      - if: failure()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: essentials-android
-          path: |
-            target/motion-idle-check/
-            target/widgets-checks/
-
-  # The reference apps (refapps/, docs/refapps.md) build on their own OS's runner, each for the look it stands for.
-  # Build only: their parity runs are local (docs/looks-checks.md).
-  looks-winui:
-    name: looks winui build
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'looks-winui')
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-dotnet@v5.0.0
-        with:
-          dotnet-version: 8.0.x
-      - run: dotnet build refapps/winui/Gallery.csproj -c Release -p:Platform=x64 -o target/refapps/winui
-      - run: python3 -I scripts/looks-checks.py --test
-
-  looks-swiftui:
-    name: looks swiftui build
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'looks-swiftui')
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: |
-          xcodebuild -project refapps/swiftui/Gallery.xcodeproj -scheme Gallery -sdk iphonesimulator \
-            -destination "generic/platform=iOS Simulator" -derivedDataPath target/refapps/swiftui-ios \
-            CODE_SIGNING_ALLOWED=NO build -quiet
-          xcodebuild -project refapps/swiftui/Gallery.xcodeproj -scheme Gallery -sdk macosx \
-            -destination "generic/platform=macOS" -derivedDataPath target/refapps/swiftui-macos \
-            CODE_SIGNING_ALLOWED=NO build -quiet
-
-  looks-gtk:
-    name: looks gtk build
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'looks-gtk')
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # Ubuntu's GTK and libadwaita are older than the reference app needs (GTK 4.20, libadwaita 1.9): the job runs in
-    # its Containerfile's Fedora 45 (docs/refapps.md), building the image in the job.
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: podman build -q -t localhost/parallax-gtk-ref:45 -f refapps/gtk/Containerfile refapps/gtk
-      # Builds the app, then measures the Gallery page in light and dark under a headless mutter in the container.
-      - run: scripts/gtk-ref.sh measure gallery && test -s target/gtk-ref/measure/gallery-light.json && test -s target/gtk-ref/measure/gallery-dark.json
-      # The measure script needs Pillow: it runs in the same container, which has it.
-      - run: podman run --rm -v "$PWD":/src:z -w /src localhost/parallax-gtk-ref:45 python3 -I scripts/gtk-ref-measure.py measure gallery
-      - run: python3 -I scripts/looks-checks.py --test
-
-  # parallax-system's checks per target (docs/system-checks.md): plugins/system/example/checks/expected.json
-  # through widgets-checks.sh --app system, each row on the targets whose route it names (the OS UI found by the
-  # ported Appium/Playwright rules, a fallback through the screen-reader API). Tier plugin:system; a core or
-  # essentials change reaches them through the cascade.
-  system-linux:
-    name: system linux
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'system-linux')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y $LINUX_PACKAGES $WESTON_PACKAGES fonts-dejavu-core dbus-user-session fuse3
-          sudo apt-get install -y --no-install-recommends at-spi2-core python3-pyatspi python3-gi dbus-daemon
-      - uses: ./.github/actions/gate5-setup
-        with:
-          cache-key: system-linux
-      # Every fallback by AT-SPI in Weston; the file pickers and the share sheet's Email against the portal mock.
-      - run: |
-          status=0
-          scripts/widgets-checks.sh --app system wayland || status=1
-          scripts/widgets-checks.sh --app system x11 || status=1
-          exit $status
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: system-linux
-          path: target/widgets-checks/
-
-  system-windows:
-    name: system windows
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'system-windows')
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: ./.github/actions/gate5-setup
-        with:
-          cache-key: system-windows
-      - run: scripts/widgets-checks.sh --app system windows
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: system-windows
-          path: target/widgets-checks/
-
-  system-macos:
-    name: system macos
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'system-macos')
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: ./.github/actions/gate5-setup
-        with:
-          cache-key: system-macos
-      # The AX checks (widgets-checks.sh macos) need Accessibility access, so they are owner runs (as Gate 8's): the
-      # example opens here and the AX tool they drive compiles.
-      - run: |
-          scripts/run-check.sh --log system-macos.log plugins/system/example "system: window open" -- \
-            cargo parallax run macos
-      - run: swiftc -typecheck scripts/a11y-ax.swift
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: system-macos
-          path: system-macos.log
-
-  system-ios:
-    name: system ios
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'system-ios')
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: ./.github/actions/gate5-setup
-        with:
-          cache-key: system-ios
-      # As essentials-ios: one simulator, booted and launching apps before anything builds.
-      - run: |
-          udid=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; ds=[d for v in json.load(sys.stdin)["devices"].values() for d in v if d["name"].startswith("iPad")]; print(next((d["udid"] for d in ds if "13-inch" in d["name"] or "12.9-inch" in d["name"]), ds[0]["udid"]))')
-          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid"
-          for _ in $(seq 1 60); do xcrun simctl launch "$udid" com.apple.Preferences && break; sleep 5; done
-          xcrun simctl terminate "$udid" com.apple.Preferences
-      - run: |
-          brew install facebook/fb/idb-companion
-          python3 -m venv "$RUNNER_TEMP/idb" && "$RUNNER_TEMP/idb/bin/pip" install --quiet fb-idb
-          IDB="$RUNNER_TEMP/idb/bin/idb" scripts/widgets-checks.sh --ci --app system --device "$SIMULATOR" ios
-      - if: always()
-        run: xcrun simctl shutdown all
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: system-ios
-          path: target/widgets-checks/
-
-  system-web:
-    name: system web
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'system-web')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      # Outside target/: the Rust cache restored there after this install does not keep node_modules.
-      PLAYWRIGHT_DIR: ${{ github.workspace }}/../playwright
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/../playwright/browsers
-      PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
-    steps:
-      - uses: actions/checkout@v7.0.1
-      # binaryen: wasm-opt for the release build widgets-checks.sh serves; Mesa and Xvfb for Firefox (as essentials-web-firefox).
-      - run: sudo apt-get update && sudo apt-get install -y binaryen libgl1-mesa-dri libegl1 xvfb
-      - run: |
-          mkdir -p "$PLAYWRIGHT_DIR" && cd "$PLAYWRIGHT_DIR" && npm init -y >/dev/null
-          npm install playwright@1.56.1
-          npx playwright install --with-deps firefox || npx playwright install firefox
-      - uses: ./.github/actions/gate5-setup
-        with:
-          cache-key: system-web
-      - run: cargo install --locked wasm-bindgen-cli --version "$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "wasm-bindgen"))')"
-      - run: |
-          failed=0
-          CHROMIUM=google-chrome scripts/widgets-checks.sh --app system --browser chromium web || failed=1
-          xvfb-run -a scripts/widgets-checks.sh --app system --browser firefox web || failed=1
-          exit $failed
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: system-web
-          path: target/widgets-checks/
-
-  system-android:
-    name: system android
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'system-android')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: 21.0.13+9
-          cache: gradle
-      - run: |
-          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: ./.github/actions/gate5-setup
-        with:
-          cache-key: system-android
-      - uses: actions/cache@v6.1.0
-        id: avd-cache
-        with:
-          path: |
-            ~/.android/avd/*
-            ~/.android/adb*
-          key: avd-${{ env.AVD_API_LEVEL }}-${{ env.AVD_TARGET }}-${{ env.AVD_ARCH }}-${{ env.AVD_PROFILE }}-runner-${{ env.AVD_RUNNER }}-${{ env.AVD_CACHE_BUMP }}
-      - uses: reactivecircus/android-emulator-runner@v2.38.0
-        with:
-          api-level: ${{ env.AVD_API_LEVEL }}
-          target: ${{ env.AVD_TARGET }}
-          arch: ${{ env.AVD_ARCH }}
-          profile: ${{ env.AVD_PROFILE }}
-          force-avd-creation: false
-          emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
-          disable-animations: true
-          script: scripts/widgets-checks.sh --app system android
-      - if: failure()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: system-android
-          path: target/widgets-checks/
-
-  # parallax-3d's runtime checks (docs/plugin-3d.md): scripts/3d-checks.sh draws the example's lit cube through a
-  # native view and checks the 3D's size, gap, motion, pacing and resize from screenshots: on Wayland in a headless
-  # GNOME Shell (lavapipe), on the web in Chromium on WebGL2 and WebGPU. Tier plugin:3d; a core or essentials change
-  # reaches them through the cascade.
-  parallax-3d-linux:
-    name: parallax-3d linux
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'parallax-3d-linux')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y $LINUX_PACKAGES mesa-vulkan-drivers fonts-dejavu-core
-          sudo apt-get install -y --no-install-recommends gnome-shell dbus-user-session fuse3
-      - uses: ./.github/actions/gate5-setup
-        with:
-          cache-key: parallax-3d-linux
-      - run: scripts/3d-checks.sh wayland
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: parallax-3d-linux
-          path: target/3d-checks/
-
-  parallax-3d-web:
-    name: parallax-3d web
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'parallax-3d-web')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: ./.github/actions/gate5-setup
-        with:
-          cache-key: parallax-3d-web
-      - run: cargo install --locked wasm-bindgen-cli --version "$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "wasm-bindgen"))')"
-      - run: CHROMIUM=google-chrome scripts/3d-checks.sh web
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: parallax-3d-web
-          path: |
-            target/3d-checks/
-            !target/3d-checks/*/profile/
-
-  # The plugins' per-OS sides compiled where no check runs them (docs/ci.md): Windows (DirectComposition, DX12,
-  # WebView2, Media Foundation) by clippy for x86_64-pc-windows-msvc from Linux, llvm-rc for GPUI's resource script.
-  plugins-windows-build:
-    name: plugins windows build
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'plugins-windows-build')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: rustup toolchain install && rustup target add x86_64-pc-windows-msvc
-      - uses: Swatinem/rust-cache@v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          key: plugins-windows-build
-      - run: sudo apt-get update && sudo apt-get install -y llvm
-      - run: scripts/apply-patches.sh
-      - run: |
-          cargo clippy --target x86_64-pc-windows-msvc -p parallax-3d -p parallax-3d-example \
-            $(scripts/ci-tiers.py --packages inlays-and-passkeys) -- -D warnings
-
-  # macOS and iOS: parallax-3d by clippy, then every inlay plugin's and parallax-passkeys' Swift, which only
-  # cargo-parallax compiles, with the native islands' Swift package and the host app that shows it. No simulator boots.
-  plugins-apple-build:
-    name: plugins apple build
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'plugins-apple-build')
-    runs-on: macos-latest
-    timeout-minutes: 60
-    env:
-      # Three targets' builds fill a Mac runner's disk with debug info nothing here reads.
-      CARGO_PROFILE_DEV_DEBUG: "0"
-    steps:
-      - uses: actions/checkout@v7.0.1
+      # rustup reads channel, components and targets from rust-toolchain.toml.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          key: plugins-apple-build
-      - run: scripts/apply-patches.sh
-      - run: |
-          cargo clippy -p parallax-3d -p parallax-3d-example -- -D warnings
-          cargo clippy -p parallax-3d -p parallax-3d-example --target aarch64-apple-ios -- -D warnings
-      - run: |
-          cargo build -p cargo-parallax
-          echo "$PWD/target/debug" >> "$GITHUB_PATH"
-      - if: ${{ !cancelled() }}
-        run: scripts/inlay-native-code-build.sh macos
-      - if: ${{ !cancelled() }}
-        run: scripts/inlay-native-code-build.sh ios
-
-  # Each plugin crate's own checks (docs/ci-tiers.md#plugins), one matrix row per plugin the change reaches: clippy and
-  # tests on the host, clippy for Android, a wasm check, then the plugin's own `ci.sh` (native checks, semver) when it
-  # has one. A row's packages are ci-tiers.py's (one plugin, or the inlays' family), built against the facade in this
-  # workspace.
-  plugin:
-    name: plugin ${{ matrix.plugin.name }}
-    needs: changes
-    if: needs.changes.outputs.plugins != '[]'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        plugin: ${{ fromJSON(needs.changes.outputs.plugins) }}
-    env:
-      PACKAGES: ${{ matrix.plugin.packages }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          key: plugin-${{ matrix.plugin.name }}
-      - run: |
-          sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
-          ndk_bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
-          echo "CC_aarch64_linux_android=$ndk_bin/aarch64-linux-android28-clang" >> "$GITHUB_ENV"
-          echo "AR_aarch64_linux_android=$ndk_bin/llvm-ar" >> "$GITHUB_ENV"
-          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$ndk_bin/aarch64-linux-android28-clang" >> "$GITHUB_ENV"
-      - run: scripts/apply-patches.sh
-      - run: |
-          cargo clippy $PACKAGES --all-targets -- -D warnings
-          cargo test $PACKAGES
-          cargo clippy $PACKAGES --all-targets --target aarch64-linux-android -- -D warnings
-          # The push sender's `send` feature (reqwest, tokio's sockets, ring) is server-side and does not build for the
-          # browser; its payloads and Web Push encryption do, so that part is checked without its default features.
-          others=${PACKAGES//-p parallax-push-sender/}
-          [[ -z ${others// } ]] || cargo check $others --target wasm32-unknown-unknown
-          [[ $PACKAGES != *parallax-push-sender* ]] || cargo check -p parallax-push-sender --no-default-features --target wasm32-unknown-unknown
-      # A plugin's ci.sh may run Gradle (system's Robolectric tests, the inlays' Kotlin): JDK 21, and what the row's
-      # builds download, Robolectric's android-all jars among it. A cache per row: setup-java's one Gradle cache holds
-      # what the first job to save it needed, and Maven Central refuses a share of the downloads (docs/known-flaky.md).
-      - if: hashFiles(format('{0}/ci.sh', matrix.plugin.path)) != ''
-        uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: 21.0.13+9
-      - if: hashFiles(format('{0}/ci.sh', matrix.plugin.path)) != ''
-        uses: actions/cache@v6.1.0
-        with:
-          path: |
-            ~/.m2/repository/org/robolectric
-            ~/.gradle/caches/modules-2
-            ~/.gradle/wrapper
-          key: gradle-${{ matrix.plugin.name }}-${{ hashFiles(format('{0}*/**/build.gradle', matrix.plugin.path), format('{0}*/Cargo.toml', matrix.plugin.path)) }}
-          restore-keys: gradle-${{ matrix.plugin.name }}-
-      - if: hashFiles(format('{0}/ci.sh', matrix.plugin.path)) != ''
-        run: ${{ matrix.plugin.path }}/ci.sh
-
-  # The docs tier (docs/ci-tiers.md): every relative link and #anchor resolves, every doc is listed in docs/README.md
-  # and under the lean limit. From main, a site or wiki publish runs once scripts/ci-docs-publish.sh exists (the hook).
-  docs:
-    name: docs
-    needs: changes
-    if: needs.changes.outputs.docs == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: scripts/ci-docs-check.py --test && scripts/ci-docs-check.py
-      - if: github.ref == 'refs/heads/main' && hashFiles('scripts/ci-docs-publish.sh') != ''
-        run: scripts/ci-docs-publish.sh
-
-  # The docs site (docs/docs-site.md): the guide's demos compile for the host and the web and match their pages
-  # (guide-demos's tests), and docs-gen turns the guide into pages. The Pages workflow builds and publishes it; here
-  # the site is built too (debug wasm) and its islands checked in headless Chrome (docs/web-islands.md).
-  docs-site:
-    name: docs site
-    needs: changes
-    if: needs.changes.outputs.docs == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          key: docs-site
+          key: package
       - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
       - run: scripts/apply-patches.sh
-      - run: cargo test -p guide-demos -p docs-gen
-      - run: cargo check -p guide-demos --target wasm32-unknown-unknown
-      - run: cargo check -p guide-demos --features gallery --target wasm32-unknown-unknown
-      - run: cargo run -p docs-gen -- --guide guide --skill skills/parallax/SKILL.md --out target/docs-site --site-url https://parallaxrs.dev/
-      # cargo-parallax from this checkout and wasm-bindgen-cli at the lock file's wasm-bindgen (docs/cli-web.md).
-      - run: cargo install --locked --path crates/cli
-      - run: cargo install --locked wasm-bindgen-cli --version "$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "wasm-bindgen"))')"
-      - run: scripts/docs-site.sh target/site/parallax
-      - run: CHROMIUM=google-chrome scripts/islands-check.sh target/site
-
-  # One required check per tier (docs/ci-tiers.md): it passes when every job of the tier passed or was not needed
-  # (skipped), and fails when one failed or was cancelled, or when `changes` did. Branch protection names these five.
-  tier-core:
-    name: tier core
-    if: always()
-    needs: [changes, build, java-tests, patch-tests, linux-touch, windows-touch, android-smoke, gate5-linux, gate5-windows, gate5-macos, gate5-ios, gate5-web, gate5-android, gate5-release-signing]
-    runs-on: ubuntu-latest
-    steps:
-      - &verdict
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+      - env:
+          REQUIRE_FORK: ${{ startsWith(github.ref, 'refs/tags/v') }}
         run: |
-          echo "results: $RESULTS"
-          [[ ! $RESULTS =~ failure|cancelled ]]
-
-  tier-essentials:
-    name: tier essentials
-    if: always()
-    needs: [changes, build, api, essentials-linux, essentials-windows, essentials-macos, essentials-ios, essentials-web-chromium, essentials-web-firefox, essentials-android]
-    runs-on: ubuntu-latest
-    steps:
-      - *verdict
-
-  tier-plugins:
-    name: tier plugins
-    if: always()
-    needs: [changes, plugin, system-linux, system-windows, system-macos, system-ios, system-web, system-android, parallax-3d-linux, parallax-3d-web, plugins-windows-build, plugins-apple-build]
-    runs-on: ubuntu-latest
-    steps:
-      - *verdict
-
-  # Gate 10's reference-app jobs run on nightly, main and tags and when their own paths change, so this verdict is
-  # blocking where they run (a failed refapp build fails it) and passes when they were skipped.
-  tier-looks:
-    name: tier looks
-    if: always()
-    needs: [changes, looks-winui, looks-swiftui, looks-gtk]
-    runs-on: ubuntu-latest
-    steps:
-      - *verdict
-
-  tier-docs:
-    name: tier docs
-    if: always()
-    needs: [changes, docs, docs-site]
-    runs-on: ubuntu-latest
-    steps:
-      - *verdict
+          status=0
+          scripts/publish-fork.sh --published || status=$?
+          case $status in
+            0)
+              # cargo-parallax on its host only: it needs parallax-inspect, whose optional dependencies are the fork's.
+              cargo package $PUBLISHED_LIBS -p cargo-parallax --target x86_64-unknown-linux-gnu
+              cargo package $PUBLISHED_LIBS --target wasm32-unknown-unknown
+              ndk_bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+              export CC_aarch64_linux_android=$ndk_bin/aarch64-linux-android28-clang
+              export AR_aarch64_linux_android=$ndk_bin/llvm-ar
+              export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$ndk_bin/aarch64-linux-android28-clang
+              cargo package $PUBLISHED_LIBS --target aarch64-linux-android ;;
+            1)
+              if [[ $REQUIRE_FORK == true ]]; then
+                echo "::error::the pinned parallax-gpui* version is not on crates.io; publish it first (docs/gpui-fork-crates.md)"
+                exit 1
+              fi
+              echo "::warning::the pinned parallax-gpui* version is not on crates.io yet; published libraries not packaged" ;;
+            *) exit "$status" ;;
+          esac

@@ -75,8 +75,8 @@ an MSIX has the package's. `cargo parallax dev` through `dx` writes none: `dx` e
   `CFBundleVersion for iOS` and `CFBundleShortVersionString for iOS` (`build_info_test.dart`), and
   `icon::icns_has_every_iconset_size`.
 - macOS (pixl-mac, macOS 27.3): `build macos` passes `plutil -lint` and `codesign --verify --strict`, its icon has all ten
-  sizes, two archs give a universal binary; CI's `gate5-macos` runs it and opens the window ([ci-gate5.md](ci-gate5.md)).
-- Linux: a headless Weston ([cli-shot.md](cli-shot.md)). Windows: a `gate5-*` CI job on the Windows runner.
+  sizes, two archs give a universal binary; CI's `macos` job opens the window ([ci-gate5.md](ci-gate5.md)).
+- Linux: a headless Weston ([cli-shot.md](cli-shot.md)). Windows: CI's `windows` job.
 
 ---
 *Last updated: 2026-12-26 · Audited for Parallax 0.11.x*

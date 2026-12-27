@@ -15,7 +15,7 @@ scripts/ios-a11y-checks.sh ["iPhone 17 Pro"]   # default: the first available iP
 
 It needs `cargo parallax`, the `idb` client (`pip install fb-idb`) and `idb_companion`
 (`brew install facebook/fb/idb-companion`); `IDB` and `IDB_COMPANION_BIN` name them off `PATH`. Output (hello's log,
-every dump) lands in `target/ios-a11y-checks/`. CI's `gate5 ios` job runs it after hello's run check.
+every dump) lands in `target/ios-a11y-checks/`. Not in CI: run it by hand.
 
 - **Role table.** `ROLE_TYPE` in the compare script maps AccessKit's roles to idb's types. iOS has no switch or
   status type: a switch reads as a toggle button (`CheckBox`, as `UISwitch`), a status as a plain element, a list row

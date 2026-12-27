@@ -16,8 +16,8 @@ is the next patch after GPUI's own version, its date the commit's. Cargo and cra
 [SemVer §11](https://semver.org/#spec-item-11): numeric identifiers numerically, below alphanumeric ones. So the `0`
 puts every snapshot below the fork of the GPUI release on its base, snapshots sort by date then revision, and the `g`
 keeps the rev alphanumeric (a rev of only digits would otherwise compare as a number, or have a leading zero, which
-SemVer rejects). Lowest first, as [`fork-version-order.py`](../scripts/fork-version-order.py) checks (CI's
-patch-tests job runs it on the computed version):
+SemVer rejects). Lowest first, as [`fork-version-order.py`](../scripts/fork-version-order.py) checks (run it by hand
+on the computed version):
 
 | # | Version | Why it sorts here |
 |---|---|---|

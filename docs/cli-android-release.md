@@ -69,8 +69,9 @@ java -jar bundletool.jar build-apks --mode=universal --bundle=<pkg>-release.aab 
 java -jar bundletool.jar install-apks --apks=app.apks
 ```
 
-`apksigner verify --print-certs` shows an APK's signer, `keytool -printcert -jarfile` a bundle's. CI's `release-signing`
-job does all of this with a throwaway key ([ci.md](ci.md)); hello's release APKs pass [android-smoke.md](android-smoke.md).
+`apksigner verify --print-certs` shows an APK's signer, `keytool -printcert -jarfile` a bundle's. A
+[throwaway key](../scripts/throwaway-upload-key.sh) does for a check by hand; hello's release APKs pass
+[android-smoke.md](android-smoke.md).
 
 ---
 *Last updated: 2026-12-04 · Audited for Parallax 0.11.x*

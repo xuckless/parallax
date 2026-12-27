@@ -1,6 +1,6 @@
 # Windows touch harness
 
-CI's `windows-touch` job ([ci.md](ci.md)) drives hello's desktop bin on the `windows-latest` runner with real
+Run by hand on a Windows desktop, this harness drives hello's desktop bin with real
 `WM_POINTER` input, records the Windows gesture traces for the replay ([traces-desktop.md](traces-desktop.md)) and
 checks [patch 0021](desktop-touch-windows.md) at run time. Three pieces, all dev-only:
 
@@ -11,8 +11,7 @@ checks [patch 0021](desktop-touch-windows.md) at run time. Three pieces, all dev
 | [windows-touch-checks.sh](../scripts/windows-touch-checks.sh) | sources record-traces.sh, runs its `checks` table: one relaunch, command and log assertions per row |
 
 Run them in Git Bash on a Windows desktop: `scripts/apply-patches.sh`, then `scripts/record-traces.sh windows` and
-`scripts/windows-touch-checks.sh [check…]`. Logs land in `target/record-traces/windows/`; CI uploads them with the
-fresh traces as the `windows-touch` artifact. Commit the traces when they change.
+`scripts/windows-touch-checks.sh [check…]`. Logs land in `target/record-traces/windows/`. Commit the traces when they change.
 
 ## How touch-inject injects
 

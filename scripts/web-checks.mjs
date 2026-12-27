@@ -13,6 +13,7 @@
 // each screenshot's content (holes cut, views, divs and GPUI drew, no gap; still and animating) at the page's scale,
 // and, on Chromium, the toggle's and the views' costs (on a phone profile in mobile mode). A fifth argument is the page's scale (default
 // 1), emulated: Emulation.setDeviceMetricsOverride on Chromium, the context's deviceScaleFactor in Playwright.
+// With a fourth argument `open` it only checks that the page logs "window open" (CI's web job, docs/ci-gate5.md).
 // Prints each check; exits 1 if any fails.
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -190,6 +191,12 @@ if (suite === "native-view") {
 
 await driver.navigate(url);
 await started();
+// The `open` suite, CI's web job: the app opened, nothing else.
+if (suite === "open") {
+  check("window open", logs.some((line) => line.includes("window open")), true);
+  await driver.close();
+  process.exit(failed ? 1 : 0);
+}
 // "window open" comes before the first frame; a tap before it hits nothing.
 await sleep(3000);
 
@@ -456,7 +463,7 @@ async function nativeViewChecks() {
   await command("field");
   // GPUI learns that focus went into an iframe from the window's `blur`. Playwright's Firefox (builds 1471 and 1495)
   // drops the focus events when a click moves focus into an iframe, headless or headed without a window manager (as
-  // under xvfb-run, which CI uses only to give headless Firefox GL): no window `blur`, not even an <input>'s focusout,
+  // under xvfb-run, used only to give headless Firefox GL): no window `blur`, not even an <input>'s focusout,
   // as its window is never active. So there GPUI cannot know, and the check would test the harness, not the code.
   if (browser === "firefox") skip("GPUI field focused from inside a view: typing reaches it");
   else check("GPUI field focused from inside a view: typing reaches it", [inFrame, await enter()], ["iframe", true]);

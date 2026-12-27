@@ -3,7 +3,7 @@
 https://parallaxrs.dev/docs/ is the [user guide](../guide/README.md) as static HTML: real text that
 people can select and that crawlers and LLMs read, code highlighted at build time, and a live demo after each
 `rust demo=<id>` block. Build: [docs-site.sh](../scripts/docs-site.sh); published by
-[pages.yml](../.github/workflows/pages.yml) beside the homepage; checked by CI's `docs site` job ([ci.md](ci.md)).
+[pages.yml](../.github/workflows/pages.yml) beside the homepage; not checked in CI (below).
 
 The domain is GitHub Pages' custom domain for this repo (DNS on the owner's Cloudflare, set in the repo's Pages
 settings, not a CNAME file), so the old `https://xuckless.github.io/parallax/<path>` links answer with a 301 to
@@ -56,7 +56,7 @@ the page. Every demo but the looks page's (`DEMOS_IN_OS_LOOKS`) carries `data-th
 swipe over a demo scrolls the page, unless something in the demo scrolls that way
 ([web-islands-input.md](web-islands-input.md)); taps and sideways drags reach the demo, and the two that zoom by a pinch
 (`DEMOS_THAT_PINCH` in markdown.rs) get `touch="demo"` and keep the finger. Without WebGPU or WebGL2
-a demo says so in its box. CI's `docs site` job builds the site and runs [islands-check.sh](../scripts/islands-check.sh).
+a demo says so in its box. To check by hand, build the site and run [islands-check.sh](../scripts/islands-check.sh).
 
 The shell speaks the site's motion language ([site.md](site.md)), quieter: the title strikes once, sections and code
 blocks blink on as they scroll in (scroll-driven animations, where the browser has them), the nav's current page

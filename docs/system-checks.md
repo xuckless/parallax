@@ -63,8 +63,7 @@ at-spi2-core and python3-pyatspi; the checkout (and the `build/` it links to) at
 its own, the host's rustup and cargo mounted; `--pid=host --network=host --userns=keep-id`, `--security-opt
 label=disable` on SELinux hosts. Its `/tmp` is its own, with a `/tmp/.X11-unix` made in it: Xwayland's lock and socket
 stay in the container, and the shared network namespace makes it skip every display the desktop holds (their abstract
-sockets are taken). CI:
-the `system-*` jobs ([ci-tiers.md](ci-tiers.md#plugins)).
+sockets are taken). Not in CI.
 
 ---
 *Last updated: 2026-12-09 · Audited for Parallax 0.11.x*

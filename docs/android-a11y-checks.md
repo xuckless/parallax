@@ -41,9 +41,9 @@ On the graft demo `activate "Sign in" "native-view: page: sign in"` reaches the 
 "Signed in"), and `activate "Tap me" "page: tapped"` the WebView's own button, through the hover a stitched View
 takes. What a dump cannot show (heading, collection, hint, expanded state) the host rows check and TalkBack reads.
 
-In CI (`gate5-android`, which runs android-smoke.sh): the `google_apis` image has no TalkBack, so its last two steps open hello's Accessibility screen
+In [android-smoke.sh](../scripts/android-smoke.sh): a `google_apis` image has no TalkBack, so its last two steps open hello's Accessibility screen
 (a tap at the node uiautomator finds) and match `hello-a11y.tsv` with no screen reader on
-([android-smoke.sh](../scripts/android-smoke.sh)). Each uiautomator dump connects, reads and leaves before GPUI's next
+with no screen reader on. Each uiautomator dump connects, reads and leaves before GPUI's next
 frame; GPUI's activation answers with the whole tree, drawn on the spot ([patch 0094](../patches/0094-a11y-activation-whole-tree.patch)),
 so the dump reads every node (before it, only the root). A grafted tree still comes with the next frame, so
 `native-view-graft.tsv` needs TalkBack on.

@@ -67,8 +67,8 @@ focus changes happen inside GPUI updates, so windows hear them in a task of thei
 ## Checks
 
 - `scripts/patch-test.sh window_sight window_focus`: `frame_loop` (12 rows), `window_status`, `window_reports`,
-  `focus` (10 rows), `view_with_focus`; in CI's patch-tests.
-- [islands-check.sh](../scripts/islands-check.sh) `<site dir>` (CI's `docs site` job, headless Chromium) runs
+  `focus` (10 rows), `view_with_focus`; run by patch-test.sh.
+- [islands-check.sh](../scripts/islands-check.sh) `<site dir>` (by hand, headless Chromium) runs
   [islands-check.mjs](../scripts/islands-check.mjs): overlays page, every island live in its own window, drawn at
   once, a semantics tree each with unique ids, `touch-action` per island, `pointer-input` changed live, a demo
   switched to an invalid one and back stays live in one window (a superseded mount settles nothing); sliders page,

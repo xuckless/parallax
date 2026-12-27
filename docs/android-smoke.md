@@ -2,7 +2,7 @@
 
 [android-smoke.sh](../scripts/android-smoke.sh) runs [examples/hello](examples.md#hello) on one running device or
 emulator and checks, step by step, that it still opens, draws, takes taps and text, rotates and survives the
-background. The same script runs locally and in the [`android-smoke` CI job](ci.md#jobs).
+background. Run it by hand; CI only checks that hello opens ([ci-gate5.md](ci-gate5.md)).
 
 ```sh
 scripts/apply-patches.sh
@@ -11,15 +11,14 @@ scripts/android-smoke.sh --release  # the R8-shrunk release build, signed with [
 ```
 
 `--release` needs a key in examples/hello's `parallax.toml` and its password in `PARALLAX_KEYSTORE_PASSWORD`;
-[throwaway-upload-key.sh](../scripts/throwaway-upload-key.sh) makes one. [gate5-android.sh](../scripts/gate5-android.sh)
-runs both builds ([ci-gate5.md](ci-gate5.md)).
+[throwaway-upload-key.sh](../scripts/throwaway-upload-key.sh) makes one.
 
 Needs what [cargo-parallax](cli-android.md#requirements) needs (`ANDROID_HOME`, an NDK, Java) plus `python3`. It hides
 new system error dialogs (a slow emulator's "Pixel Launcher isn't responding" covered the app in CI), turns auto-rotate
 off in portrait (the `settings` table; an `EXIT` trap puts the old values back, pass or fail), then runs the `steps`
 table in order. It prints each step's name and exits 0 after `all N steps passed` and the renderer line (which GPU
 drew); any failure prints `FAIL: <step>: <why>` and the last app lines of logcat, and exits 1. The run's logcat, and on failure the screen (`failure.png`), stay in
-`target/android-smoke/`; CI uploads that folder as the `android-smoke` artifact when the job fails.
+`target/android-smoke/`.
 
 ## Steps
 
@@ -63,9 +62,9 @@ tries), then runs the command again only when its row is `idempotent`; a `once` 
 landed before the drop, so its logcat check decides. The adb server is never restarted: every emulator on the machine
 shares it. appium-adb's `reconnect` / `waitForDevice` / `adbExec` retry, ported in
 [adb-helpers.sh](../scripts/adb-helpers.sh) ([ledger](../third_party/appium/PORTED.md)); rows in
-[adb-helpers-test.sh](../scripts/adb-helpers-test.sh) (a fake adb, run by CI before the emulator).
+[adb-helpers-test.sh](../scripts/adb-helpers-test.sh) (a fake adb).
 
-Finding tap targets, the CI job and the limits: [android-smoke-ci.md](android-smoke-ci.md).
+Finding tap targets, emulators and the limits: [android-smoke-ci.md](android-smoke-ci.md).
 
 ---
 *Last updated: 2026-12-04 · Audited for Parallax 0.11.x*

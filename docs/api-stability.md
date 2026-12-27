@@ -10,7 +10,7 @@ Apps and plugins depend on `parallax` only. It re-exports everything they need, 
 
 | Tier | What | Promise within a line |
 |---|---|---|
-| **A**, Parallax's own | Widgets and their builders, theme tokens and style builders, motion, the behaviour table, entry points (`run`, `android_main!`), gesture tuning, plugin extension points, `cargo parallax` commands and `parallax.toml` / `[package.metadata.parallax]` keys | Source-compatible: code that builds on 0.N.0 builds on every 0.N.x. Checked by `cargo-semver-checks` in CI |
+| **A**, Parallax's own | Widgets and their builders, theme tokens and style builders, motion, the behaviour table, entry points (`run`, `android_main!`), gesture tuning, plugin extension points, `cargo parallax` commands and `parallax.toml` / `[package.metadata.parallax]` keys | Source-compatible: code that builds on 0.N.0 builds on every 0.N.x. Checked by [semver-check.sh](../scripts/semver-check.sh) before a release |
 | **B**, GPUI | `parallax::gpui`: `App`, `Window`, `Context`, `Entity`, elements, the style DSL, events, geometry, backends | Re-exported, not wrapped. Unchanged within a line (one exact fork pin); a GPUI sync that breaks it waits for the next line |
 
 **wgpu's types** (`parallax::gpu_textures::wgpu`, `parallax_3d::wgpu`) follow wgpu's own versions: they are the wgpu GPUI draws

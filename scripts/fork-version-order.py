@@ -3,7 +3,7 @@
 cargo and crates.io follow), and that each VERSION given is valid SemVer.
 
 Usage: scripts/fork-version-order.py [VERSION...]    e.g. scripts/fork-version-order.py "$(scripts/fork-version.sh)"
-CI's patch-tests job runs it on the computed fork version. Exits non-zero on the first failure.
+Run it by hand on the computed fork version. Exits non-zero on the first failure.
 """
 
 import re

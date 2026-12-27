@@ -71,7 +71,7 @@ gesture), 0005 the existing `text_input_configuration_and_focus_state_are_forwar
 `focus_moves_end_the_left_fields_composition` (input.rs, one row per focus move, a tap among them; it counts the
 test platform's `end_composition` calls) (0014's and 0019's: [gesture-tuning.md](gesture-tuning.md)).
 
-Run them with [`scripts/patch-test.sh`](../scripts/patch-test.sh) ([patch-tests.md](patch-tests.md)); CI does too.
+Run them with [`scripts/patch-test.sh`](../scripts/patch-test.sh) ([patch-tests.md](patch-tests.md)); CI does not.
 
 ---
 *Last updated: 2026-12-04 · Audited for Parallax 0.11.x*

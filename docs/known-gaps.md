@@ -37,7 +37,7 @@ delete its line in the same change. Checks the owner runs by hand are listed in 
 ## Desktop and web
 
 - X11 has no native views: `NativeView::new` fails there (no underlay, [native-view.md](native-view.md)).
-- No CI check that text actually draws on desktop (an ink check on a window capture); nothing caught 0.1.1–0.1.4
+- No check that text actually draws on desktop (an ink check on a window capture); nothing caught 0.1.1–0.1.4
   shipping macOS with no text.
 - hello on the web draws no CJK: no CJK font is embedded, and `gpui_platform` builds `WebPlatform` with emoji-only
   canvas fallback.
@@ -70,7 +70,7 @@ delete its line in the same change. Checks the owner runs by hand are listed in 
 
 ## Not run by hand yet (0.10.0)
 
-- Inlays and native islands on real phones: CI compiles them there and runs their tests. Windows was checked in a VM:
+- Inlays and native islands on real phones: CI only compiles them there. Windows was checked in a VM:
   what it left open is in [known-gaps-windows.md](known-gaps-windows.md).
 - Passkeys against a real website's server, in the OS's own sheets. On Apple they also need the associated-domains
   entitlement, which `cargo parallax` doesn't sign in yet ([passkeys.md](passkeys.md)).

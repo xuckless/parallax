@@ -3,7 +3,7 @@
 Every core patch ships table-driven tests inside GPUI's own sources ([core-patches.md](core-patches.md#tests),
 0006's in `window.rs`). They run as part of GPUI's lib tests on the patched fork crate `parallax-gpui`, which
 `cargo test --workspace` never builds: Parallax's workspace only depends on it. They run on the host, so the iOS
-and web parts of a patch are only compile-checked, by those targets' builds in [ci.yml](../.github/workflows/ci.yml).
+and web parts of a patch are only compile-checked, by those targets' jobs in [ci.yml](../.github/workflows/ci.yml).
 
 ## Run them
 
@@ -45,7 +45,7 @@ GPUI's fonts by family name.
 
 ## Backends' pure modules
 
-gpui_platform_windows, gpui_renderer_d3d11, gpui_platform_ios and gpui_platform_apple compile only on their own OS and gpui_platform_web only on wasm32, and CI never builds a dependency's
+gpui_platform_windows, gpui_renderer_d3d11, gpui_platform_ios and gpui_platform_apple compile only on their own OS and gpui_platform_web only on wasm32, and nothing builds a dependency's
 tests on those rows. Their pure decision modules (plain values, no `windows`, objc2 or `web_sys` crate) therefore run
 here: after GPUI's tests, the script adds one scratch crate per `pure_crates` row (`windows-pure`, `d3d11-pure`, `web-pure`,
 `ios-pure`, `apple-pure`) to the scratch workspace, with each module of the row included by `#[path]` on `parallax-gpui`, and runs
@@ -59,8 +59,7 @@ gpui_renderer_d3d11's `native_views.rs` ([native-view-windows.md](native-view-wi
 
 ## CI
 
-The `patch-tests` job in [ci.yml](../.github/workflows/ci.yml) ([ci.md](ci.md)) runs the script on Linux, separate
-from the per-target build matrix.
+Not in CI: run the script by hand after a change to a patch and at every sync.
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.11.x*

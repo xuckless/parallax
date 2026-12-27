@@ -63,13 +63,13 @@ scripts/publish-fork.sh --published                             # 0 all on crate
 
 ## CI
 
-[ci.yml](../.github/workflows/ci.yml) ([ci.md](ci.md)) checks both halves:
+Two halves, the second in [ci.yml](../.github/workflows/ci.yml) ([ci.md](ci.md)):
 
-- **Fork crates package:** `publish-fork.sh --dry-run` on Linux. Every job also builds the Parallax workspace on the
-  same crates through the `[patch.crates-io]` rows.
+- **Fork crates package:** `publish-fork.sh --dry-run`, by hand on Linux. Every CI job builds the Parallax workspace on
+  the same crates through the `[patch.crates-io]` rows.
 - **Parallax crates package:** `cargo package` builds each tarball without the workspace `[patch]`, so it resolves
-  `parallax-gpui*` from crates.io. It runs when `--published` exits 0; exit 1 (not yet) warns on pull requests and
-  fails on `main` and `v*` tags; exit 2 (error) always fails. The list is `PUBLISHED_LIBS` in `ci.yml`.
+  `parallax-gpui*` from crates.io. The `package` job runs it when `--published` exits 0; exit 1 (not yet) warns, and
+  fails on a `v*` tag; exit 2 (error) always fails. The list is `PUBLISHED_LIBS` in `ci.yml`.
 
 So publish the fork crates first, then land the pin bump or Parallax release that needs them.
 

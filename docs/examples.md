@@ -1,7 +1,7 @@
 # Examples
 
 [`examples/`](../examples/) holds one app built for every target ([AGENTS.md](../AGENTS.md), Repo layout). Each
-example is a workspace member, so [CI](ci.md) checks it on all six targets.
+example is a workspace member, so [CI](ci.md) compiles it for all six targets.
 
 ## hello
 

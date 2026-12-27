@@ -3,7 +3,7 @@
 //! examples/widgets/goldens/, by Playwright's comparator rule (pixelmatch 0.1, at most 0.1 % of the pixels differ).
 //! Each render and its diff land in target/looks-checks/goldens/; `scripts/looks-checks.sh host --bless` copies
 //! the renders over the goldens after a change meant to alter them. Ignored by `cargo test`: the render depends on
-//! the Vulkan driver, so `scripts/looks-checks.sh host` runs it on lavapipe, as CI's essentials job does.
+//! the Vulkan driver, so `scripts/looks-checks.sh host` runs it on lavapipe.
 
 #![allow(
     clippy::expect_used,

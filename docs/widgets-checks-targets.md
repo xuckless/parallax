@@ -20,8 +20,8 @@ Flags come before the target, check filters after it. `--browser` is `chromium` 
 <base>` moves the local ports so parallel runs don't collide: the web server on `<base>` and Chromium's debugging port
 on `<base>+1` (default 8790 and 9240), iOS's idb companion on `<base>` (default 10883). `--app system` runs
 parallax-system's example and table instead of the widgets demo ([system-checks.md](system-checks.md)).
-`--ci` (CI's steps that need it) skips the rows `CI_ROWS` in widgets_checks.py names, each with the failing run's
-evidence: a check the CI device cannot reach (the iPad menu bar), still run on an owner's simulator.
+`--ci` (for a runner's device) skips the rows `CI_ROWS` in widgets_checks.py names, each with the failing run's
+evidence: a check that device cannot reach (the iPad menu bar), still run on an owner's simulator.
 
 Each screen's node rows, then each check row, run on a fresh app (on the web a release build, reloaded per row from
 the browser's cache: the server answers an unchanged file `304`, [cli-web.md](cli-web.md)), its tab opened, then a
@@ -32,7 +32,7 @@ to `FIND_SECONDS` (10 s; 30 s on Android and iOS, whose reads take seconds), and
 call that hangs fails its row after 120 s. An idb call whose error says "retry the read" (the simulator's
 accessibility service missed its 10 s timeout, or SpringBoard just restarted) runs once more. The checks never scroll, so each target shows every screen whole: Weston's
 output is 400 × 1200 px, the Windows demo's client area 420 × 1000 on a 1920 × 1080 display (touch-inject
-`place`, `display`), Android's display 1080 × 4200, and CI runs iOS on the tallest iPad simulator. Compared per
+`place`, `display`), Android's display 1080 × 4200, and iOS is checked on the tallest iPad simulator. Compared per
 target: presence, role (`ROLES`), name, a text field's value (a slider's value text on the web), a toggle's state, non-empty bounds, and focus where
 the API reports it (AT-SPI, UIA, uiautomator; a list's active row inside it counts, as AccessKit gives it the platform focus). The web reads values as a screen reader does (an
 input's value, a range's `aria-valuetext`, a combo box's content); for a role ARIA gives no value it names the node by
@@ -60,14 +60,10 @@ desktop's, so the demo can never open on a display of the desktop session. The c
 
 **macOS** (backend `ax`) reads [a11y-ax.swift](../scripts/a11y-ax.swift)'s `nodes` (AXIdentifier is the row's id)
 and drives with CGEvents (`click`, `key`, kVK codes in `KEYS`' `mac` column); it needs a logged-in GUI session whose
-terminal has Accessibility access, which ssh and CI lack (as [a11y-checks.md](a11y-checks.md)), so it is an owner run.
+terminal has Accessibility access, which ssh lacks (as [a11y-checks.md](a11y-checks.md)), so it is an owner run.
 Its `ROLES` column comes from accesskit_macos and is unverified until that run.
 
-CI ([ci-tiers.md](ci-tiers.md), essentials tier): `essentials-linux` runs `wayland` and `x11`, `essentials-windows` runs
-`windows`, `essentials-web-chromium` runs `web --browser chromium` and `essentials-web-firefox`, in parallel, `firefox` then `firefox-touch`
-(one artifact per job), `essentials-ios` runs
-`ios` (the motion demo too) on the tallest iPad simulator, booted first and used once it launches an app,
-`essentials-android` runs `android`.
+Not in CI: run each target by hand.
 
 ---
 *Last updated: 2026-12-04 · Audited for Parallax 0.11.x*

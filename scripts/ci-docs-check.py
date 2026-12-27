@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The docs tier's checks (docs/ci-tiers.md): every relative link in the repo's own Markdown resolves (file and
+"""The docs checks, run by hand (docs/ci-local.md): every relative link in the repo's own Markdown resolves (file and
 #anchor), every doc in docs/ is listed in docs/README.md, and every doc, rule file and skill note stays lean (docs/rules/writing-docs.md).
 
 Usage: scripts/ci-docs-check.py          check the working tree; prints each problem, exits 1 on any

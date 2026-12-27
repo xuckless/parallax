@@ -60,7 +60,7 @@ the action, whose click sends AccessKit `CustomAction` ([widgets-a11y-actions.md
   [expected table](../examples/hello/a11y/expected.json) as Chromium's accessibility layer reads it (the dialog's
   after opening it), Click, the check box and the slider reaching GPUI, the text field handing focus to the IME mirror
   and typing reaching GPUI, the dialog's focus, the text scale, then the focus hand-over again on a phone profile.
-  `<native-view url> <port> native-view`: each native view's placeholder owns its element. CI's `gate5 web` runs
+  `<native-view url> <port> native-view`: each native view's placeholder owns its element. Run by hand:
   hello at scales 1 and 2, and the native-view example. Firefox is not covered: the script reads Chromium's
   accessibility tree over CDP.
 - Owed by the owner: VoiceOver with Safari (macOS, iPad), NVDA with Chrome, TalkBack with Chrome on the emulator.

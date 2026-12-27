@@ -9,7 +9,7 @@ decision Q7 A). [refapps/](../refapps/) is dev-only and never published.
 |---|---|---|---|---|
 | [refapps/compose](../refapps/compose/) | Jetpack Compose Material 3 (baseline colours) | Matter | Android | built; every Gallery row and the Material catalogue |
 | [refapps/swiftui](../refapps/swiftui/) | SwiftUI, one project for iOS and macOS | liquid27, laptop-liquid27 | iOS, macOS | builds (Xcode 27, both targets) |
-| [refapps/winui](../refapps/winui/) | WinUI 3, unpackaged C# | Doors11 | Windows | written; first build in CI |
+| [refapps/winui](../refapps/winui/) | WinUI 3, unpackaged C# | Doors11 | Windows | written; never built |
 | [refapps/gtk](../refapps/gtk/) | GTK 4 + libadwaita (gtk4-rs, MIT), its own Cargo workspace | Donux | Linux | built; Gallery rows plus a 22-page catalogue, measured in GNOME 51 |
 
 ## Rules for a reference app
@@ -48,14 +48,14 @@ app gets the page as its `page` extra, ours taps `cat-<page>`).
 
 - SwiftUI: [Gallery.xcodeproj](../refapps/swiftui/Gallery.xcodeproj/project.pbxproj) holds one target for
   `iphoneos`, `iphonesimulator` and `macosx`; `xcodebuild -project … -scheme Gallery -sdk iphonesimulator|macosx
-  CODE_SIGNING_ALLOWED=NO build` (the CI job `looks-swiftui` and looks-checks.sh run it).
+  CODE_SIGNING_ALLOWED=NO build` (looks-checks.sh runs it).
 - WinUI: `dotnet build refapps/winui/Gallery.csproj -c Release -p:Platform=x64` (Windows App SDK 1.7, unpackaged, self
   contained); AutomationIds are what UI Automation reports (a11y-uia.ps1).
 - GTK: gtk4-rs 0.11 and libadwaita-rs 0.9 need GTK ≥ 4.20 and libadwaita ≥ 1.9 dev files; the
   [Containerfile](../refapps/gtk/Containerfile) gives Fedora 45's (GTK 4.24.2, libadwaita 1.10.0, GNOME Shell 51).
 
 Build checks so far: Compose assembles (AGP 9.5.3, BOM 2026.12.00); SwiftUI builds for the iOS simulator and macOS; GTK builds and
-runs in its container; WinUI has not been built (no .NET here): the end phase's CI run is its first.
+runs in its container; WinUI has not been built (no .NET here).
 
 ## Measuring GNOME
 

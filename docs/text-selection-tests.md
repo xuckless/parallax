@@ -16,7 +16,7 @@ with touches on Android's row (tap, long press, a horizontal finger drag moving 
 ## Live checks
 
 [weston-selection-checks.sh](../scripts/weston-selection-checks.sh) runs hello under Weston's headless backend
-([traces-desktop.md](traces-desktop.md#linux-weston-headless), CI's `linux-touch` job), types `abc def ghi` into the
+([traces-desktop.md](traces-desktop.md#linux-weston-headless)), types `abc def ghi` into the
 first field, finds its glyphs on screen (`locate-colour.py ffffff ink`), then sends real mouse and `wl_touch` input
 through Weston's test plugin: click, click left of the text, double and triple click, a drag backwards, a double-click
 drag (word by word), a shift-click, a touch long press, and a long press then an end-handle drag. Each row checks

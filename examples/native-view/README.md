@@ -28,7 +28,7 @@ cargo parallax run android      # or ios, web
 cargo parallax run windows -- --view webview2   # Windows: everything after -- goes to the app
 ```
 
-`--view webview2` needs the WebView2 Runtime (part of Windows 10 and 11). How it works and how CI checks it:
+`--view webview2` needs the WebView2 Runtime (part of Windows 10 and 11). How it works and how it is checked:
 [docs/native-view-webview2.md](../../docs/native-view-webview2.md).
 
 ## Credits

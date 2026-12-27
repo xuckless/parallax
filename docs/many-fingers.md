@@ -60,7 +60,7 @@ of them.
   kind of target again, so nothing stays pressed. `every_list_keeps_its_own_fling` compares glides with a glide alone.
 - `gestures/multitouch_drag_tests.rs`: Flutter's strategy cases, step by step.
 
-The widgets and the platforms, in the harnesses CI already runs:
+The widgets and the platforms, in the harnesses the checks already use:
 
 - `parallax-widgets`, `many_fingers_tests.rs`: two of each widget that keeps touch state (slider, switch, split,
   time dial, scrollbar, carousel, swipe row, reorder list, colour area, segmented control, toast, zoom view) in one

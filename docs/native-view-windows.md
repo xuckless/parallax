@@ -51,8 +51,8 @@ Each copy logs at debug (`gpui_renderer_d3d11::directx_renderer::native_view_sur
 
 ## Checks
 
-[windows-native-view-checks.sh](../scripts/windows-native-view-checks.sh) runs in CI's `windows-touch` job
-([ci.md](ci.md)) at 100 and 125 %: it launches the example through [touch-inject](windows-touch-harness.md), reads the
+[windows-native-view-checks.sh](../scripts/windows-native-view-checks.sh) runs by hand
+at 100 and 125 %: it launches the example through [touch-inject](windows-touch-harness.md), reads the
 composed screen back (`BitBlt` with `CAPTUREBLT`, which includes DComp; [pixels.py](../scripts/pixels.py)) and
 injects mouse moves, wheel and clicks. Per scale: alpha mode logged; 0 GPUI frames and 0 copies per second over 3 s
 while the view presents (the example's once-a-second `gpui frames/s N, view frames/s M`); the hole shows the view and the cover
@@ -61,7 +61,7 @@ colour in any of 100 screenshots (`touch-inject shots`) taken while the view sli
 over at least 80 % of its uncovered area and the cover's colour present, so a blank view fails; none after a resize; one copy per
 GPUI frame while it slides; a move, wheel and click over the view reach its element at 200 150 in the view; a click
 on the cover stays the cover's. Then the same for the WebView2 page ([native-view-webview2.md](native-view-webview2.md)).
-Logs and the screenshots with a gap: the `windows-touch` artifact, `target/native-view-windows/`.
+Logs and the screenshots with a gap: `target/native-view-windows/`.
 
 Measured on the runner (WARP), CI runs 46110112660 and 46111332527, both scales: 0 gap shots of 100 while sliding;
 597–629 GPUI frames during the slide with exactly as many surface copies (one per GPUI frame; the swap chain is not

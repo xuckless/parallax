@@ -2,7 +2,7 @@
 # Runs one command (a `cargo parallax run …`) in a directory with its output in a log, and waits for the log lines
 # that prove it ran. Passes when every <pattern> (a fixed string, not a regex) shows in the log; fails when the time
 # runs out first or the command exits with a failure. Then it stops the command and every process under it, or with
-# --detach leaves it running once the lines show (a server a later step uses). Gate 5's desktop, iOS and web jobs use
+# --detach leaves it running once the lines show (a server a later step uses). CI's desktop, iOS and web jobs use
 # it, and linux-run-check.sh inside its private GNOME Shell; it runs the same locally (docs/ci-gate5.md).
 #
 # Usage: scripts/run-check.sh [--log <file>] [--timeout <seconds>] [--detach] <dir> <pattern>… -- <command…>

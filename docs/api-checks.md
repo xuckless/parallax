@@ -2,7 +2,7 @@
 
 Tier A, Parallax's own API, stays source-compatible within a 0.N line; a break opens the next line (the API
 stability policy, `docs/api-stability.md`). Two tools check it, both reading rustdoc
-JSON from one pinned nightly, and CI's `api` job runs them in the essentials tier ([ci-tiers.md](ci-tiers.md)).
+JSON from one pinned nightly. Not in CI: run both before a release ([releasing.md](releasing.md)).
 
 The pins and the crate list live in [api/tools.env](../api/tools.env): `API_CRATES` (every Tier A crate the facade
 re-exports: the facade, widgets, icons, motion, platform, ext and android; the system and looks plugins), `API_NIGHTLY`, `CARGO_PUBLIC_API`,
@@ -15,7 +15,7 @@ also writes rustdoc JSON, but its format moves with every toolchain bump).
 
 [api-snapshot.sh](../scripts/api-snapshot.sh) writes `cargo public-api -ss` for each crate (blanket and auto-trait
 impls left out) to `api/<crate>.txt`, checked in. A change that moves a Tier A API rewrites its snapshot in the same
-commit, so every review shows the API diff. `--check` (CI) fails with the diff when a snapshot is stale.
+commit, so every review shows the API diff. `--check` fails with the diff when a snapshot is stale.
 
 - On the host (Linux), except a row written `crate@target`: `parallax-android@aarch64-linux-android` is documented
   for Android, since all its API is `cfg(target_os = "android")` (the nightly needs that target: `rustup target add
@@ -51,16 +51,15 @@ scripts/api-snapshot.sh          # rewrite api/*.txt; --check to compare
 scripts/semver-check.sh          # Tier A crates; --fork for the sync verdict
 ```
 
-Both work in `target/api/` (one rustdoc build each, seconds when warm). CI installs cargo-semver-checks from its
-release binary and builds cargo-public-api (cached).
+Both work in `target/api/` (one rustdoc build each, seconds when warm). The tool versions are in `api/tools.env`:
+cargo-semver-checks from its release binary, cargo-public-api built by `cargo install`.
 
 ## Facade-only dependencies
 
 Apps and plugins depend on `parallax` only. [check-facade-deps.sh](../scripts/check-facade-deps.sh) reads `cargo
 metadata` and fails when a workspace member (outside this repository's `crates/`) depends on `parallax-gpui*` or a
 crate behind the facade (`--manifest-path` for a plugin outside the workspace: every member, its example app too;
-[facade.md](facade.md#the-check)). CI runs it, after its `--test` rows, in the `api` job (essentials) and in each
-`plugin` row.
+[facade.md](facade.md#the-check)). Run it by hand, after its `--test` rows.
 
 ---
 *Last updated: 2026-12-08 · Audited for Parallax 0.11.x*

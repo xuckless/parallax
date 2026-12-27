@@ -33,7 +33,7 @@ stays). Gestures are in logical px and ms, the same everywhere.
 | ios | hello's desktop bin built for `aarch64-apple-ios-sim` on the owner's Mac, packed with upstream's example `Info.plist` | Meta's [idb](https://github.com/facebook/idb) `ui tap / multi-tap / swipe / pinch` | idb's 150 ms swipe takes ~200 ms |
 | android | `cargo parallax run android` on an emulator ([hello-android.sh](../scripts/hello-android.sh), shared with the smoke test) | type-B multi-touch `input_event`s written to the emulator's touchscreen (`/dev/input`, `adb root`), a frame per 16 ms | emulator only; not `adb shell input`, whose swipe sends ~7 moves a millisecond, many with the same time stamp |
 | wayland, x11 | hello's desktop bin in Weston's headless backend; x11 through its Xwayland | Weston's test plugin (`weston_test.send_touch`), frames as android's ([traces-desktop.md](traces-desktop.md)) | x11 at scale 1 only |
-| windows | hello's desktop bin, kept topmost (CI's `windows-touch` job) | [touch-inject](../crates/touch-inject/src/main.rs): a synthetic pointer device (`InjectSyntheticPointerInput`), the same frames as android's, a held contact re-sent every 16 ms | Git Bash; [windows-touch-harness.md](windows-touch-harness.md) |
+| windows | hello's desktop bin, kept topmost (by hand) | [touch-inject](../crates/touch-inject/src/main.rs): a synthetic pointer device (`InjectSyntheticPointerInput`), the same frames as android's, a held contact re-sent every 16 ms | Git Bash; [windows-touch-harness.md](windows-touch-harness.md) |
 
 **iOS on the Mac** (`ssh pixl-mac`, everything under `/Users/Shared/parallax/`): the checkout is rsynced to
 `traces/parallax`, built with `traces/cargo` and `traces/target` and the workspace's toolchain from the gap audit's rustup (`gap-audit/rustup`, read-only),
@@ -43,7 +43,7 @@ the script starts the companion on port 10882 when nothing listens there. Nothin
 
 ## Replay
 
-`cargo test -p parallax-platform --test trace_replay` (part of `cargo test --workspace`, so CI runs it) replays
+`cargo test -p parallax-platform --test trace_replay` (part of `cargo test --workspace`, run by hand) replays
 every recorded trace through GPUI's test platform with `gpui::play_trace` (patch 0013's shared player, also used by
 the fork's own gesture, pinch and overscroll tables) under each behaviour row ([behaviour.md](behaviour.md)) plus the
 web's, with a frame every 16 ms so flings run their momentum, until 5 s after the last touch (`SETTLE_MS`). Per trace it sums taps (click counts), long press,

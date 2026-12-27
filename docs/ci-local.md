@@ -1,7 +1,6 @@
-# CI checks, locally
+# Checks, locally
 
-The checks [ci.yml](../.github/workflows/ci.yml) runs ([ci.md](ci.md)), from a checkout:
-
+What CI runs ([ci.md](ci.md)) is small. The rest of these checks run only by hand, from a checkout:
 ```sh
 scripts/apply-patches.sh
 cargo fmt --all --check
@@ -21,7 +20,11 @@ scripts/semver-check.sh             # no break within the line (api-checks.md)
 scripts/ci-docs-check.py            # links, the docs index, lean docs
 ```
 
-Which of these a change needs is CI's tier table ([ci-tiers.md](ci-tiers.md)).
+Also by hand, per area: each plugin's `cargo test -p <plugin>` and `ci.sh`; [widgets-checks.sh](widgets-checks.md),
+[motion-idle-check.sh](motion-idle-check.md), [looks-checks.sh](looks-checks.md), [a11y-checks.sh](a11y-checks.md),
+[3d-checks.sh](plugin-3d-checks.md), [wayland-native-view-checks.sh](native-view-wayland-checks.md),
+[windows-native-view-checks.sh](native-view-windows.md), [ios-a11y-checks.sh](ios-a11y-checks.md), and
+[islands-check.sh](web-islands.md) after [docs-site.sh](docs-site.md).
 
 Android needs the NDK's clang as C compiler and linker (CI reads `$ANDROID_NDK_LATEST_HOME`; locally use your
 `~/Android/Sdk/ndk/<version>`):

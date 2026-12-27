@@ -9,7 +9,7 @@ Up: [AGENTS.md](../../AGENTS.md) · See also: [writing a patch](../patches.md), 
    Near-verbatim ports of proven code (Flutter, winit, other mature crates) are exempt from the size limit: one patch per port, whatever its size (owner decisions, 2026-11-26 and 2026-11-27).
    **Survive upstream syncs** (owner decision, 2026-11-27, from the upstream rehearsal): put new code in new files and keep
    the hooks into upstream files small; keep our own ids out of ranges upstream uses (Windows messages in `WM_APP + n`,
-   never `WM_USER + n`; likewise for other id spaces). A weekly CI job applies every patch to GPUI's `main` and reports drift
+   never `WM_USER + n`; likewise for other id spaces). At a sync, check each patch for drift on GPUI's `main`
    ([upstream.md](../upstream.md)).
 5. **Each patch has a header:** what it changes, why, and the upstream PR link once filed.
 6. **Upstream what you can.** Every patch is written so it could be filed upstream (filing is paused, see rule 14). When upstream merges it, delete it at the next sync.

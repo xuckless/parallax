@@ -3,8 +3,8 @@
 # (docs/inlay.md), by adding them all to an example and building that through cargo-parallax. On android and ios the
 # example is examples/native-islands, so the islands library and the host app that shows it compile too
 # (docs/native-islands.md); on macos it is the inlay example. Then examples/inlay-wheel, an app with an inlay of its own
-# (guide/make-an-inlay.md). Nothing runs, so no device. CI: the inlays' `plugin` row
-# (plugins/inlay/ci.sh) and plugins-apple-build (docs/ci.md). Locally it puts back the files it changes.
+# (guide/make-an-inlay.md). Nothing runs, so no device. CI's macos and ios jobs run it
+# (docs/ci.md); android is run by hand (plugins/inlay/ci.sh). Locally it puts back the files it changes.
 #
 # Usage: scripts/inlay-native-code-build.sh <android|ios|macos>
 # Needs: cargo-parallax on PATH; for android ANDROID_HOME, the NDK and a JDK 17+, for ios and macos a Mac with Xcode.
@@ -34,7 +34,7 @@ printf '\n[target."cfg(all())".dependencies]\n%s' "$plugins" >> "$example/Cargo.
 
 case $target in
   android)
-    # One ABI, the one the `plugin` row builds: the Kotlin is the same for all.
+    # One ABI: the Kotlin is the same for all.
     for toml in "$example/parallax.toml" "$wheel/parallax.toml"; do
       printf '\n[android]\nabis = ["arm64-v8a"]\n' >> "$toml"
     done

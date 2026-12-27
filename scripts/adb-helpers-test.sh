@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Rows for adb-helpers.sh's run_online (a device dropping off adb mid-step) against a fake adb that records its calls:
-# which commands run again, and that the shared adb server is never restarted. No device needed; CI's android-smoke
-# job runs it before its emulator (docs/android-smoke.md).
+# which commands run again, and that the shared adb server is never restarted. No device needed (docs/android-smoke.md).
 # Usage: scripts/adb-helpers-test.sh
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)

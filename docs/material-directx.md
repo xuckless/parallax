@@ -64,10 +64,10 @@ jitters the blur instead. The in-app default (light: #FCFCFC, opacity 0, luminos
 - Any host: `backdrop_plan.rs`'s rows through [patch-test.sh](../scripts/patch-test.sh)'s `d3d11-pure` crate.
 - Windows: `directx_backdrop/tests.rs`, drawn by the real renderer into an offscreen composition swap chain on the
   first adapter: every golden row, the acrylic row, pyramid reuse, an off-screen batch taking no pyramid slot, and `gpu_time_per_frame_and_per_element` (GPU
-  time from timestamp queries at 0, 1 and 10 panels, every frame recaptured or reused). CI's windows row runs them
-  ([ci.md](ci.md)) after copying `goldens/` to `build/goldens`, then
+  time from timestamp queries at 0, 1 and 10 panels, every frame recaptured or reused). Run them by hand on Windows,
+  after copying `goldens/` to `build/goldens`, then
   [windows-backdrop-check.sh](../scripts/windows-backdrop-check.sh): glass panels in a window
-  ([backdrop-demo.rs](../scripts/backdrop-demo.rs)), screenshot through touch-inject (artifact `backdrop-windows`).
+  ([backdrop-demo.rs](../scripts/backdrop-demo.rs)), screenshot through touch-inject (`target/backdrop-windows/`).
 
 ```sh
 cp -r goldens build/goldens

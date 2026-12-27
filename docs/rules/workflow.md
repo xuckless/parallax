@@ -7,7 +7,7 @@ Up: [AGENTS.md](../../AGENTS.md) · See also: [CI](../ci.md), [releasing](../rel
 - **Before finishing a change:** `cargo fmt --all`, `cargo clippy --workspace --all-targets`, `scripts/ci-docs-check.py`. Say
   what you did not run. Tests: [code style](code-style.md#tests).
 - **Commits:** one concern each, imperative subject. Work on a branch. Push, merge, publish and tag only when the owner says so.
-- **New targets** get a CI row ([ci.md](../ci.md)) in the same change.
+- **New targets** get a CI job ([ci.md](../ci.md)) in the same change.
 - **Agents.** Small work is done in the main session. Anything handed off goes to the cheapest model and effort that can do
   it, with a narrow brief, in its own git worktree. At most two agents compile at once.
 - **Releases** ([releasing.md](../releasing.md) has the steps) happen when the owner asks: a patch on the current line if it

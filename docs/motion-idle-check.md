@@ -21,18 +21,15 @@ gpui_platform_web draws only in a rAF callback and asks for one only when it has
 browser nothing while idle. Wayland's commits catch a frame presented without a draw, which the in-app counter
 misses ([examples-motion.md](examples-motion.md#the-idle-meter)).
 
-## CI
+## Where it runs
 
-The essentials tier's jobs ([ci-tiers.md](ci-tiers.md)) run it first, against a cached fork build:
-`essentials-linux` (`wayland`, then `x11`, in a private headless GNOME Shell), `essentials-macos`, `essentials-windows`,
-`essentials-ios` (the job's simulator), `essentials-android` (on android-smoke's cached emulator) and `essentials-web-chromium`
-(the demo served on port 8772, then `web http://127.0.0.1:8772/ google-chrome`).
-Logs: `target/motion-idle-check/` (Linux: `target/linux-run-check/motion*/`), in each job's artifact.
+Not in CI: run it by hand (below), before a release that touches motion or drawing.
+Logs: `target/motion-idle-check/` (Linux: `target/linux-run-check/motion*/`).
 
 ## Locally
 
-Linux: `scripts/motion-idle-check.sh wayland` (or `x11`), with cargo-parallax on PATH. Web: serve it first, as
-essentials-web-chromium does: `scripts/run-check.sh --detach examples/motion "at http://127.0.0.1:8772/ " -- cargo parallax run web
+Linux: `scripts/motion-idle-check.sh wayland` (or `x11`), with cargo-parallax on PATH. Web: serve it first:
+`scripts/run-check.sh --detach examples/motion "at http://127.0.0.1:8772/ " -- cargo parallax run web
 --port 8772`, then `scripts/motion-idle-check.sh web http://127.0.0.1:8772/ chromium-browser`, then stop the server.
 Android: one emulator or device, `scripts/motion-idle-check.sh android [<serial>]`.
 

@@ -40,7 +40,7 @@ else its rows fail with "add a ROLES row"; a value no run has shown yet is liste
 
 ## Per target
 
-Commands, flags, what each target compares and skips, CI rows: [widgets-checks-targets.md](widgets-checks-targets.md).
+Commands, flags, what each target compares and skips: [widgets-checks-targets.md](widgets-checks-targets.md).
 
 ## Not automated
 

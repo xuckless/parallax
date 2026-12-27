@@ -13,7 +13,7 @@ workspace = true
 
 [dependencies]
 # The facade only: one version pins a tested set of GPUI and the Parallax crates (Parallax's docs/plugins.md).
-# Never depend on parallax-gpui*, gpui* or parallax-* directly; CI checks it.
+# Never depend on parallax-gpui*, gpui* or parallax-* directly (scripts/check-facade-deps.sh).
 parallax = { path = "../../crates/parallax" }
 
 # Native code cargo-parallax compiles into every app that depends on this crate. Paths are relative to this file.

@@ -47,20 +47,20 @@ one from the same machine. A simulator or emulator is not a phone.
 | Memory at rest / after the scroll | not measured yet | not measured yet | not measured yet | not measured yet | not measured yet |
 | App size / gzipped | not measured yet | not measured yet | not measured yet | not measured yet | not measured yet |
 
-## The CI warning
+## The baseline warning
 
-`essentials linux` ([ci.md](ci.md)) runs `speed-numbers.sh linux --machine ci` and compares the means of the two runs
+`speed-numbers.sh linux --machine ci`, run by hand, compares the means of the two runs
 with the `linux@ci` row of [speed-baseline.json](../scripts/speed-baseline.json). A measure over its baseline by more
-than its margin is a warning on the run; the step never fails the build. The margins are chosen, not yet tried against
-the runners' own spread:
+than its margin is a warning; the script never fails on it. The margins are chosen, not yet tried against
+a machine's own spread:
 
 | Measure | Margin | Why |
 |---|---|---|
-| Times | 25 % | A shared runner's CPU and its software renderer vary from run to run |
+| Times | 25 % | A software renderer's frame times vary from run to run |
 | Memory | 10 % | The allocator and the driver move it a little without a code change |
 | Size | 5 % | The same sources build nearly the same bytes; a dependency update moves it |
 
-Without a row nothing is compared. To record one, take the means from the job's `essentials-linux` artifact into the
+Without a row nothing is compared. To record one, take the means from `target/speed-numbers/` into the
 file, or run with `--save-baseline` on the machine it stands for. Record it again after a change that is meant to cost
 something. A new measure or target is a row in [speed-numbers.py](../scripts/speed-numbers.py).
 

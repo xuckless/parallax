@@ -36,7 +36,7 @@ the desktop the view's own content gets there one of two ways, per OS (owner dec
 ## Checked by
 
 [a11y-checks.sh](../scripts/a11y-checks.sh) ([a11y-checks.md](a11y-checks.md)): `native-view-graft` (Wayland, AT-SPI:
-`--graft`'s page in place, then its button's click relabelling it "Signed in", in CI's `linux-touch`), `native-view-stitched` (macOS: the `NSView` under
+`--graft`'s page in place, then its button's click relabelling it "Signed in"), `native-view-stitched` (macOS: the `NSView` under
 its placeholder, recorded by the owner, [desktop-a11y.md](desktop-a11y.md#macos-owner-check)). Windows has no row
 until WebView2 fits.
 

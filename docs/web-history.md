@@ -50,7 +50,7 @@ the directory it was loaded from, since `./pkg/` must not follow the address.
   leaves for `about:blank`), *reload* (push, back, reload: the root route on the flutter entry, and one back leaves)
   and *exit then push* (the demo as the tab's first entry: push, back, back with nowhere to go, push: the flutter
   entry is back and the next back pops). It taps the Pages tab and Push button found by accessible name in the
-  semantics tree ([web-a11y.md](web-a11y.md)). CI's `gate5 web` runs it on the motion demo.
+  semantics tree ([web-a11y.md](web-a11y.md)). Run it by hand on the motion demo.
 - Owner check, a real browser: the back button and the mouse's back button, after clicking in the page. Chrome skips
   history entries a page added without a user gesture when the user presses back; the flutter entry is pushed on the
   first push, which follows a click.

@@ -32,7 +32,7 @@ Everything else is crate-private (`TABLE`, `Row`, `Status` and `lookup` of the p
 
 ## Rules
 
-- Every public item is documented: each crate has `#![warn(missing_docs)]`, and CI's clippy turns it into an error.
+- Every public item is documented: each crate has `#![warn(missing_docs)]`, and `cargo clippy -- -D warnings` turns it into an error.
 - **Structs that grow** are `#[non_exhaustive]`: `Behaviour`, `SelectionRules`, `Haptics`, and GPUI's
   `GestureTuning` ([patch 0125](../patches/0125-gesture-tuning-non-exhaustive.patch)). Read them, or change fields on
   a copy (`let mut tuning = cx.gesture_tuning(); tuning.touch_slop = px(12.);`); struct literals do not compile

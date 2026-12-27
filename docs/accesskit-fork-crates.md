@@ -26,12 +26,12 @@ The patches (headers say why; ported AccessKit fixes are named "Port AccessKit #
 | 0001 | dependencies and code gated on the crate's OS, so the fork workspace packages on Linux |
 | 0002 | Windows: a native view's UIA provider (a WebView2 page) is its placeholder's child |
 | 0003-0006 | Windows: UIA `HeadingLevel`; `SizeOfSet` only for sets and items; a clickable spin button has Invoke; a missing range bound is ARIA's default or unbounded, not 0 |
-| 0007 | Windows: those four as rows of a test on AccessKit's own harness (CI's windows-touch runs it) |
+| 0007 | Windows: those four as rows of a test on AccessKit's own harness (run by hand) |
 | 0008 | macOS: a native view's `NSView` is its placeholder's child, in reading order |
 | 0009 | dropped at 0.27.3: AccessKit #782 (live updates for non-label nodes on macOS) ships in it |
 | 0010 | Linux: accesskit_unix depends on `parallax-accesskit-atspi-common` (a manifest change only) |
 | 0011-0014 | Linux (atspi_common): a node's level is the `level` attribute (+1, an h1 is 1); only sets and items have `setsize`; a slider, scroll bar or progress bar without bounds is 0..100 (Windows 0006's table). 0013 (Port AccessKit #788: a disabled node is not enabled) dropped at 0.21.2, which ships it |
-| 0015 | Linux: those four as rows of a test on AccessKit's adapter harness (CI's linux row runs it) |
+| 0015 | Linux: those four as rows of a test on AccessKit's adapter harness (run by hand) |
 | 0016 | AccessKit #821's test: adapters activated out of id order are found and removed (the fix ships in 0.21.2 / 0.24.2; only the test is ours) |
 | 0017 | Linux: `invalid`, `has_popup`, `auto_complete`, `busy` as AT-SPI states (`InvalidEntry`, `HasPopup`, `SupportsAutocompletion`, `Busy`) and "haspopup" / "autocomplete" attributes (GPUI patch 0108's setters); rows in 0015's test |
 | 0018 | Windows: `invalid` as UIA `IsDataValidForForm` false and ARIA "invalid", `auto_complete` as ARIA "autocomplete"; rows in 0007's test |

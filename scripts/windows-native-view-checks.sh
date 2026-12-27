@@ -7,7 +7,7 @@
 #
 # Usage: scripts/windows-native-view-checks.sh [percent…]     (default: 100 125, the display scales checked)
 # Needs: Git Bash on Windows 10 1809+ with a desktop session, python3 (as CI's windows runners have), and for the
-# WebView2 variant the WebView2 runtime (CI installs it when the image lacks it, docs/ci.md).
+# WebView2 variant the WebView2 runtime.
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

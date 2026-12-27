@@ -52,7 +52,7 @@ lamp, layers, drawn shapes.
 
 - Golden rows ([material-goldens.md](material-goldens.md)): `glow`, `glow-blur-tier`, `mask`, `morph-0`,
   `morph-half`, `morph-1`, `group-merge`, drawn by wgpu. Metal (pixl-mac, M2 Pro) matches every row: mean ΔE
-  0.18–0.23, worst pixel 1.45. Direct3D 11 draws the same rows in CI's windows row.
+  0.18–0.23, worst pixel 1.45. Direct3D 11 draws the same rows.
 - GPU time of a group of 4 against 4 separate panes: [material-wgpu.md](material-wgpu.md#numbers).
 
 ---

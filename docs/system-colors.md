@@ -59,7 +59,7 @@ constructor and every configuration change; the window's appearance changes only
 - macOS: `cargo test -p parallax-platform system_colors` on a Mac resolves names under AppKit's Aqua and DarkAqua
   appearances (no window server). iOS: run the demo on a simulator and switch `xcrun simctl ui <udid> appearance` and
   `increase_contrast`.
-- Windows: `scripts/system-colors-windows-check.sh` (CI `essentials windows`) changes the accent live (the Explorer\Accent
+- Windows: `scripts/system-colors-windows-check.sh` (by hand) changes the accent live (the Explorer\Accent
   registry values, then `WM_SETTINGCHANGE` "ImmersiveColorSet") under the running widgets demo and checks its snapshot
   log and its Accent chip pixels (the old accent may not fill a 20 px row or column: ClearType text fringes match it).
 - Android: the contrast level is no configuration change; `SystemColors.watchContrast` (`UiModeManager`'s contrast

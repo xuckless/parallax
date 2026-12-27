@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `cargo parallax run linux` for one example inside a private headless GNOME Shell (mutter as a Wayland compositor,
-# its own D-Bus session), waiting for the log lines that prove the app ran; nothing shows on a desktop. Gate 5's
+# its own D-Bus session), waiting for the log lines that prove the app ran; nothing shows on a desktop. CI's
 # linux job runs it (docs/ci.md); it runs the same locally. With --x11 the app runs on the Shell's Xwayland instead.
 #
 # Usage: scripts/linux-run-check.sh [--x11] <example> <pattern>… [-- <app args>…]

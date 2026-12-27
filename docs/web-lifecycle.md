@@ -40,7 +40,7 @@ used: Flutter doesn't, it is Chromium-only, and it reports a size only when the 
 ## Tests and checks
 
 Both modules are pure and run on the host as the `web-pure` crate of [patch-test.sh](../scripts/patch-test.sh)
-([patch-tests.md](patch-tests.md)), so CI's `patch-tests` job runs them: `transitions` (17 rows: Flutter's four
+([patch-tests.md](patch-tests.md)), which runs them: `transitions` (17 rows: Flutter's four
 listeners, then freeze, resume, bfcache, unload and rejected events), `current_state`, `every_legal_step_has_phases`,
 and `insets` (8 rows, 3 of them Flutter's tests). Flutter's one lifecycle test (views registered and disposed) has
 no counterpart. A page may hold many windows (islands); each window's own visible and active state combines the

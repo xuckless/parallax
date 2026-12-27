@@ -7,7 +7,7 @@ the library [parallax-inlay-code-generator](../crates/inlay-code-generator/src/l
 ```sh
 cd plugins/inlay-controls
 cargo parallax inlays           # writes the files that differ, and names them
-cargo parallax inlays --check   # writes nothing; fails naming the stale files (CI)
+cargo parallax inlays --check   # writes nothing; fails naming the stale files
 ```
 
 It runs in the crate's directory, a plugin's or an app's own ([examples/inlay-wheel](../examples/inlay-wheel/)), and

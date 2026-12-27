@@ -11,8 +11,8 @@ Last full audit: Zed `ec7624f` (2026-11-28), with [a11y-checks.md](a11y-checks.m
 
 | OS | Works upstream | Patched | Checked by |
 |---|---|---|---|
-| Linux (Wayland, X11) | roles, names, states, `click`, focus (`grab_focus`) and window focus, values | 0079 frame extents and screen coordinates; 0080 set position and size; 0081 password masking; 0091 level; 0092 SetValue steps; AccessKit patches 0011-0014 (level, set size, disabled, range bounds) | `a11y-checks.sh wayland` / `x11` in CI's `linux-touch`, `parallax-accesskit-atspi-common`' tests in CI's `linux` |
-| Windows | roles, names, Invoke / Toggle / RangeValue, focus, window focus (`WM_ACTIVATE`) | 0080; 0081; 0091 level; 0092; AccessKit patches 0003-0006 (heading level, set size, spin button Invoke, range bounds) | `a11y-checks.sh windows` and `parallax-accesskit-windows`' tests in CI's `windows-touch` |
+| Linux (Wayland, X11) | roles, names, states, `click`, focus (`grab_focus`) and window focus, values | 0079 frame extents and screen coordinates; 0080 set position and size; 0081 password masking; 0091 level; 0092 SetValue steps; AccessKit patches 0011-0014 (level, set size, disabled, range bounds) | `a11y-checks.sh wayland` / `x11`, `parallax-accesskit-atspi-common`' tests (by hand) |
+| Windows | roles, names, Invoke / Toggle / RangeValue, focus, window focus (`WM_ACTIVATE`) | 0080; 0081; 0091 level; 0092; AccessKit patches 0003-0006 (heading level, set size, spin button Invoke, range bounds) | `a11y-checks.sh windows` and `parallax-accesskit-windows`' tests (by hand) |
 | macOS | roles, names, AXPress / AXIncrement / AXDecrement, focus with native views (`update_view_focus_state`) | 0081; AccessKit patch 0009 (#782: live labels announce); 0080 has no effect (no set position on macOS) | owner: [CHECK.md](#macos-owner-check) |
 
 What the patches fix:

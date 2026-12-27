@@ -39,7 +39,7 @@ compositions; neither is inserted as text nor ends the software keyboard's keydo
 
 Table rows named after Flutter's tests ([text_editing_test.dart](https://github.com/flutter/flutter/blob/3.50.1/engine/src/flutter/lib/web_ui/test/engine/text_editing_test.dart)),
 run on the host by [patch-test.sh](../scripts/patch-test.sh) as the `web-pure` crate ([patch-tests.md](patch-tests.md)),
-so CI's `patch-tests` job runs them:
+which runs them:
 
 - `element_kinds`: Flutter's "Knows how to create password fields" and "password autofill hint", plus 3 GPUI rows.
 - `configuration_attributes`: 14 rows (autocorrect on/off, autofill off and hinted, password hint, four
@@ -77,7 +77,7 @@ Linux build needs Ubuntu's libraries and fails to open an EGL display on Fedora,
 animation frames over ssh (pixl-mac has no GUI session for the agent; `safaridriver` is not enabled). The owner
 runs `… desktop webkit` in a GUI session on the Mac. Owed on a phone: the swap focuses the new element after the tap's
 events, and iOS Safari may not raise its keyboard for a focus outside a user gesture. Firefox rewrites
-`autocapitalize="off"` as its synonym `none`, so the check reads the IDL value. Firefox with touch, Backspace (Flutter's `FirefoxTextEditingStrategy.placeElement`): CI `essentials web` (run 47214321320, job 144640050152) passes `text-field/touch/tap, type, Backspace` and `color picker/touch/tap the hex field, Backspace` on Chromium and Firefox with touch, so Flutter's Firefox fix is not needed.
+`autocapitalize="off"` as its synonym `none`, so the check reads the IDL value. Firefox with touch, Backspace (Flutter's `FirefoxTextEditingStrategy.placeElement`): a CI run (47214321320, job 144640050152) passed `text-field/touch/tap, type, Backspace` and `color picker/touch/tap the hex field, Backspace` on Chromium and Firefox with touch, so Flutter's Firefox fix is not needed.
 
 ---
 *Last updated: 2026-12-09 · Audited for Parallax 0.11.x*

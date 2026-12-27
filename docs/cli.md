@@ -36,7 +36,7 @@ them as the usage text; change both together.
 - Which file holds what, and how to add a target: [cli-source.md](cli-source.md).
 - `parallax.toml`, every shared key and each target's table: [cli-toml.md](cli-toml.md).
 
-CI runs every command from a clean checkout: [ci.md](ci.md).
+What CI runs of the CLI: [ci.md](ci.md).
 
 ---
 *Last updated: 2026-12-26 · Audited for Parallax 0.11.x*

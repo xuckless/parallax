@@ -15,8 +15,12 @@ Checks and verdicts: [api-checks.md](api-checks.md).
 
 ## Steps
 
-1. **CI green** on the release commit, every tier (main, `release/*` and manual runs run everything,
-   [ci-tiers.md](ci-tiers.md)). A failure on runner or emulator trouble is recorded in
+1. **Checks green** on the release commit. CI does not start by itself: run it
+   (`gh workflow run ci.yml --ref <branch>`) and wait for all seven jobs ([ci.md](ci.md)). Then by hand:
+   `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `scripts/java-test.sh`,
+   `scripts/patch-test.sh`, `scripts/api-snapshot.sh --check`, `scripts/semver-check.sh`,
+   `scripts/check-facade-deps.sh`, `scripts/check-service-arrows.sh`, `scripts/ci-docs-check.py`, and for what the
+   release touched, its script in [ci-local.md](ci-local.md). A failure on runner or emulator trouble is recorded in
    [known-flaky.md](known-flaky.md), with its run, not waved through silently.
 2. **Version**: `[workspace.package] version` and the inner crates' `version = "…"` in the root
    [Cargo.toml](../Cargo.toml), and each plugin's `parallax = { …, version = "…" }` (plugins/*/Cargo.toml) to the
@@ -30,8 +34,8 @@ Checks and verdicts: [api-checks.md](api-checks.md).
    `scripts/docs-stamp.sh <version>` (it sets the audited version and stamps any doc without a footer).
 4. **Fork crates first**, when the fork version changed: `scripts/publish-fork.sh --dry-run`, then
    `scripts/publish-fork.sh` ([gpui-fork-crates.md](gpui-fork-crates.md)); `--published` exits 0 once all are up.
-   The dry run packages on Linux and compiles no Windows or Apple code, so publish only after CI's windows, macos
-   and ios rows passed on the new pin (on a branch, the package step only warns that the fork is unpublished): 0.7.1's
+   The dry run packages on Linux and compiles no Windows or Apple code, so publish only after CI's `windows`, `macos`
+   and `ios` jobs passed on the new pin (on a branch, `package` only warns that the fork is unpublished): 0.7.1's
    first fork revision went out without that and never compiled on Windows ([gpui-fork-versions.md](gpui-fork-versions.md)).
    A published version never changes: a broken one is fixed by `fork-version.sh bump` and a new publish.
 5. **Parallax crates**, in dependency order: `parallax-web`, `parallax-ios`, `parallax-android`, `parallax-motion`, `parallax-router`,

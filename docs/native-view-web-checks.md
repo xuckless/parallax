@@ -54,7 +54,7 @@ while only the elements change:
 Firefox skips "GPUI field focused from inside a view": Playwright's Firefox (builds 1471 and 1495) drops the focus
 events when a click moves focus into an iframe, headless or headed without a window manager (no window `blur`, not
 even an `<input>`'s `focusout`: its window is never active), and that `blur` is how GPUI learns of it; Chromium runs
-it. CI's `xvfb-run` only gives headless Firefox GL; the browser still runs headless ([ci-gate5.md](ci-gate5.md)). The frames check counts the example's
+it. `xvfb-run` only gives headless Firefox GL; the browser still runs headless. The frames check counts the example's
 per-second log from the second after its mark, so a second that began while the page loaded is not counted.
 
 A WebGL2 canvas is premultiplied with or without views, so the views' cost per frame is the DOM slots and their

@@ -53,9 +53,9 @@ so the example does not hand it to `parallax::windows::set_native_view_automatio
 
 ## Checks
 
-[windows-native-view-checks.sh](../scripts/windows-native-view-checks.sh) runs `native-view --view webview2` in CI's `windows-touch` job
-at 100 and 125 % after the swap chain variant. The job installs the Evergreen WebView2 runtime only when the image has
-none ([ci.yml](../.github/workflows/ci.yml)). The page (`src/windows/page.html`, loaded with `NavigateToString`) posts its
+[windows-native-view-checks.sh](../scripts/windows-native-view-checks.sh) runs `native-view --view webview2` by hand,
+at 100 and 125 % after the swap chain variant; it needs the Evergreen WebView2 runtime.
+The page (`src/windows/page.html`, loaded with `NavigateToString`) posts its
 events and its animation frame count through `window.chrome.webview.postMessage`; the example logs the events
 (`WebMessageReceived`) and reports the count as its view frames. Per scale: the page loads; a screenshot shows it in the hole, the cover over its corner, no
 seam, no gap colour; a move and click over the view reach the page at 200 150 CSS px; the wheel and a key (after the

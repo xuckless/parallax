@@ -1,4 +1,4 @@
-// The motion demo's Glass screen in Playwright's Firefox, on WebGL2 (docs/material-wgpu.md, docs/ci.md): loads <url>,
+// The motion demo's Glass screen in Playwright's Firefox, on WebGL2 (docs/material-wgpu.md, docs/ci-local.md): loads <url>,
 // opens the Glass tab through the semantics DOM (as scripts/widgets-web.mjs does), and writes a PNG of the page to
 // <png>. scripts/web-glass-check.sh reads it. Firefox refuses WebGL on a software GL (a GPU-less CI runner's llvmpipe)
 // unless forced, as widgets-web.mjs does.

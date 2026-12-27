@@ -55,16 +55,16 @@ graft's nodes are `BAD-BOUNDS` too: the Wayland look's view (640×400 at 110,80)
   keyboard focus), PowerShell reads it.
 - **macOS:** the terminal needs Accessibility access (System Settings → Privacy & Security → Accessibility), so it
   runs on the owner's Mac, not over ssh; `a11y-ax.swift` is compiled once into the target directory.
-- Logs, the tools' stderr and each failed dump land in `target/a11y-checks/<platform>/` (CI uploads them).
+- Logs, the tools' stderr and each failed dump land in `target/a11y-checks/<platform>/`.
 
-CI: `linux-touch` runs `wayland` and `x11`, `windows-touch` runs `windows` ([ci.md](ci.md)).
+Not in CI: run by hand, `wayland` and `x11` on Linux, `windows` on Windows.
 
 ## Limits
 
 - **Windows dumps lack set position, set size and heading level:** `System.Windows.Automation` predates Windows 10
   1809's `PositionInSet`, `SizeOfSet`, `Level` and `HeadingLevel` and has no `AutomationProperty` for them. They are
-  checked through the COM client instead, in parallax-accesskit-windows' own test (AccessKit patch 0007, CI's
-  `windows-touch`; [accesskit-fork-crates.md](accesskit-fork-crates.md)).
+  checked through the COM client instead, in parallax-accesskit-windows' own test (AccessKit patch 0007;
+  [accesskit-fork-crates.md](accesskit-fork-crates.md)).
 - **Only announcements are listened for:** focus and value-change events are not.
 - **Windows hears no announcement yet:** on CI (runs 46224569430, 46227067485) `a11y-uia.ps1 listen` registers its
   `LiveRegionChanged` handler (it logs "listening") but receives nothing for hello's live counter, in STA or `-MTA`;

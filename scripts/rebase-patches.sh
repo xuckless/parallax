@@ -5,7 +5,7 @@
 #   header kept) / conflict (stops: GNU patch's .rej files are left in the tree to fix by hand).
 # After fixing a conflict in build/rebase/ (delete the .rej files): `rebase-patches.sh regen NNNN`, then `resume`.
 # Usage: scripts/rebase-patches.sh            start over from upstream/
-#        scripts/rebase-patches.sh report     start over, but skip conflicts and go on (weekly drift job): lists every
+#        scripts/rebase-patches.sh report     start over, but skip conflicts and go on (a full drift list): lists every
 #                                             conflict and exits 1 if there was one
 #        scripts/rebase-patches.sh resume     continue after the last patch committed in the tree
 #        scripts/rebase-patches.sh regen NNNN regenerate patches/NNNN-*.patch from the tree's uncommitted change

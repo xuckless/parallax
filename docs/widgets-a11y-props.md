@@ -71,7 +71,7 @@ Custom actions (a row's Delete, Archive): [widgets-a11y-actions.md](widgets-a11y
 
 Setters: `form_tests`, `relations::tests`, `modal::tests` ([patch-test.sh](patch-tests.md)). Adapters: AT-SPI
 `properties` (`cargo test -p parallax-accesskit-atspi-common --manifest-path build/parallax-gpui/Cargo.toml`),
-Windows `properties` (CI), Android `form_states_reach_the_node_info`, web `aria_states` and the text field rows
+Windows `properties`, Android `form_states_reach_the_node_info`, web `aria_states` and the text field rows
 ([web-a11y.md](web-a11y.md)); custom actions: `custom_actions*` rows (macOS only built). Runs by ear (a combobox,
 an invalid required field, a modal dialog, custom actions under each screen reader) were dropped by the owner (2026-12-09).
 

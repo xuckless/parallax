@@ -50,7 +50,7 @@ every call, so no `#[no_mangle]` symbol has to survive the app's link; each ends
 
 ## Checks
 
-Robolectric ([android-tests.md](android-tests.md)): `plugins/system/ci.sh` (CI's plugin job) runs
+Robolectric ([android-tests.md](android-tests.md)): `plugins/system/ci.sh` (by hand) runs
 [android/java-tests](../plugins/system/android/java-tests/build.gradle), which compiles the plugin's Java beside
 parallax-android's: `ShareModuleTest` (React Native's two cases + 8 rows), `FileProviderTest` (21 of AndroidX's 25),
 `DateTimePickerTest` (9 of datetimepicker's Android end-to-end cases + 4 rows), `SystemUiTest` (the glue, MenuView and

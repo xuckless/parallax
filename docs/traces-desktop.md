@@ -4,7 +4,7 @@ The rule: touches injected on Windows (`InjectSyntheticPointerInput`)
 and Linux (Weston's headless test protocol; X11 through translation tables), and on macOS later, replay to the same
 gestures and scroll outcomes as the phone and browser traces ([traces.md](traces.md)). This page is the fixture
 contract those harnesses write to; the replay side is already in place. Windows has its harness:
-`scripts/record-traces.sh windows` in CI's `windows-touch` job ([windows-touch-harness.md](windows-touch-harness.md)).
+`scripts/record-traces.sh windows`, run by hand ([windows-touch-harness.md](windows-touch-harness.md)).
 
 ## Replay
 
@@ -38,7 +38,7 @@ real `wl_touch` events stamped with `CLOCK_MONOTONIC`; it plays the same frames 
 - **x11:** hello runs on the Xwayland Weston starts, which turns the touches into XInput 2 touch events: scale 1 only.
 - **Checks:** before the gestures, one tap on hello's box must log exactly one touch click (no extra mouse events,
   on every platform the script drives); then the touch identity check below.
-- **Elsewhere:** needs Weston's build dependencies (CI's `linux-touch` job lists them). On a host without them,
+- **Elsewhere:** needs Weston's build dependencies (listed in [build-weston.sh](../scripts/build-weston.sh)). On a host without them,
   build and run Weston in a container that shares the checkout's path and `/tmp`, e.g.
   `WESTON_RUN="podman exec <container>" scripts/record-traces.sh wayland`.
   For x11 the container shares the host's pid and network namespaces (`--pid=host --network=host`), or Xwayland

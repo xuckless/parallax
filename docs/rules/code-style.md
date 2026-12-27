@@ -48,7 +48,7 @@ Hard rules:
 
 ## Tests
 
-- **New tests, and runs of whole suites, only when the owner asks.** CI runs the suites. A test your change breaks is brought
+- **New tests, and runs of whole suites, only when the owner asks.** CI runs no test suite. A test your change breaks is brought
   up to date in the same change, and you run that one.
 - Test pure logic with **table-driven unit tests**: cases as data, one loop, a name per row. State machines get one row per
   `(state, event) → next`, including rejected events.

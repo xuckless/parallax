@@ -34,8 +34,7 @@ scripts/ios-text-oracle.sh testDeletingBackward  # rows whose name contains the 
 
 On macOS it builds and runs locally; elsewhere it copies `build/parallax-gpui/` to the owner's Mac (`MAC`, default
 `pixl-mac`) and runs there. It boots `IOS_SIMULATOR` (default iPhone 17e) only if it is not booted, and shuts down
-only a simulator it booted. **CI:** a `macos-latest` job can run `scripts/apply-patches.sh` then this script (Xcode's
-simulator runtime is on the image; the Rust toolchain needs the `aarch64-apple-ios-sim` target, as the iOS row has).
+only a simulator it booted. Not in CI.
 
 ## Results (simulator, iOS 26.5)
 

@@ -6,7 +6,7 @@
 # target/weston/ (nothing is installed). Prints the build directory, which `meson devenv -C` runs Weston from.
 #
 # Usage: scripts/build-weston.sh
-# Needs: git, meson, ninja and Weston's build dependencies (CI's linux-touch job lists them: .github/workflows/ci.yml).
+# Needs: git, meson, ninja and Weston's build dependencies (Debian's names: meson ninja-build libwayland-dev wayland-protocols libpixman-1-dev libinput-dev libevdev-dev libdrm-dev libcairo2-dev libpng-dev libudev-dev libxcb1-dev libxcb-composite0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxcursor-dev libxcb-cursor-dev xwayland libegl1 mesa-vulkan-drivers).
 # Checks them first and names what is missing, with its Fedora and Debian package.
 set -euo pipefail
 

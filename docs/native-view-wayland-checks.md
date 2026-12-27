@@ -52,12 +52,11 @@ CLIENT_ICD=host scripts/wayland-native-view-checks.sh   # the app on the host's 
 Logs and screenshots: `target/native-view-wayland/<scale>/` (`still.log`, `still.png`, `animate.log`,
 `move-*.png`, `clipped.log`, `clipped.png`, `resize.log`, `shell.log`).
 
-## CI
+## Without a GPU
 
-CI's `linux-touch` job installs `gnome-shell` and runs the script ([ci.md](ci.md)); the directory above is uploaded
-with its artifact. Its runner has no GPU, so there the Shell already composites on Mesa llvmpipe without the flag:
-CI is the Mesa-compositor run, the flag repeats it on a machine with a GPU. Without `gnome-shell`, `dbus-run-session`, `gdbus` or `python3`, or when the Shell does not start,
-the script prints `skip: …` and exits 0, so a runner that can't run it says so instead of failing.
+On a machine with no GPU the Shell already composites on Mesa llvmpipe without the flag. Not in CI. Without
+`gnome-shell`, `dbus-run-session`, `gdbus` or `python3`, or when the Shell does not start,
+the script prints `skip: …` and exits 0, so a machine that can't run it says so instead of failing.
 
 ---
 *Last updated: 2026-12-04 · Audited for Parallax 0.11.x*
