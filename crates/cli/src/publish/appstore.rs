@@ -1,5 +1,5 @@
 // Ported from 0xtlt/prismsdk crates/prism-cli/src/appstore.rs @ d8dad48. Copyright (c) 2026 Prism contributors. MIT OR
-// Apache-2.0, see third_party/prism/LICENSE-MIT. Ledger: third_party/prism/PORTED.md. Parallax changes: PARALLAX_* variable names; hints name parallax.toml and cargo parallax; the extension is ParallaxSurfaces.appex.
+// Apache-2.0, see third_party/prism/LICENSE-MIT. Ledger: third_party/prism/PORTED.md. Parallax changes: PARALLAX_* variable names; hints name parallax.toml and cargo parallax; every extension in PlugIns is checked.
 //! Apple distribution: checks store packages (.ipa, .pkg) and Developer ID
 //! disk images, then uploads them with `xcrun altool --upload-package` or
 //! notarizes them with `xcrun notarytool submit --wait` and `stapler`.
@@ -596,26 +596,34 @@ pub fn check_ipa(ipa: &Path, e: &Expected) -> Result<Report, String> {
         Ok(p) => check_profile(&mut r, &p, e.bundle_id),
         Err(_) => r.problems.push("no embedded.mobileprovision".into()),
     }
-    let appex = app.join("PlugIns/ParallaxSurfaces.appex");
-    if appex.exists() {
-        check_device_capabilities(
-            &mut r,
-            "widget extension",
-            &plist_json(&appex.join("Info.plist"))?,
+    let mut extensions: Vec<_> = std::fs::read_dir(app.join("PlugIns"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|x| x == "appex"))
+        .collect();
+    extensions.sort();
+    for appex in extensions {
+        let what = format!(
+            "extension {}",
+            appex.file_stem().unwrap_or_default().to_string_lossy()
         );
-        check_privacy(
-            &mut r,
-            "widget extension",
-            &privacy_manifest(&appex.join("PrivacyInfo.xcprivacy")),
-            None,
-            true,
-        );
-        signature(&mut r, "widget extension", &appex, e);
+        let info = plist_json(&appex.join("Info.plist"))?;
+        check_device_capabilities(&mut r, &what, &info);
+        // cargo parallax writes no manifest into an extension; one that is there must be sound.
+        let manifest = privacy_manifest(&appex.join("PrivacyInfo.xcprivacy"));
+        if !manifest.is_null() {
+            check_privacy(&mut r, &what, &manifest, None, true);
+        }
+        signature(&mut r, &what, &appex, e);
         match profile_json(&appex.join("embedded.mobileprovision")) {
-            Ok(p) => check_profile(&mut r, &p, &format!("{}.widgets", e.bundle_id)),
-            Err(_) => r
-                .problems
-                .push("the widget extension has no profile".into()),
+            Ok(p) => check_profile(
+                &mut r,
+                &p,
+                info["CFBundleIdentifier"].as_str().unwrap_or(""),
+            ),
+            Err(_) => r.problems.push(format!("{what} has no profile")),
         }
     }
     Ok(r)
