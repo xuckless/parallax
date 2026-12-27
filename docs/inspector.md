@@ -1,8 +1,7 @@
 # Layout inspector
 
-A debug overlay on any window whose view is wrapped in [`Root`](../crates/widgets/src/root.rs), from
-[inspector.rs](../crates/widgets/src/inspector.rs). It shows, live, why a layout looks the way it does: padding,
-gaps, baselines, and the boxes that break a rule.
+A debug overlay on any window whose view is in [`Root`](../crates/widgets/src/root.rs)
+([inspector.rs](../crates/widgets/src/inspector.rs)): padding, gaps, baselines, and the boxes that break a rule, live.
 
 ## Use it
 
@@ -13,12 +12,12 @@ gaps, baselines, and the boxes that break a rule.
 | Web | Alt+Shift+I (the browser keeps Ctrl/Cmd+Shift+I for its DevTools; owner decision, 2026-12-08) |
 
 The key is one `TOGGLE_KEY` constant; `parallax::widgets::inspector::toggle(window, cx)` opens it from code (a
-button on a phone with no keyboard). Try it on any page of `cargo parallax run` in [examples/widgets](../examples/widgets).
+button on a phone). Try it in [examples/widgets](../examples/widgets).
 
-- **Hover**: the element under the pointer is picked; the app gets no pointer events. Scroll to pick a deeper
-  element under the same point. **Click** pins it and the app and the panel are live again; "Pick another" goes back to hover.
-- The side panel (GPUI reserves 30 rem on the right while it is open) lists the picked element's source line,
-  bounds, content size, padding, gap, font size and line height, and its flags.
+- It opens with the app live. **Pick an element** shows the element under the pointer, and nothing else gets pointer events;
+  scroll for a deeper one. **Click** pins it, and all is live again; **Pick another** picks again.
+- The side panel (30 rem on the right, at most half the window) lists the picked element's source line, bounds, content
+  size, padding, gap, font size and line height, and its flags.
 - **Frames, semantics, theme tokens, quarter speed**: [dev-overlay.md](dev-overlay.md).
 - **Edit styles**: a pinned element's style, live, copied as code: [inspector-style-edit.md](inspector-style-edit.md).
 
@@ -48,7 +47,8 @@ Flags (`findings`, decided in a pure function):
 GPUI already has an inspector (debug builds or its `inspector` feature): `Window::toggle_inspector`, hover picking
 over every element's hitbox, and a renderer hook (`App::set_inspector_renderer`) that gets the picked `Div`'s
 `DivInspectorState` (bounds, content size, style). [`init`](../crates/widgets/src/lib.rs) registers the panel and the
-picked-element view there; `InspectorMode { Off, Hover, Pinned(id) }` names GPUI's pick state. No fork patch.
+picked-element view there; `InspectorMode { Off, Open, Hover, Pinned(id) }` names GPUI's pick state. GPUI's opens
+picking; the panel ends that ([0250](../patches/0250-inspector-stop-picking.patch)).
 
 Stacks ([stack.rs](../crates/widgets/src/layout/stack.rs)) report themselves while the inspector is open: an absolute
 probe child as big as the stack gives its own box, `on_children_prepainted` its children's. The panel takes the

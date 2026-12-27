@@ -3,13 +3,12 @@
 Part of the [layout inspector](inspector.md)'s side panel, debug builds only. Best under [`cargo parallax dev`](cli-dev.md):
 the frames and the semantics tree come from the `inspect` feature it turns on ([cli-inspect.md](cli-inspect.md)).
 
-Open the inspector (Ctrl/Cmd+Shift+I, Alt+Shift+I on the web) and click an element to pin it: until then GPUI gives the
-panel no clicks. Then:
+Open the inspector (Ctrl/Cmd+Shift+I, Alt+Shift+I on the web):
 
 | Part | Shows | Read from |
 |---|---|---|
 | Bars | the last 112 frames' drawing time; the line is the budget (one refresh, 16.7 ms where the display does not tell), red is over it | the counts of `inspect frames` |
-| Layout | the pinned element, its style to edit, the stacks' padding and gaps | GPUI's inspector |
+| Layout | the element picked with **Pick an element**, its style to edit; the stacks' padding and gaps | GPUI's inspector |
 | Semantics | what a screen reader is told, a row per node with its box over the app; click a row to fill its box | the tree of `inspect tree` |
 | Tokens | every token of the theme; click one to change it | [theme-file.md](theme-file.md)'s table |
 | Quarter speed | animations at a quarter of their speed, until pressed again | [clock.rs](../crates/motion/src/clock.rs) |
@@ -18,7 +17,8 @@ panel no clicks. Then:
   line of the theme file (`radius.md = 12`). **Undo** is per token and for all. A change lives until the app ends; a theme set
   meanwhile, dark for light say, keeps it. A style edit has its own Copy as code ([inspector-style-edit.md](inspector-style-edit.md)).
 - **An idle window stays idle.** The overlay draws only when the window draws: the bars move when something else does.
-- The panel is 30 rem wide on any window, so on a phone in portrait it covers the app and nothing can be pinned.
+- The panel is 30 rem wide, at most half the window: on a phone the app is laid out in the other half and stays live.
+- While an element is being picked, GPUI gives neither the app nor the panel a click.
 - Dropped frames are not counted on the web: a browser does not tell its refresh rate.
 - The semantics tree needs no screen reader: GPUI builds it once the tab is open, as for [`inspect tree`](cli-inspect.md).
 

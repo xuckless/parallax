@@ -1,0 +1,45 @@
+GPUI's inspector: picking can be ended from code, and the panel leaves the app half the window (debug builds).
+
+What: `Inspector::stop_picking`, beside `start_picking`. The width `Window::draw_roots` reserves for the inspector, 30 rem, is at
+most half the window's.
+
+Why a patch: the inspector opens picking, and only a click on an element of the app ends that (`select` is `pub(crate)`).
+Until then every mouse event is the pick's, so nothing in the panel takes a click. A phone in portrait is narrower than
+30 rem: the panel covered the whole app, and no element could be picked at all.
+
+Limits: both are behind GPUI's own gate for its inspector, `any(feature = "inspector", debug_assertions)`.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/inspector.rs b/gpui/src/inspector.rs
+index 9b535b1..a652cd3 100644
+--- a/gpui/src/inspector.rs
++++ b/gpui/src/inspector.rs
+@@ -152,6 +152,11 @@ mod conditional {
+             self.pick_depth = Some(0.0);
+         }
+ 
++        /// Ends element picking mode; the element picked or hovered last, if any, stays the active one.
++        pub fn stop_picking(&mut self) {
++            self.pick_depth = None;
++        }
++
+         /// Returns whether the inspector is currently in picking mode.
+         pub fn is_picking(&self) -> bool {
+             self.pick_depth.is_some()
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index d4e7fe3..25fa6e4 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -4993,7 +4993,10 @@ impl Window {
+             });
+         }
+ 
+-        let _inspector_width: Pixels = rems(30.0).to_pixels(self.rem_size());
++        // At most half the window, so the app shows beside it on a phone.
++        let _inspector_width: Pixels = rems(30.0)
++            .to_pixels(self.rem_size())
++            .min(self.viewport_size.width / 2.);
+         let root_size = {
+             #[cfg(any(feature = "inspector", debug_assertions))]
+             {

@@ -57,9 +57,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `cargo parallax pgo record` and `pgo build|run|package …`: profile-guided optimisation of a desktop app, from a recording
   of it being used; up to 23 % faster redraws in GPUI's benchmarks ([release-size.md](docs/release-size.md)).
 - `Window::is_a11y_requested()`: whether the system asks for the accessibility tree, a kept tree aside (fork patch 0241).
+- `Inspector::stop_picking()`: ends the pick of GPUI's inspector from code (fork patch 0250).
 
 ### Changed
 
+- The layout inspector opens with the app live and its tabs usable, and picks once **Pick an element** is pressed; its panel
+  takes at most half the window, so it works on a phone. `InspectorMode` has `Open` ([inspector.md](docs/inspector.md)).
 - Animations read one clock, `parallax::motion::animation_now(cx)`, which a debug build can slow down. So
   `slider::elastic::Clock::now`, `ElasticFieldState::show` and `ElasticListState::show` take `cx`.
 - An element with rounded corners and hidden overflow clips its children to its rounded shape, as CSS does; before, to its

@@ -64,8 +64,6 @@ const MINIMUM_RATIO_NORMAL_TEXT: f32 = 4.5;
 const MINIMUM_RATIO_LARGE_TEXT: f32 = 3.0;
 const LARGE_TEXT_MINIMUM_SIZE: f32 = 18.;
 const BOLD_TEXT_MINIMUM_SIZE: f32 = 14.;
-/// The side panel's width as GPUI reserves it (`Window::draw_roots`), in rems.
-const PANEL_REMS: f32 = 30.;
 /// The grid unit every inspector length is a multiple of ([`ElasticBase`]).
 const U: f32 = ElasticBase::DEFAULT.u;
 /// Below this overhang (logical px) a child still fits: float noise, as the blueprint's pixel-grid check allows.
@@ -120,7 +118,9 @@ impl InspectorTokens {
 pub enum InspectorMode {
     /// Closed.
     Off,
-    /// Following the pointer: the element under it is shown, the app gets no pointer events.
+    /// Open with nothing picked; the app is live.
+    Open,
+    /// Following the pointer: the element under it is shown, neither the app nor the panel gets pointer events.
     Hover,
     /// One element held; the app is live again.
     Pinned(InspectorElementId),
@@ -130,8 +130,9 @@ impl InspectorMode {
     /// The mode GPUI's inspector is in (it is open whenever it renders the panel).
     fn of(inspector: &gpui::Inspector) -> Self {
         match (inspector.is_picking(), inspector.active_element_id()) {
+            (true, _) => Self::Hover,
             (false, Some(id)) => Self::Pinned(id.clone()),
-            (true, _) | (false, None) => Self::Hover,
+            (false, None) => Self::Open,
         }
     }
 }
@@ -322,10 +323,9 @@ pub fn set_inspector_tokens(cx: &mut App, tokens: InspectorTokens) {
 /// Opens the inspector on `window`, or closes it.
 pub fn toggle(window: &mut Window, cx: &mut App) {
     let id = window.window_handle().window_id();
-    if let Some(inspection) = inspection(cx)
-        && inspection.open.remove(&id).is_none()
-    {
-        inspection.open.insert(id, OpenWindow::new());
+    // Opening: the panel makes the window's entry as GPUI first draws it.
+    if let Some(inspection) = inspection(cx) {
+        inspection.open.remove(&id);
     }
     window.toggle_inspector(cx);
 }
@@ -553,6 +553,11 @@ fn findings(f: &Facts) -> Vec<Finding> {
     .collect()
 }
 
+/// The side panel's width as GPUI reserves it (`Window::draw_roots`): 30 rem, at most half the window.
+fn panel_width(window: &Window) -> Pixels {
+    (window.rem_size() * 30.).min(window.viewport_size().width / 2.)
+}
+
 /// The family of the window's text. GPUI draws the panel outside the root, whose family it does not inherit, and in a
 /// browser GPUI's own default is no font.
 fn family(window: &Window, cx: &App) -> Option<SharedString> {
@@ -587,11 +592,15 @@ fn panel(
     cx: &mut Context<gpui::Inspector>,
 ) -> AnyElement {
     let id = window.window_handle().window_id();
+    if inspection(cx).is_some_and(|inspection| !inspection.open.contains_key(&id)) {
+        // GPUI opens it picking, when nothing but the pick gets a click, this panel's buttons included.
+        inspector.stop_picking();
+    }
     let mode = InspectorMode::of(inspector);
     let (records, tokens) = match inspection(cx) {
         Some(inspection) => {
-            // GPUI runs the panel only while its inspector is open: an entry missing here was opened another way, so
-            // open it and draw once more for the stacks to report.
+            // GPUI runs the panel only while its inspector is open: with no entry it just opened, so make one and draw
+            // once more for the stacks to report.
             let entry = inspection.open.entry(id).or_insert_with(|| {
                 window.on_next_frame(|window, _| window.refresh());
                 OpenWindow::new()
@@ -645,16 +654,22 @@ fn panel(
     });
     let ink = blueprint_ink(cx);
     let (title, hint) = match &mode {
-        InspectorMode::Off | InspectorMode::Hover => (
+        InspectorMode::Off | InspectorMode::Open => {
+            ("Layout inspector", format!("{TOGGLE_KEY} closes."))
+        }
+        InspectorMode::Hover => (
             "Layout inspector: hover",
             // GPUI hands the pointer to nothing else meanwhile, this panel included.
-            format!(
-                "Click an element to pin it: then this panel takes clicks. Scroll to pick deeper, {TOGGLE_KEY} closes."
-            ),
+            format!("Click an element to pin it. Scroll to pick deeper, {TOGGLE_KEY} closes."),
         ),
         InspectorMode::Pinned(_) => ("Layout inspector: pinned", format!("{TOGGLE_KEY} closes.")),
     };
-    let pick = matches!(mode, InspectorMode::Pinned(_)).then(|| {
+    let pick = match mode {
+        InspectorMode::Open => Some("Pick an element"),
+        InspectorMode::Pinned(_) => Some("Pick another"),
+        InspectorMode::Off | InspectorMode::Hover => None,
+    }
+    .map(|name| {
         div()
             .id("inspector-pick")
             .cursor_pointer()
@@ -663,7 +678,7 @@ fn panel(
             .border_1()
             .border_color(ink.tick)
             .rounded(tokens.space / 2.)
-            .child("Pick another")
+            .child(name)
             .on_click(cx.listener(|inspector, _, _, cx| {
                 inspector.start_picking();
                 cx.notify();
@@ -833,7 +848,7 @@ fn picked(
         let ink = blueprint_ink(cx);
         // Up to the panel, whose title the top ruler would cover.
         let mut view = window.viewport_size();
-        view.width -= window.rem_size() * PANEL_REMS;
+        view.width -= panel_width(window);
         let cursor = Some(window.mouse_position());
         let top = Bounds::new(point(px(0.), px(0.)), size(view.width, tokens.ruler));
         let left = Bounds::new(point(px(0.), tokens.ruler), size(tokens.ruler, view.height));

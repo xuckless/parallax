@@ -642,7 +642,10 @@ impl Edit {
             }
             (Self::Editing(editor), InspectorMode::Hover) => Self::Editing(editor),
             (Self::Idle | Self::Pending(_), InspectorMode::Hover)
-            | (Self::Idle | Self::Pending(_) | Self::Editing(_), InspectorMode::Off) => Self::Idle,
+            | (
+                Self::Idle | Self::Pending(_) | Self::Editing(_),
+                InspectorMode::Off | InspectorMode::Open,
+            ) => Self::Idle,
         }
     }
 }

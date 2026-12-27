@@ -80,7 +80,7 @@ const MILLISECONDS: Steps = Steps {
     ..LENGTH
 };
 
-/// How many bars fit the panel, how wide and high they are: 3 px with a 1 px gap, 480 px at GPUI's 30 rem.
+/// How many bars fit the panel at its widest, how wide and high they are: 3 px with a 1 px gap, 480 px at GPUI's 30 rem.
 const BAR_WIDTH: f32 = 3.;
 const BAR_STEP: f32 = 4.;
 const BARS: usize = 112;
@@ -152,7 +152,13 @@ pub(super) fn top(
         .flex_col()
         .gap(tokens.space / 2.)
         .child(frames(id, tokens, ink, cx))
-        .child(div().flex().gap(tokens.space / 2.).children(buttons))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(tokens.space / 2.)
+                .children(buttons),
+        )
         .into_any_element()
 }
 
@@ -182,7 +188,10 @@ fn frames(window: WindowId, tokens: InspectorTokens, ink: &RulerInk, cx: &App) -
         move |area, _, window, _| {
             // The budget is half the height; what took twice as long fills it.
             let half = area.size.height / 2.;
-            for (i, FrameBar { took, missed }) in bars.iter().enumerate() {
+            // A narrow panel shows the newest.
+            let fit = (area.size.width / px(BAR_STEP)) as usize;
+            let shown = &bars[bars.len().saturating_sub(fit)..];
+            for (i, FrameBar { took, missed }) in shown.iter().enumerate() {
                 let height = (half * (took.as_secs_f32() / budget.as_secs_f32()))
                     .clamp(px(1.), area.size.height);
                 let at = point(
@@ -349,6 +358,7 @@ fn theme_tokens(
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .gap(tokens.space / 2.)
                     .child(copy("Copy as code", code.clone()))
                     .child(copy("Copy for theme.toml", file))
