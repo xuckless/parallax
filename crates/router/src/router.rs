@@ -537,7 +537,8 @@ impl<P: Clone + PartialEq + 'static> Router<P> {
         let kept = places
             .iter()
             .zip(&self.shown)
-            .take_while(|(place, shown)| place.path == shown.path)
+            // The page too: every page without an address of its own is at `/`.
+            .take_while(|(place, shown)| place.path == shown.path && place.page == shown.page)
             .count();
         let last_kept = kept.checked_sub(1).map(|last| self.shown[last].route);
         let mut added = places.into_iter().skip(kept);
