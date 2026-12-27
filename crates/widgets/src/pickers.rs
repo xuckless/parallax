@@ -594,6 +594,9 @@ impl<S: Subject> RenderOnce for Picker<S> {
                 }),
             )
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                if crate::slider::chorded(&event.keystroke.modifiers) {
+                    return;
+                }
                 let shift = event.keystroke.modifiers.shift;
                 let input = key_state
                     .read(cx)

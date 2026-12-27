@@ -654,6 +654,12 @@ pub(crate) fn round_to_step_precision(value: f64, step: f32) -> f64 {
     (value * pow).round() / pow
 }
 
+/// Whether a key press is a chord (Ctrl, Alt, Meta or Fn held): the app's shortcut, not a control's key. Shift is
+/// left to the controls.
+pub(crate) fn chorded(modifiers: &gpui::Modifiers) -> bool {
+    modifiers.control || modifiers.alt || modifiers.platform || modifiers.function
+}
+
 /// React Aria's `snapValueToStep`: `value` on the nearest step counted from `min`, rounded to the step's precision.
 /// Below `min` it is `min`; past `max` it takes the last whole step under `max` (so an off-grid `max` is never
 /// reached). A `max` under `min` counts as `min`. A step that is not a positive finite number only clamps.

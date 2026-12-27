@@ -1121,7 +1121,9 @@ impl ElasticButtonState {
 
     fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
         // Key → action, as a native button: Space and Enter activate (with the press, so it is seen).
-        let activates = !self.disabled && matches!(event.keystroke.key.as_str(), "space" | "enter");
+        let activates = !self.disabled
+            && !crate::slider::chorded(&event.keystroke.modifiers)
+            && matches!(event.keystroke.key.as_str(), "space" | "enter");
         if activates {
             // Press and release at once (the release emits the click); the pointer goes back where it was.
             let was = self.model.pointer;

@@ -1298,6 +1298,9 @@ impl ElasticSliderState {
     }
 
     fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        if super::chorded(&event.keystroke.modifiers) {
+            return;
+        }
         // ARIA slider pattern: arrows step (a hundredth of the range when continuous); Page and Shift take a
         // tenth of it, on the step grid when there is one.
         let range = self.max - self.min;

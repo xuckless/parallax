@@ -1073,7 +1073,8 @@ impl ElasticSwitchState {
     /// Handles `event`; true when it was the switch's key.
     fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
         // Key → action, as a native switch: Space and Enter toggle.
-        let toggles = matches!(event.keystroke.key.as_str(), "space" | "enter");
+        let toggles = !crate::slider::chorded(&event.keystroke.modifiers)
+            && matches!(event.keystroke.key.as_str(), "space" | "enter");
         if toggles {
             let on = !self.on();
             self.input(SwitchInput::Set(on), cx);
