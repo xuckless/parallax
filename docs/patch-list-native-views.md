@@ -62,6 +62,7 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0261](../patches/0261-ios-key-repeat-timer-on-close.patch) | Closing an iPhone or iPad window while a key repeats stops the repeat timer (needs 0031) |
 | [0262](../patches/0262-hdr-decode-limits.patch) | HDR and AVIF decoding keeps to the caller's `ImageDecodeLimits`, and rav1d refuses an oversized frame before allocating it (needs 0162) |
 | [0263](../patches/0263-scale-early-accept.patch) | `ScaleGestureRecognizer::accept_gesture` before the pointer's first event starts the gesture once (needs 0015) |
+| [0264](../patches/0264-pen-flat-tilt.patch) | `pen_angles_from_tilt`: a pen lying flat keeps its direction (needs 0260) |
 
 ---
 *Last updated: 2026-12-27 · Audited for Parallax 0.11.x*

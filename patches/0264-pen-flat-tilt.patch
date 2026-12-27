@@ -1,0 +1,29 @@
+gpui: a pen lying flat keeps its direction.
+
+What: `pen_angles_from_tilt` takes a tilt of 90 degrees as an unbounded tangent instead of returning azimuth 0.
+
+Why: a pen flat toward -x, +y or -y read as leaning toward +x (the W3C conversion gives the axis). Retire with 0260.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/pen.rs b/gpui/src/pen.rs
+index 7a8d04e..6f166a9 100644
+--- a/gpui/src/pen.rs
++++ b/gpui/src/pen.rs
+@@ -81,10 +81,11 @@ impl MouseEvent for PenHoverEvent {}
+ /// toward +x, `tilt_y` toward +y. The W3C Pointer Events conversion (`tilt2spherical`,
+ /// <https://www.w3.org/TR/pointerevents3/#converting-between-tiltx-tilty-and-altitudeangle-azimuthangle>).
+ pub fn pen_angles_from_tilt(tilt_x: f32, tilt_y: f32) -> (f32, f32) {
+-    // At ±90° the pen lies flat and the spec gives no direction.
+-    if tilt_x.abs() >= 90. || tilt_y.abs() >= 90. {
+-        return (0., 0.);
+-    }
+-    let (x, y) = (tilt_x.to_radians().tan(), tilt_y.to_radians().tan());
++    // At ±90° the pen lies flat along that axis: an unbounded tangent keeps its direction and gives altitude 0.
++    let tan = |tilt: f32| match tilt.abs() >= 90. {
++        true => f32::INFINITY.copysign(tilt),
++        false => tilt.to_radians().tan(),
++    };
++    let (x, y) = (tan(tilt_x), tan(tilt_y));
+     (1f32.atan2(x.hypot(y)), y.atan2(x).rem_euclid(TAU))
+ }
