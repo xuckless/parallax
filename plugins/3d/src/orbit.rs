@@ -4,7 +4,7 @@
 //!
 //! Modified for parallax-3d: plain values and methods in place of Bevy's components, systems and input; angles about the
 //! y axis only; a finger pinch zooms by the ratio of the fingers' distance (upstream: by pixels), so what lies between
-//! them stays between them; the smoothed focus snaps to its target in every axis (upstream: in x alone).
+//! them stays between them; a pan measures a perspective view by the tangent of its angle (upstream: by the angle); the smoothed focus snaps to its target in every axis (upstream: in x alone).
 
 use std::f32::consts::PI;
 use std::time::Duration;
@@ -116,7 +116,10 @@ impl OrbitCamera {
     pub fn pan(&mut self, by: [f32; 2], view: [f32; 2]) {
         let view = Vec2::from(view).max(Vec2::ONE);
         // How much is seen at the focus, from bottom to top.
-        let (Lens::Perspective { fov_y: seen } | Lens::Orthographic { height: seen }) = self.lens;
+        let seen = match self.lens {
+            Lens::Perspective { fov_y } => 2. * (fov_y.clamp(0.01, 3.1) / 2.).tan(),
+            Lens::Orthographic { height } => height,
+        };
         let by = Vec2::from(by) * self.tuning.pan_sensitivity * seen * self.now.radius / view.y;
         let rotation = self.now.rotation();
         self.target.focus += rotation * Vec3::X * -by.x + rotation * Vec3::Y * by.y;
