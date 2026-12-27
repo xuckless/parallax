@@ -285,7 +285,6 @@ fn attr_width_height(
 
 fn parse_table_row(table: &mut Table, node: &Rc<Node>) {
     let mut row = TableRow::default();
-    let mut count = 0;
     for child in node.children.borrow().iter() {
         match child.data {
             NodeData::Element {
@@ -293,18 +292,13 @@ fn parse_table_row(table: &mut Table, node: &Rc<Node>) {
                 ref attrs,
                 ..
             } if name.local == local_name!("td") || name.local == local_name!("th") => {
-                if child.children.borrow().is_empty() {
-                    continue;
-                }
-
-                count += 1;
                 parse_table_cell(&mut row, child, attrs);
             }
             _ => {}
         }
     }
 
-    if count > 0 {
+    if !row.children.is_empty() {
         table.children.push(row);
     }
 }
