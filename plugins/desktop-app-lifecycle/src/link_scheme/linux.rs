@@ -49,7 +49,23 @@ pub(crate) fn register(_app_id: &str, app_name: &str, scheme: &str) -> Result<()
     let file_name = file_name()?;
     let exec =
         std::env::var_os("APPIMAGE").map_or_else(exe, |appimage| Ok(PathBuf::from(appimage)))?;
-    let qualified_exec = format!("\"{}\" %u", exec.to_string_lossy());
+    let exec = exec.to_string_lossy();
+    if exec.chars().any(char::is_control) {
+        return Err(Error::Failed(
+            "the executable's path has a control character".into(),
+        ));
+    }
+    // A quoted `Exec` argument: the quoting rule's backslash, doubled by the rule for string values, and `%%` for `%`.
+    let escaped: String = exec
+        .chars()
+        .map(|c| match c {
+            '\\' => r"\\\\".to_owned(),
+            '"' | '`' | '$' => format!(r"\\{c}"),
+            '%' => "%%".to_owned(),
+            c => c.to_string(),
+        })
+        .collect();
+    let qualified_exec = format!("\"{escaped}\" %u");
     let target = applications_dir()?;
     create_dir_all(&target).map_err(io)?;
     let target_file = target.join(&file_name);
