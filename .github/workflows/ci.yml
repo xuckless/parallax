@@ -116,7 +116,7 @@ jobs:
               # parallax-accesskit-atspi-common's tests: AccessKit's adapter harness, Parallax's property rows among
               # them (docs/accesskit-fork-crates.md).
               cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-accesskit-atspi-common --lib --target-dir target/parallax-gpui
-              cargo package -p parallax-inlay-code-generator -p cargo-parallax
+              cargo package -p parallax-inlay-code-generator
               scripts/publish-fork.sh --dry-run
             package_target: x86_64-unknown-linux-gnu
           - target: windows
@@ -203,7 +203,8 @@ jobs:
           status=0
           scripts/publish-fork.sh --published || status=$?
           case $status in
-            0) cargo package $PUBLISHED_LIBS --target ${{ matrix.package_target }} ;;
+            # cargo-parallax too, on its host: it needs parallax-inspect, whose optional dependencies are the fork's.
+            0) cargo package $PUBLISHED_LIBS ${{ matrix.target == 'linux' && '-p cargo-parallax' || '' }} --target ${{ matrix.package_target }} ;;
             1)
               if [[ $REQUIRE_FORK == true ]]; then
                 echo "::error::the pinned parallax-gpui* version is not on crates.io; publish it first (docs/gpui-fork-crates.md)"
