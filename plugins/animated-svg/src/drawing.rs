@@ -324,7 +324,13 @@ impl Move {
             let after = self.stops.iter().filter(|stop| stop.at > t);
             let (from, to) = (
                 before.filter_map(says).next_back(),
-                after.filter_map(says).next(),
+                // Of the stops at one offset the last written counts, on the way to it too.
+                after
+                    .filter_map(says)
+                    .reduce(|to, next| match next.0 == to.0 {
+                        true => next,
+                        false => to,
+                    }),
             );
             if from.is_none() && to.is_none() {
                 continue;
