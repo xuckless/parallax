@@ -575,7 +575,7 @@ impl TextField {
     /// A single-line field's line breaks become spaces; a multi-line field keeps them (`\r\n` and `\r` as `\n`).
     fn normalize_lines(&self, text: &str) -> String {
         match self.line_mode() {
-            LineMode::Single => text.replace(['\n', '\r'], " "),
+            LineMode::Single => text.replace("\r\n", " ").replace(['\n', '\r'], " "),
             LineMode::Multi { .. } => text.replace("\r\n", "\n").replace('\r', "\n"),
         }
     }
