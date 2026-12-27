@@ -9,6 +9,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- The web: an address and a history entry per page with the router (fork patch 0245). `cargo parallax build web` writes `404.html`,
+  `[web] base` in `parallax.toml` names the path a site is served under, and `run web` answers a page's address with the app; a
+  missing `.js` or `.wasm` is still a 404 ([cli-web.md](docs/cli-web.md)).
 - `Window::set_restoration_data` and `restoration_data`: a string the app gets back after Android or iOS ended it (fork patch 0246).
 - `NavigatorEvent::TransitionStarted` (with `closing`), `TransitionEnded` and `GestureCancelled`
   ([motion-navigator.md](docs/motion-navigator.md)).

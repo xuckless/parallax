@@ -349,6 +349,10 @@ pub enum CliError {
     ToolOutput { tool: &'static str, reason: String },
     #[error("parallax.toml: {key} {value:?} is not a CSS hex colour (#rgb or #rrggbb)")]
     BadColour { key: &'static str, value: String },
+    #[error(
+        "parallax.toml: web.base {0:?} is not a path like \"/\" or \"/app/\", with a slash at both ends"
+    )]
+    BadWebBase(String),
     #[error("tools missing (cargo parallax doctor lists them all):\n  {}", .0.join("\n  "))]
     ToolsMissing(Vec<String>),
     #[error("{0} tool(s) need fixing; the table above has the command for each")]

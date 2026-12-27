@@ -15,7 +15,8 @@ Value defaults are one table, `WEB_DEFAULTS` in [config.rs](../crates/cli/src/co
 | `web.title` | `app.name` | `<title>`, `apple-mobile-web-app-title` and the manifest's `name` |
 | `web.background` | `#ffffff` | `#rgb` or `#rrggbb`: the page behind GPUI's canvas until its first frame, `theme-color`, the manifest's colours |
 | `web.index` | the template | The app's own host page, relative to `parallax.toml`, in place of [index.html](../crates/cli/templates/web/index.html). Its `{{title}}`, `{{background}}`, `{{lib}}`, `{{icon_links}}`, `{{splash_css}}` are filled too; it must import `./pkg/<lib>.js` |
-| `web.assets` | `[]` | Files copied next to `index.html` under their file name (a name cargo parallax writes is an error) |
+| `web.assets` | `[]` | Files copied next to `index.html` under their file name (a name cargo parallax writes is an error; `404.html` is yours to bring) |
+| `web.base` | none | The path the site is served under, `/` or `/app/`: the pages' `<base href>`. None: `index.html` works in any directory and `404.html` under `/` |
 
 `app.icon` (an SVG) is copied as `favicon.svg`, linked as the favicon and listed as the manifest's icon (`sizes:
 any`); `[app.icon]` becomes PNGs and `[app.splash]` the page's first paint ([cli-icon-splash.md](cli-icon-splash.md)).
@@ -34,11 +35,17 @@ any`); `[app.icon]` becomes PNGs and `[app.splash]` the page's first paint ([cli
    decoder) needs about 1.5 MiB (`ProfileRow::wasm_link_args` in [cargo.rs](../crates/cli/src/cargo.rs)).
 5. Deletes and rewrites `<target dir>/parallax/web/<package>/`, the deployable site: `wasm-bindgen --target web
    --no-typescript` into `pkg/` (`--debug` without `--release`, as wasm-pack's dev profile), then `index.html`,
-   `manifest.json`, the icons, `splash.svg`, the `web.assets` and `app.assets`' `assets/` ([cli-assets.md](cli-assets.md)).
+   `404.html` (the same page with a `<base href>`), `manifest.json`, the icons, `splash.svg`, the `web.assets` and `app.assets`' `assets/` ([cli-assets.md](cli-assets.md)).
 6. `--release` only: `wasm-opt -O` with rustc's default wasm features (`WASM_OPT_FEATURES`) when binaryen's
    `wasm-opt` is on PATH; without it the build says so and stays unoptimised.
 
 Upload that directory to any static host; it needs `application/wasm` for `.wasm` (most hosts do it).
+
+## Pages at their own address
+
+With the [router](router.md) `/notes/3` is a page and no file. GitHub Pages answers it with `404.html`, which is the app; under
+`https://you.github.io/app/` set `base = "/app/"`. A host told to answer unknown paths with `index.html` (Netlify, nginx) needs
+`web.base` too, `"/"` at the root, or `/notes/3` looks for `/notes/pkg/`; keep that rule off files.
 
 ## The host page
 
@@ -61,7 +68,8 @@ drives, `/C:/…`) and their encoded forms are refused (404); only `GET` and `HE
 stalled 10 s is dropped; types come from `MIME_TYPES`; `Cache-Control: no-cache` with an `ETag` (size and modification time), so a rebuild shows on reload and an unchanged
 file is a `304` from the browser's cache, where Chromium also keeps the compiled `.wasm` (`not_modified_table`); one
 `Range: bytes=…` is a `206` (`byte_range`: media need it, [cli-assets.md](cli-assets.md)). It is
-a development server: no TLS, no compression. Ctrl-C stops it. App arguments after `--` become the page URL's query,
+a development server: no TLS, no compression. Ctrl-C stops it. A path that is no file shows `404.html` with a 200 (`site_file`), unless it ends as a file does
+(`MIME_TYPES`: a missing `.js`, `.wasm` or picture stays a 404); a page address with a `:` is refused here. App arguments after `--` become the page URL's query,
 each `name=value` percent-encoded on both sides of its first `=` (`run web -- offset 'title=a b'` serves
 `/?offset&title=a%20b`); the app reads `location.search`.
 
