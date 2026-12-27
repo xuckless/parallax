@@ -7,8 +7,8 @@ keeps the plugin contract (docs/plugins.md): it depends on the `parallax` facade
 
 ```toml
 [dependencies]
-parallax = "0.10"
-parallax-style = "0.10"
+parallax = "0.11"
+parallax-style = "0.11"
 ```
 
 - `transition`: animate changes to an element's style (CSS `transition`, `@starting-style`); colours blend in OKLab.

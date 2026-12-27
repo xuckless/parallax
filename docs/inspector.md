@@ -80,5 +80,5 @@ Sources: Flutter `rendering/debug.dart`, `box.dart`, `debug_overflow_indicator.d
 `flutter_test/accessibility.dart` @ 3.50.1 ([ledger](../third_party/flutter/PORTED.md)); GPUI's `inspector.rs`.
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -72,5 +72,5 @@ without its HTML rendering: render to a PDF first. Linux hands the file to the d
 PDF), once. The dialog and the printing run on a thread of their own, so the app goes on drawing behind it. The path must be one the app may open. The web answers `NotAvailable`.
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

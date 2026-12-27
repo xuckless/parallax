@@ -86,5 +86,5 @@ The extension and its build: [ios-extensions.md](../docs/ios-extensions.md). Cre
 Next: [Ready-made parts](ready-made-parts.md). Up: [Your app, part of the phone and the PC](phone-and-pc.md).
 
 ---
-*Last updated: 2026-12-15 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-15 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

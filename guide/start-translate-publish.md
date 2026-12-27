@@ -14,7 +14,7 @@ tells you the one line that fixes it, and a package is checked against the store
 ## Start
 
 ```sh
-cargo install cargo-parallax --version "^0.10"
+cargo install cargo-parallax --version "^0.11"
 cargo parallax new myapp && cd myapp     # an app, on the facade only (`new --plugin` is a plugin)
 cargo parallax doctor                     # one table of tools: found, wanted, and the command that fixes it
 cargo parallax run                        # this desktop; `run android`, `run ios`, `run web` the others
@@ -29,7 +29,7 @@ The app's language is one global that follows the OS and changes live. English i
 features, each about 10 to 20 kB.
 
 ```toml
-parallax = { version = "0.10", features = ["language-de", "language-ja"] }   # or "all-languages"
+parallax = { version = "0.11", features = ["language-de", "language-ja"] }   # or "all-languages"
 ```
 
 ```rust
@@ -73,5 +73,5 @@ flathub` writes the manifest and the pull request is yours. This is ported from 
 Up: [Install and first app](install.md). Back: [Ready-made parts](ready-made-parts.md).
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

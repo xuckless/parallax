@@ -15,7 +15,7 @@ that is known to work. Things not every app needs stay outside, so a notes app d
 
 ```toml
 [dependencies]
-parallax = "0.10"
+parallax = "0.11"
 ```
 
 Never name `parallax-gpui*` or a crate behind the door yourself.
@@ -63,5 +63,5 @@ Errors are typed: `parallax::Error` from `run`, one enum per crate, no panics in
 Next: [Widgets](widgets.md), [Stability](stability.md), [Internals](internals.md).
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -59,7 +59,7 @@ An item with an action shows the key it is bound to, and runs it on Enter.
 ## A code editor with colours
 
 ```toml
-parallax-code-editor = { version = "0.10", features = ["tree-sitter-rust"] }
+parallax-code-editor = { version = "0.11", features = ["tree-sitter-rust"] }
 ```
 
 Call `parallax_code_editor::init(cx)` at start-up and give each editor `highlighter_factory()` ([the
@@ -70,5 +70,5 @@ What is not checked on phones yet (touch targets, soft keyboards, flings) is in 
 Next: [Start, translate, publish](start-translate-publish.md). Up: [Widgets](widgets.md).
 
 ---
-*Last updated: 2026-12-15 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-15 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

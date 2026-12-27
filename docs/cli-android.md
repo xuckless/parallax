@@ -78,5 +78,5 @@ from 36.0.0, AGP 9.3.1's own. Without exactly 36.0.0 the build names the oldest 
 (`buildToolsVersion`), so AGP has nothing to install; `doctor` shows which.
 
 ---
-*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-23 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

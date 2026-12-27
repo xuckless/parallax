@@ -68,5 +68,5 @@ Android. Fork patches [0247](../patches/0247-gpu-textures.patch) (core, wgpu) an
 [0248](../patches/0248-metal-gpu-textures.patch) (Metal); open ends: [known gaps](known-gaps.md#live-images).
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

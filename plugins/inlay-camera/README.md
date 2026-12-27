@@ -6,9 +6,9 @@ The camera in a Parallax app: preview, photos and code scanning. On [`parallax-i
 
 ```toml
 [dependencies]
-parallax = "0.10"
-parallax-inlay = "0.10"
-parallax-inlay-camera = "0.10"
+parallax = "0.11"
+parallax-inlay = "0.11"
+parallax-inlay-camera = "0.11"
 ```
 
 ```rust

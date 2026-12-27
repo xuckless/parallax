@@ -194,6 +194,8 @@ pub fn E::test_alt_text(self, impl core::convert::Into<gpui_shared_string::Share
 pub fn E::test_text(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self::Element
 pub fn parallax::app<V: gpui::element::Render>(impl core::convert::Into<gpui_shared_string::SharedString>, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::context::Context<'_, V>) -> V + 'static) -> core::result::Result<(), parallax_platform::Error>
 pub fn parallax::app_fixed<V: gpui::element::Render>(impl core::convert::Into<gpui_shared_string::SharedString>, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::context::Context<'_, V>) -> V + 'static) -> core::result::Result<(), parallax_platform::Error>
+pub fn parallax::asset_address(&str) -> gpui_shared_string::SharedString
+pub fn parallax::asset_image(impl core::convert::Into<gpui_shared_string::SharedString>) -> gpui::assets::image_source::ImageSource
 pub fn parallax::deliver_app_opened(&mut gpui::app::App, parallax::AppOpened)
 pub fn parallax::on_app_opened(&mut gpui::app::App, impl core::ops::function::Fn(parallax::AppOpened, &mut gpui::app::App) + 'static)
 pub fn parallax::run(impl core::ops::function::FnOnce(&mut gpui::app::App) + 'static) -> core::result::Result<(), parallax_platform::Error>

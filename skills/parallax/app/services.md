@@ -2,7 +2,7 @@
 
 Up: [SKILL.md](../SKILL.md) · See also: [start](start.md), [guide](../../../guide/phone-and-pc.md), [surfaces](../../../guide/os-surfaces.md), [ready-made parts](../../../guide/ready-made-parts.md), [ship](../../../guide/start-translate-publish.md)
 
-**One crate per thing the OS offers**, each a plugin on the same line as `parallax` (`parallax-notifications = "0.10"`),
+**One crate per thing the OS offers**, each a plugin on the same line as `parallax` (`parallax-notifications = "0.11"`),
 each answering `Task<Result<_, Error>>` and `Error::NotAvailable` where the OS has none. Never write Swift or Kotlin
 for these. Pick by task:
 

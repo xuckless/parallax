@@ -48,5 +48,5 @@ numbers in `theme.parts` ([hackable-widgets.md](hackable-widgets.md)).
 `Sizing::design(&row)` is the size the widgets were drawn at (44) on every device. The [OS looks](looks.md) use it.
 
 ---
-*Last updated: 2026-12-21 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-21 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

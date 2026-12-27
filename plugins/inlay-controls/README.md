@@ -6,9 +6,9 @@ The OS's own controls in a Parallax app: switch, slider, stepper, segmented cont
 
 ```toml
 [dependencies]
-parallax = "0.10"
-parallax-inlay = "0.10"
-parallax-inlay-controls = "0.10"
+parallax = "0.11"
+parallax-inlay = "0.11"
+parallax-inlay-controls = "0.11"
 ```
 
 ```rust

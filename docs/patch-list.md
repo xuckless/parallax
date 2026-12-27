@@ -61,5 +61,5 @@ accessibility (0047–0095): [patch-list-native-a11y.md](patch-list-native-a11y.
 | [0239](../patches/0239-scheduler-async-task.patch) | the scheduler carries async-task with `WeakWaker` as a private module, because GPUI depends on an unreleased git fork of it; delete once a release has it ([ledger](../third_party/async-task/PORTED.md)) |
 
 ---
-*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-23 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

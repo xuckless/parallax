@@ -1,4 +1,6 @@
 pub mod parallax_ext
+pub mod parallax_ext::image_format
+pub fn parallax_ext::image_format::image_format_of(&str) -> gpui::image_format::ImageFormat
 pub mod parallax_ext::text_field_a11y
 pub enum parallax_ext::text_field_a11y::Editing
 pub parallax_ext::text_field_a11y::Editing::Disabled

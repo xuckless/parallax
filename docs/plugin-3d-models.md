@@ -41,5 +41,5 @@ The viewport then takes the wheel and the finger's drag, so a page around it doe
 `OrbitTuning` has the numbers. `pick` tests triangles, not pixels: a cut-out hole counts as solid, and glass is hit too.
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

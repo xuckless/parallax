@@ -6,9 +6,9 @@ A web page in a Parallax app: WKWebView, Android's WebView, WebView2, WPE WebKit
 
 ```toml
 [dependencies]
-parallax = "0.10"
-parallax-inlay = "0.10"
-parallax-inlay-web-view = "0.10"
+parallax = "0.11"
+parallax-inlay = "0.11"
+parallax-inlay-web-view = "0.11"
 ```
 
 ```rust

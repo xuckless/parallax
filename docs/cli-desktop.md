@@ -79,5 +79,5 @@ an MSIX has the package's. `cargo parallax dev` through `dx` writes none: `dx` e
 - Linux: a headless Weston ([cli-shot.md](cli-shot.md)). Windows: a `gate5-*` CI job on the Windows runner.
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

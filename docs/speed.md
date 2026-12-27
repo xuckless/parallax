@@ -65,5 +65,5 @@ file, or run with `--save-baseline` on the machine it stands for. Record it agai
 something. A new measure or target is a row in [speed-numbers.py](../scripts/speed-numbers.py).
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

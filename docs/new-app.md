@@ -39,7 +39,7 @@ edition = "2024"
 crate-type = ["cdylib"]   # the Android .so and the web .wasm; add "rlib" for tests in tests/
 
 [dependencies]
-parallax = "0.10"
+parallax = "0.11"
 log = "0.4"
 
 [target.'cfg(target_family = "wasm")'.dependencies]
@@ -76,5 +76,5 @@ Next: a widget ([widgets.md](widgets.md), one page per widget), motion ([motion.
 text fields, gestures and a screen-reader screen: [examples/hello](../examples/hello/src/lib.rs).
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

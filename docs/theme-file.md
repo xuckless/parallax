@@ -45,5 +45,5 @@ of `Theme` is one more row. Not in a file: materials, shadows, transitions and t
 - An unknown name, or a value of the wrong kind, is an error and none of the file applies.
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

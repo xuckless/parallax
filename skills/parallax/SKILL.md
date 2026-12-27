@@ -48,7 +48,7 @@ As MCP tools: `cargo parallax inspect --mcp`. What can't be told on a target is 
 
 ## Rules for every app
 
-1. **Depend on `parallax = "0.10"` only**, plus `parallax-looks` and the plugins you use. Never `gpui`, `parallax-gpui*`,
+1. **Depend on `parallax = "0.11"` only**, plus `parallax-looks` and the plugins you use. Never `gpui`, `parallax-gpui*`,
    `parallax-widgets` or `parallax-motion`: they are inside, as `parallax::gpui`, `parallax::widgets`, ….
 2. **Build with the CLI**: `cargo parallax run [android|ios|web]`, no target for this desktop. Plain `cargo run` builds no
    Swift or Kotlin. `upgrade` moves every parallax requirement to the CLI's line; `doctor --json` and `build --json`
@@ -100,5 +100,5 @@ file is under `https://github.com/xuckless/parallax/blob/main/`. Changing Parall
 [AGENTS.md](../../AGENTS.md) instead.
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

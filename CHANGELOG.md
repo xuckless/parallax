@@ -5,7 +5,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [api-stability.md](docs/api-stability.md).
 
-## [Unreleased]
+## [0.11.0] - 2026-12-27
 
 0.11 is about working on an app while it runs: `cargo parallax dev` shows each save, and `cargo parallax inspect` lets a
 person, a script or an agent see and drive it. It adds a typed router, `Loadable`, your own wgpu drawing on GPUI's device, glTF
@@ -14,9 +14,6 @@ breaking changes ([migration guide](docs/migrations/0.11.md)).
 
 ### Added
 
-- Speed numbers: `scripts/speed-numbers.sh <linux|web|android|ios|macos>` measures launch to first frame, frame times over a
-  50,000-row list, memory and app size on a release build of the widgets example, and CI warns when one slips
-  ([speed.md](docs/speed.md)).
 - Pen input: `TouchEvent` gains a pen's `altitude`, `azimuth` and `twist`, and `PenHoverEvent` reports a hovering pen, on
   iPad, Android, Windows and the web ([pen-input.md](docs/pen-input.md), fork patch 0260). On the web a pen is now
   `PointerDevice::Pen`: its contact is a touch, not a mouse, so a drag scrolls as a finger's does.
@@ -94,6 +91,9 @@ breaking changes ([migration guide](docs/migrations/0.11.md)).
   sees the system's.
 - `Window::compete_for_vertical_scroll` and `gpui::note_vertical_scroll_room` (patch 0205): a view that scrolls by
   touch drags or `ScrollEvent`s of its own says where it can still move.
+- Speed numbers: `scripts/speed-numbers.sh <linux|web|android|ios|macos>` measures launch to first frame, frame times over a
+  50,000-row list, memory and app size on a release build of the widgets example, and CI warns when one slips
+  ([speed.md](docs/speed.md)).
 
 ### Changed
 

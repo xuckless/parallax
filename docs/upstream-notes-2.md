@@ -57,5 +57,5 @@ the upstream commit, when upstream surprises you ([AGENTS.md](../AGENTS.md), Wor
 | 2026-12-26 | gpui `dae5f99` | `cargo check --target x86_64-pc-windows-msvc -p parallax-gpui-wgpu` panics inside cargo 1.100.0 (`did not find features for`): the crate is not in that target's graph. Name only the crates that are. |
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

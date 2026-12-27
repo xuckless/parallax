@@ -3242,6 +3242,8 @@ pub fn parallax_widgets::containers::avatar::AvatarModel::released(&mut self)
 pub fn parallax_widgets::containers::avatar::AvatarModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::avatar::AvatarModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::avatar::AvatarModel::time(&self) -> f64
+pub fn parallax_widgets::containers::avatar::AvatarModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::avatar::AvatarModel::wheel_scrolls(&self, f32) -> bool
 pub struct parallax_widgets::containers::avatar::AvatarTokens
 pub parallax_widgets::containers::avatar::AvatarTokens::metrics: parallax_widgets::containers::avatar::AvatarMetrics
 pub parallax_widgets::containers::avatar::AvatarTokens::tuning: parallax_widgets::containers::avatar::AvatarTuning
@@ -3332,6 +3334,8 @@ pub fn parallax_widgets::containers::card::CardModel::released(&mut self)
 pub fn parallax_widgets::containers::card::CardModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::card::CardModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::card::CardModel::time(&self) -> f64
+pub fn parallax_widgets::containers::card::CardModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::card::CardModel::wheel_scrolls(&self, f32) -> bool
 pub struct parallax_widgets::containers::card::CardTokens
 pub parallax_widgets::containers::card::CardTokens::metrics: parallax_widgets::containers::card::CardMetrics
 pub parallax_widgets::containers::card::CardTokens::tuning: parallax_widgets::containers::card::CardTuning
@@ -3451,6 +3455,8 @@ pub fn parallax_widgets::containers::carousel::CarouselModel::released(&mut self
 pub fn parallax_widgets::containers::carousel::CarouselModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::carousel::CarouselModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::carousel::CarouselModel::time(&self) -> f64
+pub fn parallax_widgets::containers::carousel::CarouselModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::carousel::CarouselModel::wheel_scrolls(&self, f32) -> bool
 pub struct parallax_widgets::containers::carousel::CarouselTokens
 pub parallax_widgets::containers::carousel::CarouselTokens::metrics: parallax_widgets::containers::carousel::CarouselMetrics
 pub parallax_widgets::containers::carousel::CarouselTokens::tuning: parallax_widgets::containers::carousel::CarouselTuning
@@ -3574,6 +3580,8 @@ pub fn parallax_widgets::containers::expander::ExpanderModel::released(&mut self
 pub fn parallax_widgets::containers::expander::ExpanderModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::expander::ExpanderModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::expander::ExpanderModel::time(&self) -> f64
+pub fn parallax_widgets::containers::expander::ExpanderModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::expander::ExpanderModel::wheel_scrolls(&self, f32) -> bool
 pub struct parallax_widgets::containers::expander::ExpanderTokens
 pub parallax_widgets::containers::expander::ExpanderTokens::metrics: parallax_widgets::containers::expander::ExpanderMetrics
 pub parallax_widgets::containers::expander::ExpanderTokens::tuning: parallax_widgets::containers::expander::ExpanderTuning
@@ -3842,6 +3850,8 @@ pub fn parallax_widgets::containers::kit::Motion::released(&mut self)
 pub fn parallax_widgets::containers::kit::Motion::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::kit::Motion::step(&mut self, f32)
 pub fn parallax_widgets::containers::kit::Motion::time(&self) -> f64
+pub fn parallax_widgets::containers::kit::Motion::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::kit::Motion::wheel_scrolls(&self, f32) -> bool
 impl parallax_widgets::containers::kit::Motion for parallax_widgets::containers::avatar::AvatarModel
 pub type parallax_widgets::containers::avatar::AvatarModel::Own = bool
 pub const parallax_widgets::containers::avatar::AvatarModel::TOUCH_DRAG: core::option::Option<gpui::interactive::TouchDragKind>
@@ -3855,6 +3865,8 @@ pub fn parallax_widgets::containers::avatar::AvatarModel::released(&mut self)
 pub fn parallax_widgets::containers::avatar::AvatarModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::avatar::AvatarModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::avatar::AvatarModel::time(&self) -> f64
+pub fn parallax_widgets::containers::avatar::AvatarModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::avatar::AvatarModel::wheel_scrolls(&self, f32) -> bool
 impl parallax_widgets::containers::kit::Motion for parallax_widgets::containers::card::CardModel
 pub type parallax_widgets::containers::card::CardModel::Own = bool
 pub const parallax_widgets::containers::card::CardModel::TOUCH_DRAG: core::option::Option<gpui::interactive::TouchDragKind>
@@ -3868,6 +3880,8 @@ pub fn parallax_widgets::containers::card::CardModel::released(&mut self)
 pub fn parallax_widgets::containers::card::CardModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::card::CardModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::card::CardModel::time(&self) -> f64
+pub fn parallax_widgets::containers::card::CardModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::card::CardModel::wheel_scrolls(&self, f32) -> bool
 impl parallax_widgets::containers::kit::Motion for parallax_widgets::containers::carousel::CarouselModel
 pub type parallax_widgets::containers::carousel::CarouselModel::Own = parallax_widgets::containers::carousel::CarouselIn
 pub const parallax_widgets::containers::carousel::CarouselModel::TOUCH_DRAG: core::option::Option<gpui::interactive::TouchDragKind>
@@ -3881,6 +3895,8 @@ pub fn parallax_widgets::containers::carousel::CarouselModel::released(&mut self
 pub fn parallax_widgets::containers::carousel::CarouselModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::carousel::CarouselModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::carousel::CarouselModel::time(&self) -> f64
+pub fn parallax_widgets::containers::carousel::CarouselModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::carousel::CarouselModel::wheel_scrolls(&self, f32) -> bool
 impl parallax_widgets::containers::kit::Motion for parallax_widgets::containers::expander::ExpanderModel
 pub type parallax_widgets::containers::expander::ExpanderModel::Own = parallax_widgets::containers::expander::ExpanderIn
 pub const parallax_widgets::containers::expander::ExpanderModel::TOUCH_DRAG: core::option::Option<gpui::interactive::TouchDragKind>
@@ -3894,6 +3910,8 @@ pub fn parallax_widgets::containers::expander::ExpanderModel::released(&mut self
 pub fn parallax_widgets::containers::expander::ExpanderModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::expander::ExpanderModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::expander::ExpanderModel::time(&self) -> f64
+pub fn parallax_widgets::containers::expander::ExpanderModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::expander::ExpanderModel::wheel_scrolls(&self, f32) -> bool
 impl parallax_widgets::containers::kit::Motion for parallax_widgets::containers::list::ListModel
 pub type parallax_widgets::containers::list::ListModel::Own = parallax_widgets::containers::list::ListIn
 pub const parallax_widgets::containers::list::ListModel::TOUCH_DRAG: core::option::Option<gpui::interactive::TouchDragKind>
@@ -3907,6 +3925,8 @@ pub fn parallax_widgets::containers::list::ListModel::released(&mut self)
 pub fn parallax_widgets::containers::list::ListModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::list::ListModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::list::ListModel::time(&self) -> f64
+pub fn parallax_widgets::containers::list::ListModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::list::ListModel::wheel_scrolls(&self, f32) -> bool
 impl parallax_widgets::containers::kit::Motion for parallax_widgets::containers::refresh::RefreshModel
 pub type parallax_widgets::containers::refresh::RefreshModel::Own = parallax_widgets::containers::refresh::RefreshIn
 pub const parallax_widgets::containers::refresh::RefreshModel::TOUCH_DRAG: core::option::Option<gpui::interactive::TouchDragKind>
@@ -3920,6 +3940,8 @@ pub fn parallax_widgets::containers::refresh::RefreshModel::released(&mut self)
 pub fn parallax_widgets::containers::refresh::RefreshModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::refresh::RefreshModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::refresh::RefreshModel::time(&self) -> f64
+pub fn parallax_widgets::containers::refresh::RefreshModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::refresh::RefreshModel::wheel_scrolls(&self, f32) -> bool
 impl parallax_widgets::containers::kit::Motion for parallax_widgets::containers::scroll::ScrollModel
 pub type parallax_widgets::containers::scroll::ScrollModel::Own = parallax_widgets::containers::scroll::ScrollIn
 pub const parallax_widgets::containers::scroll::ScrollModel::TOUCH_DRAG: core::option::Option<gpui::interactive::TouchDragKind>
@@ -3933,6 +3955,8 @@ pub fn parallax_widgets::containers::scroll::ScrollModel::released(&mut self)
 pub fn parallax_widgets::containers::scroll::ScrollModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::scroll::ScrollModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::scroll::ScrollModel::time(&self) -> f64
+pub fn parallax_widgets::containers::scroll::ScrollModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::scroll::ScrollModel::wheel_scrolls(&self, f32) -> bool
 impl parallax_widgets::containers::kit::Motion for parallax_widgets::containers::swipe::SwipeModel
 pub type parallax_widgets::containers::swipe::SwipeModel::Own = parallax_widgets::containers::swipe::SwipeIn
 pub const parallax_widgets::containers::swipe::SwipeModel::TOUCH_DRAG: core::option::Option<gpui::interactive::TouchDragKind>
@@ -3946,6 +3970,8 @@ pub fn parallax_widgets::containers::swipe::SwipeModel::released(&mut self)
 pub fn parallax_widgets::containers::swipe::SwipeModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::swipe::SwipeModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::swipe::SwipeModel::time(&self) -> f64
+pub fn parallax_widgets::containers::swipe::SwipeModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::swipe::SwipeModel::wheel_scrolls(&self, f32) -> bool
 pub fn parallax_widgets::containers::kit::applies(&parallax_widgets::slider::elastic::Rule, bool) -> bool
 pub fn parallax_widgets::containers::kit::bind_pointer<M: parallax_widgets::containers::kit::Motion>(&mut gpui::window::Window, &gpui::app::entity_map::Entity<parallax_widgets::containers::kit::ContainerState<M>>, gpui::window::Hitbox, gpui::geometry::Bounds<gpui::geometry::Pixels>, bool)
 pub fn parallax_widgets::containers::kit::canvas_surface<M: parallax_widgets::containers::kit::Motion>(&gpui::app::entity_map::Entity<parallax_widgets::containers::kit::ContainerState<M>>, core::option::Option<parallax_widgets::containers::kit::PartsHook>, impl core::ops::function::Fn(&M, gpui::geometry::Bounds<gpui::geometry::Pixels>, f32, &mut gpui::window::Window, &mut gpui::app::App) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Part> + 'static) -> impl gpui::element::IntoElement
@@ -4053,6 +4079,8 @@ pub fn parallax_widgets::containers::list::ListModel::released(&mut self)
 pub fn parallax_widgets::containers::list::ListModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::list::ListModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::list::ListModel::time(&self) -> f64
+pub fn parallax_widgets::containers::list::ListModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::list::ListModel::wheel_scrolls(&self, f32) -> bool
 pub struct parallax_widgets::containers::list::ListTokens
 pub parallax_widgets::containers::list::ListTokens::metrics: parallax_widgets::containers::list::ListMetrics
 pub parallax_widgets::containers::list::ListTokens::tuning: parallax_widgets::containers::list::ListTuning
@@ -4179,6 +4207,8 @@ pub fn parallax_widgets::containers::refresh::RefreshModel::released(&mut self)
 pub fn parallax_widgets::containers::refresh::RefreshModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::refresh::RefreshModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::refresh::RefreshModel::time(&self) -> f64
+pub fn parallax_widgets::containers::refresh::RefreshModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::refresh::RefreshModel::wheel_scrolls(&self, f32) -> bool
 pub struct parallax_widgets::containers::refresh::RefreshTokens
 pub parallax_widgets::containers::refresh::RefreshTokens::metrics: parallax_widgets::containers::refresh::RefreshMetrics
 pub parallax_widgets::containers::refresh::RefreshTokens::tuning: parallax_widgets::containers::refresh::RefreshTuning
@@ -4300,6 +4330,8 @@ pub fn parallax_widgets::containers::scroll::ScrollModel::released(&mut self)
 pub fn parallax_widgets::containers::scroll::ScrollModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::scroll::ScrollModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::scroll::ScrollModel::time(&self) -> f64
+pub fn parallax_widgets::containers::scroll::ScrollModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::scroll::ScrollModel::wheel_scrolls(&self, f32) -> bool
 pub struct parallax_widgets::containers::scroll::ScrollTokens
 pub parallax_widgets::containers::scroll::ScrollTokens::metrics: parallax_widgets::containers::scroll::ScrollMetrics
 pub parallax_widgets::containers::scroll::ScrollTokens::tuning: parallax_widgets::containers::scroll::ScrollTuning
@@ -4408,6 +4440,8 @@ pub fn parallax_widgets::containers::swipe::SwipeModel::released(&mut self)
 pub fn parallax_widgets::containers::swipe::SwipeModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::swipe::SwipeModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::swipe::SwipeModel::time(&self) -> f64
+pub fn parallax_widgets::containers::swipe::SwipeModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::swipe::SwipeModel::wheel_scrolls(&self, f32) -> bool
 pub struct parallax_widgets::containers::swipe::SwipeTokens
 pub parallax_widgets::containers::swipe::SwipeTokens::metrics: parallax_widgets::containers::swipe::SwipeMetrics
 pub parallax_widgets::containers::swipe::SwipeTokens::tuning: parallax_widgets::containers::swipe::SwipeTuning
@@ -4501,6 +4535,8 @@ pub fn parallax_widgets::containers::scroll::ScrollModel::released(&mut self)
 pub fn parallax_widgets::containers::scroll::ScrollModel::set_time(&mut self, f64)
 pub fn parallax_widgets::containers::scroll::ScrollModel::step(&mut self, f32)
 pub fn parallax_widgets::containers::scroll::ScrollModel::time(&self) -> f64
+pub fn parallax_widgets::containers::scroll::ScrollModel::vertical_drag_room(&self) -> gpui::gestures::vertical_drag_use::VerticalDragsContentUses
+pub fn parallax_widgets::containers::scroll::ScrollModel::wheel_scrolls(&self, f32) -> bool
 pub struct parallax_widgets::containers::virtual_list::ScrollTokens
 pub parallax_widgets::containers::virtual_list::ScrollTokens::metrics: parallax_widgets::containers::scroll::ScrollMetrics
 pub parallax_widgets::containers::virtual_list::ScrollTokens::tuning: parallax_widgets::containers::scroll::ScrollTuning
@@ -8297,6 +8333,7 @@ pub fn parallax_widgets::overlays::OverlayModel::open(&self) -> bool
 pub fn parallax_widgets::overlays::OverlayModel::parts(&self, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::overlays::OverlayModel::released(self) -> Self
 pub fn parallax_widgets::overlays::OverlayModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::overlays::OverlayModel::scroll_range(&self) -> core::option::Option<f32>
 impl parallax_widgets::overlays::OverlayModel
 pub fn parallax_widgets::overlays::OverlayModel::feel(&mut self) -> alloc::vec::Vec<(&'static str, &mut f32)>
 pub fn parallax_widgets::overlays::OverlayModel::set_metrics(&mut self, parallax_widgets::overlays::OverlayMetrics)

@@ -48,7 +48,7 @@ parallax::android_main!(launch, open_window); // iPhone and desktop: parallax::a
 
 ## The crates
 
-Add the ones you need (`parallax-notifications = "0.10"`, beside `parallax = "0.10"`); each is a plugin on the facade.
+Add the ones you need (`parallax-notifications = "0.11"`, beside `parallax = "0.11"`); each is a plugin on the facade.
 Where a crate does nothing, it answers `NotAvailable`; it never fails the build.
 
 | Crate | What it does | It adds to your app | Works on |
@@ -92,5 +92,5 @@ Surfaces drawn by the OS: [Live Activities and widgets](os-surfaces.md).
 Next: [Live Activities and widgets](os-surfaces.md). Up: [Platforms](platforms.md).
 
 ---
-*Last updated: 2026-12-15 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-15 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

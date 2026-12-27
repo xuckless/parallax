@@ -42,5 +42,5 @@ each. A line goes when its fix ships. What Parallax leaves open on purpose is in
 - **A pinch zooms the page, not the view.** A view that pinches needs `pointer-input="island-only"`.
 
 ---
-*Last updated: 2026-12-16 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-16 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

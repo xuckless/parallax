@@ -30,7 +30,7 @@ SimpleWebAuthn, …). You never look inside them.
 ## Use it
 
 ```toml
-parallax-passkeys = "0.10"
+parallax-passkeys = "0.11"
 ```
 
 ```rust
@@ -77,5 +77,5 @@ Reference: [docs/passkeys.md](../docs/passkeys.md), [docs.rs/parallax-passkeys](
 Next: [Native islands](native-islands.md). Up: [Which way round?](which-way-round.md).
 
 ---
-*Last updated: 2026-12-12 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-12 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

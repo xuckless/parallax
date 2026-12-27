@@ -6,9 +6,9 @@ The OS's own chrome over a Parallax app: a glass tab bar, toolbars and a floatin
 
 ```toml
 [dependencies]
-parallax = "0.10"
-parallax-inlay = "0.10"
-parallax-inlay-app-bars = "0.10"
+parallax = "0.11"
+parallax-inlay = "0.11"
+parallax-inlay-app-bars = "0.11"
 ```
 
 ```rust

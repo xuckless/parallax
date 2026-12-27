@@ -64,7 +64,7 @@ around it that a full app needs:
 ## Quick start
 
 ```sh
-cargo install cargo-parallax --version "^0.10"
+cargo install cargo-parallax --version "^0.11"
 cargo parallax new myapp && cd myapp
 cargo parallax run                  # this desktop; add android, ios or web
 ```

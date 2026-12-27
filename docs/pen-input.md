@@ -36,5 +36,5 @@ On the web a pen's tip and eraser are touches; its barrel button, pressed as the
 No platform tells an app the eraser from the tip. Desktop Linux and macOS tablets are not read ([known gaps](known-gaps.md)).
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

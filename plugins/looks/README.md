@@ -8,8 +8,8 @@ Matter, liquid27, laptop-liquid27, Doors11 and Donux, plus the neutral theme. It
 
 ```toml
 [dependencies]
-parallax = "0.10"
-parallax-looks = "0.10"
+parallax = "0.11"
+parallax-looks = "0.11"
 ```
 
 ```rust

@@ -2605,6 +2605,20 @@ impl core::fmt::Debug for parallax_motion::MotionKind
 pub fn parallax_motion::MotionKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_motion::MotionKind
 impl core::marker::StructuralPartialEq for parallax_motion::MotionKind
+pub enum parallax_motion::MotionSpeed
+pub parallax_motion::MotionSpeed::Full
+pub parallax_motion::MotionSpeed::Quarter
+impl core::clone::Clone for parallax_motion::MotionSpeed
+pub fn parallax_motion::MotionSpeed::clone(&self) -> Self
+impl core::cmp::Eq for parallax_motion::MotionSpeed
+impl core::cmp::PartialEq for parallax_motion::MotionSpeed
+pub fn parallax_motion::MotionSpeed::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_motion::MotionSpeed
+pub fn parallax_motion::MotionSpeed::default() -> Self
+impl core::fmt::Debug for parallax_motion::MotionSpeed
+pub fn parallax_motion::MotionSpeed::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_motion::MotionSpeed
+impl core::marker::StructuralPartialEq for parallax_motion::MotionSpeed
 pub enum parallax_motion::PageTransition
 pub parallax_motion::PageTransition::Cupertino
 pub parallax_motion::PageTransition::FadeForwards
@@ -3730,4 +3744,8 @@ pub trait parallax_motion::MotionExt: gpui::element::IntoElement + core::marker:
 pub fn parallax_motion::MotionExt::with_motion<T: parallax_motion::motion::MotionValue>(self, &gpui::app::entity_map::Entity<parallax_motion::Motion<T>>, impl core::ops::function::FnOnce(Self, T) -> Self + 'static) -> parallax_motion::motion::MotionElement<Self, T>
 impl<E: gpui::element::IntoElement + 'static> parallax_motion::MotionExt for E
 pub fn E::with_motion<T: parallax_motion::motion::MotionValue>(self, &gpui::app::entity_map::Entity<parallax_motion::Motion<T>>, impl core::ops::function::FnOnce(Self, T) -> Self + 'static) -> parallax_motion::motion::MotionElement<Self, T>
+pub fn parallax_motion::animation_now(&gpui::app::App) -> std::time::Instant
+pub fn parallax_motion::animation_time(std::time::Instant, &gpui::app::App) -> std::time::Instant
+pub fn parallax_motion::motion_speed(&gpui::app::App) -> parallax_motion::MotionSpeed
+pub fn parallax_motion::set_motion_speed(parallax_motion::MotionSpeed, &mut gpui::app::App)
 pub fn parallax_motion::settle(f32) -> parallax_motion::arrive::Settle

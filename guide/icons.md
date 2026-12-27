@@ -40,5 +40,5 @@ and x, menu and arrow left, chevron down and up, arrow right and check, play and
 Next: [Theming](theming.md). Up: [Widgets](widgets.md).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

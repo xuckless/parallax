@@ -20,5 +20,5 @@ not parse, and any other `parallax-*` crate, which is someone else's and has its
 and the forks `parallax-gpui*` and `parallax-accesskit*`, which have their own versions too.
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

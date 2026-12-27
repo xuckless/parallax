@@ -66,5 +66,5 @@ Robolectric ([android-tests.md](android-tests.md)): `DialogModuleTest`, `UrlLaun
 | `open_url("https://example.com/…")` | Chrome in front | Chrome in front |
 
 ---
-*Last updated: 2026-12-21 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-21 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

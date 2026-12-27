@@ -78,5 +78,5 @@ The address is `web.base` and the page's path. `cargo parallax build web` writes
 paths with; other hosts need a rule that does the same ([cli-web.md](cli-web.md#pages-at-their-own-address)).
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
