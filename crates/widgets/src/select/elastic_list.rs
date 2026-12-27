@@ -17,9 +17,12 @@ use super::elastic::{
 };
 use super::{SelectEvent, SelectItem};
 use crate::ActiveTheme as _;
-use crate::select_list::{ListInput, ListPopup, resolve, transition, typed_text};
+use crate::select_list::{
+    ListInput, ListPopup, Target, TypeAhead, resolve, transition, type_ahead, typed_text,
+};
 use crate::slider::elastic::{Clock, Part, Timed, elastic_font};
 use crate::text_field::elastic::{Paints, logical};
+use crate::type_ahead::LISTBOX_TIMEOUT;
 
 /// The select list's state: items, the chosen item, the highlighted one, the motion model and its clock.
 pub struct ElasticListState {
@@ -38,6 +41,7 @@ pub struct ElasticListState {
     /// Disabled: no input, muted colours.
     pub disabled: bool,
     focus: FocusHandle,
+    type_ahead: TypeAhead,
 }
 
 impl EventEmitter<SelectEvent> for ElasticListState {}
@@ -61,6 +65,7 @@ impl ElasticListState {
             journal: None,
             disabled: false,
             focus: cx.focus_handle(),
+            type_ahead: TypeAhead::Idle,
         }
     }
 
@@ -100,7 +105,8 @@ impl ElasticListState {
             &enabled,
             false,
         );
-        self.active = popup.active().or(self.active);
+        // A pick closes a popup, naming no active row: the picked one is it.
+        self.active = popup.active().or(commit).or(self.active);
         if let Some(ix) = commit.filter(|ix| self.selected != Some(*ix)) {
             self.selected = Some(ix);
             cx.emit(SelectEvent::Change(Some(ix)));
@@ -108,6 +114,20 @@ impl ElasticListState {
         let target = self.target();
         self.show(ListIn::Show(target), cx);
         cx.notify();
+    }
+
+    /// A typed letter: highlights the next option starting with what was typed.
+    fn type_letter(&mut self, text: &str, cx: &mut Context<Self>) {
+        let labels: Vec<(&str, bool)> = self
+            .items
+            .iter()
+            .map(|item| (item.label.as_ref(), !item.disabled))
+            .collect();
+        let now = cx.background_executor().now();
+        let query = self.type_ahead.push(text, now, LISTBOX_TIMEOUT);
+        if let Some(ix) = type_ahead(&labels, query, self.active) {
+            self.input(ListInput::Highlight(Target::Index(ix)), cx);
+        }
     }
 }
 
@@ -227,7 +247,8 @@ impl RenderOnce for ElasticSelectList {
                 if let Some(input) = key_input(true, key) {
                     key_state.update(cx, |s, cx| s.input(input, cx));
                     cx.stop_propagation();
-                } else if typed_text(&event.keystroke).is_some() {
+                } else if let Some(text) = typed_text(&event.keystroke) {
+                    key_state.update(cx, |s, cx| s.type_letter(text, cx));
                     cx.stop_propagation();
                 }
             })
