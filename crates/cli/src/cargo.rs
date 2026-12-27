@@ -159,7 +159,9 @@ pub struct DepKind {
 #[derive(Clone, Deserialize)]
 pub struct MetaTarget {
     pub name: String,
-    pub crate_types: Vec<String>,
+    /// `bin`, `example`, `test`, `custom-build`…, a library's crate types. Not `crate_types`, which says `bin` for every
+    /// program.
+    pub kind: Vec<String>,
     /// Its root file.
     #[serde(default)]
     pub src_path: PathBuf,
@@ -325,9 +327,7 @@ impl MetaTarget {
     /// A library in any form.
     pub fn is_lib(&self) -> bool {
         const LIBS: [&str; 5] = ["lib", "rlib", "dylib", "cdylib", "staticlib"];
-        self.crate_types
-            .iter()
-            .any(|kind| LIBS.contains(&kind.as_str()))
+        self.kind.iter().any(|kind| LIBS.contains(&kind.as_str()))
     }
 }
 
@@ -336,7 +336,7 @@ impl MetaPackage {
     pub fn cdylib(&self) -> Result<String, CliError> {
         self.targets
             .iter()
-            .find(|t| t.crate_types.iter().any(|c| c == "cdylib"))
+            .find(|t| t.kind.iter().any(|k| k == "cdylib"))
             .map(|t| t.name.replace('-', "_"))
             .ok_or_else(|| CliError::NotCdylib(self.name.clone()))
     }
@@ -346,7 +346,7 @@ impl MetaPackage {
         let bins: Vec<&str> = self
             .targets
             .iter()
-            .filter(|t| t.crate_types.iter().any(|c| c == "bin"))
+            .filter(|t| t.kind.iter().any(|k| k == "bin"))
             .map(|t| t.name.as_str())
             .collect();
         match bins[..] {
@@ -429,7 +429,7 @@ mod tests {
     fn bin_table() {
         let target = |name: &str, kind: &str| MetaTarget {
             name: name.into(),
-            crate_types: vec![kind.into()],
+            kind: vec![kind.into()],
             src_path: PathBuf::new(),
         };
         // (row name, targets, expected bin or the error variant)

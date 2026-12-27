@@ -217,7 +217,7 @@ pub fn command(
         .package
         .targets
         .iter()
-        .find(|target| target.name == bin && target.crate_types == ["bin"])
+        .find(|target| target.name == bin && target.kind == ["bin"])
         .map(|target| target.src_path.clone())
         .unwrap_or_default();
     let main = main.canonicalize().unwrap_or(main);
