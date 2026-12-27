@@ -6,8 +6,9 @@
 //! runtime directory and is `0600`; the second copy answers [`Error::AnotherCopyIsRunning`] instead of exiting; Linux
 //! uses it too, instead of D-Bus.
 
+use std::fs::File;
 use std::io::{ErrorKind, Read, Write};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -35,6 +36,7 @@ pub(crate) struct Lock {
 impl Drop for Lock {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
+        let _guard = guard(&self.path);
         // Wakes the thread out of `accept`.
         UnixStream::connect(&self.path).ok();
         std::fs::remove_file(&self.path).ok();
@@ -49,6 +51,18 @@ fn socket_path(app_id: &str) -> PathBuf {
         true => PathBuf::from("/tmp").join(name),
         false => path,
     }
+}
+
+/// Held while a copy claims the socket or lets it go, so that no copy removes a socket another has just bound. The lock
+/// file stays: removing it would let two copies lock different files.
+fn guard(socket: &Path) -> std::io::Result<File> {
+    let file = File::options()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(socket.with_extension("lock"))?;
+    file.lock()?;
+    Ok(file)
 }
 
 fn notify_first_copy(socket: &Path) -> std::io::Result<()> {
@@ -68,6 +82,7 @@ fn notify_first_copy(socket: &Path) -> std::io::Result<()> {
 
 pub(crate) fn claim(app_id: &str, sender: UnboundedSender<OtherLaunch>) -> Result<Lock, Error> {
     let path = socket_path(app_id);
+    let _guard = guard(&path).map_err(Error::failed)?;
     match notify_first_copy(&path) {
         Ok(()) => return Err(Error::AnotherCopyIsRunning),
         // Nobody listens: this copy is the first, and a file left by a copy that crashed goes.
@@ -81,15 +96,7 @@ pub(crate) fn claim(app_id: &str, sender: UnboundedSender<OtherLaunch>) -> Resul
         }
         Err(error) => return Err(Error::failed(error)),
     }
-    // Two copies launched together: the loser of the bind is not an error, it hands its launch to the winner.
-    let listener = match UnixListener::bind(&path) {
-        Ok(listener) => listener,
-        Err(error) if error.kind() == ErrorKind::AddrInUse => {
-            notify_first_copy(&path).map_err(Error::failed)?;
-            return Err(Error::AnotherCopyIsRunning);
-        }
-        Err(error) => return Err(Error::failed(error)),
-    };
+    let listener = UnixListener::bind(&path).map_err(Error::failed)?;
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
         .map_err(Error::failed)?;
     let stop = Arc::new(AtomicBool::new(false));
