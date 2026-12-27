@@ -8,33 +8,32 @@ delete its line in the same change. Checks the owner runs by hand are listed in 
 - Web pens read as `Mouse`: `gpui_platform_web` sends pens down the mouse path; a fix needs a device field on mouse events
   (~95 struct literals across backends, [core-patches.md](core-patches.md)).
 - `PointerDevice` still defaults to `Touch` (`#[default]`, patch 0003); dropping it needs `TouchEvent` without `Default`.
-- Chorded mouse: a div's `on_click` fires on the first mouse-up after a Left down, whichever button (upstream desktop
-  behaviour, [upstream-notes.md](upstream-notes.md)).
+- Chorded mouse: a div's `on_click` fires on the first mouse-up after a Left down, whichever button (upstream desktop behaviour,
+  [upstream-notes.md](upstream-notes.md)).
 - A drag that reaches a nested list's edge stays in it on Android too, where the OS hands it to the page
   ([overscroll-lists.md](overscroll-lists.md#nested-scroll-views)).
 - Several fingers on elements with `on_scroll`, no scroll container around them and no element id pan as one: nothing tells
   the elements apart ([many-fingers.md](many-fingers.md)).
 - Momentum's stop tolerance uses a fixed device pixel ratio of 2; `tolerance_for` already takes the window's scale.
 - Flutter's trackpad pan/zoom cases of `scale_test.dart` are not in the tables.
-- Behaviour-table values GPUI doesn't read yet: pan and scale slops (GPUI derives them from the touch slop),
-  `dragStartDistanceMotionThreshold`, touch-target minimum ([behaviour-tuning.md](behaviour-tuning.md)).
+- Behaviour-table values GPUI doesn't read yet: pan and scale slops (GPUI derives them from the touch slop), `dragStartDistanceMotionThreshold`,
+  touch-target minimum ([behaviour-tuning.md](behaviour-tuning.md)).
 - `parallax-ext` extension traits such as `.hit_slop()` wait for real friction in app code.
 
 ## Android
 
-- Autofill: no save prompt (GPUI has no finish-autofill-context API), no field groups (GPUI announces only the focused
-  field), and a suggestion on screen doesn't follow a moved field (Flutter behaves the same)
-  ([android-autofill.md](android-autofill.md)).
-- Mouse: no hover enter/exit (Flutter's processor ignores `ACTION_HOVER_ENTER/EXIT`), a second button during a drag
-  sends no down or up, and `set_cursor_style` sets no pointer icon ([android-mouse.md](android-mouse.md)).
+- Autofill: no save prompt (GPUI has no finish-autofill-context API), no field groups (GPUI announces only the focused field), and a
+  suggestion on screen doesn't follow a moved field (Flutter behaves the same) ([android-autofill.md](android-autofill.md)).
+- Mouse: no hover enter/exit (Flutter's processor ignores `ACTION_HOVER_ENTER/EXIT`), a second button during a drag sends no down or up, and
+  `set_cursor_style` sets no pointer icon ([android-mouse.md](android-mouse.md)).
 - Emoji picker stall on API 28: 100 new emoji cost a median 92 ms once; the off-thread design is in
   [android-emoji.md](android-emoji.md#cost), built only if a real device shows it matters.
 - No hot patches: GPUI's `hot_reload` is gated to desktop and iOS, so [`cargo parallax dev`](cli-dev.md) builds again.
-- A link that starts a second Activity goes to the newest router ([router.md](router.md#what-opens-the-app)).
+- A second Activity's link goes to the newest router ([router.md](router.md#what-opens-the-app)).
 - Emulator GL renders RGB 565 (wgpu-hal `choose_config` without sRGB), so dark colours band on emulators only.
 - Rust unit tests still missing for the key-code table, surface state machine, editing-state bridge and fonts.xml parser.
-- With the soft keyboard up inside a sheet, the main thread stalls 20 to 25 s on an emulator without a GPU (CI's); fine
-  with one. Why is open ([known-flaky.md](known-flaky.md)).
+- With the soft keyboard up inside a sheet, the main thread stalls 20 to 25 s on an emulator without a GPU (CI's); fine with one. Why is
+  open ([known-flaky.md](known-flaky.md)).
 
 ## Desktop and web
 
@@ -49,13 +48,13 @@ delete its line in the same change. Checks the owner runs by hand are listed in 
 
 [live-images.md](live-images.md), patch 0214.
 
-- [GPU textures](gpu-textures.md): none on Windows. On macOS and iOS a frame shows only in its own window; an `MTLSharedEvent`
-  would lift that. X11 was not run. A forced device loss recovers on lavapipe; on NVIDIA it crashes in the driver after GPUI's
-  recovery, also without GPU textures (a real loss: unknown). A browser's lost device is not recovered.
+- [GPU textures](gpu-textures.md): `gpu_share` is `None` on Direct3D 11. On macOS, iOS and WebGL2 a frame shows only in its own
+  window (one queue a window; an `MTLSharedEvent` would lift that on Apple). X11 was not run. A forced device loss recovers on
+  lavapipe; on NVIDIA the driver crashes after GPUI's recovery, without them too (a real loss: unknown). A browser's is not recovered.
 - Android has no zero-copy form: frames from a decoder are copied to memory first.
-- A dmabuf is imported anew each frame, and there is no fence: hand over a frame once its pixels are written. Run on
-  NVIDIA only; AMD and Intel are unchecked, and no validation layer has seen its barriers (patch 0236).
-  A compressed layout (more than one plane a texture) is refused.
+- A dmabuf is imported anew each frame, and there is no fence: hand over a frame once its pixels are written. Run on NVIDIA only; AMD and
+  Intel are unchecked, and no validation layer has seen its barriers (patch 0236). A compressed layout (more than one plane a texture) is
+  refused.
 - A picture shown at under a quarter of its size shimmers: four samples a pixel, no mips.
 
 ## OS looks
