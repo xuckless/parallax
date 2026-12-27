@@ -62,6 +62,10 @@ static NSString *const ParallaxMediaTypes[] = {@"photo", @"video", @"mixed"};
 
 /// `mapVideoToAsset`'s copy: the provider's file goes away after its handler, so it is copied under tmp.
 - (NSDictionary *)mapFileToAsset:(NSURL *)url error:(NSError **)error {
+    // Parallax: a provider that fails to load hands no URL, and appending a nil name raises.
+    if (url == nil) {
+        return nil;
+    }
     NSString *fileName = [url lastPathComponent];
     NSString *directory = [[NSTemporaryDirectory() stringByStandardizingPath] stringByAppendingPathComponent:@"parallax-picked"];
     NSString *unique = [[[NSUUID UUID] UUIDString] stringByAppendingPathComponent:fileName];
@@ -71,7 +75,7 @@ static NSString *const ParallaxMediaTypes[] = {@"photo", @"video", @"mixed"};
                withIntermediateDirectories:YES attributes:nil error:error]) {
         return nil;
     }
-    if (url == nil || ![fileManager copyItemAtURL:url toURL:destinationURL error:error]) {
+    if (![fileManager copyItemAtURL:url toURL:destinationURL error:error]) {
         return nil;
     }
     NSMutableDictionary *response = [[NSMutableDictionary alloc] init];
