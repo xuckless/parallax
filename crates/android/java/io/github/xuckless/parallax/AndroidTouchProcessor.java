@@ -455,7 +455,11 @@ public class AndroidTouchProcessor {
     packet.putDouble(pressureMin); // pressure_min
     packet.putDouble(pressureMax); // pressure_max
 
-    if (pointerKind == PointerDeviceKind.STYLUS) {
+    // Parallax: the eraser end is the same pen, with the same distance and tilt; Flutter reads them from the tip only.
+    boolean isPen =
+        pointerKind == PointerDeviceKind.STYLUS
+            || pointerKind == PointerDeviceKind.INVERTED_STYLUS;
+    if (isPen) {
       packet.putDouble(event.getAxisValue(MotionEvent.AXIS_DISTANCE, pointerIndex)); // distance
       // Parallax: the digitizer's range, so Rust can report a hover's height as a fraction.
       InputDevice.MotionRange distanceRange =
@@ -478,7 +482,7 @@ public class AndroidTouchProcessor {
 
     packet.putDouble(event.getAxisValue(MotionEvent.AXIS_ORIENTATION, pointerIndex)); // orientation
 
-    if (pointerKind == PointerDeviceKind.STYLUS) {
+    if (isPen) {
       packet.putDouble(event.getAxisValue(MotionEvent.AXIS_TILT, pointerIndex)); // tilt
     } else {
       packet.putDouble(0.0); // tilt
