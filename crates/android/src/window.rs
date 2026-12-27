@@ -162,6 +162,14 @@ impl PlatformWindow for AndroidWindow {
             .set_framework_handles_back(&self.window, framework_handles_back);
     }
 
+    fn restoration_data(&self) -> Option<String> {
+        crate::services::restoration_data(&self.window)
+    }
+
+    fn set_restoration_data(&self, data: Option<&str>) {
+        crate::services::set_restoration_data(&self.window, data);
+    }
+
     // An AlertDialog (docs/android-dialogs.md). Android has no alert levels, so `level` is not shown.
     fn prompt(
         &self,

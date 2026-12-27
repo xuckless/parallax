@@ -1,0 +1,177 @@
+Restoration data: what an app gets back after the OS ended it in the background.
+
+What:
+- core: `Window::set_restoration_data` and `Window::restoration_data`, one string per window, over two `PlatformWindow`
+  methods that do nothing by default. parallax-android implements them with the Activity's saved instance state.
+- gpui_platform_ios: the scene delegate answers `stateRestorationActivityForScene:` with an `NSUserActivity` that holds the
+  string, and reads it from the scene session's `stateRestorationActivity`; before a scene connects (GPUI launches first),
+  from the one session iOS kept. An app inside someone else's (`Owner::Host`) has no scene delegate of ours: nothing is
+  saved.
+
+The shape (the newest data is handed over ahead of time and the OS takes it as the app leaves the screen) is Flutter's
+`RestorationManager` with FlutterRestorationPlugin.mm, flutter/flutter 3.50.1, BSD-3-Clause; the scene calls are UIKit's own.
+
+Why a patch: GPUIIosSceneDelegate is gpui_platform_ios's class, and UIKit asks only the scene's delegate. The core hook is per
+window because Android's is per Activity.
+
+Test: by hand, examples/router on the iOS simulator and the Android emulator (docs/router.md).
+
+Upstream PR: not filed (filing paused, patch rule 14).
+
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index 8fad36c..a42d239 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -1616,6 +1616,16 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     /// whose edge swipe the app claims per gesture) need no notice.
+     fn set_framework_handles_back(&self, _framework_handles_back: bool) {}
+ 
++    /// What the app gave [`PlatformWindow::set_restoration_data`] before the OS ended it to free memory
++    /// ([`Window::restoration_data`](crate::Window::restoration_data)).
++    fn restoration_data(&self) -> Option<String> {
++        None
++    }
++
++    /// What the OS keeps for the app's next start in this window
++    /// ([`Window::set_restoration_data`](crate::Window::set_restoration_data)).
++    fn set_restoration_data(&self, _data: Option<&str>) {}
++
+     /// The app has a router: `callback` hears where the user moves in the platform's own history
+     /// ([`Window::follow_route_information`](crate::Window::follow_route_information)). Answers where
+     /// the platform shows the app now; `None`, the default, where it has no addresses.
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 69f142d..c6b2c3b 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -4498,6 +4498,20 @@ impl Window {
+         self.framework_handles_back.sent
+     }
+ 
++    /// What the app gave [`Window::set_restoration_data`] before the OS ended it to free memory, when this start brings
++    /// the window back; `None` on a fresh start and on targets whose OS restores no app (every one but iOS and
++    /// Android). It was on the device's disk: read it as untrusted input.
++    pub fn restoration_data(&self) -> Option<String> {
++        self.platform_window.restoration_data()
++    }
++
++    /// Gives the OS what it hands back in [`Window::restoration_data`] if it ends the app while the user is
++    /// elsewhere, in place of what it had (Flutter's `RestorationManager.sendToEngine`). Set it as it changes: the OS
++    /// takes it when the app leaves the screen and asks nothing. Keep it to a few kilobytes, with no secrets in it.
++    pub fn set_restoration_data(&self, data: Option<&str>) {
++        self.platform_window.set_restoration_data(data);
++    }
++
+     /// For an app with a router: from now on the platform keeps one entry in its own history for each page the app
+     /// reports with [`Window::set_route_information`], and `callback` hears where the user moves in it (the browser's
+     /// back and forward, an edited address). The web then traps no back button
+diff --git a/gpui_platform_ios/src/ios/application.rs b/gpui_platform_ios/src/ios/application.rs
+index ba4eb2d..5dc7fcf 100644
+--- a/gpui_platform_ios/src/ios/application.rs
++++ b/gpui_platform_ios/src/ios/application.rs
+@@ -8,7 +8,7 @@ use gpui::{AppLifecyclePhase, WindowVisibility};
+ use block2::DynBlock;
+ use gpui_platform_apple::{AppDelegateHook, call_app_delegate_hook, main_thread_marker};
+ use objc2::{
+-    ClassType, DefinedClass, MainThreadOnly, Message, define_class, extern_class, extern_methods,
++    AnyThread, ClassType, DefinedClass, MainThreadOnly, Message, define_class, extern_class, extern_methods,
+     msg_send,
+     rc::{Allocated, Retained},
+     runtime::{AnyObject, Bool, ProtocolObject},
+@@ -44,6 +44,10 @@ fn forward<T: objc2::encode::EncodeArgument>(
+     }
+ }
+ 
++/// The activity a scene is restored from, and the one entry of its `userInfo`.
++const RESTORATION_ACTIVITY: &str = "gpui.restoration";
++const RESTORATION_DATA: &str = "data";
++
+ #[derive(Default)]
+ pub(super) struct IosApplicationState {
+     running: Cell<bool>,
+@@ -53,6 +57,8 @@ pub(super) struct IosApplicationState {
+     pub(super) app_lifecycle: CallbackSlot<Box<dyn FnMut(AppLifecyclePhase)>>,
+     pub(super) memory_warning: CallbackSlot<Box<dyn FnMut()>>,
+     scene: RefCell<Option<Retained<UIWindowScene>>>,
++    /// `FlutterRestorationPlugin.restorationData`: what the app wants back after iOS ends it.
++    pub(super) restoration_data: RefCell<Option<String>>,
+     // The link retains its delegate target, which only weakly references this state.
+     pub(super) display_link: RefCell<Option<Retained<CADisplayLink>>>,
+     windows: RefCell<Vec<Weak<IosWindowState>>>,
+@@ -182,6 +188,41 @@ impl IosApplicationState {
+         self.app_lifecycle.with(|callback| callback(phase));
+     }
+ 
++    /// The `restoration_data` the scene was last left with, from the connected scene's session, or before it connects
++    /// (GPUI launches first) from the one session iOS kept.
++    pub(super) fn restored_data(&self) -> Option<String> {
++        let session = match self.window_scene() {
++            Some(scene) => scene.session(),
++            None => UIApplication::sharedApplication(main_thread_marker()?)
++                .openSessions()
++                .anyObject()?,
++        };
++        let activity = session.stateRestorationActivity()?;
++        if &*activity.activityType() != &*NSString::from_str(RESTORATION_ACTIVITY) {
++            return None;
++        }
++        let data = activity
++            .userInfo()?
++            .objectForKey(&NSString::from_str(RESTORATION_DATA))?;
++        data.downcast_ref::<NSString>().map(|data| data.to_string())
++    }
++
++    /// `restoration_data` as the scene's session keeps it.
++    fn restoration_activity(&self) -> Option<Retained<NSUserActivity>> {
++        let data = self.restoration_data.borrow().clone()?;
++        let activity = NSUserActivity::initWithActivityType(
++            NSUserActivity::alloc(),
++            &NSString::from_str(RESTORATION_ACTIVITY),
++        );
++        let info = NSDictionary::from_slices(
++            &[&*NSString::from_str(RESTORATION_DATA)],
++            &[&*NSString::from_str(&data)],
++        );
++        // SAFETY: `userInfo` takes property-list types, and this is a string under a string.
++        unsafe { activity.setUserInfo(Some(info.cast_unchecked())) };
++        Some(activity)
++    }
++
+     fn open_urls(&self, contexts: &NSSet<UIOpenURLContext>) {
+         if contexts.is_empty() {
+             return;
+@@ -514,6 +555,13 @@ define_class!(
+             }
+         }
+ 
++        // Asked as the app leaves the screen; iOS keeps the answer with the scene's session.
++        #[unsafe(method_id(stateRestorationActivityForScene:))]
++        fn state_restoration_activity(&self, scene: &UIScene) -> Option<Retained<NSUserActivity>> {
++            self.platform_for_scene(scene)
++                .and_then(|platform| platform.application.restoration_activity())
++        }
++
+         #[unsafe(method(scene:openURLContexts:))]
+         fn open_url_contexts(&self, scene: &UIScene, contexts: &NSSet<UIOpenURLContext>) {
+             if let Some(platform) = self.platform_for_scene(scene) {
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
+index cb35209..582804c 100644
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
+@@ -1377,6 +1377,17 @@ impl HasDisplayHandle for IosWindow {
+ }
+ 
+ impl PlatformWindow for IosWindow {
++    // One scene, so one window's data: the platform keeps it for the scene's delegate (application.rs).
++    fn restoration_data(&self) -> Option<String> {
++        super::application::current_platform()?.application.restored_data()
++    }
++
++    fn set_restoration_data(&self, data: Option<&str>) {
++        if let Some(platform) = super::application::current_platform() {
++            *platform.application.restoration_data.borrow_mut() = data.map(str::to_owned);
++        }
++    }
++
+     fn bounds(&self) -> Bounds<Pixels> {
+         self.bounds.get()
+     }

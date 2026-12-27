@@ -9,6 +9,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `Window::set_restoration_data` and `restoration_data`: a string the app gets back after Android or iOS ended it (fork patch 0246).
 - `NavigatorEvent::TransitionStarted` (with `closing`), `TransitionEnded` and `GestureCancelled`
   ([motion-navigator.md](docs/motion-navigator.md)).
 

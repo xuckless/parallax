@@ -178,6 +178,44 @@ pub(crate) fn open_url(shell: &Shell, url: &str) {
     }
 }
 
+/// `PlatformWindow::restoration_data`: what Android kept for `window`'s Activity (docs/android-lifecycle.md).
+pub(crate) fn restoration_data(window: &ActivityWindow) -> Option<String> {
+    let data = window.native_views.with_parallax_host(|env, host| {
+        framed(env, |env| {
+            let data = env
+                .call_method(host, "getRestorationData", "()Ljava/lang/String;", &[])?
+                .l()?;
+            match data.is_null() {
+                true => Ok(None),
+                false => Ok(Some(env.get_string(&JString::from(data))?.into())),
+            }
+        })
+    });
+    data.unwrap_or_else(|error| {
+        log::error!("parallax: cannot read the restoration data: {error}");
+        None
+    })
+}
+
+/// `PlatformWindow::set_restoration_data`.
+pub(crate) fn set_restoration_data(window: &ActivityWindow, data: Option<&str>) {
+    let set = window.native_views.with_parallax_host(|env, host| {
+        framed(env, |env| {
+            let data = optional_string(env, data)?;
+            env.call_method(
+                host,
+                "setRestorationData",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&data)],
+            )?
+            .v()
+        })
+    });
+    if let Err(error) = set {
+        log::error!("parallax: cannot set the restoration data: {error}");
+    }
+}
+
 /// A file prompt Java can show: what to ask and where its answer goes.
 pub(crate) enum FilePrompt<'a> {
     Open {

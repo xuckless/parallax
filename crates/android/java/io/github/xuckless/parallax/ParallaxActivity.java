@@ -17,6 +17,13 @@
 // annotations, io.flutter.Build.API_LEVELS (-> Build.VERSION_CODES). Ledger:
 // third_party/flutter/PORTED.md. How it fits together: docs/android-predictive-back.md.
 //
+// getRestorationData, setRestorationData and what they keep are ported from flutter/flutter
+// engine/src/flutter/shell/platform/android/io/flutter/embedding/engine/systemchannels/RestorationChannel.java
+// @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors.
+// BSD-3-Clause, see third_party/flutter/LICENSE. Parallax changes: Rust calls them over JNI, and the
+// data is GPUI's string. Dropped: the channel and its wait for the data (the window opens after
+// onCreate has it), clearData.
+//
 // ActivityResultListener is ported from flutter/flutter
 // engine/src/flutter/shell/platform/android/io/flutter/plugin/common/PluginRegistry.java
 // @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors.
@@ -112,12 +119,39 @@ public class ParallaxActivity extends Activity
     return launchArgs(getIntent());
   }
 
+  private static final String RESTORATION_DATA_KEY = "parallax.restoration_data";
+
+  /** Holds the most recent restoration data as provided by GPUI, or by Android in onCreate. */
+  private String restorationData;
+
+  /** Rust calls it over JNI (PlatformWindow::restoration_data), as the window opens. */
+  @Override
+  public String getRestorationData() {
+    return restorationData;
+  }
+
+  /** Rust calls it over JNI (PlatformWindow::set_restoration_data). */
+  @Override
+  public void setRestorationData(String data) {
+    restorationData = data;
+  }
+
+  // Android asks as the Activity leaves the screen, and keeps it if it then ends the process.
+  @Override
+  protected void onSaveInstanceState(Bundle outState) {
+    super.onSaveInstanceState(outState);
+    outState.putString(RESTORATION_DATA_KEY, restorationData);
+  }
+
   /** This instance's id from nativeActivityCreated: Rust ignores events from a replaced Activity. */
   private int activity;
 
   @Override
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
+    if (savedInstanceState != null) {
+      restorationData = savedInstanceState.getString(RESTORATION_DATA_KEY);
+    }
     // The app's JNI_OnLoad (android_main!) runs here, on the main thread, and binds the natives.
     System.loadLibrary(libName(this));
     ParallaxSurfaceView.nativeApplicationContext(getApplicationContext());

@@ -53,6 +53,7 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0243](../patches/0243-capture-frame.patch) | `Window::capture_frame`, debug builds: the last frame as a picture on every platform; on the web once the GPU is done |
 | [0244](../patches/0244-rounded-content-masks.patch) | Content masks with corner radii: a rounded element with hidden overflow clips its children to its shape, on every renderer ([rounded-clipping.md](rounded-clipping.md)) |
 | [0245](../patches/0245-web-entry-per-page-history.patch) | `Window::follow_route_information` and `set_route_information`; on the web an entry and an address per page (Flutter's `MultiEntriesBrowserHistory`), for an app with a router ([web-history.md](web-history.md)) |
+| [0246](../patches/0246-restoration-data.patch) | `Window::set_restoration_data` and `restoration_data`: a string the app gets back after the OS ended it; iOS through the scene's `stateRestorationActivity` ([router.md](router.md)) |
 
 ---
 *Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
