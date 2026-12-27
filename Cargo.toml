@@ -34,6 +34,7 @@ parallax-icons = { path = "crates/icons", version = "0.10.1" }
 parallax-inspect = { path = "crates/inspect", version = "0.10.1", default-features = false }
 parallax-ios = { path = "crates/ios", version = "0.10.1" }
 parallax-platform = { path = "crates/platform", version = "0.10.1" }
+parallax-router = { path = "crates/router", version = "0.10.1" }
 parallax-web = { path = "crates/web", version = "0.10.1" }
 thiserror = "2"
 

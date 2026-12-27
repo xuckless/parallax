@@ -19,7 +19,7 @@ for these. Pick by task:
 **One way in.** Whatever opens the app arrives in `parallax::on_app_opened(cx, |opened, cx| ..)`, set once in `launch`:
 `opened.by` (`OpenedBy::Link`, `Notification`, `IconAction`, `SharedContent`, `Widget`, ..), `opened.page`, `opened.payload`.
 A thing the person does from outside the window is `AppAction::new(MyAction).title("..").icon("..")`; the OS gets its name and
-the app runs the action ([app-opened.md](../../../docs/app-opened.md)).
+the app runs the action ([app-opened.md](../../../docs/app-opened.md)). With `parallax::router` set no handler: links open pages.
 
 **Keep `launch` and the window apart**: a push or a task starts the app with no window. `launch(cx)` sets up globals and
 listeners; `open_window(cx)` opens the window: `android_main!(launch, open_window)`, `parallax::app` does it elsewhere

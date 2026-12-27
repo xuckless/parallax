@@ -36,6 +36,7 @@ For app developers, start here:
 | [platform-feel.md](platform-feel.md) | The behaviour table in short (slop, scrolling, overscroll, haptics, touch targets per target) and overriding it with `parallax::set_gesture_tuning` |
 | [facade-app.md](facade-app.md) | The ten-line app: `parallax::app("Hello", Hello::new)` and `android_app!`, what it sets up, the window chrome per target, the web's fallback font |
 | [app-opened.md](app-opened.md) | One way in and one list of actions: `on_app_opened`, `AppOpened`, `OpenedBy`, `AppAction`, links on every target and Android's from the Activity's intent |
+| [router.md](router.md) | `parallax::router`: an app's pages as one enum with an address each; links, back, the browser's history, redirects, coming back after the OS ended the app |
 | [run-without-a-window.md](run-without-a-window.md) | The app's setup apart from its window: `run_with_window_when_shown`, `android_main!`, Android's `ParallaxStartWithoutWindow`, iOS's launch before a scene (patch 0223) |
 | [facade.md](facade.md) | The one crate apps and plugins depend on: `parallax::gpui`, the short module names, the prelude, `test-support`, GPUI's macros through the facade (patch 0123), the dependency check |
 | [widgets.md](widgets.md) | `parallax-widgets` overview: its modules and the shared one-rule modules, start-up (`init`, `Theme::set`, `Root`), how a widget reads the theme, how to add a widget |
@@ -200,7 +201,7 @@ How the code works:
 | [web-a11y.md](web-a11y.md) | Patches 0077–0078 and parallax-web: the web semantics tree (Flutter's web engine semantics over GPUI's AccessKit tree), the enabler and `set_semantics_mode`, the text scale, the tests |
 | [web-a11y-roles.md](web-a11y-roles.md) | Patches 0085–0086 and parallax-web's roles: AccessKit role → DOM, text fields sharing focus with the IME mirror, native views through `aria-owns`, input back to GPUI |
 | [web-text-input.md](web-text-input.md) | Patch 0034: the web IME mirror, Flutter's per-field attribute rules, the password element, keyboard layout and IME placement on the caret, the ported test rows, checking in Chromium and Firefox |
-| [web-history.md](web-history.md) | Patch 0101: the browser's back button as a back press (Flutter's single-entry browser history), the tests and web-back-check.mjs |
+| [web-history.md](web-history.md) | Patches 0101 and 0245: the browser's back button as a back press (Flutter's single-entry browser history), an entry per page with the router, the tests and web-back-check.mjs |
 | [web-islands.md](web-islands.md) | Patches 0164–0167: many GPUI windows on one page, `<parallax-island>` (islands.js, the stable page API: load margin, live-window cap), `window_canvas`, sleep out of view and focus tables, islands-check, measurements |
 | [web-islands-input.md](web-islands-input.md) | Patches 0205–0206: who has the wheel and a finger's drags over an island (pointer-input), and what each browser allows |
 | [web-lifecycle.md](web-lifecycle.md) | Patch 0035: the page lifecycle (focus, visibility, freeze, back/forward cache, unload) as `AppLifecyclePhase`s, the keyboard inset from the visual viewport, tests and web-checks.mjs |

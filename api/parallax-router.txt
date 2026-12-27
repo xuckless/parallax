@@ -1,0 +1,86 @@
+pub mod parallax_router
+#[non_exhaustive] pub enum parallax_router::Error
+pub parallax_router::Error::Pattern
+pub parallax_router::Error::Pattern::pattern: &'static str
+pub parallax_router::Error::Pattern::reason: alloc::string::String
+pub parallax_router::Error::RedirectLoop(alloc::vec::Vec<alloc::string::String>)
+pub parallax_router::Error::SavedByOtherVersion(alloc::string::String)
+pub parallax_router::Error::SavedState(serde_json::error::Error)
+pub parallax_router::Error::SavedStateTooLarge
+pub parallax_router::Error::SavedStateTooLarge::bytes: usize
+pub parallax_router::Error::SavedStateTooLarge::limit: usize
+pub parallax_router::Error::TooManyRedirects(alloc::vec::Vec<alloc::string::String>)
+impl core::convert::From<serde_json::error::Error> for parallax_router::Error
+pub fn parallax_router::Error::from(serde_json::error::Error) -> Self
+impl core::error::Error for parallax_router::Error
+pub fn parallax_router::Error::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for parallax_router::Error
+pub fn parallax_router::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for parallax_router::Error
+pub fn parallax_router::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct parallax_router::OpeningPage<'a, P: 'static>
+pub parallax_router::OpeningPage::page: &'a P
+pub parallax_router::OpeningPage::path: &'a str
+pub parallax_router::OpeningPage::router: &'a gpui::app::entity_map::WeakEntity<parallax_router::Router<P>>
+pub parallax_router::OpeningPage::state: &'a parallax_router::PageState
+pub struct parallax_router::PageRow<P>
+impl<P> parallax_router::PageRow<P>
+pub const fn parallax_router::PageRow<P>::new(&'static str, fn(&parallax_router::PageValues) -> core::option::Option<P>, fn(&P) -> core::option::Option<parallax_router::PageValues>) -> Self
+pub const fn parallax_router::PageRow<P>::over(self, fn(&P) -> P) -> Self
+pub struct parallax_router::PageState
+impl parallax_router::PageState
+pub fn parallax_router::PageState::load<T: serde_core::de::DeserializeOwned>(&self) -> core::option::Option<T>
+pub fn parallax_router::PageState::save<T: serde_core::ser::Serialize>(&self, &T, &mut gpui::app::App) -> core::result::Result<(), parallax_router::Error>
+impl core::clone::Clone for parallax_router::PageState
+pub fn parallax_router::PageState::clone(&self) -> Self
+pub struct parallax_router::PageTable<P>
+impl<P: core::clone::Clone + core::cmp::PartialEq> parallax_router::PageTable<P>
+pub fn parallax_router::PageTable<P>::new(impl core::iter::traits::collect::IntoIterator<Item = parallax_router::PageRow<P>>, fn(&str) -> P) -> core::result::Result<Self, parallax_router::Error>
+pub fn parallax_router::PageTable<P>::parse(&self, &str) -> core::option::Option<P>
+pub fn parallax_router::PageTable<P>::path(&self, &P) -> alloc::string::String
+pub struct parallax_router::PageValues(_)
+impl parallax_router::PageValues
+pub fn parallax_router::PageValues::get<T: core::str::traits::FromStr>(&self, &str) -> core::option::Option<T>
+pub fn parallax_router::PageValues::new() -> Self
+pub fn parallax_router::PageValues::with(self, &str, impl alloc::string::ToString) -> Self
+pub fn parallax_router::PageValues::with_optional(self, &str, core::option::Option<impl alloc::string::ToString>) -> Self
+impl core::clone::Clone for parallax_router::PageValues
+pub fn parallax_router::PageValues::clone(&self) -> Self
+impl core::cmp::Eq for parallax_router::PageValues
+impl core::cmp::PartialEq for parallax_router::PageValues
+pub fn parallax_router::PageValues::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_router::PageValues
+pub fn parallax_router::PageValues::default() -> Self
+impl core::fmt::Debug for parallax_router::PageValues
+pub fn parallax_router::PageValues::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_router::PageValues
+pub struct parallax_router::Restore
+impl parallax_router::Restore
+pub fn parallax_router::Restore::desktop_file(self, impl core::convert::Into<std::path::PathBuf>) -> Self
+pub fn parallax_router::Restore::new(impl core::convert::Into<alloc::string::String>) -> Self
+impl core::clone::Clone for parallax_router::Restore
+pub fn parallax_router::Restore::clone(&self) -> Self
+impl core::fmt::Debug for parallax_router::Restore
+pub fn parallax_router::Restore::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct parallax_router::Router<P: 'static>
+impl<P: core::clone::Clone + core::cmp::PartialEq + 'static> parallax_router::Router<P>
+pub fn parallax_router::Router<P>::go(&mut self, P, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_router::Router<P>::go_to_path(&mut self, &str, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_router::Router<P>::navigator(&self) -> &gpui::app::entity_map::Entity<parallax_motion::navigator::Navigator>
+pub fn parallax_router::Router<P>::open(parallax_router::RouterConfig<P>, core::option::Option<alloc::string::String>, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::app::entity_map::Entity<Self>
+pub fn parallax_router::Router<P>::page(&self) -> core::option::Option<&P>
+pub fn parallax_router::Router<P>::pages(&self) -> impl core::iter::traits::double_ended::DoubleEndedIterator<Item = &P>
+pub fn parallax_router::Router<P>::path(&self) -> core::option::Option<&str>
+pub fn parallax_router::Router<P>::pop(&mut self, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>) -> bool
+pub fn parallax_router::Router<P>::push(&mut self, P, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_router::Router<P>::push_for_result<T: 'static>(&mut self, P, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>) -> parallax_motion::navigator::Popped<T>
+pub fn parallax_router::Router<P>::refresh(&mut self, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_router::Router<P>::replace(&mut self, P, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>)
+pub struct parallax_router::RouterConfig<P: 'static>
+impl<P: core::clone::Clone + core::cmp::PartialEq + 'static> parallax_router::RouterConfig<P>
+pub fn parallax_router::RouterConfig<P>::new(parallax_router::PageTable<P>, impl core::ops::function::Fn(&parallax_router::OpeningPage<'_, P>, &mut gpui::window::Window, &mut gpui::app::App) -> parallax_motion::navigator::route::Route + 'static) -> Self
+pub fn parallax_router::RouterConfig<P>::redirect(self, impl core::ops::function::Fn(&P, &gpui::app::App) -> core::option::Option<P> + 'static) -> Self
+pub fn parallax_router::RouterConfig<P>::restore(self, parallax_router::Restore) -> Self
+pub fn parallax_router::RouterConfig<P>::table(&self) -> &alloc::rcs::rc::Rc<parallax_router::PageTable<P>>
+pub const parallax_router::MAX_SAVED_BYTES: usize
+pub const parallax_router::REDIRECT_LIMIT: usize

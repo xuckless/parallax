@@ -112,6 +112,7 @@ mod app;
 mod app_opened;
 mod asset;
 pub mod native_island;
+pub mod router;
 #[doc(hidden)]
 pub mod visibility_lifecycle;
 #[cfg(target_family = "wasm")]

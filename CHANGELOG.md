@@ -12,6 +12,15 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `cargo parallax dev <target>`: runs the app and changes it as its files are saved. Theme tokens, translations and pictures
   show without a compile on every target but an iPhone; code is hot-patched through `dx` 0.7.10 on the desktop and the iOS
   simulator, and built again elsewhere ([cli-dev.md](docs/cli-dev.md)).
+- `parallax::router` (new crate `parallax-router`): an app's pages as one enum with an address each. Links, notifications, the
+  browser's address, back and forward all go through one table; `push`, `replace`, `go`, a redirect, an unknown page; the pages and
+  a small state of each come back after the OS ended the app ([router.md](docs/router.md)). Optional: `Navigator` is unchanged.
+- The web: an address and a history entry per page with the router (fork patch 0245). `cargo parallax build web` writes `404.html`,
+  `[web] base` in `parallax.toml` names the path a site is served under, and `run web` answers a page's address with the app; a
+  missing `.js` or `.wasm` is still a 404 ([cli-web.md](docs/cli-web.md)).
+- `Window::set_restoration_data` and `restoration_data`: a string the app gets back after Android or iOS ended it (fork patch 0246).
+- `NavigatorEvent::TransitionStarted` (with `closing`), `TransitionEnded` and `GestureCancelled`
+  ([motion-navigator.md](docs/motion-navigator.md)).
 - `cargo parallax run <target> --inspect` and `cargo parallax inspect`: see and drive a running debug build from a prompt, a
   script (`--json`) or an agent (`--mcp`, an MCP server): its semantics tree, layout, log and frame times, taps, typing,
   scrolling, drags and keys, screenshots. It needs no screen reader running. New crate `parallax-inspect`, behind

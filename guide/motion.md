@@ -125,8 +125,13 @@ let nav = cx.new(|cx| Navigator::new([Route::new(|_, _, _| home().into_any_eleme
 nav.update(cx, |nav, cx| drop(nav.push::<()>(Route::new(|_, _, _| detail().into_any_element()), window, cx)));
 ```
 
-The transition per target (Android predictive back, iOS Cupertino, Windows and Linux zoom) comes from the behaviour
-table; `Route::page_transition` overrides it. Heroes fly shared elements between routes.
+The transition per target (Android predictive back, iOS Cupertino, Windows and Linux zoom) comes from the behaviour table;
+`Route::page_transition` overrides it. Heroes fly shared elements between routes. Links and addresses: the [router](../docs/router.md).
+```rust
+let config = RouterConfig::new(PageTable::new(PAGES, |_| Page::NotFound)?, |opening, _, cx| route_of(opening, cx));
+let router = open_router(config, |_, _| None, window, cx);
+router.update(cx, |router, cx| router.push(Page::Note { id: 3 }, window, cx)); // the web shows /notes/3
+```
 
 Glass can *arrive* by its optics instead of fading in: `Arrive` ([arrive](../docs/motion-arrive.md)).
 

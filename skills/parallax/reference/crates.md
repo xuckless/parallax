@@ -4,11 +4,11 @@ Up: [SKILL.md](../SKILL.md) · See also: [the facade](../../../guide/facade.md),
 
 | Crate | Tier | Is |
 |---|---|---|
-| `parallax` | Core | the facade; entry points `app`, `app_fixed`, `android_app!`, `android_app_fixed!`, `run`, `android_main!`; `parallax::{gpui, widgets, motion, platform, ext, icons, prelude}` |
+| `parallax` | Core | the facade; entry points `app`, `app_fixed`, `android_app!`, `android_app_fixed!`, `run`, `android_main!`; `parallax::{gpui, widgets, motion, router, platform, ext, icons, prelude}` |
 | `parallax-gpui*` (our patched [GPUI](https://github.com/zed-industries/gpui)), `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-web`, `parallax-ext` | Core | the GPUI fork and backends, behind the facade |
 | `cargo-parallax` | Core | the CLI |
 | `parallax-inlay-code-generator` | Core | inlay TOML specs to Rust, Swift and Kotlin, behind `cargo parallax inlays` |
-| `parallax-widgets`, `parallax-motion`, `parallax-icons` | Essentials | widgets, layout and theme; motion and navigator; Lucide icons (all via the facade) |
+| `parallax-widgets`, `parallax-motion`, `parallax-router`, `parallax-icons` | Essentials | widgets, layout and theme; motion and navigator; typed pages with addresses ([router](../../../docs/router.md)); Lucide icons (all via the facade) |
 | `parallax-looks` (was `parallax-presets`) | Essentials | `Look` and `LOOKS`: themes as data (own dependency) |
 | `parallax-inlay` | Plugin | `Inlay`, `NativeObject`, `InlayScrollGroup`: OS views as elements (own dependency) |
 | `parallax-inlay-controls`, `-app-bars`, `-web-view`, `-video`, `-map`, `-camera`, `-pdf`, `-pay-button` | Plugin | the ready-made inlays (each its own dependency) |

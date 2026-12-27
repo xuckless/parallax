@@ -2163,6 +2163,13 @@ pub parallax_motion::navigator::NavigatorEvent::DidStartUserGesture
 pub parallax_motion::navigator::NavigatorEvent::DidStartUserGesture::previous: core::option::Option<parallax_motion::navigator::RouteRef>
 pub parallax_motion::navigator::NavigatorEvent::DidStartUserGesture::route: parallax_motion::navigator::RouteRef
 pub parallax_motion::navigator::NavigatorEvent::DidStopUserGesture
+pub parallax_motion::navigator::NavigatorEvent::GestureCancelled
+pub parallax_motion::navigator::NavigatorEvent::GestureCancelled::route: parallax_motion::navigator::RouteRef
+pub parallax_motion::navigator::NavigatorEvent::TransitionEnded
+pub parallax_motion::navigator::NavigatorEvent::TransitionEnded::route: parallax_motion::navigator::RouteRef
+pub parallax_motion::navigator::NavigatorEvent::TransitionStarted
+pub parallax_motion::navigator::NavigatorEvent::TransitionStarted::closing: bool
+pub parallax_motion::navigator::NavigatorEvent::TransitionStarted::route: parallax_motion::navigator::RouteRef
 impl core::clone::Clone for parallax_motion::navigator::NavigatorEvent
 pub fn parallax_motion::navigator::NavigatorEvent::clone(&self) -> Self
 impl core::cmp::Eq for parallax_motion::navigator::NavigatorEvent

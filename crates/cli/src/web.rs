@@ -38,6 +38,10 @@ const TEMPLATES: [(&str, &str); 2] = [
 /// The page itself.
 const INDEX: &str = "index.html";
 
+/// The page at any path that is no file's, for an app with a router (docs/router.md): GitHub Pages answers with it, and
+/// so does `run web`. The app's `web.assets` may bring its own.
+const PAGE_ELSEWHERE: &str = "404.html";
+
 /// `app.icon = "icon.svg"`, copied as is: browsers draw SVG favicons and manifest icons.
 const ICON: &str = "favicon.svg";
 
@@ -158,7 +162,15 @@ pub fn command(
                 }
                 Profile::Debug | Profile::Release => None,
             };
-            serve(listener, &dist, &page_url(addr, app), args.open, relay)?;
+            let base = config.web.base.as_deref().unwrap_or("/");
+            serve(
+                listener,
+                &dist,
+                base,
+                &page_url(addr, base, app),
+                args.open,
+                relay,
+            )?;
             Ok(Vec::new())
         }
     }
@@ -392,6 +404,15 @@ fn site_files(
             (path.to_string(), render(text, &vars).into_bytes())
         })
         .collect();
+    if let Some((_, index)) = files.iter_mut().find(|(path, _)| path == INDEX) {
+        let elsewhere = with_base(index, web.base.as_deref().unwrap_or("/"));
+        if let Some(base) = &web.base {
+            *index = with_base(index, base);
+        }
+        if !assets.iter().any(|(name, _)| name == PAGE_ELSEWHERE) {
+            files.push((PAGE_ELSEWHERE.into(), elsewhere));
+        }
+    }
     files.extend(icons.into_iter().map(|icon| (icon.name, icon.bytes)));
     files.extend(splash.map(|splash| (SPLASH.into(), splash.svg)));
     for (name, bytes) in assets {
@@ -401,6 +422,21 @@ fn site_files(
         files.push((name, bytes));
     }
     Ok(files)
+}
+
+/// `page` with `<base href>` first in its head, so its relative links (`./pkg/`) are read under `base` whatever path shows
+/// it. A page that has one keeps it. `base` needs no escaping (config.rs checks it).
+fn with_base(page: &[u8], base: &str) -> Vec<u8> {
+    let page = String::from_utf8_lossy(page);
+    if page.contains("<base ") {
+        return page.into_owned().into_bytes();
+    }
+    let head = page
+        .find("<head")
+        .and_then(|head| Some(head + page[head..].find('>')? + 1))
+        .unwrap_or(0);
+    let (before, after) = page.split_at(head);
+    format!("{before}\n  <base href=\"{base}\">{after}").into_bytes()
 }
 
 /// `{{key}}` values for the templates (and the app's own `web.index`), escaped for where each lands.
@@ -469,6 +505,7 @@ fn site_vars(
 fn serve(
     listener: TcpListener,
     dist: &Path,
+    base: &str,
     url: &str,
     open: bool,
     relay: Option<Arc<Relay>>,
@@ -496,10 +533,11 @@ fn serve(
             *count += 1;
         }
         let dist = dist.to_path_buf();
+        let base = base.to_owned();
         let active = active.clone();
         let relay = relay.clone();
         std::thread::spawn(move || {
-            respond(stream, &dist, relay.as_deref());
+            respond(stream, &dist, &base, relay.as_deref());
             let (lock, free) = &*active;
             if let Ok(mut count) = lock.lock() {
                 *count = count.saturating_sub(1);
@@ -511,7 +549,8 @@ fn serve(
 }
 
 /// The URL to print and open: an unspecified address (0.0.0.0, ::) is reached through loopback on this machine.
-fn page_url(addr: SocketAddr, app: &[String]) -> String {
+/// `base`: `web.base`.
+fn page_url(addr: SocketAddr, base: &str, app: &[String]) -> String {
     let ip = match addr.ip() {
         IpAddr::V4(ip) if ip.is_unspecified() => IpAddr::V4(Ipv4Addr::LOCALHOST),
         IpAddr::V6(ip) if ip.is_unspecified() => IpAddr::V6(Ipv6Addr::LOCALHOST),
@@ -526,7 +565,7 @@ fn page_url(addr: SocketAddr, app: &[String]) -> String {
         [] => String::new(),
         app => format!("?{}", app.iter().map(param).collect::<Vec<_>>().join("&")),
     };
-    format!("http://{}/{query}", SocketAddr::new(ip, addr.port()))
+    format!("http://{}{base}{query}", SocketAddr::new(ip, addr.port()))
 }
 
 /// `text` with every byte but RFC 3986's unreserved ones (letters, digits, `-._~`) as `%XX`.
@@ -628,6 +667,21 @@ fn route(request_line: &str) -> Reply {
     }
 }
 
+/// The file under `dist` for the request path `path` that [`route`] let through, the site being served under `base`. A path
+/// that is no file's is one of the app's pages and shows [`PAGE_ELSEWHERE`], except one named as a kind of file this server
+/// knows (`MIME_TYPES`): a missing `.js` or `.wasm` must say so.
+fn site_file(dist: &Path, base: &str, path: String) -> String {
+    let path = match path.strip_prefix(&base[1..]) {
+        Some(under) if !under.is_empty() => under.to_owned(),
+        _ => path,
+    };
+    let page = path.strip_suffix("/index.html").unwrap_or(&path);
+    match dist.join(&path).is_file() || mime_type(page) != DEFAULT_MIME {
+        true => path,
+        false => PAGE_ELSEWHERE.into(),
+    }
+}
+
 /// A `Range` header's one byte range over `len` bytes (RFC 9110 section 14.1.2: `bytes=a-b`, `a-`, `-n`); `None` for
 /// any other value, which gets the whole file. Media elements and AVPlayer ask for ranges, and Safari plays no video
 /// from a server that ignores them.
@@ -693,7 +747,8 @@ fn not_modified(if_none_match: &str, etag: &str) -> bool {
 /// Files carry an `ETag` and `Cache-Control: no-cache`: the browser asks on every load, so a rebuild shows on reload,
 /// and an unchanged file is a `304` answered from its cache, where Chromium also keeps the compiled `.wasm`.
 /// With `--inspect` the page has its token in it, and its WebSocket goes to `relay`.
-fn respond(stream: TcpStream, dist: &Path, relay: Option<&Relay>) {
+/// `base`: `web.base`, which the paths asked for start with.
+fn respond(stream: TcpStream, dist: &Path, base: &str, relay: Option<&Relay>) {
     if stream.set_read_timeout(Some(READ_TIMEOUT)).is_err() {
         return;
     }
@@ -733,10 +788,19 @@ fn respond(stream: TcpStream, dist: &Path, relay: Option<&Relay>) {
         return;
     }
     // `headers`: the response's own header lines (ETag, Content-Range), each ending in CRLF.
-    let (status, mime, headers, bytes, body) = match route(&request_line) {
+    let reply = match route(&request_line) {
+        Reply::File { path, body } => Reply::File {
+            path: site_file(dist, base, path),
+            body,
+        },
+        refused => refused,
+    };
+    let (status, mime, headers, bytes, body) = match reply {
         // No ETag: another server's token is stale while the file is the same.
-        Reply::File { path, body } if relay.is_some() && path == INDEX => {
-            let page = std::fs::read(dist.join(INDEX)).unwrap_or_default();
+        Reply::File { path, body }
+            if relay.is_some() && [INDEX, PAGE_ELSEWHERE].contains(&&*path) =>
+        {
+            let page = std::fs::read(dist.join(path)).unwrap_or_default();
             let page = relay.map_or_else(Vec::new, |relay| relay.with_token(&page));
             (Status::Ok, mime_type(INDEX), String::new(), page, body)
         }
@@ -1136,7 +1200,7 @@ mod tests {
         for (addr, app, want) in cases {
             let addr: SocketAddr = addr.parse().expect("test address");
             let app: Vec<String> = app.iter().map(|s| s.to_string()).collect();
-            assert_eq!(page_url(addr, &app), want, "{addr} {app:?}");
+            assert_eq!(page_url(addr, "/", &app), want, "{addr} {app:?}");
         }
     }
 
@@ -1146,6 +1210,7 @@ mod tests {
             background: "#102030".into(),
             index: None,
             assets: Vec::new(),
+            base: None,
         }
     }
 
@@ -1166,21 +1231,21 @@ mod tests {
                 None,
                 false,
                 &[],
-                Ok(&["index.html", "manifest.json"]),
+                Ok(&["index.html", "manifest.json", "404.html"]),
             ),
             (
                 "icon",
                 None,
                 true,
                 &[],
-                Ok(&["index.html", "manifest.json", "favicon.svg"]),
+                Ok(&["index.html", "manifest.json", "404.html", "favicon.svg"]),
             ),
             (
                 "own index and an asset",
                 Some(own),
                 false,
                 &["frame.html"],
-                Ok(&["index.html", "manifest.json", "frame.html"]),
+                Ok(&["index.html", "manifest.json", "404.html", "frame.html"]),
             ),
             (
                 "asset named index.html",

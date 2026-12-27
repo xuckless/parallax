@@ -12,7 +12,7 @@ scripts/patch-test.sh
 scripts/android-smoke.sh            # with one emulator or device running
 cargo package -p parallax-inlay-code-generator
 scripts/publish-fork.sh --dry-run
-scripts/publish-fork.sh --published && cargo package -p parallax-web -p parallax-ios -p parallax-android -p parallax-motion -p parallax-platform -p parallax-ext -p parallax-icons -p parallax-widgets -p parallax-inspect -p parallax -p cargo-parallax
+scripts/publish-fork.sh --published && cargo package -p parallax-web -p parallax-ios -p parallax-android -p parallax-motion -p parallax-router -p parallax-platform -p parallax-ext -p parallax-icons -p parallax-widgets -p parallax-inspect -p parallax -p cargo-parallax
 cargo check --workspace --exclude cargo-parallax --exclude parallax-push-sender --target wasm32-unknown-unknown
 scripts/check-facade-deps.sh        # examples and plugins depend on `parallax` only (facade.md)
 scripts/check-service-arrows.sh     # no 0.10 service crate depends on one that asks for more

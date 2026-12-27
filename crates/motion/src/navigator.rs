@@ -130,6 +130,25 @@ pub enum NavigatorEvent {
     },
     /// `didStopUserGesture`: the last running back gesture ended.
     DidStopUserGesture,
+    /// `route`'s page started to come in (pushed) or, `closing`, to go (popped, or a back gesture began to move it).
+    /// A route put in place or removed without a transition ([`Navigator::replace`], [`Navigator::remove_route`], the
+    /// initial routes) says nothing. Heroes fly with their routes' transitions, so a flight is told by these too.
+    TransitionStarted {
+        /// The route whose transition runs.
+        route: RouteRef,
+        /// Whether its page goes (`true`) or comes in.
+        closing: bool,
+    },
+    /// `route`'s page came to rest, or left. One that moves at once (a transition of no length) says both together.
+    TransitionEnded {
+        /// The route whose transition ran.
+        route: RouteRef,
+    },
+    /// A back gesture was let go without popping `route`: its page returns, then says `TransitionEnded`.
+    GestureCancelled {
+        /// The route the gesture moved.
+        route: RouteRef,
+    },
 }
 
 /// Flutter's `RoutePopDisposition`: what a back press does to the top route.

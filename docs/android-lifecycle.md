@@ -44,8 +44,15 @@ surface and GPU device loss: [android-surface.md](android-surface.md). The backe
 - **`onDestroy` closes the Activity's window; the last one is `Disconnected`, not quit.** Android may create a new
   Activity in the same process (back on the root, "Don't keep activities"), and GPUI's quit path (`App::shutdown`)
   ends the app for good; so GPUI keeps running, and the new Activity's launch opens a new window. `on_quit` never
-  fires: Android kills processes without notice, so save state on `Background`.
+  fires: Android kills processes without notice, so save state on `Background`, or as saved state (below).
 - Back is the keys port's (`on_should_close`); `quit` (`Activity.finish()`) is still a stub ([android.md](android-stubs.md)).
+
+## Saved state
+
+`Window::set_restoration_data` ([patch 0246](../patches/0246-restoration-data.patch)) hands the window's Activity a string ahead of
+time; `ParallaxActivity.onSaveInstanceState` puts the newest in the bundle (`parallax.restoration_data`), and the Activity Android
+recreates answers it from `Window::restoration_data`. Flutter's `RestorationChannel`. Android keeps it while the task is in
+Recents, not after a swipe away. The [router](router.md) uses it.
 
 ## Several Activities
 

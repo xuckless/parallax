@@ -48,6 +48,17 @@ public interface ParallaxActivityHost {
   /** This Activity's alert dialogs: plugins show theirs here too, so one dialog is up at a time. */
   DialogModule dialogModule();
 
+  /**
+   * What the app gave {@link #setRestorationData} before Android ended it, when this Activity is
+   * brought back; null otherwise, and in someone else's Activity, which restores itself.
+   */
+  default String getRestorationData() {
+    return null;
+  }
+
+  /** What Android keeps for this Activity if it ends the app in the background. */
+  default void setRestorationData(String data) {}
+
   /** Parallax's own: plugins add and remove theirs below. */
   PluginListeners pluginListeners();
 

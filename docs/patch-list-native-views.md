@@ -52,6 +52,8 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0242](../patches/0242-last-a11y-trees.patch) | `Window::a11y_tree_updates`, debug builds: the last frame's trees, the window's own and those grafted for native views |
 | [0243](../patches/0243-capture-frame.patch) | `Window::capture_frame`, debug builds: the last frame as a picture on every platform; on the web once the GPU is done |
 | [0244](../patches/0244-rounded-content-masks.patch) | Content masks with corner radii: a rounded element with hidden overflow clips its children to its shape, on every renderer ([rounded-clipping.md](rounded-clipping.md)) |
+| [0245](../patches/0245-web-entry-per-page-history.patch) | `Window::follow_route_information` and `set_route_information`; on the web an entry and an address per page (Flutter's `MultiEntriesBrowserHistory`), for an app with a router ([web-history.md](web-history.md)) |
+| [0246](../patches/0246-restoration-data.patch) | `Window::set_restoration_data` and `restoration_data`: a string the app gets back after the OS ended it; iOS through the scene's `stateRestorationActivity` ([router.md](router.md)) |
 | [0250](../patches/0250-inspector-stop-picking.patch) | `Inspector::stop_picking`, and GPUI's inspector panel at most half the window wide, debug builds ([inspector.md](inspector.md)) |
 | [0251](../patches/0251-android-gl-rgba-atlas.patch) | Android on OpenGL ES: the colour atlas is RGBA, as on WebGL2, so images, colour emoji and live images draw (GL ES refuses BGRA bytes for wgpu's RGBA8 texture) |
 

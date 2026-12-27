@@ -4610,6 +4610,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "matchit"
+version = "0.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8863b587001c1b9a8a4e36008cebc6b3612cb1226fe2de94858e06092687b608"
+
+[[package]]
 name = "material-colors"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5758,6 +5764,7 @@ dependencies = [
  "parallax-inspect",
  "parallax-motion",
  "parallax-platform",
+ "parallax-router",
  "parallax-web",
  "parallax-widgets",
  "smallvec",
@@ -7051,6 +7058,20 @@ dependencies = [
  "unicode-linebreak",
  "unicode-segmentation",
  "web-time",
+]
+
+[[package]]
+name = "parallax-router"
+version = "0.10.1"
+dependencies = [
+ "log",
+ "matchit",
+ "parallax-gpui",
+ "parallax-motion",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -8611,6 +8632,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4045a00dc327d084a2bbf126976e14125b54f23bd30511d45b842eba76c52d74"
 dependencies = [
  "str_indices",
+]
+
+[[package]]
+name = "router"
+version = "0.10.1"
+dependencies = [
+ "env_logger",
+ "log",
+ "parallax",
+ "wasm-bindgen",
 ]
 
 [[package]]

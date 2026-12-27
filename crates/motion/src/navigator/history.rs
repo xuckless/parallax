@@ -308,6 +308,19 @@ enum Announced {
     Route(Option<RouteId>),
 }
 
+/// What observers were told of a route's transition (`TransitionStarted`, `TransitionEnded`). The contract (start with
+/// `closing`, end, both together for a page that moves at once) is Native Shell's `NavPage` events' (Apache-2.0,
+/// website/elements/nav-stack.md @ 6a5c80aa).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Transition {
+    /// Told of nothing, or of the last one's end.
+    Resting,
+    /// Began in this operation; told at its end, after `didPush` or `didPop`.
+    Starting { closing: bool },
+    /// Told of its start.
+    Running { closing: bool },
+}
+
 /// One route in the history (`_RouteEntry` with its `TransitionRoute` state).
 pub(crate) struct Entry {
     pub(crate) id: RouteId,
@@ -327,16 +340,34 @@ pub(crate) struct Entry {
     pub(crate) back_gesture: BackGestureStyle,
     /// The controller's latched direction (`CurvedAnimation._curveDirection`), read once a frame.
     direction: Option<AnimationStatus>,
+    told: Transition,
     last_announced_previous: Announced,
     last_announced_next: Announced,
     last_announced_popped_next: Announced,
 }
 
 impl Entry {
-    fn route_ref(&self) -> RouteRef {
+    pub(crate) fn route_ref(&self) -> RouteRef {
         RouteRef {
             id: self.id,
             name: self.route.name.clone(),
+        }
+    }
+
+    /// Queues the start of a transition not told of yet, and the end of one whose page `rests`.
+    fn report_transition(&mut self, rests: bool, events: &mut Vec<NavigatorEvent>) {
+        if let Transition::Starting { closing } = self.told {
+            self.told = Transition::Running { closing };
+            events.push(NavigatorEvent::TransitionStarted {
+                route: self.route_ref(),
+                closing,
+            });
+        }
+        if rests && self.told != Transition::Resting {
+            self.told = Transition::Resting;
+            events.push(NavigatorEvent::TransitionEnded {
+                route: self.route_ref(),
+            });
         }
     }
 }
@@ -368,7 +399,7 @@ pub(crate) struct History {
     next_id: u64,
     effects: Vec<Delivery>,
     /// What observers hear (`NavigatorObserver`), in order.
-    events: Vec<NavigatorEvent>,
+    pub(crate) events: Vec<NavigatorEvent>,
     observed_additions: Vec<NavigatorEvent>,
     observed_deletions: VecDeque<NavigatorEvent>,
     last_topmost: Option<RouteRef>,
@@ -447,6 +478,7 @@ impl History {
             transition: route.transition.resolve(self.defaults.transition),
             back_gesture: route.back_gesture.unwrap_or(self.defaults.back_gesture),
             direction: None,
+            told: Transition::Resting,
             route,
             state,
             controller: None,
@@ -468,7 +500,7 @@ impl History {
         }
     }
 
-    fn index_of(&self, id: RouteId) -> Option<usize> {
+    pub(crate) fn index_of(&self, id: RouteId) -> Option<usize> {
         self.entries.iter().position(|entry| entry.id == id)
     }
 
@@ -825,6 +857,31 @@ impl History {
             self.flush_history_updates();
         }
         self.settle_gestures();
+        self.report_transitions();
+    }
+
+    /// `route`'s transition began, unless observers know it runs that way already (a back gesture that commits).
+    pub(crate) fn begin_transition(&mut self, i: usize, closing: bool) {
+        let entry = &mut self.entries[i];
+        if entry.told != (Transition::Running { closing }) {
+            entry.told = Transition::Starting { closing };
+        }
+    }
+
+    /// Tells observers of transitions that began or came to rest. A page a finger holds still has not.
+    fn report_transitions(&mut self) {
+        let held = match self.back_gesture {
+            BackGesture::Tracking { route, .. } => Some(route),
+            BackGesture::Idle | BackGesture::Button => None,
+        };
+        for entry in &mut self.entries {
+            let rests = held != Some(entry.id)
+                && !entry
+                    .controller
+                    .as_ref()
+                    .is_some_and(AnimationController::is_animating);
+            entry.report_transition(rests, &mut self.events);
+        }
     }
 
     /// `didStartUserGesture`: observers hear about the first of overlapping gestures.
@@ -1150,6 +1207,7 @@ impl History {
         self.install(i);
         match previous_state {
             Lifecycle::Push | Lifecycle::PushReplace => {
+                self.begin_transition(i, false);
                 self.log(i, |_| "didPush".into());
                 if let Some(controller) = self.entries[i].controller.as_mut() {
                     controller
@@ -1226,6 +1284,7 @@ impl History {
     )]
     fn handle_pop(&mut self, i: usize) {
         self.set_state(i, LifecycleEvent::HandlePop);
+        self.begin_transition(i, true);
         let result = self.entries[i].pending_result.take();
         self.log(i, |_| {
             format!(
@@ -1268,7 +1327,8 @@ impl History {
     }
 
     /// `_disposeRouteEntry`: the entry leaves; an uncompleted pusher sees `None`.
-    fn dispose_entry(&mut self, entry: Entry) {
+    fn dispose_entry(&mut self, mut entry: Entry) {
+        entry.report_transition(true, &mut self.events);
         #[cfg(test)]
         self.trace.push(format!(
             "{}: dispose",

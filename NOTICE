@@ -312,6 +312,16 @@ parallax-charts ports GPUI Kit's plot primitives and charts (https://github.com/
 crates/component/src/plot and chart), licensed under the Apache License 2.0 (LICENSE-GPUI-KIT in parallax-charts,
 third_party/gpui-kit/LICENSE, third_party/gpui-kit/PORTED.md). Copyright 2024 - 2026 Longbridge.
 
+parallax-router ports rules of go_router (https://github.com/flutter/packages, packages/go_router @ f52d7d7a: redirects, push and
+go, what goes to the browser's history, how a path is written) and the timing of Flutter's RestorationManager
+(packages/flutter/lib/src/services/restoration.dart, 3.50.1), under the BSD 3-Clause License (LICENSE-FLUTTER in parallax-router).
+Copyright 2013 and 2014 The Flutter Authors. parallax-gpui-web ports Flutter's multi-entries browser history and path URL
+strategy (patch 0245), parallax-android its RestorationChannel (ParallaxActivity.java), and parallax-gpui-ios follows its
+FlutterRestorationPlugin.mm (patch 0246), all 3.50.1, same licence.
+
+parallax-motion's transition events follow Native Shell's (https://github.com/longbridge/nsh @ 6a5c80aa), licensed under the Apache
+License 2.0 (third_party/nsh/PORTED.md), Copyright 2026 Longbridge.
+
 parallax-inspect includes code ported from Native Shell (https://github.com/longbridge/nsh @ 138a434, v0.10.0: the selectors, the
 attach and its token check, the settle times), licensed under the Apache License 2.0 (LICENSE-NSH in parallax-inspect,
 third_party/nsh/LICENSE-APACHE, third_party/nsh/PORTED.md), Copyright 2026 Longbridge, and GPUI Kit's key and text events

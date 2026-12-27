@@ -116,6 +116,22 @@ pub fn deliver_app_opened(cx: &mut App, opened: AppOpened) {
     handler(opened, cx);
 }
 
+/// The events held for a handler, for the router to start at what opened the app; none once a handler took them.
+pub(crate) fn take_held(cx: &mut App) -> Vec<AppOpened> {
+    match cx.default_global::<AppOpenedRoute>() {
+        AppOpenedRoute::Held(held) => std::mem::take(held),
+        AppOpenedRoute::Listening(_) => Vec::new(),
+    }
+}
+
+/// Holds `opened` for the next handler, for one whose window closed while the app lives on.
+pub(crate) fn hold(cx: &mut App, opened: AppOpened) {
+    match cx.default_global::<AppOpenedRoute>() {
+        AppOpenedRoute::Held(held) => held.push(opened),
+        route => *route = AppOpenedRoute::Held(vec![opened]),
+    }
+}
+
 /// Links Android's notifications and icon actions, and a home-screen widget's tap on both systems, open the app with (an
 /// `ACTION_VIEW` intent is all an Activity hears of them): the prefix, what it means, and whether the page names an action to run (an icon action; a notification's buttons
 /// run theirs in `parallax-notifications`). The page is what follows the prefix. Data, so another way in is one row.

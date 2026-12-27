@@ -114,6 +114,9 @@ pub fn parallax::prelude::app<V: gpui::element::Render>(impl core::convert::Into
 pub fn parallax::prelude::app_fixed<V: gpui::element::Render>(impl core::convert::Into<gpui_shared_string::SharedString>, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::context::Context<'_, V>) -> V + 'static) -> core::result::Result<(), parallax_platform::Error>
 pub fn parallax::prelude::run(impl core::ops::function::FnOnce(&mut gpui::app::App) + 'static) -> core::result::Result<(), parallax_platform::Error>
 pub fn parallax::prelude::run_with_window_when_shown(impl core::ops::function::FnOnce(&mut gpui::app::App) + 'static, impl core::ops::function::FnOnce(&mut gpui::app::App) + 'static) -> core::result::Result<(), parallax_platform::Error>
+pub mod parallax::router
+pub use parallax::router::<<::parallax_router::*>>
+pub fn parallax::router::open_router<P: core::clone::Clone + core::cmp::PartialEq + 'static>(parallax_router::router::RouterConfig<P>, impl core::ops::function::Fn(&parallax::AppOpened, &mut gpui::app::App) -> core::option::Option<P> + 'static, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::app::entity_map::Entity<parallax_router::router::Router<P>>
 pub macro parallax::android_app!
 pub macro parallax::android_app_fixed!
 pub macro parallax::android_main!
@@ -196,5 +199,6 @@ pub fn parallax::on_app_opened(&mut gpui::app::App, impl core::ops::function::Fn
 pub fn parallax::run(impl core::ops::function::FnOnce(&mut gpui::app::App) + 'static) -> core::result::Result<(), parallax_platform::Error>
 pub fn parallax::run_with_window_when_shown(impl core::ops::function::FnOnce(&mut gpui::app::App) + 'static, impl core::ops::function::FnOnce(&mut gpui::app::App) + 'static) -> core::result::Result<(), parallax_platform::Error>
 pub fn parallax::set_gesture_tuning(&mut gpui::app::App, gpui::gestures::GestureTuning)
+pub fn parallax::set_logger(alloc::boxed::Box<dyn log::Log>, log::LevelFilter) -> core::result::Result<(), log::SetLoggerError>
 pub fn parallax::set_payload_reader(&mut gpui::app::App, parallax::OpenedBy, fn() -> core::option::Option<alloc::string::String>)
 pub fn parallax::set_platform_gesture_tuning(&mut gpui::app::App) -> core::result::Result<(), parallax_platform::Error>

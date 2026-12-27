@@ -223,6 +223,7 @@ struct WebToml {
     background: Option<String>,
     index: Option<String>,
     assets: Option<Vec<String>>,
+    base: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -388,6 +389,9 @@ pub struct Web {
     pub index: Option<PathBuf>,
     /// Files copied next to `index.html`, relative to `parallax.toml`; none by default.
     pub assets: Vec<PathBuf>,
+    /// The path the site is served under (`/`, `/app/`), the pages' `<base href>`; `None` → `index.html` works in any
+    /// directory, and `404.html` under `/`.
+    pub base: Option<String>,
 }
 
 /// `[windows]`, for the Microsoft Store (publish/microsoft_store.rs, `package windows --format msix`).
@@ -606,7 +610,11 @@ impl Config {
                 value: background,
             });
         }
+        if let Some(base) = raw.web.base.as_ref().filter(|base| !is_base_path(base)) {
+            return Err(CliError::BadWebBase(base.clone()));
+        }
         let web = Web {
+            base: raw.web.base,
             title: raw.web.title.unwrap_or_else(|| raw.app.name.clone()),
             background,
             index: raw.web.index.map(PathBuf::from),
@@ -827,6 +835,22 @@ fn ios_major(version: &str) -> Option<u32> {
     }
 }
 
+/// `/`, or parts of letters, digits, `-`, `_`, `~` and `.` with a slash before, between and after (`/app/`): it goes into
+/// the page as it is, and a browser must not rewrite it.
+fn is_base_path(base: &str) -> bool {
+    let part = |part: &str| {
+        !matches!(part, "" | "." | "..")
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_~.".contains(&b))
+    };
+    base == "/"
+        || base
+            .strip_prefix('/')
+            .and_then(|base| base.strip_suffix('/'))
+            .is_some_and(|parts| parts.split('/').all(part))
+}
+
 /// Apple team ids are ten upper-case letters and digits (developer.apple.com → Account → Membership details).
 fn is_team_id(team: &str) -> bool {
     team.len() == 10
@@ -943,6 +967,7 @@ mod tests {
             background: background.into(),
             index: None,
             assets: Vec::new(),
+            base: None,
         }
     }
 

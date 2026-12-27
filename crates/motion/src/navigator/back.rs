@@ -17,7 +17,8 @@ use std::{rc::Rc, time::Duration};
 use gpui::BackGestureSource;
 
 use super::{
-    BackGestureProgress, BackGestureStyle, PopGesture, RouteId, SwipeEdge, history::History,
+    BackGestureProgress, BackGestureStyle, NavigatorEvent, PopGesture, RouteId, SwipeEdge,
+    history::History,
 };
 use crate::{curves::Curves, motion::AnimationStatus};
 
@@ -376,6 +377,9 @@ impl History {
                 if let (Some(value), Some(controller)) = (value, self.controller_mut(route)) {
                     controller.set_value(f64::from(value));
                 }
+                if let Some(i) = self.index_of(route) {
+                    self.begin_transition(i, true);
+                }
                 self.did_start_user_gesture();
             }
             BackAction::SetValue { route, value } => {
@@ -484,6 +488,15 @@ impl History {
                     }
                 }
             }
+        }
+        // Still on the stack: the gesture was let go without a pop.
+        if let Some(entry) = self
+            .entries
+            .iter()
+            .find(|entry| entry.id == route && entry.state.is_present())
+        {
+            let route = entry.route_ref();
+            self.events.push(NavigatorEvent::GestureCancelled { route });
         }
         // Keep the user gesture in progress until the release animation's next status change, since transitions
         // depend on it.
