@@ -104,6 +104,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - Android: text in the theme's default font is the system's. The theme did not find that font listed and took the first
   installed family by name, Carrois Gothic SC on API 35 and 36, in small capitals.
 - Android on OpenGL ES: images and colour emoji draw; nothing did on the emulator without a GPU (fork patch 0251).
+- `parallax-widgets`: a checked `Checkbox` has no light pixels in its corners.
 - A toast with an action times out while `cargo parallax inspect` is attached.
 - `cargo parallax inspect screenshot` on Android is adb's picture of the whole screen; an emulator gave none.
 - The layout inspector no longer panics on the web, where the app's own fonts are the only ones.
