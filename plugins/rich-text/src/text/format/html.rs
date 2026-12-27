@@ -703,7 +703,8 @@ fn parse_node(
                     match child.data {
                         NodeData::Element { ref name, .. }
                             if name.local == local_name!("tbody")
-                                || name.local == local_name!("thead") =>
+                                || name.local == local_name!("thead")
+                                || name.local == local_name!("tfoot") =>
                         {
                             for sub_child in child.children.borrow().iter() {
                                 parse_table_row(&mut table, &sub_child);
