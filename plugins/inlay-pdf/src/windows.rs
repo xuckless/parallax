@@ -67,7 +67,7 @@ pub fn pdf_view(
         shown,
         orders,
         props: RefCell::default(),
-        scale: Cell::new(1.),
+        seen: Cell::new((Size::default(), 1.)),
         scrollable,
     });
     let alive = Rc::downgrade(&view);
@@ -81,7 +81,12 @@ pub fn pdf_view(
                     }
                 }
                 Told::Copied(text) => {
-                    cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string(text)));
+                    cx.update(|cx| {
+                        cx.write_clipboard(
+                            parallax::gpui::ClipboardKind::Standard,
+                            ClipboardItem::new_string(text),
+                        )
+                    });
                 }
             }
         }
@@ -95,7 +100,8 @@ struct View {
     shown: windows::View,
     orders: mpsc::Sender<Order>,
     props: RefCell<PdfViewProps>,
-    scale: Cell<f32>,
+    /// The view's size and the window's scale factor.
+    seen: Cell<(Size<Pixels>, f32)>,
     scrollable: ScrollableEdges,
 }
 
@@ -130,7 +136,7 @@ impl InlayImplementedInRust for View {
     }
 
     fn view_resized(&self, size: Size<Pixels>, scale: f32) {
-        self.scale.set(scale);
+        self.seen.set((size, scale));
         let size =
             [size.width, size.height].map(|length| (f32::from(length) * scale).round() as u32);
         self.tell(Order::Size(size, f64::from(scale)));
@@ -145,7 +151,8 @@ impl InlayImplementedInRust for View {
     }
 
     fn handle_input(&self, input: &PlatformInput) -> bool {
-        let order = hand::order(input, self.scale.get());
+        let (size, scale) = self.seen.get();
+        let order = hand::order(input, size, scale);
         let used = order.is_some();
         if let Some(order) = order {
             self.tell(order);

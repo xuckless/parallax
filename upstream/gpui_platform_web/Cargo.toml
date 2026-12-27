@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui_platform_web"
-version = "0.3.1-gpui.20261220.ga923622"
+version = "0.3.1-gpui.20261226.gdae5f99"
 build = false
 publish = true
 autolib = false
@@ -37,18 +37,12 @@ license = "Apache-2.0"
 repository = "https://github.com/zed-industries/gpui"
 resolver = "2"
 
-[package.metadata.cargo-shear]
-ignored = ["gpui_scheduler"]
-
 [package.metadata.docs.rs]
 targets = ["wasm32-unknown-unknown"]
 
 [features]
 default = ["multithreaded"]
-multithreaded = [
-    "dep:wasm_thread",
-    "gpui_scheduler/wasm-threads",
-]
+multithreaded = ["dep:wasm_thread"]
 
 [lib]
 name = "gpui_platform_web"
@@ -78,20 +72,17 @@ version = "0.1.7"
 version = "0.3.34"
 
 [target.'cfg(target_family = "wasm")'.dependencies.gpui]
-version = "=0.3.1-gpui.20261220.ga923622"
+version = "=0.3.1-gpui.20261226.gdae5f99"
 default-features = false
 
 [target.'cfg(target_family = "wasm")'.dependencies.gpui_renderer_wgpu]
-version = "=0.3.1-gpui.20261220.ga923622"
-
-[target.'cfg(target_family = "wasm")'.dependencies.gpui_scheduler]
-version = "=0.3.1-gpui.20261220.ga923622"
+version = "=0.3.1-gpui.20261226.gdae5f99"
 
 [target.'cfg(target_family = "wasm")'.dependencies.gpui_util]
-version = "=0.3.1-gpui.20261220.ga923622"
+version = "=0.3.1-gpui.20261226.gdae5f99"
 
 [target.'cfg(target_family = "wasm")'.dependencies.http_client]
-version = "=0.3.1-gpui.20261220.ga923622"
+version = "=0.3.1-gpui.20261226.gdae5f99"
 package = "gpui_http_client"
 
 [target.'cfg(target_family = "wasm")'.dependencies.js-sys]

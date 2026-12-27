@@ -19,7 +19,7 @@ impl RenderOnce for Label {
 #[parallax::gpui::test]
 fn gpui_macros_resolve_through_the_facade(cx: &mut TestAppContext) {
     assert_eq!(Ping.name(), "facade::Ping");
-    let (_, cx) = cx.add_window_view(|_, _| Shown);
+    let (_, ref mut cx) = cx.add_window_view(|_, _| Shown);
     cx.run_until_parked();
 }
 
@@ -48,7 +48,7 @@ impl<T: parallax::gpui::IntoElement + 'static> RenderOnce for Wrapped<T> {
 fn facade_paths_pass_through_the_macros(cx: &mut parallax::gpui::TestAppContext) {
     assert_eq!(parallax::gpui::px(1.), ::gpui::px(1.));
     assert_eq!("::parallax::gpui::px".split("::").count(), 4);
-    let (_, cx) = cx.add_window_view(|_, _| ShownWrapped);
+    let (_, ref mut cx) = cx.add_window_view(|_, _| ShownWrapped);
     cx.run_until_parked();
 }
 

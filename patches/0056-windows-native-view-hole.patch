@@ -17,7 +17,7 @@ shows the view, the div over it covers it, and one device pixel past each edge i
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui_renderer_d3d11/build.rs b/gpui_renderer_d3d11/build.rs
-index 45407e19..a3cd02fc 100644
+index 45407e1..a3cd02f 100644
 --- a/gpui_renderer_d3d11/build.rs
 +++ b/gpui_renderer_d3d11/build.rs
 @@ -5,7 +5,7 @@ use std::{
@@ -38,7 +38,7 @@ index 45407e19..a3cd02fc 100644
  
  /// Pairs of (entry point suffix, compiled file suffix).
 diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
-index 1354a268..3a35c01c 100644
+index 1354a26..3a35c01 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer.rs
 @@ -68,8 +68,11 @@ use windows::{
@@ -115,7 +115,7 @@ index 1354a268..3a35c01c 100644
          anyhow::ensure!(
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 new file mode 100644
-index 00000000..c0dc423e
+index 0000000..c0dc423
 --- /dev/null
 +++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 @@ -0,0 +1,68 @@
@@ -188,7 +188,7 @@ index 00000000..c0dc423e
 +    }
 +}
 diff --git a/gpui_renderer_d3d11/src/shaders.hlsl b/gpui_renderer_d3d11/src/shaders.hlsl
-index 531f3eac..d36227dc 100644
+index 531f3ea..d36227d 100644
 --- a/gpui_renderer_d3d11/src/shaders.hlsl
 +++ b/gpui_renderer_d3d11/src/shaders.hlsl
 @@ -1425,3 +1425,29 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe

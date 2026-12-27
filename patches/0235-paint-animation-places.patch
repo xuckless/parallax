@@ -405,10 +405,10 @@ index c107d4b..c763124 100644
                  let shader = self.custom_materials_iter.peek()?.material.shader;
                  let start = self.custom_materials_start;
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index ba5de41..57607e7 100644
+index 9e49684..c36d927 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -949,6 +949,8 @@ pub(crate) struct Frame {
+@@ -950,6 +950,8 @@ pub(crate) struct Frame {
      pub(crate) bounds_history: bounds_history::BoundsHistory,
      /// Where primitives inserted now are moved to ([`Window::with_paint_transform`]).
      pub(crate) paint_transform: Option<DevicePaintTransform>,
@@ -417,7 +417,7 @@ index ba5de41..57607e7 100644
  }
  
  #[cfg(test)]
-@@ -1053,6 +1055,10 @@ impl PrepaintCheckpoint {
+@@ -1054,6 +1056,10 @@ impl PrepaintCheckpoint {
  impl Frame {
      #[inline]
      pub(crate) fn push_layer(&mut self) {
@@ -428,7 +428,7 @@ index ba5de41..57607e7 100644
          if self.records.is_at_root() {
              self.scene.push_layer();
          } else {
-@@ -1062,6 +1068,9 @@ impl Frame {
+@@ -1063,6 +1069,9 @@ impl Frame {
  
      #[inline]
      pub(crate) fn pop_layer(&mut self) {
@@ -438,7 +438,7 @@ index ba5de41..57607e7 100644
          if self.records.is_at_root() {
              self.scene.pop_layer();
          } else {
-@@ -1079,6 +1088,18 @@ impl Frame {
+@@ -1080,6 +1089,18 @@ impl Frame {
              }
              transform.apply(&mut primitive);
          }
@@ -457,7 +457,7 @@ index ba5de41..57607e7 100644
          if self.records.is_at_root() {
              self.scene.insert_primitive(primitive);
          } else {
-@@ -1086,6 +1107,16 @@ impl Frame {
+@@ -1087,6 +1108,16 @@ impl Frame {
          }
      }
  
@@ -474,7 +474,7 @@ index ba5de41..57607e7 100644
      #[inline]
      pub(crate) fn insert_animated_sprite(
          &mut self,
-@@ -1103,6 +1134,10 @@ impl Frame {
+@@ -1104,6 +1135,10 @@ impl Frame {
              }
              animation.paint_transform = Some(*transform);
          }
@@ -485,7 +485,7 @@ index ba5de41..57607e7 100644
          if self.records.is_at_root() {
              self.scene.insert_animated_sprite(sprite, animation);
          } else {
-@@ -1142,6 +1177,7 @@ impl Frame {
+@@ -1143,6 +1178,7 @@ impl Frame {
              tab_stops: TabStopMap::default(),
              bounds_history: Default::default(),
              paint_transform: None,
@@ -493,7 +493,7 @@ index ba5de41..57607e7 100644
          }
      }
  
-@@ -1468,8 +1504,6 @@ pub struct Window {
+@@ -1482,8 +1518,6 @@ pub struct Window {
          SingleSubscriberSet<Box<dyn FnMut(WindowVisibility, &mut Window, &mut App) -> bool>>,
      hovered: Rc<Cell<bool>>,
      pub(crate) needs_present: Rc<Cell<bool>>,
@@ -502,7 +502,7 @@ index ba5de41..57607e7 100644
      /// The rendered scene's [`Scene::animation_frame_interval`]. While it is
      /// `Some`, the scene must keep being presented even when nothing is redrawn.
      scene_animation_interval: Rc<Cell<Option<Duration>>>,
-@@ -2820,7 +2854,6 @@ impl Window {
+@@ -2833,7 +2867,6 @@ impl Window {
              visibility_observers: SingleSubscriberSet::new(),
              hovered,
              needs_present,
@@ -510,7 +510,7 @@ index ba5de41..57607e7 100644
              scene_animation_interval,
              input_rate_tracker,
              #[cfg(feature = "profiler")]
-@@ -3336,9 +3369,13 @@ impl Window {
+@@ -3349,9 +3382,13 @@ impl Window {
          self.on_next_frame(move |_, cx| cx.notify(entity));
      }
  
@@ -525,15 +525,15 @@ index ba5de41..57607e7 100644
      }
  
      /// Runs all callbacks scheduled via [`Self::on_next_frame`], returning how many ran.
-@@ -4548,7 +4585,6 @@ impl Window {
-         let full_refresh = self.refreshing || cx.mode.skip_drawing();
+@@ -4569,7 +4606,6 @@ impl Window {
+         let full_refresh = self.refreshing;
          let prev_root = self.rendered_frame.records.begin_frame();
          self.rendered_frame.bounds_history.begin_frame();
 -        self.paint_animations_painted = 0;
          self.rendered_frame.active_deferred_draws.clear();
          self.freed_records.clear();
          self.rendered_frame.dispatch_tree.deactivate();
-@@ -9323,7 +9359,6 @@ impl Window {
+@@ -9361,7 +9397,6 @@ impl Window {
  
          let prev_root = self.rendered_frame.records.begin_frame();
          self.rendered_frame.bounds_history.begin_frame();
@@ -542,7 +542,7 @@ index ba5de41..57607e7 100644
          self.freed_records.clear();
          self.rendered_frame.dispatch_tree.deactivate();
 diff --git a/gpui/src/window/image_atlas.rs b/gpui/src/window/image_atlas.rs
-index aeb5d92..19e1ca7 100644
+index 8925551..ce75a4a 100644
 --- a/gpui/src/window/image_atlas.rs
 +++ b/gpui/src/window/image_atlas.rs
 @@ -1,4 +1,4 @@
@@ -769,7 +769,7 @@ index e494265..3c9d73a 100644
  }
  
 diff --git a/gpui/src/window/paint_animation/tests.rs b/gpui/src/window/paint_animation/tests.rs
-index 67db8c3..bfd9194 100644
+index b204ae8..439790e 100644
 --- a/gpui/src/window/paint_animation/tests.rs
 +++ b/gpui/src/window/paint_animation/tests.rs
 @@ -61,7 +61,6 @@ fn quads(window: &Window) -> Vec<(f32, f32)> {

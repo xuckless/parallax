@@ -24,13 +24,10 @@ impl Render for Host {
     }
 }
 
-fn harness(
-    cx: &mut TestAppContext,
-    build: impl Fn() -> AnyElement + 'static,
-) -> &mut VisualTestContext {
+fn harness(cx: &mut TestAppContext, build: impl Fn() -> AnyElement + 'static) -> VisualTestContext {
     cx.update(init_with_theme);
     let build: Build = Rc::new(build);
-    let (_, cx) = cx.add_window_view(move |_, _| Host(build.clone()));
+    let (_, mut cx) = cx.add_window_view(move |_, _| Host(build.clone()));
     cx.simulate_resize(size(px(200.), px(200.)));
     cx.simulate_a11y_activation();
     cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -39,9 +36,9 @@ fn harness(
 
 /// Frames the window still asks for after a draw.
 fn frames_asked(cx: &mut VisualTestContext) -> usize {
-    cx.executor().advance_clock(Duration::from_millis(16));
+    cx.advance_clock(Duration::from_millis(16));
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    cx.update(|window, cx| window.simulate_next_frame(cx))
+    cx.update(|window, cx| window.run_next_frame_callbacks(cx))
 }
 
 /// Flutter's circular tweens at chosen phases: (name, t, start, sweep). One path is 1/2222 of the cycle; the head
@@ -128,7 +125,7 @@ fn a_spinner_is_a_progress_indicator(cx: &mut TestAppContext) {
         ("clamped", SpinnerLook::Spokes, Some(1.2), Some(100.), false),
     ];
     for (name, look, value, numeric, busy) in rows {
-        let cx = harness(cx, move || {
+        let cx = &mut harness(cx, move || {
             Spinner::new("spin")
                 .look(look)
                 .value(value)
@@ -160,7 +157,7 @@ fn reduced_motion_spinner_is_static_and_requests_no_frame(cx: &mut TestAppContex
         (SpinnerLook::Morph, true),
     ] {
         for (reduce, paints) in [(false, true), (true, false)] {
-            let cx = harness(cx, move || {
+            let cx = &mut harness(cx, move || {
                 Spinner::new("spin")
                     .look(look)
                     .contained(contained)
@@ -188,7 +185,7 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
         ("a value: base style", Some(0.5), px(20.)),
     ];
     for (name, value, indicator) in rows {
-        let cx = harness(cx, move || {
+        let cx = &mut harness(cx, move || {
             div()
                 .flex()
                 .child(
@@ -213,7 +210,7 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
     // (long value transition, still moving 300 ms after the value changed)
     for (long, moving) in [(false, false), (true, true)] {
         let value = Rc::new(std::cell::Cell::new(0.));
-        let cx = harness(cx, {
+        let cx = &mut harness(cx, {
             let value = value.clone();
             move || {
                 Spinner::new("moving")
@@ -230,7 +227,7 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
         });
         value.set(1.);
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.advance_clock(Duration::from_millis(300));
         frames_asked(cx);
         assert_eq!(frames_asked(cx) > 0, moving, "long value transition {long}");
     }
@@ -245,7 +242,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ("the app's row beats it", true, px(30.)),
     ];
     for (name, own, indicator) in rows {
-        let cx = harness(cx, move || {
+        let cx = &mut harness(cx, move || {
             Spinner::new("styled")
                 .size(px(48.))
                 .value(Some(0.5))
@@ -384,7 +381,7 @@ fn placed_shapes_fit_their_box() {
 #[gpui::test]
 fn a_contained_spinner_draws_its_container(cx: &mut TestAppContext) {
     for contained in [false, true] {
-        let cx = harness(cx, move || {
+        let cx = &mut harness(cx, move || {
             Spinner::new("contained")
                 .look(SpinnerLook::Morph)
                 .contained(contained)

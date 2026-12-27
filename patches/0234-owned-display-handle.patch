@@ -10,7 +10,7 @@ app, Nohac/rasterra; written anew, the shape is winit's `OwnedDisplayHandle`).
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index a3d53d0..dd6624b 100644
+index 84d3f17..8338ee8 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
 @@ -2,6 +2,7 @@ mod app_menu;
@@ -21,24 +21,24 @@ index a3d53d0..dd6624b 100644
  mod path_filter;
  mod platform_info;
  
-@@ -84,7 +85,7 @@ use futures::channel::oneshot;
- use gpui_scheduler::Instant;
- pub use gpui_scheduler::RunnableMeta;
+@@ -70,6 +71,7 @@ pub use app_menu::*;
+ pub use headless::HeadlessWindows;
+ pub use keyboard::*;
+ pub use keystroke::*;
++pub use owned_display::*;
+ pub use path_filter::*;
+ pub use platform_info::{OperatingSystem, PlatformInfo, PlatformTarget};
+ #[cfg(all(feature = "bench-support", not(any(test, feature = "test-support"))))]
+@@ -99,7 +101,7 @@ use anyhow::bail;
+ use futures::channel::oneshot;
+ use gpui_scheduler::{Instant, Runnable, RunnableMeta};
  use gpui_util::collections::FxHashMap;
 -use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 +use raw_window_handle::{HandleError, HasDisplayHandle, HasWindowHandle};
  use schemars::JsonSchema;
  use seahash::SeaHasher;
  use serde::{Deserialize, Serialize};
-@@ -110,6 +111,7 @@ use uuid::Uuid;
- pub use app_menu::*;
- pub use keyboard::*;
- pub use keystroke::*;
-+pub use owned_display::*;
- pub use path_filter::*;
- 
- /// Whether the platform is presenting a window's frames.
-@@ -1462,6 +1464,13 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1459,6 +1461,13 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
      fn appearance(&self) -> WindowAppearance;
      fn display(&self) -> Option<Rc<dyn PlatformDisplay>>;
      fn mouse_position(&self) -> Point<Pixels>;
@@ -105,10 +105,10 @@ index 0000000..ac549ba
 +    }
 +}
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index ea7b483..1a82d12 100644
+index 51bfe8d..9e49684 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -9627,6 +9627,17 @@ impl HasWindowHandle for Window {
+@@ -9663,6 +9663,17 @@ impl HasWindowHandle for Window {
      }
  }
  
@@ -127,7 +127,7 @@ index ea7b483..1a82d12 100644
      fn display_handle(
          &self,
 diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
-index 6287242..dab088a 100644
+index 94554cc..f9afaaa 100644
 --- a/gpui_platform_linux/src/linux/wayland/window.rs
 +++ b/gpui_platform_linux/src/linux/wayland/window.rs
 @@ -11,7 +11,7 @@ use futures::channel::oneshot::Receiver;
@@ -148,7 +148,7 @@ index 6287242..dab088a 100644
      PlatformFrameSignal, PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton,
      PromptLevel, RequestFrameOptions, ResizeEdge, Scene, Size, Tiling, WindowAppearance,
      WindowBackgroundAppearance, WindowBounds, WindowControls, WindowDecorations, WindowKind,
-@@ -1718,7 +1718,25 @@ impl rwh::HasDisplayHandle for WaylandWindow {
+@@ -1719,7 +1719,25 @@ impl rwh::HasDisplayHandle for WaylandWindow {
      }
  }
  
@@ -175,7 +175,7 @@ index 6287242..dab088a 100644
          fn map_window(&mut self) -> anyhow::Result<()> {
              Ok(())
 diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
-index 82aa443..3e534a9 100644
+index 13fef6f..4f7ce33 100644
 --- a/gpui_platform_linux/src/linux/x11/window.rs
 +++ b/gpui_platform_linux/src/linux/x11/window.rs
 @@ -4,7 +4,7 @@ use x11rb::connection::RequestConnection;

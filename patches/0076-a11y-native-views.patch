@@ -32,12 +32,12 @@ reactivated), which panicked before the focus rule.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/Cargo.toml b/gpui/Cargo.toml
-index e1b37138..f0fe2f89 100644
+index 5ec9ee7..7bc322a 100644
 --- a/gpui/Cargo.toml
 +++ b/gpui/Cargo.toml
-@@ -566,6 +566,9 @@ version = "1.2.0"
- version = "1.1.0"
- optional = true
+@@ -564,6 +564,9 @@ features = [
+ [dependencies.waker-fn]
+ version = "1.2.0"
  
 +[dev-dependencies.accesskit_consumer]
 +version = "0.39"
@@ -46,10 +46,10 @@ index e1b37138..f0fe2f89 100644
  version = "2.5"
  default-features = false
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index b062f270..1c9ebd12 100644
+index f1ba9be..b2490fc 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -1526,6 +1526,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1540,6 +1540,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
      /// Inform the adapter of updated window bounds.
      fn a11y_update_window_bounds(&self) {}
  
@@ -62,10 +62,10 @@ index b062f270..1c9ebd12 100644
      /// until a drawn scene contains a [`PaintNativeView`](crate::PaintNativeView)
      /// for it. Dropping the returned value removes the view from the window.
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index feb74ba9..d83d30c3 100644
+index 99bedfe..77214a4 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -4633,7 +4633,10 @@ impl Window {
+@@ -4640,7 +4640,10 @@ impl Window {
                      "Sending a11y tree update: {} nodes",
                      tree_update.nodes.len()
                  );
@@ -76,7 +76,7 @@ index feb74ba9..d83d30c3 100644
              }
          }
      }
-@@ -8360,6 +8363,9 @@ impl Window {
+@@ -8370,6 +8373,9 @@ impl Window {
  
      #[cfg(not(target_family = "wasm"))]
      pub(crate) fn handle_a11y_action(&mut self, request: accesskit::ActionRequest, cx: &mut App) {
@@ -87,7 +87,7 @@ index feb74ba9..d83d30c3 100644
          // mutably, then restore them afterward.
          if let Some(mut listeners) = self.a11y.action_listeners.remove(&request.target_node) {
 diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
-index b5a384c6..07c75eb9 100644
+index b5a384c..07c75eb 100644
 --- a/gpui/src/window/a11y.rs
 +++ b/gpui/src/window/a11y.rs
 @@ -159,6 +159,13 @@ pub(crate) struct A11y {
@@ -146,7 +146,7 @@ index b5a384c6..07c75eb9 100644
          self.nodes_stack.last_mut()
      }
 diff --git a/gpui/src/window/a11y/debug.rs b/gpui/src/window/a11y/debug.rs
-index 34862887..4078bb7f 100644
+index 3486288..4078bb7 100644
 --- a/gpui/src/window/a11y/debug.rs
 +++ b/gpui/src/window/a11y/debug.rs
 @@ -279,6 +279,9 @@ fn node_to_json(
@@ -160,7 +160,7 @@ index 34862887..4078bb7f 100644
          aria.insert("clips_children".into(), json!(true));
      }
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index 222fab47..1ab99a9d 100644
+index ae506d8..3ee1599 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
 @@ -6,6 +6,9 @@ use crate::{
@@ -234,7 +234,7 @@ index 222fab47..1ab99a9d 100644
  
 diff --git a/gpui/src/window/native_view/a11y.rs b/gpui/src/window/native_view/a11y.rs
 new file mode 100644
-index 00000000..e777a414
+index 0000000..e777a41
 --- /dev/null
 +++ b/gpui/src/window/native_view/a11y.rs
 @@ -0,0 +1,277 @@
@@ -517,7 +517,7 @@ index 00000000..e777a414
 +mod tests;
 diff --git a/gpui/src/window/native_view/a11y/tests.rs b/gpui/src/window/native_view/a11y/tests.rs
 new file mode 100644
-index 00000000..e1ad3ba1
+index 0000000..33924a2
 --- /dev/null
 +++ b/gpui/src/window/native_view/a11y/tests.rs
 @@ -0,0 +1,379 @@
@@ -546,7 +546,7 @@ index 00000000..e1ad3ba1
 +    }
 +}
 +
-+fn open(cx: &mut TestAppContext) -> (crate::Entity<Host>, &mut VisualTestContext) {
++fn open(cx: &mut TestAppContext) -> (crate::Entity<Host>, VisualTestContext) {
 +    cx.add_window_view(|window, cx| Host {
 +        // SAFETY: The test platform never reads the view it is given.
 +        view: unsafe { NativeView::new(NonNull::dangling(), window, cx) }
@@ -587,7 +587,7 @@ index 00000000..e1ad3ba1
 +
 +#[crate::test]
 +fn a_native_view_has_a_placeholder_and_a_graft(cx: &mut TestAppContext) {
-+    let (host, cx) = open(cx);
++    let (host, ref mut cx) = open(cx);
 +    cx.update(|_, cx| {
 +        let view = host.read(cx).view.clone();
 +        view.set_accessibility_label("Browser");
@@ -687,7 +687,7 @@ index 00000000..e1ad3ba1
 +    ];
 +    for (name, step, grafted, links) in rows {
 +        step(&host, cx);
-+        cx.run_until_parked();
++        cx.run_until_parked_with_frame();
 +        let updates = sent(cx, &mut from);
 +        let window_tree = updates.iter().find(|update| update.tree_id == TreeId::ROOT);
 +        let node = window_tree.and_then(placeholder);
@@ -726,7 +726,7 @@ index 00000000..e1ad3ba1
 +
 +#[crate::test]
 +fn actions_on_a_grafted_tree_reach_the_view(cx: &mut TestAppContext) {
-+    let (host, cx) = open(cx);
++    let (host, ref mut cx) = open(cx);
 +    let heard = Rc::new(RefCell::new(Vec::new()));
 +    cx.update(|_, cx| {
 +        let view = host.read(cx).view.clone();
@@ -749,7 +749,7 @@ index 00000000..e1ad3ba1
 +
 +#[crate::test]
 +fn focusing_the_placeholder_focuses_the_view(cx: &mut TestAppContext) {
-+    let (host, cx) = open(cx);
++    let (host, ref mut cx) = open(cx);
 +    cx.simulate_a11y_activation();
 +    let node = cx.update(|window, _| window.a11y_native_view_nodes()[0].node_id);
 +    cx.simulate_a11y_action(ActionRequest {
@@ -794,7 +794,7 @@ index 00000000..e1ad3ba1
 +/// graft node whose tree the adapter lacks panics it), and focus ends in the graft whenever the view shows.
 +#[crate::test]
 +fn a_focused_graft_reaches_the_screen_reader(cx: &mut TestAppContext) {
-+    let (host, cx) = open(cx);
++    let (host, ref mut cx) = open(cx);
 +    cx.update(|window, cx| {
 +        let view = host.read(cx).view.clone();
 +        view.set_accessibility_label("Browser");
@@ -802,7 +802,7 @@ index 00000000..e1ad3ba1
 +            .expect("a whole tree");
 +        window.focus(&crate::Focusable::focus_handle(&view, cx), cx);
 +    });
-+    cx.run_until_parked();
++    cx.run_until_parked_with_frame();
 +    fn show(host: &crate::Entity<Host>, cx: &mut VisualTestContext, shown: bool) {
 +        cx.update(|_, cx| {
 +            host.update(cx, |host, cx| {
@@ -810,7 +810,7 @@ index 00000000..e1ad3ba1
 +                cx.notify()
 +            })
 +        });
-+        cx.run_until_parked();
++        cx.run_until_parked_with_frame();
 +    }
 +    // (row, step, whether the adapter starts a new tree with it)
 +    type Step = Box<dyn Fn(&crate::Entity<Host>, &mut VisualTestContext)>;
@@ -830,7 +830,7 @@ index 00000000..e1ad3ba1
 +                        .set_accessibility_tree(Some(page("News")), cx)
 +                        .expect("a whole tree")
 +                });
-+                cx.run_until_parked();
++                cx.run_until_parked_with_frame();
 +            }),
 +            false,
 +        ),
@@ -841,7 +841,7 @@ index 00000000..e1ad3ba1
 +            Box::new(|_, cx| {
 +                cx.simulate_a11y_deactivation();
 +                cx.update(|window, _| window.refresh());
-+                cx.run_until_parked();
++                cx.run_until_parked_with_frame();
 +                cx.simulate_a11y_activation();
 +            }),
 +            true,
@@ -869,7 +869,7 @@ index 00000000..e1ad3ba1
 +/// (row, how the page's tree is broken, the error).
 +#[crate::test]
 +fn a_tree_accesskit_cannot_take_is_refused(cx: &mut TestAppContext) {
-+    let (host, cx) = open(cx);
++    let (host, ref mut cx) = open(cx);
 +    type Break = fn(&mut TreeUpdate);
 +    let rows: [(&str, Break, InvalidGraft); 4] = [
 +        ("no tree", |update| update.tree = None, InvalidGraft::NoTree),

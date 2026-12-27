@@ -267,20 +267,20 @@ impl Render for Harness {
 
 type Events = Rc<RefCell<Vec<SliderEvent>>>;
 
-struct Fixture<'a> {
-    cx: &'a mut VisualTestContext,
+struct Fixture {
+    cx: VisualTestContext,
     view: Entity<Harness>,
     state: Entity<SliderState>,
     events: Events,
 }
 
-impl Fixture<'_> {
+impl Fixture {
     fn draw(&mut self) {
         self.cx.update(|window, cx| window.draw(cx).clear(cx));
     }
 
     fn value(&mut self) -> SliderValue {
-        self.state.read_with(self.cx, |state, _| state.value())
+        self.state.read_with(&self.cx, |state, _| state.value())
     }
 
     fn take(&mut self) -> Vec<SliderEvent> {
@@ -295,7 +295,7 @@ impl Fixture<'_> {
     }
 
     fn set_disabled(&mut self, disabled: bool) {
-        self.view.update(self.cx, |view, cx| {
+        self.view.update(&mut self.cx, |view, cx| {
             view.disabled = disabled;
             cx.notify();
         });
@@ -305,13 +305,13 @@ impl Fixture<'_> {
     fn touch(&mut self, phase: TouchPhase, x: f32, y: f32) {
         self.cx
             .simulate_event(TouchEvent::new(TouchId(1), phase, point(px(x), px(y))));
-        self.cx.executor().advance_clock(Duration::from_millis(16));
+        self.cx.advance_clock(Duration::from_millis(16));
         self.cx.run_until_parked();
         self.draw();
     }
 }
 
-fn fixture(cx: &mut TestAppContext, state: SliderState, axis: Axis) -> Fixture<'_> {
+fn fixture(cx: &mut TestAppContext, state: SliderState, axis: Axis) -> Fixture {
     configured(cx, state, axis, |slider| slider)
 }
 
@@ -320,16 +320,16 @@ fn configured(
     state: SliderState,
     axis: Axis,
     configure: fn(Slider) -> Slider,
-) -> Fixture<'_> {
+) -> Fixture {
     cx.update(init_with_theme);
     let events = Events::default();
-    let (view, cx) = cx.add_window_view(|_, cx| Harness {
+    let (view, mut cx) = cx.add_window_view(|_, cx| Harness {
         state: cx.new(|_| state),
         axis,
         disabled: false,
         configure,
     });
-    let state = view.read_with(cx, |view, _| view.state.clone());
+    let state = view.read_with(&cx, |view, _| view.state.clone());
     cx.update({
         let events = events.clone();
         |_, cx| {
@@ -373,7 +373,7 @@ fn a_focused_slider_steps_on_keys_and_reports_each_step(cx: &mut TestAppContext)
         ("end", 100.),
     ];
     for (key, value) in rows {
-        press(f.cx, key);
+        press(&mut f.cx, key);
         let value = SliderValue::Single(value);
         assert_eq!(
             f.take(),
@@ -382,10 +382,10 @@ fn a_focused_slider_steps_on_keys_and_reports_each_step(cx: &mut TestAppContext)
         );
     }
     for key in ["end", "pageup", "ctrl-left"] {
-        press(f.cx, key);
+        press(&mut f.cx, key);
     }
     f.set_disabled(true);
-    press(f.cx, "home");
+    press(&mut f.cx, "home");
     assert!(f.take().is_empty());
     assert_eq!(f.value(), SliderValue::Single(100.));
 }
@@ -397,7 +397,7 @@ fn right_to_left_mirrors_left_and_right(cx: &mut TestAppContext) {
     f.cx.update(|_, cx| LayoutDirection::Rtl.set_global(cx));
     f.focus();
     for (key, value) in [("right", 49.), ("left", 50.), ("left", 51.), ("up", 52.)] {
-        press(f.cx, key);
+        press(&mut f.cx, key);
         assert_eq!(f.value(), SliderValue::Single(value), "{key}");
     }
 }
@@ -488,7 +488,7 @@ fn a_vertical_slider_grows_upward(cx: &mut TestAppContext) {
     let mut f = fixture(cx, SliderState::new().step(25.), Axis::Vertical);
     f.cx.simulate_click(point(px(24.), px(40.)), Modifiers::default());
     assert_eq!(f.value(), SliderValue::Single(75.));
-    press(f.cx, "down");
+    press(&mut f.cx, "down");
     assert_eq!(f.value(), SliderValue::Single(50.));
 }
 
@@ -507,7 +507,7 @@ fn a_zero_step_drags_continuously(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_tap_jumps_and_a_touch_drag_moves_the_thumb(cx: &mut TestAppContext) {
     let mut f = fixture(cx, SliderState::new(), Axis::Horizontal);
-    tap(f.cx, point(px(150.), px(Y)));
+    tap(&mut f.cx, point(px(150.), px(Y)));
     assert_eq!(f.value(), SliderValue::Single(75.));
     f.take();
 
@@ -550,9 +550,9 @@ fn a_disabled_slider_rejects_every_input(cx: &mut TestAppContext) {
     f.cx.simulate_a11y_activation();
     f.set_disabled(true);
     f.focus();
-    press(f.cx, "right");
+    press(&mut f.cx, "right");
     f.cx.simulate_click(point(px(20.), px(Y)), Modifiers::default());
-    tap(f.cx, point(px(20.), px(Y)));
+    tap(&mut f.cx, point(px(20.), px(Y)));
     f.touch(TouchPhase::Started, 40., Y);
     f.touch(TouchPhase::Moved, 120., Y);
     f.touch(TouchPhase::Ended, 120., Y);
@@ -560,11 +560,11 @@ fn a_disabled_slider_rejects_every_input(cx: &mut TestAppContext) {
         (Action::Increment, None),
         (Action::SetValue, Some(ActionData::NumericValue(10.))),
     ] {
-        act(f.cx, "Volume", action, data);
+        act(&mut f.cx, "Volume", action, data);
     }
     assert_eq!(f.value(), SliderValue::Single(50.));
     assert!(f.take().is_empty());
-    let (_, slider) = node(f.cx, "Volume");
+    let (_, slider) = node(&mut f.cx, "Volume");
     assert!(slider.is_disabled());
 }
 
@@ -580,7 +580,7 @@ fn screen_readers_read_and_move_the_slider(cx: &mut TestAppContext) {
     );
     f.cx.simulate_a11y_activation();
     f.focus();
-    let (_, slider) = node(f.cx, "Volume");
+    let (_, slider) = node(&mut f.cx, "Volume");
     assert_eq!(slider.role(), Role::Slider);
     assert_eq!(slider.numeric_value(), Some(50.));
     assert_eq!(slider.min_numeric_value(), Some(0.));
@@ -608,9 +608,9 @@ fn screen_readers_read_and_move_the_slider(cx: &mut TestAppContext) {
         (Action::Increment, None, 100.),
     ];
     for (action, data, value) in rows {
-        act(f.cx, "Volume", action, data.clone());
+        act(&mut f.cx, "Volume", action, data.clone());
         assert_eq!(f.value(), SliderValue::Single(value), "{action:?} {data:?}");
-        let (_, slider) = node(f.cx, "Volume");
+        let (_, slider) = node(&mut f.cx, "Volume");
         assert_eq!(slider.numeric_value(), Some(f64::from(value)));
     }
     // One change and one release per action that moved it (four of six).
@@ -642,7 +642,7 @@ fn a_range_has_a_slider_node_per_thumb(cx: &mut TestAppContext) {
         thumbs
     };
     assert_eq!(
-        thumbs(f.cx),
+        thumbs(&mut f.cx),
         [
             (Some(20.), Some(0.), Some(60.)),
             (Some(60.), Some(20.), Some(100.))
@@ -650,20 +650,20 @@ fn a_range_has_a_slider_node_per_thumb(cx: &mut TestAppContext) {
     );
     // Tab reaches the start thumb, then the end thumb.
     f.focus();
-    press(f.cx, "end");
+    press(&mut f.cx, "end");
     assert_eq!(
         f.value(),
         SliderValue::Range(60., 60.),
         "the start stops at the end"
     );
     f.focus();
-    press(f.cx, "home");
+    press(&mut f.cx, "home");
     assert_eq!(
         f.value(),
         SliderValue::Range(60., 60.),
         "the end stops at the start"
     );
-    press(f.cx, "end");
+    press(&mut f.cx, "end");
     assert_eq!(f.value(), SliderValue::Range(60., 100.));
     // A press moves the nearer thumb.
     f.cx.simulate_click(point(px(20.), px(Y)), Modifiers::default());
@@ -956,7 +956,7 @@ fn a_held_thumb_reports_its_start(cx: &mut TestAppContext) {
     f.touch(TouchPhase::Moved, 100., Y);
     f.touch(TouchPhase::Ended, 100., Y);
     assert_eq!(start(&f.take()), 1, "touch drag");
-    press(f.cx, "right");
+    press(&mut f.cx, "right");
     assert_eq!(start(&f.take()), 0, "key");
 }
 
@@ -971,13 +971,13 @@ fn screen_readers_hear_rounded_values_and_value_text(cx: &mut TestAppContext) {
     );
     f.cx.simulate_a11y_activation();
     f.focus();
-    let (_, slider) = node(f.cx, "Volume");
+    let (_, slider) = node(&mut f.cx, "Volume");
     assert_eq!(slider.numeric_value(), Some(0.3));
     assert_eq!(slider.numeric_value_step(), Some(0.1));
     assert_eq!(slider.max_numeric_value(), Some(1.));
     assert_eq!(slider.value(), Some("30 %"));
-    press(f.cx, "right");
-    let (_, slider) = node(f.cx, "Volume");
+    press(&mut f.cx, "right");
+    let (_, slider) = node(&mut f.cx, "Volume");
     assert_eq!(slider.numeric_value(), Some(0.4));
     assert_eq!(slider.value(), Some("40 %"));
 }
@@ -990,7 +990,7 @@ fn a_range_names_its_thumbs_apart(cx: &mut TestAppContext) {
         (|slider| slider.thumb_labels("From", "To"), ["From", "To"]),
     ];
     for (configure, labels) in rows {
-        let f = configured(
+        let f = &mut configured(
             cx,
             SliderState::new().default_value((20., 60.)),
             Axis::Horizontal,
@@ -998,7 +998,7 @@ fn a_range_names_its_thumbs_apart(cx: &mut TestAppContext) {
         );
         f.cx.simulate_a11y_activation();
         for (label, value) in labels.into_iter().zip([20., 60.]) {
-            let (_, thumb) = node(f.cx, label);
+            let (_, thumb) = node(&mut f.cx, label);
             assert_eq!(thumb.role(), Role::Slider, "{label}");
             assert_eq!(thumb.numeric_value(), Some(value), "{label}");
         }
@@ -1052,7 +1052,7 @@ fn reverse_fills_from_the_thumb_to_the_maximum(cx: &mut TestAppContext) {
         (|slider| slider.reverse(true), 50., 200.),
     ];
     for (configure, left, right) in rows {
-        let f = configured(
+        let f = &mut configured(
             cx,
             SliderState::new().default_value(25.),
             Axis::Horizontal,
@@ -1073,7 +1073,7 @@ fn a_slider_can_leave_the_tab_order(cx: &mut TestAppContext) {
         |slider| slider.tab_stop(false),
     );
     f.focus();
-    press(f.cx, "right");
+    press(&mut f.cx, "right");
     assert_eq!(f.value(), SliderValue::Single(50.));
 }
 
@@ -1092,7 +1092,7 @@ fn the_app_can_focus_a_slider_through_its_handle(cx: &mut TestAppContext) {
         }
     }
     cx.update(init_with_theme);
-    let (view, cx) = cx.add_window_view(|_, cx| Owned {
+    let (view, ref mut cx) = cx.add_window_view(|_, cx| Owned {
         state: cx.new(|_| SliderState::new().default_value(50.)),
         focus: cx.focus_handle(),
     });
@@ -1135,7 +1135,7 @@ fn styles_and_motion_refine_the_slider(cx: &mut TestAppContext) {
         ),
     ];
     for (row, configure, selector, height) in rows {
-        let f = configured(
+        let f = &mut configured(
             cx,
             SliderState::new().default_value(50.),
             Axis::Horizontal,
@@ -1160,8 +1160,8 @@ fn styles_and_motion_refine_the_slider(cx: &mut TestAppContext) {
         },
     );
     f.focus();
-    press(f.cx, "end");
-    f.cx.executor().advance_clock(Duration::from_millis(200));
+    press(&mut f.cx, "end");
+    f.cx.advance_clock(Duration::from_millis(200));
     f.cx.run_until_parked();
     f.draw();
     let thumb = f.cx.debug_bounds("slider-thumb-End").expect("thumb");
@@ -1183,7 +1183,7 @@ fn the_focus_ring_is_for_keyboard_focus(cx: &mut TestAppContext) {
         f.cx.debug_bounds("slider-focus-ring").is_none(),
         "after a click"
     );
-    press(f.cx, "right");
+    press(&mut f.cx, "right");
     assert!(
         f.cx.debug_bounds("slider-focus-ring").is_some(),
         "after a key"
@@ -1206,13 +1206,13 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (row, configure, height) in rows {
-        let f = configured(
+        let f = &mut configured(
             cx,
             SliderState::new().default_value(50.),
             Axis::Horizontal,
             configure,
         );
-        redraw_with_sheet(f.cx, |s| crate::ThemeStyles {
+        redraw_with_sheet(&mut f.cx, |s| crate::ThemeStyles {
             slider: s.slider.part(SliderPart::Track, |s| s.h(px(10.))),
             ..s
         });

@@ -371,7 +371,7 @@ fn paint(
     cx: &mut gpui::App,
 ) {
     let radii = surface.radii.to_pixels(window.rem_size());
-    window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
+    window.with_content_mask(Some(gpui::ContentMask::rect(bounds)), |window| {
         if overlay > 0. {
             window.paint_quad(
                 fill(bounds, color.opacity(overlay))

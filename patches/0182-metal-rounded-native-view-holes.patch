@@ -10,7 +10,7 @@ Why a patch: the hole is drawn inside GPUI's renderer.
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
-index a8fad8d9..cd366934 100644
+index a8fad8d..cd36693 100644
 --- a/gpui_renderer_metal/src/metal_renderer.rs
 +++ b/gpui_renderer_metal/src/metal_renderer.rs
 @@ -4,8 +4,10 @@ use block2::RcBlock;
@@ -204,7 +204,7 @@ index a8fad8d9..cd366934 100644
      })
  }
 diff --git a/gpui_renderer_metal/src/shaders.metal b/gpui_renderer_metal/src/shaders.metal
-index 07727b39..b87af76e 100644
+index 07727b3..b87af76 100644
 --- a/gpui_renderer_metal/src/shaders.metal
 +++ b/gpui_renderer_metal/src/shaders.metal
 @@ -1107,19 +1107,21 @@ fragment float4 surface_fragment(SurfaceFragmentInput input [[stage_in]],

@@ -639,7 +639,7 @@ mod tests {
     #[gpui::test]
     fn an_empty_elastic_list_paints(cx: &mut TestAppContext) {
         cx.update(init_with_theme);
-        let (_, cx) = cx.add_window_view(|_, cx| {
+        let (_, ref mut cx) = cx.add_window_view(|_, cx| {
             let state = cx.new(|cx| ContainerState::new(ListModel::new(0, 0, 0.), cx));
             Harness(state)
         });
@@ -676,7 +676,7 @@ mod tests {
             4,
             "the model starts on row 4"
         );
-        let (_, cx) = cx.add_window_view(move |_, _| Shrinking(state));
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| Shrinking(state));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let selected = probe.read_with(cx, |s, _| s.model.selected);
         assert_eq!(selected, 1, "the selection moves to the last remaining row");

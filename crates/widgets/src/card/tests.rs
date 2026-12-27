@@ -54,10 +54,10 @@ impl Render for Harness {
     }
 }
 
-fn open(cx: &mut TestAppContext, build: Build) -> (&mut VisualTestContext, Rc<Cell<usize>>) {
+fn open(cx: &mut TestAppContext, build: Build) -> (VisualTestContext, Rc<Cell<usize>>) {
     cx.update(init_with_theme);
     let presses = Rc::new(Cell::new(0));
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let presses = presses.clone();
         move |_, _| Harness { presses, build }
     });
@@ -89,7 +89,7 @@ fn size(cx: &mut VisualTestContext, label: &str) -> (f32, f32) {
 /// (label, role, disabled): a pressable card is a button, a plain one a group, a disabled one a disabled button.
 #[gpui::test]
 fn roles_follow_what_the_card_does(cx: &mut TestAppContext) {
-    let (cx, _) = open(cx, |card| card);
+    let (ref mut cx, _) = open(cx, |card| card);
     let rows = [
         ("Lisbon trip", A11yRole::Button, false),
         ("Note", A11yRole::Group, false),
@@ -105,7 +105,7 @@ fn roles_follow_what_the_card_does(cx: &mut TestAppContext) {
 /// A pressable card is pressed by a click, a tap, Enter (after Tab) and a screen reader's Click.
 #[gpui::test]
 fn a_pressable_card_presses_by_every_input(cx: &mut TestAppContext) {
-    let (cx, presses) = open(cx, |card| card);
+    let (ref mut cx, presses) = open(cx, |card| card);
     let at = point(px(100.), px(40.));
     cx.simulate_click(at, Modifiers::default());
     tap(cx, at);
@@ -148,7 +148,7 @@ fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, hover, (width, height)) in rows {
-        let (cx, _) = open(cx, build);
+        let (ref mut cx, _) = open(cx, build);
         if hover {
             cx.simulate_mouse_move(point(px(100.), px(40.)), None, Modifiers::default());
             cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -170,15 +170,15 @@ fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
             },
             false => |card| card,
         };
-        let (cx, _) = open(cx, build);
+        let (ref mut cx, _) = open(cx, build);
         cx.simulate_mouse_move(point(px(100.), px(40.)), None, Modifiers::default());
         for _ in 0..20 {
-            cx.executor().advance_clock(Duration::from_millis(16));
+            cx.advance_clock(Duration::from_millis(16));
             cx.update(|window, cx| window.draw(cx).clear(cx));
         }
-        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames > 0, moving, "slow highlight {slow}");
     }
 }
@@ -196,7 +196,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, build, width) in rows {
-        let (cx, _) = open(cx, build);
+        let (ref mut cx, _) = open(cx, build);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             card: s.card.part(CardPart::Root, |s| s.w(px(200.))),
             ..s

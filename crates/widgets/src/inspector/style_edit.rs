@@ -885,7 +885,10 @@ pub(super) fn editor(
                     .size(ControlSize::Small)
                     .label("Copy as code")
                     .on_click(move |_, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()))
+                        cx.write_clipboard(
+                            gpui::ClipboardKind::Standard,
+                            ClipboardItem::new_string(copied.clone()),
+                        )
                     }),
             )
             .child(

@@ -646,10 +646,22 @@ class Android:
     def evidence(self):
         """A failed row's dump gets the device log since the launch, as appium-adb's logcat reads it (`-v threadtime`):
         an app that died or restarted mid-row shows there (CI run 47261206645's sheet row ended on the first tab)."""
-        try:
-            return {"logcat": self.adb("logcat", "-d", "-v", "threadtime", "-t", "800")}
-        except RuntimeError as error:  # the dump must not fail the report
-            return {"logcat": f"unread: {error}"}
+        # The last lines alone lose a slow launch: the app's own lines, the starts, exits and crashes are read whole. The
+        # focused window and the raw tree say what covers an app that shows no node (an "isn't responding" dialog).
+        reads = {
+            "logcat": ["logcat", "-d", "-v", "threadtime", "-t", "800"],
+            "app": ["logcat", "-d", "-v", "threadtime", "-b", "main,system,crash", "-s", "parallax:V", "ActivityManager:I",
+                    "ActivityTaskManager:I", "AndroidRuntime:E", "DEBUG:V", "libc:F", "Zygote:I"],
+            "focus": ["shell", "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'"],
+            "tree": ["exec-out", "uiautomator", "dump", "/dev/tty"],
+        }
+        found = {}
+        for name, command in reads.items():
+            try:
+                found[name] = self.adb(*command)
+            except RuntimeError as error:  # the dump must not fail the report
+                found[name] = f"unread: {error}"
+        return found
 
     def capture_command(self):
         return [os.environ.get("ADB", "adb"), "-s", os.environ["ANDROID_SERIAL"], "exec-out", "screencap", "-p"]

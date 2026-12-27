@@ -48,10 +48,10 @@ luminosity, milk, the house glass, an opaque quad over the glass, no bleed from 
 Upstream: not filed (patch rule 14). Docs: docs/material-metal.md.
 
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 4ef6b386..0d279260 100644
+index 42cf84d..5d15398 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
-@@ -1442,6 +1442,10 @@ impl PlatformWindow for IosWindow {
+@@ -1454,6 +1454,10 @@ impl PlatformWindow for IosWindow {
          Some(self.renderer.lock().gpu_specs())
      }
  
@@ -63,10 +63,10 @@ index 4ef6b386..0d279260 100644
          // iOS handles IME positioning automatically
      }
 diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
-index b2f004ab..12562387 100644
+index 8bc20af..b7e8a2d 100644
 --- a/gpui_platform_macos/src/window.rs
 +++ b/gpui_platform_macos/src/window.rs
-@@ -2480,6 +2480,10 @@ impl PlatformWindow for MacWindow {
+@@ -2484,6 +2484,10 @@ impl PlatformWindow for MacWindow {
          Some(self.0.lock().renderer.gpu_specs())
      }
  
@@ -78,7 +78,7 @@ index b2f004ab..12562387 100644
          let state = self.0.lock();
          let window = state.native_window();
 diff --git a/gpui_renderer_metal/build.rs b/gpui_renderer_metal/build.rs
-index a7674a7a..20698fff 100644
+index a7674a7..20698ff 100644
 --- a/gpui_renderer_metal/build.rs
 +++ b/gpui_renderer_metal/build.rs
 @@ -20,6 +20,7 @@ const SHADER_DIGEST_FILE: &str = "shaders.sha256";
@@ -144,7 +144,7 @@ index a7674a7a..20698fff 100644
  ///
 diff --git a/gpui_renderer_metal/src/material.metal b/gpui_renderer_metal/src/material.metal
 new file mode 100644
-index 00000000..d05f9e03
+index 0000000..d05f9e0
 --- /dev/null
 +++ b/gpui_renderer_metal/src/material.metal
 @@ -0,0 +1,221 @@
@@ -371,7 +371,7 @@ index 00000000..d05f9e03
 +}
 diff --git a/gpui_renderer_metal/src/metal_backdrop.rs b/gpui_renderer_metal/src/metal_backdrop.rs
 new file mode 100644
-index 00000000..ea9209ac
+index 0000000..ea9209a
 --- /dev/null
 +++ b/gpui_renderer_metal/src/metal_backdrop.rs
 @@ -0,0 +1,644 @@
@@ -1021,7 +1021,7 @@ index 00000000..ea9209ac
 +mod tests;
 diff --git a/gpui_renderer_metal/src/metal_backdrop_tests.rs b/gpui_renderer_metal/src/metal_backdrop_tests.rs
 new file mode 100644
-index 00000000..b9af2c4d
+index 0000000..b9af2c4
 --- /dev/null
 +++ b/gpui_renderer_metal/src/metal_backdrop_tests.rs
 @@ -0,0 +1,723 @@
@@ -1749,7 +1749,7 @@ index 00000000..b9af2c4d
 +    }
 +}
 diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
-index f2127d83..263e3c13 100644
+index f2127d8..263e3c1 100644
 --- a/gpui_renderer_metal/src/metal_renderer.rs
 +++ b/gpui_renderer_metal/src/metal_renderer.rs
 @@ -46,6 +46,9 @@ const SHADERS_SOURCE_FILE: &str = include_str!(concat!(env!("OUT_DIR"), "/stitch

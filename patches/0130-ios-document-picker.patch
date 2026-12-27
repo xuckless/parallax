@@ -30,10 +30,10 @@ and save through the pickers (docs/os-dialogs.md).
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
-index 30028919..7274b2e4 100644
+index 1df9645..3840e77 100644
 --- a/gpui_platform_ios/Cargo.toml
 +++ b/gpui_platform_ios/Cargo.toml
-@@ -143,6 +143,7 @@ features = [
+@@ -147,6 +147,7 @@ features = [
      "block2",
      "objc2-quartz-core",
      "objc2-core-foundation",
@@ -41,7 +41,7 @@ index 30028919..7274b2e4 100644
      "NSText",
      "UIAccessibility",
      "UIAlertController",
-@@ -152,6 +153,7 @@ features = [
+@@ -156,6 +157,7 @@ features = [
      "UICornerConfiguration",
      "UICornerRadius",
      "UIDevice",
@@ -49,7 +49,7 @@ index 30028919..7274b2e4 100644
      "UIEvent",
      "UIFeedbackGenerator",
      "UIImpactFeedbackGenerator",
-@@ -167,6 +169,7 @@ features = [
+@@ -171,6 +173,7 @@ features = [
      "UIKeyConstants",
      "UIOpenURLContext",
      "UIPasteboard",
@@ -57,7 +57,7 @@ index 30028919..7274b2e4 100644
      "UIPress",
      "UIPressesEvent",
      "UIResponder",
-@@ -190,6 +193,14 @@ features = [
+@@ -194,6 +197,14 @@ features = [
  ]
  default-features = false
  
@@ -73,7 +73,7 @@ index 30028919..7274b2e4 100644
  version = "0.13.0"
  
 diff --git a/gpui_platform_ios/src/ios.rs b/gpui_platform_ios/src/ios.rs
-index a4d6bb52..33beaf85 100644
+index a4d6bb5..33beaf8 100644
 --- a/gpui_platform_ios/src/ios.rs
 +++ b/gpui_platform_ios/src/ios.rs
 @@ -4,6 +4,7 @@ mod a11y_host;
@@ -86,7 +86,7 @@ index a4d6bb52..33beaf85 100644
  mod keyboard_inset;
 diff --git a/gpui_platform_ios/src/ios/document_picker.rs b/gpui_platform_ios/src/ios/document_picker.rs
 new file mode 100644
-index 00000000..6e991a8a
+index 0000000..6e991a8
 --- /dev/null
 +++ b/gpui_platform_ios/src/ios/document_picker.rs
 @@ -0,0 +1,298 @@
@@ -389,10 +389,10 @@ index 00000000..6e991a8a
 +    }
 +}
 diff --git a/gpui_platform_ios/src/ios/platform.rs b/gpui_platform_ios/src/ios/platform.rs
-index 0d9df8d4..1346fcc3 100644
+index 353dc0c..534bedf 100644
 --- a/gpui_platform_ios/src/ios/platform.rs
 +++ b/gpui_platform_ios/src/ios/platform.rs
-@@ -33,9 +33,9 @@ use objc2_ui_kit::{
+@@ -34,9 +34,9 @@ use objc2_ui_kit::{
      UIAccessibilityIsReduceMotionEnabled, UIAccessibilityIsReduceTransparencyEnabled,
      UIAccessibilityReduceMotionStatusDidChangeNotification,
      UIAccessibilityReduceTransparencyStatusDidChangeNotification, UIApplication,
@@ -405,7 +405,7 @@ index 0d9df8d4..1346fcc3 100644
  };
  #[allow(deprecated)]
  // Match UIScreen enumeration, including displays without a connected scene.
-@@ -66,6 +66,8 @@ pub(crate) struct IosPlatformState {
+@@ -67,6 +67,8 @@ pub(crate) struct IosPlatformState {
      text_scale_observer: RefCell<Option<ProcessInfoObserver>>,
      /// Makes each window's accessibility adapter (`set_a11y_host`); none until the app's platform installs one.
      pub(super) a11y_host: RefCell<Option<super::A11yHostFactory>>,
@@ -414,7 +414,7 @@ index 0d9df8d4..1346fcc3 100644
  }
  
  impl Default for IosPlatform {
-@@ -94,6 +96,7 @@ impl IosPlatform {
+@@ -95,6 +97,7 @@ impl IosPlatform {
              keyboard_layout_observer: RefCell::new(None),
              text_scale_observer: RefCell::new(None),
              a11y_host: RefCell::new(None),
@@ -422,7 +422,7 @@ index 0d9df8d4..1346fcc3 100644
          });
          let (sender, mut receiver) = mpsc::unbounded();
          let block = RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| {
-@@ -151,9 +154,30 @@ impl IosPlatform {
+@@ -152,9 +155,30 @@ impl IosPlatform {
          window.rootViewController()
      }
  
@@ -453,7 +453,7 @@ index 0d9df8d4..1346fcc3 100644
              view_controller = presented;
          }
          Some(view_controller)
-@@ -318,31 +342,47 @@ impl Platform for IosPlatform {
+@@ -324,31 +348,47 @@ impl Platform for IosPlatform {
  
      fn prompt_for_paths(
          &self,

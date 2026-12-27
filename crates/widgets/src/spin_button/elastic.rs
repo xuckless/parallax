@@ -635,7 +635,7 @@ impl RenderOnce for ElasticSpinButton {
                                     );
                                     // The rolling rows, clipped to the field: each a field-height apart.
                                     window.with_content_mask(
-                                        Some(ContentMask { bounds: b }),
+                                        Some(ContentMask::rect(b)),
                                         |window| {
                                             for (value, offset) in roll_rows(&model) {
                                                 let text: SharedString = value.to_string().into();

@@ -12,9 +12,9 @@
 use gpui::{
     App, AppContext as _, Bounds, ContentMask, Context, Entity, EventEmitter, FocusHandle, Font,
     Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, ParentElement as _, Pixels, Point, RenderOnce, ScrollDelta, ScrollEvent,
-    SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas,
-    deferred, div, point, px, size,
+    MouseMoveEvent, ParentElement as _, Pixels, Point, RenderOnce, ScrollEvent, SharedString,
+    StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas, deferred, div, point,
+    px, size,
 };
 use std::rc::Rc;
 
@@ -808,59 +808,53 @@ pub(crate) fn paint_list(
     let row_h = even(m.row_h * s);
     let pad = dev(m.field.pad_x * s);
     let trow = even(m.field.value_row * s);
-    window.with_content_mask(
-        Some(ContentMask {
-            bounds: logical(&area, s),
-        }),
-        |window| {
-            // Hover first, the chosen box over it; both are shared travelling boxes (Encouraged #20).
-            for (name, colour) in [("highlight", boxes.hover), ("selected", boxes.selected)] {
-                if let Some(p) = part(name) {
-                    window.paint_quad(
-                        gpui::fill(logical(&p.bounds, s), colour)
-                            .corner_radii(gpui::Corners::all(px(m.row_r))),
-                    );
-                }
-            }
-            let selected_top = part("selected").map(|p| p.bounds.origin.y);
-            for (i, (row, (top, reveal))) in rows.iter().zip(&tracks).enumerate() {
-                let alpha = reveal * model.rows.get(i).map_or(1., |r| r.x / UNIT);
-                if alpha <= 0. {
-                    continue;
-                }
-                let rise = (1. - reveal) * m.base.field.u * s;
-                let at = point(
-                    px((panel.origin.x + pad) / s),
-                    px((top + (row_h - trow) / 2. + rise) / s),
-                );
-                // The text turns on-primary as the chosen box slides under its row (a fraction of the row covered).
-                let covered =
-                    selected_top.map_or(0., |y| (1. - (y - top).abs() / row_h).clamp(0., 1.));
-                let colour = match row.disabled {
-                    true => paints.quiet,
-                    false => mix(paints.text, boxes.selected_text, covered),
-                };
-                paint_text(
-                    window,
-                    cx,
-                    &row.label,
-                    font,
-                    m.field.font,
-                    fade(colour, alpha),
-                    at,
-                    px(trow / s),
+    window.with_content_mask(Some(ContentMask::rect(logical(&area, s))), |window| {
+        // Hover first, the chosen box over it; both are shared travelling boxes (Encouraged #20).
+        for (name, colour) in [("highlight", boxes.hover), ("selected", boxes.selected)] {
+            if let Some(p) = part(name) {
+                window.paint_quad(
+                    gpui::fill(logical(&p.bounds, s), colour)
+                        .corner_radii(gpui::Corners::all(px(m.row_r))),
                 );
             }
-            if let Some(p) = part("check") {
-                crate::text_field::elastic::paint_check(
-                    window,
-                    logical(&p.bounds, s),
-                    fade(boxes.selected_text, model.check_on.x / UNIT),
-                    m.base.field.u,
-                );
+        }
+        let selected_top = part("selected").map(|p| p.bounds.origin.y);
+        for (i, (row, (top, reveal))) in rows.iter().zip(&tracks).enumerate() {
+            let alpha = reveal * model.rows.get(i).map_or(1., |r| r.x / UNIT);
+            if alpha <= 0. {
+                continue;
             }
-        },
-    );
+            let rise = (1. - reveal) * m.base.field.u * s;
+            let at = point(
+                px((panel.origin.x + pad) / s),
+                px((top + (row_h - trow) / 2. + rise) / s),
+            );
+            // The text turns on-primary as the chosen box slides under its row (a fraction of the row covered).
+            let covered = selected_top.map_or(0., |y| (1. - (y - top).abs() / row_h).clamp(0., 1.));
+            let colour = match row.disabled {
+                true => paints.quiet,
+                false => mix(paints.text, boxes.selected_text, covered),
+            };
+            paint_text(
+                window,
+                cx,
+                &row.label,
+                font,
+                m.field.font,
+                fade(colour, alpha),
+                at,
+                px(trow / s),
+            );
+        }
+        if let Some(p) = part("check") {
+            crate::text_field::elastic::paint_check(
+                window,
+                logical(&p.bounds, s),
+                fade(boxes.selected_text, model.check_on.x / UNIT),
+                m.base.field.u,
+            );
+        }
+    });
 }
 
 /// The select's model: the field's (label, indicator, chevron) and the list's, one clock.
@@ -1563,10 +1557,9 @@ impl RenderOnce for ElasticSelect {
                         let state = paint_state.clone();
                         window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
                             if phase.bubble() && panel_bounds.contains(&event.position) {
-                                let dy = match event.delta {
-                                    ScrollDelta::Pixels(d) => -f32::from(d.y),
-                                    ScrollDelta::Lines(d) => -d.y * 20.,
-                                };
+                                let dy = -f32::from(
+                                    event.delta.pixel_delta(px(20.), panel_bounds.size).y,
+                                );
                                 state.update(cx, |s, cx| {
                                     let t = s.clock.now(cx);
                                     s.model.apply(Timed {
@@ -1741,10 +1734,7 @@ pub(crate) fn list_canvas(
             window.on_mouse_event(
                 move |event: &gpui::ScrollEvent, phase: gpui::DispatchPhase, _, cx| {
                     if phase.bubble() && panel.contains(&event.position) {
-                        let dy = match event.delta {
-                            ScrollDelta::Pixels(d) => -f32::from(d.y),
-                            ScrollDelta::Lines(d) => -d.y * 20.,
-                        };
+                        let dy = -f32::from(event.delta.pixel_delta(px(20.), panel.size).y);
                         wheel(dy, cx);
                     }
                 },

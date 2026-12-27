@@ -11,10 +11,10 @@ Limits: none known. `remove_window` still closes without asking.
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 57607e7..c99f169 100644
+index c36d927..e5f3207 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -1422,6 +1422,8 @@ pub struct Window {
+@@ -1436,6 +1436,8 @@ pub struct Window {
      pub(crate) handle: AnyWindowHandle,
      pub(crate) invalidator: WindowInvalidator,
      pub(crate) removed: bool,
@@ -23,7 +23,7 @@ index 57607e7..c99f169 100644
      pub(crate) platform_window: Box<dyn PlatformWindow>,
      pub(crate) display_id: Option<DisplayId>,
      pub(crate) display_observers: SingleSubscriberSet<AnyObserver>,
-@@ -2789,6 +2791,7 @@ impl Window {
+@@ -2802,6 +2804,7 @@ impl Window {
              handle,
              invalidator,
              removed: false,
@@ -31,7 +31,7 @@ index 57607e7..c99f169 100644
              platform_window,
              display_id,
              display_observers: SingleSubscriberSet::new(),
-@@ -3125,11 +3128,21 @@ impl Window {
+@@ -3138,11 +3141,21 @@ impl Window {
          );
      }
  
@@ -54,7 +54,7 @@ index 57607e7..c99f169 100644
      /// Accessor for the text system.
      pub fn text_system(&self) -> &Rc<WindowTextSystem> {
          &self.text_system
-@@ -8792,6 +8805,8 @@ impl Window {
+@@ -8809,6 +8822,8 @@ impl Window {
          cx: &App,
          f: impl Fn(&mut Window, &mut App) -> bool + 'static,
      ) {
@@ -63,7 +63,7 @@ index 57607e7..c99f169 100644
          let mut cx = self.to_async(cx);
          self.platform_window.on_should_close(Box::new(move || {
              cx.update(|window, cx| f(window, cx)).unwrap_or(true)
-@@ -14872,6 +14887,28 @@ mod inspector_tests {
+@@ -14997,6 +15012,28 @@ mod inspector_tests {
          DivInspectorState, InspectorElementId, MouseDownEvent, StyleRefinement, TestAppContext, div,
      };
  

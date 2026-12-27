@@ -673,9 +673,7 @@ impl<S: Subject> RenderOnce for Picker<S> {
                             };
                             match &draw.clip {
                                 Some(clip) => window.with_content_mask(
-                                    Some(ContentMask {
-                                        bounds: logical(clip),
-                                    }),
+                                    Some(ContentMask::rect(logical(clip))),
                                     |window| paint(window, cx),
                                 ),
                                 None => paint(window, cx),

@@ -40,20 +40,20 @@ fn label(update: &TreeUpdate, id: parallax::gpui::accesskit::NodeId) -> Option<S
 
 #[parallax::gpui::test]
 fn the_page_is_grafted_where_its_view_shows(cx: &mut TestAppContext) {
-    let (host, cx) = cx.add_window_view(|window, cx| Host {
+    let (host, ref mut cx) = cx.add_window_view(|window, cx| Host {
         // SAFETY: The test platform never reads the view it is given.
         view: unsafe { NativeView::new(NonNull::dangling(), window, cx) }
             .expect("the test platform attaches native views"),
     });
     let graft = cx.update(|_, cx| Graft::new(&host.read(cx).view));
     cx.simulate_a11y_activation();
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     // The view showed in the first frame; its place grafts the page.
     let bounds = cx
         .update(|window, cx| host.read(cx).view.bounds(window))
         .expect("the view was painted");
     cx.update(|window, cx| graft.place(bounds, window, cx));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 
     let page = pages(cx).pop().expect("the page went to the adapter");
     let scale = f64::from(cx.update(|window, _| window.scale_factor()));
@@ -91,7 +91,7 @@ fn the_page_is_grafted_where_its_view_shows(cx: &mut TestAppContext) {
     // Placing it again where it is sends nothing.
     let sent = pages(cx).len();
     cx.update(|window, cx| graft.place(bounds, window, cx));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(pages(cx).len(), sent, "an unmoved page is not sent again");
 
     let click = |target_node| ActionRequest {
@@ -101,10 +101,10 @@ fn the_page_is_grafted_where_its_view_shows(cx: &mut TestAppContext) {
         data: None,
     };
     cx.simulate_a11y_action(click(LINK));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(pages(cx).len(), sent, "the link only logs");
     cx.simulate_a11y_action(click(BUTTON));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let signed_in = pages(cx).pop().expect("the page went again");
     assert_eq!(
         label(&signed_in, BUTTON).as_deref(),

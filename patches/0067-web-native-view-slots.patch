@@ -32,7 +32,7 @@ private to gpui_web.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index 5763dcd5..a99ea091 100644
+index efdb2ac..336fee4 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
 @@ -30,9 +30,9 @@ pub(crate) enum KeyOrder {
@@ -60,7 +60,7 @@ index 5763dcd5..a99ea091 100644
      /// GPUI retains the view and puts it inside a view of its own, until the
      /// last clone of the returned handle is dropped. Until then GPUI decides the
 diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
-index 55374bce..a4f7b90d 100644
+index 55374bc..a4f7b90 100644
 --- a/gpui_platform_web/src/gpui_platform_web.rs
 +++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -32,6 +32,10 @@ mod keyboard_inset;
@@ -76,7 +76,7 @@ index 55374bce..a4f7b90d 100644
  mod platform;
 diff --git a/gpui_platform_web/src/native_view_layout.rs b/gpui_platform_web/src/native_view_layout.rs
 new file mode 100644
-index 00000000..6c8828e8
+index 0000000..6c8828e
 --- /dev/null
 +++ b/gpui_platform_web/src/native_view_layout.rs
 @@ -0,0 +1,85 @@
@@ -167,7 +167,7 @@ index 00000000..6c8828e8
 +}
 diff --git a/gpui_platform_web/src/native_views.rs b/gpui_platform_web/src/native_views.rs
 new file mode 100644
-index 00000000..9b48c138
+index 0000000..9b48c13
 --- /dev/null
 +++ b/gpui_platform_web/src/native_views.rs
 @@ -0,0 +1,317 @@
@@ -489,7 +489,7 @@ index 00000000..9b48c138
 +    }
 +}
 diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
-index 6c67947d..afd600a3 100644
+index 529e52c..d42c305 100644
 --- a/gpui_platform_web/src/window.rs
 +++ b/gpui_platform_web/src/window.rs
 @@ -2,6 +2,7 @@ use crate::display::WebDisplay;
@@ -517,7 +517,7 @@ index 6c67947d..afd600a3 100644
              mql_handle: RefCell::new(None),
              pending_physical_size: Cell::new(None),
              raf_id: Cell::new(None),
-@@ -1108,10 +1112,21 @@ impl PlatformWindow for WebWindow {
+@@ -1110,10 +1114,21 @@ impl PlatformWindow for WebWindow {
              drop(state);
          }
  

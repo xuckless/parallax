@@ -21,22 +21,19 @@ impl Render for Host {
     }
 }
 
-fn harness(
-    cx: &mut TestAppContext,
-    build: impl Fn() -> AnyElement + 'static,
-) -> &mut VisualTestContext {
+fn harness(cx: &mut TestAppContext, build: impl Fn() -> AnyElement + 'static) -> VisualTestContext {
     cx.update(init_with_theme);
     let build: Build = Rc::new(build);
-    let (_, cx) = cx.add_window_view(move |_, _| Host(build.clone()));
+    let (_, mut cx) = cx.add_window_view(move |_, _| Host(build.clone()));
     cx.simulate_resize(size(px(400.), px(300.)));
     cx.simulate_a11y_activation();
-    settle(cx);
+    settle(&mut cx);
     cx
 }
 
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..30 {
-        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.advance_clock(Duration::from_millis(16));
         cx.update(|window, cx| window.draw(cx).clear(cx));
     }
 }
@@ -114,7 +111,7 @@ fn the_badge_describes_its_child(cx: &mut TestAppContext) {
         ),
     ];
     for (name, content, label, description) in rows {
-        let cx = harness(cx, move || {
+        let cx = &mut harness(cx, move || {
             inbox(content.clone())
                 .when_some(label, |badge, label| badge.accessibility_label(label))
                 .into_any_element()
@@ -160,7 +157,7 @@ fn the_corner_follows_the_layout_direction(cx: &mut TestAppContext) {
         ),
     ];
     for (name, corner, rtl, (right, top)) in rows {
-        let cx = harness(cx, move || {
+        let cx = &mut harness(cx, move || {
             inbox(BadgeContent::Count(4))
                 .corner(corner)
                 .into_any_element()
@@ -190,7 +187,7 @@ fn the_corner_follows_the_layout_direction(cx: &mut TestAppContext) {
 /// running when the default one has ended. The badge sets no state of its own, so (c) has no row.
 #[gpui::test]
 fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
-    let cx = harness(cx, || {
+    let cx = &mut harness(cx, || {
         div()
             .debug_selector(|| "wrapper".into())
             .child(
@@ -211,7 +208,7 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
 
     for (long, moving) in [(false, false), (true, true)] {
         let count = Rc::new(Cell::new(0));
-        let cx = harness(cx, {
+        let cx = &mut harness(cx, {
             let count = count.clone();
             move || {
                 inbox(BadgeContent::Count(count.get()))
@@ -227,11 +224,11 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
         });
         count.set(2);
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.advance_clock(Duration::from_millis(300));
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames > 0, moving, "long fade {long}");
     }
 }
@@ -245,7 +242,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ("the app's row beats it", true, 40.),
     ];
     for (name, own, width) in rows {
-        let cx = harness(cx, move || {
+        let cx = &mut harness(cx, move || {
             inbox(BadgeContent::Count(7))
                 .when(own, |badge| {
                     badge.part(BadgePart::Badge, |s| s.min_w(px(40.)))

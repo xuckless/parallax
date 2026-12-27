@@ -18,7 +18,7 @@ through"; 0034's attribute rows and 0035's keyboard inset checks run on the deri
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
-index b7e63cd9..2b0f4fdc 100644
+index 05ec2b1..c72a1f1 100644
 --- a/gpui_platform_web/src/events.rs
 +++ b/gpui_platform_web/src/events.rs
 @@ -263,7 +263,7 @@ impl WebWindowInner {
@@ -74,9 +74,9 @@ index b7e63cd9..2b0f4fdc 100644
 -            let modifiers = modifiers_from_wheel_event(mouse_event, this.is_mac);
 +            let modifiers = modifiers_from_wheel_event(mouse_event, is_mac_platform(this.os));
  
-             let delta_mode = event.delta_mode();
-             let delta = if delta_mode == 1 {
-@@ -698,7 +697,7 @@ impl WebWindowInner {
+             let delta = wheel_scroll_delta(
+                 event.delta_mode(),
+@@ -694,7 +693,7 @@ impl WebWindowInner {
          self.listen_input("keydown", move |event: JsValue| {
              let event: web_sys::KeyboardEvent = event.unchecked_into();
  
@@ -85,7 +85,7 @@ index b7e63cd9..2b0f4fdc 100644
              let capslock = capslock_from_keyboard_event(&event);
  
              if this.update_modifiers(modifiers, capslock) {
-@@ -761,7 +760,7 @@ impl WebWindowInner {
+@@ -757,7 +756,7 @@ impl WebWindowInner {
                  return;
              }
  
@@ -94,7 +94,7 @@ index b7e63cd9..2b0f4fdc 100644
                  && let Some(text) = key_char
              {
                  this.with_input_handler(|handler| {
-@@ -782,7 +781,7 @@ impl WebWindowInner {
+@@ -778,7 +777,7 @@ impl WebWindowInner {
          self.listen_input("keyup", move |event: JsValue| {
              let event: web_sys::KeyboardEvent = event.unchecked_into();
  
@@ -103,7 +103,7 @@ index b7e63cd9..2b0f4fdc 100644
              let capslock = capslock_from_keyboard_event(&event);
  
              if this.update_modifiers(modifiers, capslock) {
-@@ -1260,12 +1259,16 @@ fn capslock_from_keyboard_event(event: &web_sys::KeyboardEvent) -> Capslock {
+@@ -1256,12 +1255,16 @@ fn capslock_from_keyboard_event(event: &web_sys::KeyboardEvent) -> Capslock {
      }
  }
  
@@ -126,7 +126,7 @@ index b7e63cd9..2b0f4fdc 100644
  
  pub(crate) fn platform_info(browser_window: &web_sys::Window) -> gpui::PlatformInfo {
 diff --git a/gpui_platform_web/src/ime_mirror.rs b/gpui_platform_web/src/ime_mirror.rs
-index b828c760..4b0fd569 100644
+index b828c76..4b0fd56 100644
 --- a/gpui_platform_web/src/ime_mirror.rs
 +++ b/gpui_platform_web/src/ime_mirror.rs
 @@ -178,9 +178,9 @@ pub(crate) struct ImeMirror {
@@ -180,7 +180,7 @@ index b828c760..4b0fd569 100644
                  Some(value) => element.set_attribute(name, value).ok(),
                  None => element.remove_attribute(name).ok(),
 diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
-index 42451abb..6c67947d 100644
+index dbcd55f..529e52c 100644
 --- a/gpui_platform_web/src/window.rs
 +++ b/gpui_platform_web/src/window.rs
 @@ -55,9 +55,9 @@ pub(crate) struct WebWindowInner {
@@ -236,7 +236,7 @@ index 42451abb..6c67947d 100644
              touch_input,
              reported_insets: RefCell::new(WindowInsets::default()),
              state: RefCell::new(mutable_state),
-@@ -423,7 +420,7 @@ impl WebWindowInner {
+@@ -424,7 +421,7 @@ impl WebWindowInner {
          match self.viewport.borrow_mut().update(
              &self.browser_window,
              &self.canvas,

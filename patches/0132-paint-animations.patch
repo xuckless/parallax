@@ -29,10 +29,10 @@ still paints). All fail to build without this patch.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index dc129b94..4e43b284 100644
+index 5999548..133e5a4 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -84,6 +84,7 @@ mod focus;
+@@ -5,6 +5,7 @@ mod focus;
  mod frame_records;
  mod image_atlas;
  mod native_view;
@@ -40,7 +40,7 @@ index dc129b94..4e43b284 100644
  pub(crate) use paint_transform::DevicePaintTransform;
  pub use paint_transform::PaintTransform;
  mod paint_transform;
-@@ -1393,6 +1394,8 @@ pub struct Window {
+@@ -1407,6 +1408,8 @@ pub struct Window {
          SingleSubscriberSet<Box<dyn FnMut(WindowVisibility, &mut Window, &mut App) -> bool>>,
      hovered: Rc<Cell<bool>>,
      pub(crate) needs_present: Rc<Cell<bool>>,
@@ -49,7 +49,7 @@ index dc129b94..4e43b284 100644
      /// The rendered scene's [`Scene::animation_frame_interval`]. While it is
      /// `Some`, the scene must keep being presented even when nothing is redrawn.
      scene_animation_interval: Rc<Cell<Option<Duration>>>,
-@@ -2671,6 +2674,7 @@ impl Window {
+@@ -2677,6 +2680,7 @@ impl Window {
              visibility_observers: SingleSubscriberSet::new(),
              hovered,
              needs_present,
@@ -57,15 +57,15 @@ index dc129b94..4e43b284 100644
              scene_animation_interval,
              input_rate_tracker,
              #[cfg(feature = "profiler")]
-@@ -4314,6 +4318,7 @@ impl Window {
-         let full_refresh = self.refreshing || cx.mode.skip_drawing();
+@@ -4328,6 +4332,7 @@ impl Window {
+         let full_refresh = self.refreshing;
          let prev_root = self.rendered_frame.records.begin_frame();
          self.rendered_frame.bounds_history.begin_frame();
 +        self.paint_animations_painted = 0;
          self.rendered_frame.active_deferred_draws.clear();
          self.freed_records.clear();
          self.rendered_frame.dispatch_tree.deactivate();
-@@ -8871,6 +8876,7 @@ impl Window {
+@@ -8909,6 +8914,7 @@ impl Window {
  
          let prev_root = self.rendered_frame.records.begin_frame();
          self.rendered_frame.bounds_history.begin_frame();
@@ -75,7 +75,7 @@ index dc129b94..4e43b284 100644
          self.rendered_frame.dispatch_tree.deactivate();
 diff --git a/gpui/src/window/paint_animation.rs b/gpui/src/window/paint_animation.rs
 new file mode 100644
-index 00000000..e4942658
+index 0000000..e494265
 --- /dev/null
 +++ b/gpui/src/window/paint_animation.rs
 @@ -0,0 +1,62 @@
@@ -143,7 +143,7 @@ index 00000000..e4942658
 +mod tests;
 diff --git a/gpui/src/window/paint_animation/tests.rs b/gpui/src/window/paint_animation/tests.rs
 new file mode 100644
-index 00000000..67db8c39
+index 0000000..b204ae8
 --- /dev/null
 +++ b/gpui/src/window/paint_animation/tests.rs
 @@ -0,0 +1,185 @@
@@ -230,7 +230,7 @@ index 00000000..67db8c39
 +    ];
 +    for &(name, still, presents) in rows {
 +        let renders = Rc::new(Cell::new(0));
-+        let (_, cx) = cx.add_window_view({
++        let (_, ref mut cx) = cx.add_window_view({
 +            let renders = renders.clone();
 +            move |_, _| Mover { renders, still }
 +        });
@@ -245,7 +245,7 @@ index 00000000..67db8c39
 +            );
 +        });
 +        for &(advance, x) in presents {
-+            cx.executor().advance_clock(Duration::from_millis(advance));
++            cx.advance_clock(Duration::from_millis(advance));
 +            cx.update(|window, cx| {
 +                let painted = window.simulate_present(cx);
 +                assert_eq!(painted, usize::from(!still), "{name}: animations painted");
@@ -283,7 +283,7 @@ index 00000000..67db8c39
 +            )
 +        }
 +    }
-+    let (_, cx) = cx.add_window_view(|_, cx| Covered {
++    let (_, ref mut cx) = cx.add_window_view(|_, cx| Covered {
 +        mover: cx.new(|_| Mover {
 +            renders: Rc::default(),
 +            still: false,
@@ -291,7 +291,7 @@ index 00000000..67db8c39
 +    });
 +    cx.run_until_parked();
 +    for _ in 0..3 {
-+        cx.executor().advance_clock(Duration::from_millis(20));
++        cx.advance_clock(Duration::from_millis(20));
 +        cx.update(|window, cx| {
 +            window.simulate_present(cx);
 +            let alphas: Vec<f32> = quads(window).iter().map(|(_, alpha)| *alpha).collect();

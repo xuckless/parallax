@@ -176,18 +176,18 @@ fn open(
     cx: &mut TestAppContext,
     mode: ScrollbarMode,
     rtl: bool,
-) -> (&mut VisualTestContext, ScrollHandle) {
+) -> (VisualTestContext, ScrollHandle) {
     cx.update(init_with_theme);
     if rtl {
         cx.update(|cx| LayoutDirection::Rtl.set_global(cx));
     }
     let handle = ScrollHandle::new();
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let handle = handle.clone();
         move |_, _| Harness { handle, mode }
     });
-    draw(cx);
-    draw(cx);
+    draw(&mut cx);
+    draw(&mut cx);
     (cx, handle)
 }
 
@@ -197,7 +197,7 @@ fn draw(cx: &mut VisualTestContext) {
 
 fn frames(cx: &mut VisualTestContext, ms: u64) {
     for _ in 0..ms / 16 {
-        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.advance_clock(Duration::from_millis(16));
         cx.run_until_parked();
         draw(cx);
     }
@@ -219,7 +219,7 @@ fn the_track_pages_on_its_side(cx: &mut TestAppContext) {
         ("rtl: not the right edge", true, 95., 0.),
     ];
     for (name, rtl, x, after) in rows {
-        let (cx, handle) = open(cx, ScrollbarMode::Always, rtl);
+        let (ref mut cx, handle) = open(cx, ScrollbarMode::Always, rtl);
         click(cx, x, 80.);
         assert_eq!(handle.offset().y, px(after), "{name}");
     }
@@ -230,7 +230,7 @@ fn the_track_pages_on_its_side(cx: &mut TestAppContext) {
 #[gpui::test]
 fn dragging_the_thumb_scrolls(cx: &mut TestAppContext) {
     for by_touch in [false, true] {
-        let (cx, handle) = open(cx, ScrollbarMode::Always, false);
+        let (ref mut cx, handle) = open(cx, ScrollbarMode::Always, false);
         let (from, to) = (point(px(95.), px(10.)), point(px(95.), px(36.)));
         match by_touch {
             false => {
@@ -254,7 +254,7 @@ fn dragging_the_thumb_scrolls(cx: &mut TestAppContext) {
 /// A finger on the track pages toward the press, as a mouse click does; only the thumb starts a drag.
 #[gpui::test]
 fn a_touch_on_the_track_pages(cx: &mut TestAppContext) {
-    let (cx, handle) = open(cx, ScrollbarMode::Always, false);
+    let (ref mut cx, handle) = open(cx, ScrollbarMode::Always, false);
     let at = point(px(95.), px(80.));
     touch(cx, TouchPhase::Started, at);
     touch(cx, TouchPhase::Ended, at);
@@ -265,7 +265,7 @@ fn a_touch_on_the_track_pages(cx: &mut TestAppContext) {
 /// An auto-hiding bar ignores the pointer until the content scrolls, then fades after the idle time.
 #[gpui::test]
 fn a_scrolling_bar_shows_after_a_scroll_then_hides(cx: &mut TestAppContext) {
-    let (cx, handle) = open(cx, ScrollbarMode::Scrolling, false);
+    let (ref mut cx, handle) = open(cx, ScrollbarMode::Scrolling, false);
     click(cx, 95., 80.);
     assert_eq!(
         handle.offset().y,
@@ -293,7 +293,7 @@ fn a_scrolling_bar_shows_after_a_scroll_then_hides(cx: &mut TestAppContext) {
 /// Screen readers never see the bar: the scroll view's node is the scrollable one.
 #[gpui::test]
 fn the_bar_is_hidden_from_screen_readers(cx: &mut TestAppContext) {
-    let (cx, _) = open(cx, ScrollbarMode::Always, false);
+    let (ref mut cx, _) = open(cx, ScrollbarMode::Always, false);
     cx.simulate_a11y_activation();
     draw(cx);
     let update = cx.a11y_tree_updates().pop().expect("a tree update");
@@ -306,7 +306,7 @@ fn the_bar_is_hidden_from_screen_readers(cx: &mut TestAppContext) {
 fn a_hide_motion_override_takes_effect(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
     let handle = ScrollHandle::new();
-    let (_, cx) = cx.add_window_view({
+    let (_, ref mut cx) = cx.add_window_view({
         let handle = handle.clone();
         move |_, _| SlowHide { handle }
     });
@@ -386,7 +386,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
     for (name, own, width) in rows {
         cx.update(init_with_theme);
         let handle = ScrollHandle::new();
-        let (_, cx) = cx.add_window_view(move |_, _| Sheeted { handle, own });
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| Sheeted { handle, own });
         draw(cx);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             scrollbar: s.scrollbar.part(ScrollbarPart::Thumb, |s| s.w(px(8.))),
@@ -456,7 +456,7 @@ fn arrows_show_on_hover_and_take_their_part_style(cx: &mut TestAppContext) {
             theme.set(cx);
         });
         let handle = ScrollHandle::new();
-        let (_, cx) = cx.add_window_view({
+        let (_, ref mut cx) = cx.add_window_view({
             let handle = handle.clone();
             move |_, _| Arrowed(handle)
         });

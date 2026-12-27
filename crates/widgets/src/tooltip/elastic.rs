@@ -914,9 +914,7 @@ impl RenderOnce for ElasticTooltip {
                                         window.paint_path(path, fill);
                                     }
                                 }
-                                let mask = ContentMask {
-                                    bounds: crate::feedback::logical(&tip, s),
-                                };
+                                let mask = ContentMask::rect(crate::feedback::logical(&tip, s));
                                 window.with_content_mask(Some(mask), |window| {
                                     if let Some((_, a)) = get("text") {
                                         let mut faded = ink;

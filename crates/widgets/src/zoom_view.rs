@@ -714,7 +714,8 @@ impl RenderOnce for ZoomView {
                     }
                     let z = s.view.value();
                     let at = s.local(event.position);
-                    let delta = event.delta.pixel_delta(window.line_height());
+                    let page = s.viewport.map_or(window.viewport_size(), |view| view.size);
+                    let delta = event.delta.pixel_delta(window.line_height(), page);
                     let next = match (
                         zoom && event.source != ScrollSource::Touch,
                         frame.zoomed(z, t),

@@ -617,7 +617,7 @@ mod tests {
         cx.update(launch);
         let host = cx.new(|_| DemoHost::default());
         let root_host = host.clone();
-        let (_, cx) = cx.add_window_view(|window, cx| Root::new(root_host, window, cx));
+        let (_, ref mut cx) = cx.add_window_view(|window, cx| Root::new(root_host, window, cx));
         for (id, _) in TABLES.iter().flat_map(|table| table.iter()) {
             let shown = cx.update(|_, cx| host.update(cx, |host, cx| host.show(id, cx)));
             assert!(shown, "demo {id}");

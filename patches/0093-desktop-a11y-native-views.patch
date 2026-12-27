@@ -24,10 +24,10 @@ Why: a native view was outside reading order on macOS and unreachable on Windows
 Upstream PR: none; it needs the AccessKit fork crates (patch 0090).
 
 diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
-index 24f2e443..e1842049 100644
+index 45b7b06..df025f2 100644
 --- a/gpui_platform_macos/src/window.rs
 +++ b/gpui_platform_macos/src/window.rs
-@@ -2797,6 +2797,15 @@ impl PlatformWindow for MacWindow {
+@@ -2801,6 +2801,15 @@ impl PlatformWindow for MacWindow {
      fn a11y_update_window_bounds(&self) {
          // macOS handles window bounds tracking automatically via NSAccessibility.
      }
@@ -44,7 +44,7 @@ index 24f2e443..e1842049 100644
  
  struct A11yActivationHandler {
 diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
-index 1229f179..edf6a6e1 100644
+index 1229f17..edf6a6e 100644
 --- a/gpui_platform_macos/src/window/native_views.rs
 +++ b/gpui_platform_macos/src/window/native_views.rs
 @@ -112,6 +112,27 @@ impl NativeViews {
@@ -77,7 +77,7 @@ index 1229f179..edf6a6e1 100644
              .iter()
 diff --git a/gpui_platform_windows/src/a11y_native_views.rs b/gpui_platform_windows/src/a11y_native_views.rs
 new file mode 100644
-index 00000000..a2cb96fb
+index 0000000..a2cb96f
 --- /dev/null
 +++ b/gpui_platform_windows/src/a11y_native_views.rs
 @@ -0,0 +1,81 @@
@@ -163,7 +163,7 @@ index 00000000..a2cb96fb
 +    }
 +}
 diff --git a/gpui_platform_windows/src/gpui_platform_windows.rs b/gpui_platform_windows/src/gpui_platform_windows.rs
-index 2d5f291f..d5d26374 100644
+index 064e3a0..15872d8 100644
 --- a/gpui_platform_windows/src/gpui_platform_windows.rs
 +++ b/gpui_platform_windows/src/gpui_platform_windows.rs
 @@ -1,6 +1,8 @@
@@ -184,7 +184,7 @@ index 2d5f291f..d5d26374 100644
  pub use platform::WindowsPlatform;
  
 diff --git a/gpui_platform_windows/src/native_view_attachment.rs b/gpui_platform_windows/src/native_view_attachment.rs
-index 258b8f79..0234ebd5 100644
+index 258b8f7..0234ebd 100644
 --- a/gpui_platform_windows/src/native_view_attachment.rs
 +++ b/gpui_platform_windows/src/native_view_attachment.rs
 @@ -9,9 +9,10 @@ use std::{
@@ -209,7 +209,7 @@ index 258b8f79..0234ebd5 100644
          // device-changed callback, may drop a view), at the start of the next frame.
          match window.state.renderer.try_borrow_mut() {
 diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
-index d2b9f30a..cb8836ea 100644
+index b21ffb8..f770bee 100644
 --- a/gpui_platform_windows/src/window.rs
 +++ b/gpui_platform_windows/src/window.rs
 @@ -201,6 +201,8 @@ struct WindowsWindowState {
@@ -229,7 +229,7 @@ index d2b9f30a..cb8836ea 100644
              mouse_position: Cell::new(Point::default()),
              pending_external_drag: RefCell::new(None),
              pointer_contacts: RefCell::new(crate::pointer::Contacts::default()),
-@@ -1506,11 +1509,13 @@ impl PlatformWindow for WindowsWindow {
+@@ -1529,11 +1532,13 @@ impl PlatformWindow for WindowsWindow {
              .attach_native_view(id, content)
              .context("attaching a native view")
              .log_err()?;
@@ -248,7 +248,7 @@ index d2b9f30a..cb8836ea 100644
      }
  
      /// A DirectComposition visual takes no input: the window's own messages carry the mouse over it.
-@@ -1694,6 +1699,10 @@ impl PlatformWindow for WindowsWindow {
+@@ -1717,6 +1722,10 @@ impl PlatformWindow for WindowsWindow {
      fn a11y_update_window_bounds(&self) {
          // Windows UIA handles window bounds tracking automatically.
      }
@@ -260,10 +260,10 @@ index d2b9f30a..cb8836ea 100644
  
  #[derive(Default)]
 diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
-index 6fb33561..71a85f12 100644
+index 3f15b5e..33d474b 100644
 --- a/gpui_platform_windows/src/window/events.rs
 +++ b/gpui_platform_windows/src/window/events.rs
-@@ -1171,6 +1171,11 @@ impl WindowsWindowInner {
+@@ -1184,6 +1184,11 @@ impl WindowsWindowInner {
          if let Some(result) = hidden_titlebar_getobject_result(self.hide_title_bar, lparam) {
              return Some(result);
          }

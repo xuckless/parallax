@@ -1,0 +1,98 @@
+Keep the accessibility tree without assistive technology (debug builds).
+
+What: `Window::keep_a11y_tree(true)` has a window build its accessibility tree in every frame though nothing in the system
+asked; `is_a11y_active` is then true. `A11y::sync_active_flag` now says whether the system asks, and only then does a frame's
+tree go to the platform's adapter, so an adapter that starts later finds what it always did (the root, then a whole tree with
+every graft). Behind GPUI's own gate for its inspector, `any(feature = "inspector", debug_assertions)`: a release build has
+neither the method nor the field.
+
+Why a patch: the flag is private, and only a platform adapter's activation sets it. `cargo parallax inspect` reads the tree and
+finds elements in it by role and label; on Linux, macOS and Windows that needed a running screen reader, on Android and iOS a
+faked activation.
+
+Limits: a frame costs what it does with a screen reader on. A widget that acts otherwise for a screen reader (a toast with an
+action does not time out) does so for the tool too.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index e5f3207..2d54aa5 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -5079,10 +5079,9 @@ impl Window {
+ 
+         // a11y may have been activated/deactivated halfway through the frame
+         let a11y_active_start_of_frame = self.a11y.is_active();
+-        self.a11y.sync_active_flag();
+-        let a11y_active_end_of_frame = self.a11y.is_active();
++        let a11y_requested_end_of_frame = self.a11y.sync_active_flag();
+ 
+-        let should_send_a11y_update = a11y_active_start_of_frame && a11y_active_end_of_frame;
++        let should_send_a11y_update = a11y_active_start_of_frame && a11y_requested_end_of_frame;
+ 
+         if a11y_active_start_of_frame {
+             // Harvest frame metadata for the debug dump while the live window
+@@ -8963,6 +8962,15 @@ impl Window {
+         self.a11y.is_active()
+     }
+ 
++    /// Builds the accessibility tree in every frame, from the next on, whether or not assistive technology asked for it:
++    /// for a tool that reads it with [`Self::a11y_tree_updates`]. While it does, [`Self::is_a11y_active`] is true. The
++    /// platform gets the tree only once the system asks, as without this.
++    #[cfg(any(feature = "inspector", debug_assertions))]
++    pub fn keep_a11y_tree(&mut self, keep: bool) {
++        self.a11y.kept = keep;
++        self.refresh();
++    }
++
+     /// Debug representation of the last frame's accessibility information.
+     pub fn debug_a11y_tree_json(&self) -> Option<String> {
+         self.a11y.debug_tree_json()
+diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
+index 0a3e2e5..710ab8d 100644
+--- a/gpui/src/window/a11y.rs
++++ b/gpui/src/window/a11y.rs
+@@ -150,6 +150,10 @@ pub(crate) struct A11y {
+     /// Updated by AccessKit using callbacks provided to the adapter. Can change
+     /// halfway through a frame.
+     active_flag: Arc<AtomicBool>,
++    /// Whether a tool has the tree built with no assistive technology asking ([`Window::keep_a11y_tree`]). Such a tree is
++    /// kept, not sent: the adapter still answers for itself once something asks.
++    #[cfg(any(feature = "inspector", debug_assertions))]
++    pub(crate) kept: bool,
+     /// Whether a11y features are active for *this specific frame*.
+     ///
+     /// At the start of each frame, we load [`Self::active_flag`] (using
+@@ -221,6 +225,8 @@ impl A11y {
+         Self {
+             force_disabled,
+             active_flag,
++            #[cfg(any(feature = "inspector", debug_assertions))]
++            kept: false,
+             active_this_frame: false,
+             nodes: A11yNodeBuilder::new(),
+             focus_ids: FxHashMap::default(),
+@@ -266,12 +272,20 @@ impl A11y {
+     ///
+     /// See the docs for [`Self::active_flag`] and [`Self::active_this_frame`]
+     /// for more commentary.
+-    pub(crate) fn sync_active_flag(&mut self) {
+-        self.active_this_frame = self.is_enabled() && self.active_flag.load(Ordering::SeqCst);
+-        if !self.active_this_frame {
++    ///
++    /// Returns whether the system asks for the tree now, so whether it may be sent.
++    pub(crate) fn sync_active_flag(&mut self) -> bool {
++        let requested = self.is_enabled() && self.active_flag.load(Ordering::SeqCst);
++        self.active_this_frame = requested;
++        #[cfg(any(feature = "inspector", debug_assertions))]
++        {
++            self.active_this_frame |= self.is_enabled() && self.kept;
++        }
++        if !requested {
+             // No tree goes out: the adapter's tree, if any, is gone or stale by the next one.
+             self.grafts_sent.clear();
+         }
++        requested
+     }
+ 
+     pub(crate) fn is_enabled(&self) -> bool {

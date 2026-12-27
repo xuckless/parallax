@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use parallax::gpui::{AppContext as _, HeadlessAppContext, Pixels, Size, WindowHandle};
+use parallax::gpui::{AppContext as _, Pixels, Size, TestAppContext, WindowHandle};
 use parallax::widgets::{Appearance, Theme};
 
 use crate::harness::{Data, Harness, Page};
@@ -11,7 +11,7 @@ use crate::subject::Model;
 
 #[derive(Default)]
 pub struct Twin {
-    app: Option<(HeadlessAppContext, WindowHandle<Harness>, Size<Pixels>, f32)>,
+    app: Option<(TestAppContext, WindowHandle<Harness>, Size<Pixels>, f32)>,
 }
 
 impl Twin {
@@ -26,20 +26,21 @@ impl Twin {
         if !matches!(&self.app, Some((_, _, size, s)) if *size == viewport && *s == scale) {
             // Same text system as the Linux platform's.
             let text = Arc::new(gpui_wgpu::CosmicTextSystem::new("IBM Plex Sans"));
-            let mut cx = HeadlessAppContext::with_platform(
-                text,
-                Arc::new(()),
-                gpui_platform::current_headless_renderer,
-            );
+            let cx = TestAppContext::builder()
+                .with_text_system(text)
+                .with_renderer_factory(gpui_platform::current_headless_renderer)
+                .build();
             cx.update(|cx| {
                 if let Ok(behaviour) = parallax::platform::behaviour::current_behaviour() {
                     Theme::neutral(Appearance::Dark, &behaviour).set(cx);
                 }
             });
-            let window = cx.open_window(viewport, |window, cx| {
+            let window = cx.open_headless_window(viewport, |window, cx| {
                 cx.new(|cx| Harness::new(true, window, cx))
             })?;
-            cx.simulate_window_scale_factor_change(window.into(), scale);
+            if let Some(window) = cx.platform().window(window.into()) {
+                window.simulate_scale_factor_change(scale);
+            }
             self.app = Some((cx, window, viewport, scale));
         }
         let Some((cx, window, ..)) = &mut self.app else {
@@ -84,16 +85,17 @@ fn rgba(shot: parallax::gpui::BgraImage) -> anyhow::Result<image::RgbaImage> {
 /// Renders the Glass page offscreen at `scale` once its word is built and its glass has arrived, and saves it.
 pub fn glass_shot(path: &str, scale: f32) -> anyhow::Result<()> {
     let text = Arc::new(gpui_wgpu::CosmicTextSystem::new("IBM Plex Sans"));
-    let mut cx = HeadlessAppContext::with_platform(
-        text,
-        Arc::new(()),
-        gpui_platform::current_headless_renderer,
-    );
+    let cx = &mut TestAppContext::builder()
+        .with_text_system(text)
+        .with_renderer_factory(gpui_platform::current_headless_renderer)
+        .build();
     let viewport = parallax::gpui::size(parallax::gpui::px(1720.), parallax::gpui::px(1060.));
-    let window = cx.open_window(viewport, |window, cx| {
+    let window = cx.open_headless_window(viewport, |window, cx| {
         cx.new(|cx| crate::glass_page::GlassPage::new(window, cx))
     })?;
-    cx.simulate_window_scale_factor_change(window.into(), scale);
+    if let Some(window) = cx.platform().window(window.into()) {
+        window.simulate_scale_factor_change(scale);
+    }
     let began = std::time::Instant::now();
     loop {
         cx.run_until_parked();

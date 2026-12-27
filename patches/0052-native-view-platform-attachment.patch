@@ -10,7 +10,7 @@ must come from gpui_linux, and it needs the view's platform state to do so.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index ab2255aa..7500c0bf 100644
+index b29dc10..5eb76e3 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
 @@ -185,6 +185,13 @@ impl NativeView {

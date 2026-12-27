@@ -90,10 +90,10 @@ impl Render for Harness {
     }
 }
 
-fn open(cx: &mut TestAppContext, build: Build) -> (&mut VisualTestContext, Rc<Counters>) {
+fn open(cx: &mut TestAppContext, build: Build) -> (VisualTestContext, Rc<Counters>) {
     cx.update(init_with_theme);
     let counters = Rc::new(Counters::default());
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let counters = counters.clone();
         move |_, _| Harness { counters, build }
     });
@@ -104,7 +104,7 @@ fn open(cx: &mut TestAppContext, build: Build) -> (&mut VisualTestContext, Rc<Co
 
 pub(crate) fn frames(cx: &mut VisualTestContext, ms: u64) {
     for _ in 0..ms / 16 {
-        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.advance_clock(Duration::from_millis(16));
         cx.run_until_parked();
         cx.update(|window, cx| window.draw(cx).clear(cx));
     }
@@ -166,7 +166,7 @@ fn drag(
 /// subtitle as description, a disabled row.
 #[gpui::test]
 fn the_accessibility_tree_names_every_row(cx: &mut TestAppContext) {
-    let (cx, _) = open(cx, |row| row);
+    let (ref mut cx, _) = open(cx, |row| row);
     // (label, role, value, toggled, description, disabled)
     let rows = [
         ("Settings", A11yRole::List, None, None, None, false),
@@ -213,7 +213,7 @@ fn the_accessibility_tree_names_every_row(cx: &mut TestAppContext) {
 /// ignores them.
 #[gpui::test]
 fn a_row_activates_by_every_input(cx: &mut TestAppContext) {
-    let (cx, counters) = open(cx, |row| row);
+    let (ref mut cx, counters) = open(cx, |row| row);
     let at = centre(cx, "Bluetooth");
     cx.simulate_click(at, Modifiers::default());
     tap(cx, at);
@@ -257,7 +257,7 @@ fn swipes_open_close_and_run_actions(cx: &mut TestAppContext) {
         ),
     ];
     for (name, by, shown, deleted) in rows {
-        let (cx, counters) = open(cx, |row| row);
+        let (ref mut cx, counters) = open(cx, |row| row);
         let from = centre(cx, "Message");
         drag(cx, from, by, 8);
         frames(cx, 1000);
@@ -273,7 +273,7 @@ fn swipes_open_close_and_run_actions(cx: &mut TestAppContext) {
 /// An open row: tapping an action runs it and closes the row; tapping the row closes it without opening it.
 #[gpui::test]
 fn an_open_row_runs_an_action_or_closes(cx: &mut TestAppContext) {
-    let (cx, counters) = open(cx, |row| row);
+    let (ref mut cx, counters) = open(cx, |row| row);
     let from = centre(cx, "Message");
     drag(cx, from, point(px(-120.), px(0.)), 8);
     frames(cx, 1000);
@@ -287,7 +287,7 @@ fn an_open_row_runs_an_action_or_closes(cx: &mut TestAppContext) {
 /// The keyboard's and screen reader's way to swipe actions: the row's context menu lists them.
 #[gpui::test]
 fn swipe_actions_are_a_context_menu(cx: &mut TestAppContext) {
-    let (cx, counters) = open(cx, |row| row);
+    let (ref mut cx, counters) = open(cx, |row| row);
     act(cx, "Message", Action::ShowContextMenu, None);
     frames(cx, 500);
     let delete = find(cx, "Delete").expect("the menu lists Delete");
@@ -301,7 +301,7 @@ fn swipe_actions_are_a_context_menu(cx: &mut TestAppContext) {
 /// for one runs it.
 #[gpui::test]
 fn swipe_actions_are_custom_actions(cx: &mut TestAppContext) {
-    let (cx, counters) = open(cx, |row| row);
+    let (ref mut cx, counters) = open(cx, |row| row);
     let row = find(cx, "Message").expect("the swipeable row");
     let named: Vec<(i32, &str)> = row
         .custom_actions()
@@ -345,7 +345,7 @@ fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, expected) in rows {
-        let (cx, _) = open(cx, build);
+        let (ref mut cx, _) = open(cx, build);
         assert_eq!(size(cx, "Bluetooth"), expected, "{name}");
     }
 
@@ -357,13 +357,13 @@ fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
             },
             false => |row| row,
         };
-        let (cx, _) = open(cx, build);
+        let (ref mut cx, _) = open(cx, build);
         let at = centre(cx, "Bluetooth");
         cx.simulate_mouse_move(at, None, Modifiers::default());
         frames(cx, 300);
-        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames > 0, moving, "slow highlight {slow}");
     }
 }
@@ -381,7 +381,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, build, expected) in rows {
-        let (cx, _) = open(cx, build);
+        let (ref mut cx, _) = open(cx, build);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             list: s.list.all(|s| s.part(ListPart::Row, |s| s.min_h(px(80.)))),
             ..s
@@ -415,7 +415,7 @@ fn the_selected_row_shows_the_pill(cx: &mut TestAppContext) {
         ),
     ];
     for (name, on, build, width) in rows {
-        let (cx, _) = open(cx, build);
+        let (ref mut cx, _) = open(cx, build);
         cx.update(|window, cx| {
             let mut theme = cx.theme().clone();
             theme.parts.pill.enabled = on;

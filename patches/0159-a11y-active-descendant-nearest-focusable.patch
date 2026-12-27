@@ -11,7 +11,7 @@ widgets' accessibility checks (Phase 9 lane J).
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
-index 602b41ea..0a3e2e59 100644
+index 602b41e..0a3e2e5 100644
 --- a/gpui/src/window/a11y.rs
 +++ b/gpui/src/window/a11y.rs
 @@ -426,7 +426,10 @@ impl A11y {

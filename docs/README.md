@@ -151,6 +151,7 @@ How the code works:
 | [material-groups.md](material-groups.md) | Patch 0158: backdrop groups (smooth-union merge, one batch per group), glow from a press point, morph between two rects, the blur mask; the source's light curves |
 | [material-wgpu.md](material-wgpu.md) | Patch 0151: backdrop materials on wgpu (Vulkan, GL, WebGPU, WebGL2): capture, blur pyramid, reuse by hash, the opaque-prepass cut, the off-screen frame, GPU tiers |
 | [material-metal.md](material-metal.md) | Patch 0152: backdrop materials on Metal (macOS, iOS): capture from the drawable, the per-batch pyramid and its reuse, depth across a split, GPU tiers, GPU time per frame and per pane |
+| [rounded-clipping.md](rounded-clipping.md) | Patch 0244: a rounded element with hidden overflow clips its children to its corners: when, `ContentMask::rounded`, nesting, limits, cost |
 | [corner-shapes.md](corner-shapes.md) | Patch 0155: `CornerShape::Continuous` (iOS's continuous corner, a quarter superellipse): the maths, how quads, shadows, backdrop materials and material shaders draw it, its cost |
 | [material-goldens.md](material-goldens.md) | The backdrop golden set every renderer is held to: `gpui::material_goldens` rows, the ΔE rule, adding a row |
 | [material-shaders.md](material-shaders.md) | Patch 0154: an app's own WGSL as a backdrop (`register_material_shader`, `CustomMaterial`): the versioned prelude, typed errors, naga to MSL and HLSL, pipeline caches, reading the backdrop, the fallback |

@@ -25,32 +25,32 @@ fn counting(name: &str, clicks: Rc<Cell<u32>>) -> Route {
 fn open_with(
     cx: &mut TestAppContext,
     initial: Route,
-) -> (gpui::Entity<Navigator>, &mut VisualTestContext) {
+) -> (gpui::Entity<Navigator>, VisualTestContext) {
     let (shell, cx) = cx.add_window_view(|_, cx| Shell {
         navigator: cx.new(|cx| Navigator::new([initial], cx)),
     });
-    let navigator = shell.read_with(cx, |shell, _| shell.navigator.clone());
+    let navigator = shell.read_with(&cx, |shell, _| shell.navigator.clone());
     (navigator, cx)
 }
 
 /// Advances one 16 ms frame.
 fn frame(cx: &mut VisualTestContext) {
-    cx.executor().advance_clock(Duration::from_millis(16));
-    cx.run_until_parked();
-    cx.update(|window, cx| window.simulate_next_frame(cx));
-    cx.run_until_parked();
+    cx.advance_clock(Duration::from_millis(16));
+    cx.run_until_parked_with_frame();
+    cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+    cx.run_until_parked_with_frame();
 }
 
 fn click(cx: &mut VisualTestContext) {
     cx.simulate_click(point(px(50.), px(50.)), Modifiers::default());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 #[gpui::test]
 fn covered_and_moving_routes_take_no_clicks(cx: &mut TestAppContext) {
     let home = Rc::new(Cell::new(0));
     let top = Rc::new(Cell::new(0));
-    let (navigator, cx) = open_with(cx, counting("/", home.clone()));
+    let (navigator, ref mut cx) = open_with(cx, counting("/", home.clone()));
     // A non-opaque route at rest: its modal barrier keeps clicks from the route below.
     cx.update(|window, cx| {
         navigator.update(cx, |n, cx| {
@@ -93,7 +93,7 @@ fn covered_and_moving_routes_take_no_clicks(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_cupertino_swipe_on_a_vetoing_route_is_the_platforms(cx: &mut TestAppContext) {
-    let (navigator, cx) = open(cx);
+    let (navigator, ref mut cx) = open(cx);
     let invoked = Rc::new(RefCell::new(Vec::new()));
     cx.update(|window, cx| {
         let invoked = invoked.clone();
@@ -127,7 +127,7 @@ fn a_cupertino_swipe_on_a_vetoing_route_is_the_platforms(cx: &mut TestAppContext
 
 #[gpui::test]
 fn every_transition_ends_with_no_frames(cx: &mut TestAppContext) {
-    let (navigator, cx) = open(cx);
+    let (navigator, ref mut cx) = open(cx);
     for transition in PageTransition::ALL {
         cx.update(|window, cx| {
             navigator.update(cx, |n, cx| {
@@ -135,12 +135,12 @@ fn every_transition_ends_with_no_frames(cx: &mut TestAppContext) {
             })
         });
         settle(cx);
-        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames, 0, "{transition:?} pushed");
         cx.update(|window, cx| navigator.update(cx, |n, cx| n.pop(window, cx)))
             .expect("pop");
         settle(cx);
-        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames, 0, "{transition:?} popped");
     }
 }
@@ -149,7 +149,7 @@ fn every_transition_ends_with_no_frames(cx: &mut TestAppContext) {
 fn reduce_motion_ends_every_push_within_two_frames(cx: &mut TestAppContext) {
     // `AnimationBehavior.normal` under `disableAnimations`: 5% of the duration, "to limit most animations to a single
     // frame" (animation_controller.dart); Cupertino's 500 ms becomes 25 ms.
-    let (navigator, cx) = open(cx);
+    let (navigator, ref mut cx) = open(cx);
     cx.update(|_, cx| cx.set_reduce_motion(true));
     for transition in PageTransition::ALL {
         cx.update(|window, cx| {
@@ -173,7 +173,7 @@ fn reduce_motion_ends_every_push_within_two_frames(cx: &mut TestAppContext) {
 #[gpui::test]
 fn cupertino_edge_drag_right_to_left_starts_at_the_right_edge(cx: &mut TestAppContext) {
     use gpui::TouchPhase::{Ended, Moved, Started};
-    let (navigator, cx) = open(cx);
+    let (navigator, ref mut cx) = open(cx);
     cx.update(|window, cx| {
         navigator.update(cx, |n, cx| {
             n.set_edge_swipe(super::super::EdgeSwipe::Cupertino, cx);
@@ -192,10 +192,10 @@ fn cupertino_edge_drag_right_to_left_starts_at_the_right_edge(cx: &mut TestAppCo
     touch(cx, Started, width - 5.);
     for step in 1..=10 {
         touch(cx, Moved, width - 5. - width * 0.07 * step as f32);
-        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
     }
     assert!(navigator.read_with(cx, |n, _| n.user_gesture_in_progress()));
-    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.advance_clock(Duration::from_millis(200));
     touch(cx, Ended, width - 5. - width * 0.7);
     settle(cx);
     assert_eq!(navigator.read_with(cx, |n, _| n.routes().len()), 1);

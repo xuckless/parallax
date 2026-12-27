@@ -15,10 +15,10 @@ native-ui example (docs/os-dialogs.md).
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_macos/src/platform.rs b/gpui_platform_macos/src/platform.rs
-index 76a5a566..b3c6d9fd 100644
+index 22bd70d..37d9ff3 100644
 --- a/gpui_platform_macos/src/platform.rs
 +++ b/gpui_platform_macos/src/platform.rs
-@@ -859,6 +859,14 @@ impl Platform for MacPlatform {
+@@ -903,6 +903,14 @@ impl Platform for MacPlatform {
      fn prompt_for_paths(
          &self,
          options: PathPromptOptions,
@@ -33,7 +33,7 @@ index 76a5a566..b3c6d9fd 100644
      ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
          let (done_tx, done_rx) = oneshot::channel();
          self.foreground_executor()
-@@ -878,6 +886,9 @@ impl Platform for MacPlatform {
+@@ -922,6 +930,9 @@ impl Platform for MacPlatform {
                  panel.setCanChooseDirectories(options.directories);
                  panel.setCanChooseFiles(options.files);
                  panel.setAllowsMultipleSelection(options.multiple);
@@ -43,7 +43,7 @@ index 76a5a566..b3c6d9fd 100644
  
                  panel.setCanCreateDirectories(true);
                  panel.setResolvesAliases(false);
-@@ -916,6 +927,15 @@ impl Platform for MacPlatform {
+@@ -960,6 +971,15 @@ impl Platform for MacPlatform {
          &self,
          directory: &Path,
          suggested_name: Option<&str>,
@@ -59,7 +59,7 @@ index 76a5a566..b3c6d9fd 100644
      ) -> oneshot::Receiver<Result<Option<PathBuf>>> {
          let url = NSURL::from_directory_path(directory);
          let suggested_name = suggested_name.map(NSString::from_str);
-@@ -935,6 +955,9 @@ impl Platform for MacPlatform {
+@@ -979,6 +999,9 @@ impl Platform for MacPlatform {
                      return;
                  };
                  panel.setDirectoryURL(url.as_deref());

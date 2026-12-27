@@ -32,6 +32,7 @@ feature level 11_0 and up, `Low` on WARP (also when DXGI hides its software flag
 `backdrop_plan::SOFTWARE_ADAPTERS`) and feature level 10_1. The decisions are plain values in
 `backdrop_plan.rs`, tested on any host (`scripts/patch-test.sh`'s `d3d11-pure`); the golden rows, an acrylic
 parameter row, pyramid reuse and a GPU timing table run on Windows (`directx_backdrop/tests.rs`, CI's windows row).
+The crate's own tests build GPUI with its `image` feature, which is off by default: the goldens are PNGs.
 
 Why a patch: the renderer's batch loop, its opaque pass and its shaders are GPUI's own. New code is in new files
 (`material.hlsl`, `directx_backdrop.rs`, `backdrop_plan.rs`); the upstream files get small hooks.
@@ -39,7 +40,7 @@ Why a patch: the renderer's batch loop, its opaque pass and its shaders are GPUI
 Upstream: not filed (patch rule 14). Docs: docs/material-directx.md.
 
 diff --git a/gpui_platform_windows/src/graphics.rs b/gpui_platform_windows/src/graphics.rs
-index 98a3aed6..fcc383ed 100644
+index 98a3aed..fcc383e 100644
 --- a/gpui_platform_windows/src/graphics.rs
 +++ b/gpui_platform_windows/src/graphics.rs
 @@ -144,6 +144,10 @@ impl GraphicsRenderer {
@@ -54,10 +55,10 @@ index 98a3aed6..fcc383ed 100644
              &mut self,
              _id: gpui::NativeViewId,
 diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
-index cb8836ea..bcf85e8b 100644
+index f770bee..0805195 100644
 --- a/gpui_platform_windows/src/window.rs
 +++ b/gpui_platform_windows/src/window.rs
-@@ -1577,6 +1577,10 @@ impl PlatformWindow for WindowsWindow {
+@@ -1600,6 +1600,10 @@ impl PlatformWindow for WindowsWindow {
          self.state.renderer.borrow().gpu_specs()
      }
  
@@ -68,8 +69,27 @@ index cb8836ea..bcf85e8b 100644
      fn update_ime_position(&self, bounds: Bounds<Pixels>) {
          let scale_factor = self.state.scale_factor.get();
          let caret_position = POINT {
+diff --git a/gpui_renderer_d3d11/Cargo.toml b/gpui_renderer_d3d11/Cargo.toml
+index 6a76c98..49c30a7 100644
+--- a/gpui_renderer_d3d11/Cargo.toml
++++ b/gpui_renderer_d3d11/Cargo.toml
+@@ -104,6 +104,14 @@ features = [
+ [target.'cfg(target_os = "windows")'.dependencies.windows-numerics]
+ version = "0.3"
+ 
++[target.'cfg(target_os = "windows")'.dev-dependencies.gpui]
++version = "=0.3.1-gpui.20261226.gdae5f99"
++features = [
++    "image",
++    "test-support",
++]
++default-features = false
++
+ [target.'cfg(target_os = "windows")'.build-dependencies.find-msvc-tools]
+ version = "0.1.11"
+ 
 diff --git a/gpui_renderer_d3d11/build.rs b/gpui_renderer_d3d11/build.rs
-index a3cd02fc..330229bc 100644
+index a3cd02f..330229b 100644
 --- a/gpui_renderer_d3d11/build.rs
 +++ b/gpui_renderer_d3d11/build.rs
 @@ -5,7 +5,7 @@ use std::{
@@ -100,7 +120,7 @@ index a3cd02fc..330229bc 100644
      println!("cargo:rerun-if-env-changed=GPUI_SHADERS_DIR");
  
 diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
-index 38d43770..d8f19627 100644
+index 38d4377..d8f1962 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer.rs
 @@ -71,6 +71,8 @@ use crate::directx_devices::{DirectXDevices, try_to_recover_from_device_lost};
@@ -294,7 +314,7 @@ index 38d43770..d8f19627 100644
          anyhow::ensure!(
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/backdrop_plan.rs b/gpui_renderer_d3d11/src/directx_renderer/backdrop_plan.rs
 new file mode 100644
-index 00000000..1dd92788
+index 0000000..1dd9278
 --- /dev/null
 +++ b/gpui_renderer_d3d11/src/directx_renderer/backdrop_plan.rs
 @@ -0,0 +1,326 @@
@@ -626,7 +646,7 @@ index 00000000..1dd92788
 +}
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs
 new file mode 100644
-index 00000000..4556a898
+index 0000000..4556a89
 --- /dev/null
 +++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs
 @@ -0,0 +1,488 @@
@@ -1120,7 +1140,7 @@ index 00000000..4556a898
 +mod tests;
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
 new file mode 100644
-index 00000000..6bf915c1
+index 0000000..6bf915c
 --- /dev/null
 +++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
 @@ -0,0 +1,413 @@
@@ -1539,7 +1559,7 @@ index 00000000..6bf915c1
 +}
 diff --git a/gpui_renderer_d3d11/src/material.hlsl b/gpui_renderer_d3d11/src/material.hlsl
 new file mode 100644
-index 00000000..abd57bbd
+index 0000000..abd57bb
 --- /dev/null
 +++ b/gpui_renderer_d3d11/src/material.hlsl
 @@ -0,0 +1,255 @@
@@ -1799,7 +1819,7 @@ index 00000000..abd57bbd
 +    return float4(c, cov * m.surface.w);
 +}
 diff --git a/gpui_renderer_d3d11/src/shaders.hlsl b/gpui_renderer_d3d11/src/shaders.hlsl
-index d36227dc..44c482e0 100644
+index d36227d..44c482e 100644
 --- a/gpui_renderer_d3d11/src/shaders.hlsl
 +++ b/gpui_renderer_d3d11/src/shaders.hlsl
 @@ -5,7 +5,9 @@ cbuffer GlobalParams: register(b0) {

@@ -21,7 +21,7 @@ private to gpui_linux, so a Parallax crate cannot listen on it.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui_platform_linux/src/linux/platform.rs b/gpui_platform_linux/src/linux/platform.rs
-index 7c0a29e4..183b65de 100644
+index c6b9a5f..e522f2a 100644
 --- a/gpui_platform_linux/src/linux/platform.rs
 +++ b/gpui_platform_linux/src/linux/platform.rs
 @@ -63,6 +63,93 @@ pub(crate) struct PlatformHandlers {
@@ -118,7 +118,7 @@ index 7c0a29e4..183b65de 100644
  }
  
  /// A system power change, forwarded from D-Bus to the client's event loop.
-@@ -104,6 +191,8 @@ pub(crate) struct LinuxCommon {
+@@ -105,6 +192,8 @@ pub(crate) struct LinuxCommon {
      power_mode: PowerMode,
      #[cfg(any(feature = "wayland", feature = "x11"))]
      power_mode_listener: Option<Task<()>>,
@@ -127,7 +127,7 @@ index 7c0a29e4..183b65de 100644
      /// Runs after each foreground runnable registered by [`LinuxCommon::register_sources`].
      ///
      /// X11 uses this to handle events that a runnable's requests read into xcb's queue, where
-@@ -149,6 +238,7 @@ impl LinuxCommon {
+@@ -151,6 +240,7 @@ impl LinuxCommon {
              #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
              power_event_listener: None,
              power_mode: PowerMode::Unknown,
@@ -135,7 +135,7 @@ index 7c0a29e4..183b65de 100644
              #[cfg(any(feature = "wayland", feature = "x11"))]
              power_mode_listener: None,
              after_runnable: None,
-@@ -215,6 +305,38 @@ impl LinuxCommon {
+@@ -217,6 +307,38 @@ impl LinuxCommon {
          Ok(())
      }
  
@@ -174,7 +174,7 @@ index 7c0a29e4..183b65de 100644
      /// Runs the app's power callback, without `common` borrowed, since the callback
      /// can call back into the platform.
      fn handle_system_power_event(common: &RefCell<Self>, event: SystemPowerEvent) {
-@@ -584,6 +706,17 @@ impl Platform for LinuxPlatform {
+@@ -606,6 +728,17 @@ impl Platform for LinuxPlatform {
          self.with_common(|common| common.callbacks.keyboard_layout_change = Some(callback));
      }
  
@@ -192,7 +192,7 @@ index 7c0a29e4..183b65de 100644
      fn power_mode(&self) -> PowerMode {
          self.with_common(|common| common.power_mode)
      }
-@@ -1752,6 +1885,105 @@ mod tests {
+@@ -1781,6 +1914,105 @@ mod tests {
          Ok(())
      }
  
@@ -299,10 +299,10 @@ index 7c0a29e4..183b65de 100644
      #[test]
      fn rejects_null_xkb_context() {
 diff --git a/gpui_platform_linux/src/linux/wayland/client.rs b/gpui_platform_linux/src/linux/wayland/client.rs
-index 96f8b4c4..901f926a 100644
+index c8a4b7b..7cab70f 100644
 --- a/gpui_platform_linux/src/linux/wayland/client.rs
 +++ b/gpui_platform_linux/src/linux/wayland/client.rs
-@@ -1241,6 +1241,12 @@ impl WaylandConnection {
+@@ -1321,6 +1321,12 @@ impl WaylandConnection {
                              }
                          }
                      }
@@ -316,7 +316,7 @@ index 96f8b4c4..901f926a 100644
              }),
              "failed to register desktop portal source",
 diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
-index b5236a5d..38f85206 100644
+index 0c5a917..34b5c10 100644
 --- a/gpui_platform_linux/src/linux/x11/client.rs
 +++ b/gpui_platform_linux/src/linux/x11/client.rs
 @@ -666,6 +666,10 @@ impl X11Client {
@@ -331,7 +331,7 @@ index b5236a5d..38f85206 100644
                  }
              })
 diff --git a/gpui_platform_linux/src/linux/xdg_desktop_portal.rs b/gpui_platform_linux/src/linux/xdg_desktop_portal.rs
-index 015ea972..a6473701 100644
+index 015ea97..a647370 100644
 --- a/gpui_platform_linux/src/linux/xdg_desktop_portal.rs
 +++ b/gpui_platform_linux/src/linux/xdg_desktop_portal.rs
 @@ -22,6 +22,7 @@ pub(super) enum Event {

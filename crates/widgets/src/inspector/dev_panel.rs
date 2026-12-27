@@ -3,9 +3,10 @@
 //! known when the window draws anyway, so an idle window stays idle.
 
 use gpui::{
-    AnyElement, App, AppContext as _, Bounds, ClipboardItem, Entity, Hsla, InteractiveElement as _,
-    IntoElement as _, ParentElement as _, Pixels, StatefulInteractiveElement as _, Styled as _,
-    Subscription, Window, WindowId, canvas, deferred, div, fill, point, px, size,
+    AnyElement, App, AppContext as _, Bounds, ClipboardItem, ClipboardKind, Entity, Hsla,
+    InteractiveElement as _, IntoElement as _, ParentElement as _, Pixels,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Window, WindowId, canvas, deferred,
+    div, fill, point, px, size,
 };
 use parallax_motion::{MotionSpeed, motion_speed, set_motion_speed};
 
@@ -233,12 +234,12 @@ fn semantics(
     id: WindowId,
     tokens: InspectorTokens,
     ink: &RulerInk,
-    window: &Window,
+    window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
     let rows = match cx.try_global::<Reads>().copied() {
         None => Err(NO_READS.to_owned()),
-        Some(reads) => (reads.semantics)(window, cx),
+        Some(reads) => (reads.semantics)(window),
     };
     let rows = match rows {
         Ok(rows) => rows,
@@ -335,7 +336,10 @@ fn theme_tokens(
                 .size(ControlSize::Small)
                 .label(name)
                 .on_click(move |_, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))
+                    cx.write_clipboard(
+                        ClipboardKind::Standard,
+                        ClipboardItem::new_string(text.clone()),
+                    )
                 })
         };
         div()

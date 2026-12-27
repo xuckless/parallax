@@ -72,9 +72,9 @@ impl Render for Harness {
     }
 }
 
-fn open(cx: &mut TestAppContext, build: Build) -> &mut VisualTestContext {
+fn open(cx: &mut TestAppContext, build: Build) -> VisualTestContext {
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(move |_, _| Harness { build });
+    let (_, mut cx) = cx.add_window_view(move |_, _| Harness { build });
     cx.simulate_a11y_activation();
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx
@@ -89,7 +89,7 @@ fn live(cx: &mut VisualTestContext) -> Vec<Node> {
 /// a named group of its shown avatars and the "+N".
 #[gpui::test]
 fn names_and_groups_reach_screen_readers(cx: &mut TestAppContext) {
-    let cx = open(cx, |avatar| avatar);
+    let cx = &mut open(cx, |avatar| avatar);
     let nodes = live(cx);
     let image = |label: &str| {
         nodes
@@ -135,7 +135,7 @@ fn root_and_part_styles_take_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, diameter) in rows {
-        let cx = open(cx, build);
+        let cx = &mut open(cx, build);
         let scale = cx.update(|window, _| window.scale_factor()) as f64;
         let width = live(cx)
             .into_iter()
@@ -159,7 +159,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, build, diameter) in rows {
-        let cx = open(cx, build);
+        let cx = &mut open(cx, build);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             avatar: s.avatar.part(AvatarPart::Root, |s| s.size(px(40.))),
             ..s

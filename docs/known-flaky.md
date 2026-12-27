@@ -16,7 +16,7 @@ it failed and passed in, follow-up); delete it once its follow-up lands.
 | `system ios` | the first launched row, `alert/os`: `no system-status after launch`, every later row passed | 48922449263 | 48853815001, 48918957483 | the symptom of `system linux` above; a longer first wait if it recurs |
 | `windows-touch` | WebView2 `no click in the page`; a fling's momentum off one row (−962 against −1070; −794 under MacOs against −1193) | 48918957483 (the same −962.63); the 2026-12-11 audit; 49861244183 (875eb694) | same commit 3 times; 49861244183's rerun | timing suspected; unconfirmed |
 | `android-smoke` | the emulator runner's `adb` never reached it: `could not connect to TCP port 5554: Connection refused` | 49861244183 (875eb694) | its rerun | none: the runner's emulator |
-| `patch tests` | Mesa lavapipe `SIGSEGV` in a headless renderer test | once | rerun | none: the runner's driver |
+| `patch tests` | Mesa lavapipe `SIGSEGV` as parallax-gpui-wgpu's first GPU tests start side by side (`wgpu_renderer::tests::backdrop::`, by the order of the log) | twice; the second on main's nightly, Mesa 26.2.4 | rerun | most likely a race in the Vulkan loader. A core dump (2026-12-26, one PC, 2 crashes in 14 runs; none in 3 runs with `--test-threads 1`) has one test in the loader's `vkSetDebugUtilsObjectNameEXT` (`loader_get_icd_and_device`) while another's `vkEnumeratePhysicalDevices` unloads a driver. Not fixed |
 | `tier <name>` | fails when any job in its tier failed or was cancelled, so it repeats one of the rows above | 47054526547, 47053521004 | | none: it is the summary |
 
 ## Known issues (product)

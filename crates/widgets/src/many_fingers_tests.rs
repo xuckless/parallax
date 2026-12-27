@@ -81,8 +81,8 @@ fn cancelled(script: &Script, keep: usize) -> Script {
     events
 }
 
-struct Opened<'a> {
-    cx: &'a mut VisualTestContext,
+struct Opened {
+    cx: VisualTestContext,
     slots: [Slot; 2],
 }
 
@@ -90,7 +90,7 @@ struct Row {
     name: &'static str,
     /// Whether a finger that lands on a busy instance must leave it alone. A zoom view's second finger joins a pinch.
     extras: bool,
-    open: for<'a> fn(&'a mut TestAppContext) -> Opened<'a>,
+    open: fn(&mut TestAppContext) -> Opened,
 }
 
 /// One finger's events, a tick each; `None` is a tick it waits.
@@ -214,7 +214,7 @@ fn play(cx: &mut VisualTestContext, lanes: &[Lane], keep: impl Fn(&Lane) -> bool
             if let Some(Some((phase, at))) = lane.events.get(round).filter(|_| keep(lane)) {
                 cx.simulate_event(TouchEvent::new(TouchId(lane.id), *phase, *at));
             }
-            cx.executor().advance_clock(Duration::from_millis(16));
+            cx.advance_clock(Duration::from_millis(16));
             cx.run_until_parked();
             cx.update(|window, cx| window.draw(cx).clear(cx));
         }
@@ -255,13 +255,13 @@ fn open_pair(
     cx: &mut TestAppContext,
     dims: (f32, f32),
     make: impl Fn(usize, &mut App) -> (Built, Probe),
-) -> (&mut VisualTestContext, [Probe; 2]) {
+) -> (VisualTestContext, [Probe; 2]) {
     cx.update(|cx| {
         init_with_theme(cx);
         cx.set_reduce_motion(true);
     });
     let made: Rc<RefCell<Vec<Probe>>> = Rc::default();
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let made = made.clone();
         move |_, cx| {
             let (first, probe_first) = make(0, cx);
@@ -275,8 +275,8 @@ fn open_pair(
     });
     cx.simulate_resize(size(px(dims.0 + 200.), px(2. * (dims.1 + GAP) + 200.)));
     cx.simulate_a11y_activation();
-    draw(cx);
-    draw(cx);
+    draw(&mut cx);
+    draw(&mut cx);
     let probes = made.borrow().clone();
     (cx, [probes[0].clone(), probes[1].clone()])
 }
@@ -326,7 +326,7 @@ fn local_bounds(
     bounds
 }
 
-fn slider(cx: &mut TestAppContext) -> Opened<'_> {
+fn slider(cx: &mut TestAppContext) -> Opened {
     let (cx, probes) = open_pair(cx, (200., 48.), |_, cx| {
         let state = cx.new(|_| SliderState::new());
         let built: Built = Rc::new({
@@ -345,7 +345,7 @@ fn slider(cx: &mut TestAppContext) -> Opened<'_> {
     Opened { cx, slots }
 }
 
-fn switch(cx: &mut TestAppContext) -> Opened<'_> {
+fn switch(cx: &mut TestAppContext) -> Opened {
     let (cx, probes) = open_pair(cx, (100., 100.), |_, _| {
         let on = Rc::new(Cell::new(false));
         let built: Built = Rc::new({
@@ -367,7 +367,7 @@ fn switch(cx: &mut TestAppContext) -> Opened<'_> {
     Opened { cx, slots }
 }
 
-fn split(cx: &mut TestAppContext) -> Opened<'_> {
+fn split(cx: &mut TestAppContext) -> Opened {
     let (cx, probes) = open_pair(cx, (300., 100.), |_, _| {
         let share = Rc::new(Cell::new(0.5));
         let built: Built = Rc::new({
@@ -387,8 +387,8 @@ fn split(cx: &mut TestAppContext) -> Opened<'_> {
     Opened { cx, slots }
 }
 
-fn time_dial(cx: &mut TestAppContext) -> Opened<'_> {
-    let (cx, probes) = open_pair(cx, (400., 440.), |i, cx| {
+fn time_dial(cx: &mut TestAppContext) -> Opened {
+    let (mut cx, probes) = open_pair(cx, (400., 440.), |i, cx| {
         let state = cx.new(|cx| {
             TimeDialState::new(jiff::civil::time(9, 30, 0, 0), cx).hour_cycle(crate::HourCycle::H12)
         });
@@ -408,14 +408,14 @@ fn time_dial(cx: &mut TestAppContext) -> Opened<'_> {
         });
         (built, probe)
     });
-    let c = local_bounds(cx, "time-dial-face", 440.).center();
+    let c = local_bounds(&mut cx, "time-dial-face", 440.).center();
     let (x, y) = (f32::from(c.x), f32::from(c.y));
     let path = [(50., -20.), (35., -35.), (15., -48.), (0., -50.)].map(|(dx, dy)| (x + dx, y + dy));
     let slots = pair_slots(probes, 440., (x + 50., y), &path, (x - 50., y));
     Opened { cx, slots }
 }
 
-fn scrollbar(cx: &mut TestAppContext) -> Opened<'_> {
+fn scrollbar(cx: &mut TestAppContext) -> Opened {
     let (cx, probes) = open_pair(cx, (100., 100.), |_, _| {
         let handle = ScrollHandle::new();
         let built: Built = Rc::new({
@@ -444,7 +444,7 @@ fn scrollbar(cx: &mut TestAppContext) -> Opened<'_> {
     Opened { cx, slots }
 }
 
-fn carousel(cx: &mut TestAppContext) -> Opened<'_> {
+fn carousel(cx: &mut TestAppContext) -> Opened {
     let (cx, probes) = open_pair(cx, (200., 100.), |_, cx| {
         let state = cx.new(CarouselState::new);
         let built: Built = Rc::new({
@@ -466,7 +466,7 @@ fn carousel(cx: &mut TestAppContext) -> Opened<'_> {
     Opened { cx, slots }
 }
 
-fn zoom_view(cx: &mut TestAppContext) -> Opened<'_> {
+fn zoom_view(cx: &mut TestAppContext) -> Opened {
     let (cx, probes) = open_pair(cx, (200., 200.), |_, _| {
         let scale = Rc::new(Cell::new(1.));
         let built: Built = Rc::new({
@@ -501,8 +501,8 @@ fn zoom_view(cx: &mut TestAppContext) -> Opened<'_> {
     Opened { cx, slots }
 }
 
-fn color_area(cx: &mut TestAppContext) -> Opened<'_> {
-    let (cx, probes) = open_pair(cx, (300., 360.), |i, cx| {
+fn color_area(cx: &mut TestAppContext) -> Opened {
+    let (mut cx, probes) = open_pair(cx, (300., 360.), |i, cx| {
         let state = cx.new(|cx| ColorPickerState::new(format!("pick-{i}"), cx));
         let built: Built = Rc::new({
             let state = state.clone();
@@ -514,7 +514,7 @@ fn color_area(cx: &mut TestAppContext) -> Opened<'_> {
         });
         (built, probe)
     });
-    let area = local_bounds(cx, "color-area", 360.);
+    let area = local_bounds(&mut cx, "color-area", 360.);
     let (centre, left, width) = (area.center(), area.left(), area.size.width);
     let (y, x) = (f32::from(centre.y), f32::from(centre.x));
     let end = f32::from(left + width * 0.2);
@@ -549,18 +549,18 @@ impl Render for Segments {
     }
 }
 
-fn segmented(cx: &mut TestAppContext) -> Opened<'_> {
+fn segmented(cx: &mut TestAppContext) -> Opened {
     cx.update(init_with_theme);
     let picked: [Rc<Cell<usize>>; 2] = Default::default();
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let picked = picked.clone();
         move |_, _| Segments { picked }
     });
     cx.simulate_a11y_activation();
-    frames(cx, 100);
+    frames(&mut cx, 100);
     let slots = [0, 1].map(|i| {
         let [day, week, year] =
-            ["Day", "Week", "Year"].map(|name| centre(cx, &format!("{name}{i}")));
+            ["Day", "Week", "Year"].map(|name| centre(&mut cx, &format!("{name}{i}")));
         let middle = |a: Point<Pixels>, b: Point<Pixels>| point((a.x + b.x) / 2., a.y);
         let path = [middle(day, week), week, middle(week, year), year];
         let picked = picked[i].clone();
@@ -590,13 +590,13 @@ impl Render for SwipeRows {
     }
 }
 
-fn swipe_row(cx: &mut TestAppContext) -> Opened<'_> {
+fn swipe_row(cx: &mut TestAppContext) -> Opened {
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(|_, _| SwipeRows);
+    let (_, mut cx) = cx.add_window_view(|_, _| SwipeRows);
     cx.simulate_a11y_activation();
-    draw(cx);
+    draw(&mut cx);
     let slots = [0, 1].map(|i| {
-        let from = centre(cx, &format!("Message {i}"));
+        let from = centre(&mut cx, &format!("Message {i}"));
         let path: Vec<_> = (1..=8)
             .map(|k| from + point(px(-15. * k as f32), px(0.)))
             .collect();
@@ -644,10 +644,10 @@ impl Render for Reorderable {
     }
 }
 
-fn reorder_list(cx: &mut TestAppContext) -> Opened<'_> {
+fn reorder_list(cx: &mut TestAppContext) -> Opened {
     cx.update(init_with_theme);
     let moves: [Moves; 2] = Default::default();
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let moves = moves.clone();
         move |_, _| Reorderable {
             names: [0, 1].map(|i| {
@@ -659,13 +659,13 @@ fn reorder_list(cx: &mut TestAppContext) -> Opened<'_> {
         }
     });
     cx.simulate_a11y_activation();
-    draw(cx);
+    draw(&mut cx);
     let slots = [0, 1].map(|i| {
-        let (from, height) = grip(cx, &format!("A{i}"));
+        let (from, height) = grip(&mut cx, &format!("A{i}"));
         let path: Vec<_> = (1..=6)
             .map(|k| from + point(px(0.), px(2. * height * k as f32 / 6.)))
             .collect();
-        let (other, _) = grip(cx, &format!("C{i}"));
+        let (other, _) = grip(&mut cx, &format!("C{i}"));
         let moves = moves[i].clone();
         let probe: Probe = Rc::new(move |_| {
             moves
@@ -687,9 +687,9 @@ impl Render for Empty {
     }
 }
 
-fn toast(cx: &mut TestAppContext) -> Opened<'_> {
+fn toast(cx: &mut TestAppContext) -> Opened {
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(|window, cx| {
+    let (_, mut cx) = cx.add_window_view(|window, cx| {
         let content = cx.new(|_| Empty);
         Root::new(content, window, cx)
     });
@@ -703,7 +703,7 @@ fn toast(cx: &mut TestAppContext) -> Opened<'_> {
                 .min_h(px(120.));
             Toasts::show(window, cx, toast).expect("the window's root is a Root");
         });
-        frames(cx, 480);
+        frames(&mut cx, 480);
     }
     let slots = ["a", "b"].map(|id| {
         let selector: &'static str = Box::leak(format!("toast-{id}").into_boxed_str());
@@ -793,8 +793,11 @@ fn every_widget_keeps_each_finger_its_own(cx: &mut TestAppContext) {
     let mut failures = Vec::new();
     for row in ROWS {
         let initial = {
-            let Opened { cx: window, slots } = (row.open)(cx);
-            probes(window, &slots)
+            let Opened {
+                cx: mut window,
+                slots,
+            } = (row.open)(cx);
+            probes(&mut window, &slots)
         };
         let all = {
             let Opened { slots, .. } = (row.open)(cx);
@@ -805,14 +808,22 @@ fn every_widget_keeps_each_finger_its_own(cx: &mut TestAppContext) {
             let mut alone = initial;
             for (slot, end) in alone.iter_mut().enumerate() {
                 if scenario.lanes.iter().any(|lane| lane.owner == Some(slot)) {
-                    let Opened { cx: window, slots } = (row.open)(cx);
-                    play(window, &scenario.lanes, |lane| lane.owner == Some(slot));
-                    *end = probes(window, &slots)[slot];
+                    let Opened {
+                        cx: mut window,
+                        slots,
+                    } = (row.open)(cx);
+                    play(&mut window, &scenario.lanes, |lane| {
+                        lane.owner == Some(slot)
+                    });
+                    *end = probes(&mut window, &slots)[slot];
                 }
             }
-            let Opened { cx: window, slots } = (row.open)(cx);
-            play(window, &scenario.lanes, |_| true);
-            let together = probes(window, &slots);
+            let Opened {
+                cx: mut window,
+                slots,
+            } = (row.open)(cx);
+            play(&mut window, &scenario.lanes, |_| true);
+            let together = probes(&mut window, &slots);
             let case = format!("{}: {}", row.name, scenario.name);
             if together != alone {
                 failures.push(format!("{case}: {together:?}, each alone {alone:?}"));

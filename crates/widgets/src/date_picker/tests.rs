@@ -39,7 +39,7 @@ fn draw(cx: &mut VisualTestContext) {
 
 /// Lets the popover's open or close motion finish, then draws.
 fn settle(cx: &mut VisualTestContext) {
-    cx.executor().advance_clock(Duration::from_millis(400));
+    cx.advance_clock(Duration::from_millis(400));
     cx.run_until_parked();
     draw(cx);
     draw(cx);
@@ -49,9 +49,9 @@ fn harness(
     cx: &mut TestAppContext,
     range: bool,
     disabled: bool,
-) -> (Entity<PickerHarness>, &mut VisualTestContext) {
+) -> (Entity<PickerHarness>, VisualTestContext) {
     cx.update(init_with_theme);
-    let (view, cx) = cx.add_window_view(move |window, cx| {
+    let (view, mut cx) = cx.add_window_view(move |window, cx| {
         let picker = cx.new(|cx| {
             let mut state = if range {
                 DatePickerState::range(window, cx)
@@ -84,7 +84,7 @@ fn harness(
             _subscription: subscription,
         }
     });
-    draw(cx);
+    draw(&mut cx);
     (view, cx)
 }
 
@@ -95,7 +95,7 @@ fn picker(view: &Entity<PickerHarness>, cx: &mut VisualTestContext) -> Entity<Da
 /// A date the bounds refuse refuses the time of day with it: the value changes whole or not at all.
 #[gpui::test]
 fn a_refused_date_time_keeps_the_old_time(cx: &mut TestAppContext) {
-    let (view, cx) = harness(cx, false, false);
+    let (view, ref mut cx) = harness(cx, false, false);
     let picker = picker(&view, cx);
     let before = cx.update(|_, cx| picker.read(cx).time_field().read(cx).time(cx));
     cx.update(|window, cx| {
@@ -137,7 +137,7 @@ fn focus_trigger(cx: &mut VisualTestContext) {
 #[gpui::test]
 fn every_input_opens_the_calendar(cx: &mut TestAppContext) {
     for input in ["enter", "space", "click", "tap"] {
-        let (view, cx) = harness(cx, false, false);
+        let (view, ref mut cx) = harness(cx, false, false);
         focus_trigger(cx);
         match input {
             "click" => {
@@ -162,7 +162,7 @@ fn every_input_opens_the_calendar(cx: &mut TestAppContext) {
 /// trigger, which shows the new value.
 #[gpui::test]
 fn a_keyboard_pick_closes_and_returns_focus(cx: &mut TestAppContext) {
-    let (view, cx) = harness(cx, false, false);
+    let (view, ref mut cx) = harness(cx, false, false);
     focus_trigger(cx);
     let trigger = cx
         .update(|window, cx| window.focused(cx))
@@ -189,7 +189,7 @@ fn a_keyboard_pick_closes_and_returns_focus(cx: &mut TestAppContext) {
 /// Escape closes without picking and gives focus back to the trigger; reopening starts on the value again.
 #[gpui::test]
 fn escape_closes_and_returns_focus(cx: &mut TestAppContext) {
-    let (view, cx) = harness(cx, false, false);
+    let (view, ref mut cx) = harness(cx, false, false);
     focus_trigger(cx);
     let trigger = cx
         .update(|window, cx| window.focused(cx))
@@ -214,7 +214,7 @@ fn escape_closes_and_returns_focus(cx: &mut TestAppContext) {
 /// A range picker stays open after the first end and closes on the second.
 #[gpui::test]
 fn a_range_picker_closes_on_the_second_end(cx: &mut TestAppContext) {
-    let (view, cx) = harness(cx, true, false);
+    let (view, ref mut cx) = harness(cx, true, false);
     let picker = picker(&view, cx);
     // Bounds in September 2026: the empty picker opens on the month nearest today inside them.
     picker.update(cx, |p, cx| {
@@ -243,7 +243,7 @@ fn a_range_picker_closes_on_the_second_end(cx: &mut TestAppContext) {
 /// A disabled picker opens by no input.
 #[gpui::test]
 fn a_disabled_picker_stays_closed(cx: &mut TestAppContext) {
-    let (view, cx) = harness(cx, false, true);
+    let (view, ref mut cx) = harness(cx, false, true);
     let at = trigger_center(cx);
     cx.simulate_click(at, Modifiers::default());
     tap(cx, at);
@@ -257,7 +257,7 @@ fn a_disabled_picker_stays_closed(cx: &mut TestAppContext) {
 /// popover is a dialog named by the label, holding the month grid.
 #[gpui::test]
 fn the_accessibility_tree_shows_trigger_and_dialog(cx: &mut TestAppContext) {
-    let (_, cx) = harness(cx, false, false);
+    let (_, ref mut cx) = harness(cx, false, false);
     cx.simulate_a11y_activation();
     draw(cx);
     let tree = |cx: &mut VisualTestContext| -> HashMap<_, _> {
@@ -321,9 +321,9 @@ fn configured(
     cx: &mut TestAppContext,
     value: Date,
     build: Build,
-) -> (Entity<Configured>, &mut VisualTestContext) {
+) -> (Entity<Configured>, VisualTestContext) {
     cx.update(init_with_theme);
-    let (view, cx) = cx.add_window_view(move |window, cx| {
+    let (view, mut cx) = cx.add_window_view(move |window, cx| {
         let picker = cx.new(|cx| {
             let mut state = match value {
                 Date::Single(_) => DatePickerState::new(window, cx),
@@ -346,7 +346,7 @@ fn configured(
             _subscription: subscription,
         }
     });
-    draw(cx);
+    draw(&mut cx);
     (view, cx)
 }
 
@@ -380,7 +380,7 @@ fn an_unfinished_range_keeps_the_committed_value(cx: &mut TestAppContext) {
         ("escape after paging", "enter pagedown escape"),
     ];
     for (name, keys) in rows {
-        let (view, cx) = configured(cx, committed, |p| p);
+        let (view, ref mut cx) = configured(cx, committed, |p| p);
         focus_trigger(cx);
         cx.simulate_keystrokes(keys);
         settle(cx);
@@ -420,7 +420,7 @@ fn a_cleanable_picker_clears(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, input, after, events) in rows {
-        let (view, cx) = configured(cx, value, build);
+        let (view, ref mut cx) = configured(cx, value, build);
         focus_trigger(cx);
         match input {
             "button" => {
@@ -472,7 +472,7 @@ fn presets_commit_and_close(cx: &mut TestAppContext) {
         ),
     ];
     for (name, selector, after, open) in rows {
-        let (view, cx) = configured(cx, Date::Range(None, None), with_presets);
+        let (view, ref mut cx) = configured(cx, Date::Range(None, None), with_presets);
         click(cx, "date-picker-trigger");
         click(cx, selector);
         settle(cx);
@@ -493,7 +493,7 @@ fn the_calendar_takes_the_pickers_labels(cx: &mut TestAppContext) {
         })
         .day_name(|d| format!("{}.{}.{}", d.day(), d.month(), d.year()).into())
     }
-    let (_, cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), german);
+    let (_, ref mut cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), german);
     cx.simulate_a11y_activation();
     click(cx, "date-picker-trigger");
     let nodes = nodes(cx);
@@ -528,7 +528,7 @@ fn typed_dates_commit_inside_the_bounds(cx: &mut TestAppContext) {
         ),
     ];
     for (name, keys, after, invalid) in rows {
-        let (view, cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), typed);
+        let (view, ref mut cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), typed);
         let picker = view.read_with(cx, |v, _| v.picker.clone());
         picker.update(cx, |p, cx| {
             let bounds = DateBounds::new(Some(date(2026, 1, 1)), Some(date(2026, 12, 31)));
@@ -559,7 +559,7 @@ fn a_calendar_pick_fills_the_fields(cx: &mut TestAppContext) {
     fn typed(p: DatePicker) -> DatePicker {
         p.entry(DateEntry::Field)
     }
-    let (view, cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), typed);
+    let (view, ref mut cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), typed);
     click(cx, "date-picker-trigger");
     click(cx, "calendar-day-2026-09-20");
     settle(cx);
@@ -571,7 +571,7 @@ fn a_calendar_pick_fills_the_fields(cx: &mut TestAppContext) {
 /// Gap: no year range or bounds on the picker. `set_year_range` and `bounds` reach the calendar.
 #[gpui::test]
 fn the_picker_forwards_year_range_and_bounds(cx: &mut TestAppContext) {
-    let (view, cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), |p| p);
+    let (view, ref mut cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), |p| p);
     let picker = view.read_with(cx, |v, _| v.picker.clone());
     let bounds = DateBounds::new(Some(date(2020, 1, 1)), None);
     picker.update(cx, |p, cx| {
@@ -632,7 +632,7 @@ fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, open, selector, width) in rows {
-        let (_, cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), build);
+        let (_, ref mut cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), build);
         if open {
             click(cx, "date-picker-trigger");
         }
@@ -664,13 +664,13 @@ fn an_open_motion_override_takes_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, animating) in rows {
-        let (_, cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), build);
+        let (_, ref mut cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), build);
         click(cx, "date-picker-trigger");
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.advance_clock(Duration::from_millis(300));
         draw(cx);
-        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         draw(cx);
-        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames > 0, animating, "{name}");
     }
 }
@@ -704,12 +704,12 @@ fn rooted(
 ) -> (
     Entity<DatePickerState>,
     Rc<RefCell<Vec<DateTime>>>,
-    &mut VisualTestContext,
+    VisualTestContext,
 ) {
     cx.update(init_with_theme);
     let events = Rc::new(RefCell::new(Vec::new()));
     let recorded = events.clone();
-    let (root, cx) = cx.add_window_view(move |window, cx| {
+    let (root, mut cx) = cx.add_window_view(move |window, cx| {
         let picker = cx.new(|cx| {
             let mut state = setup(DatePickerState::new(window, cx), cx);
             state.set_date(date(2026, 9, 7), window, cx);
@@ -726,10 +726,10 @@ fn rooted(
         crate::Root::new(view, window, cx)
     });
     cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.)));
-    draw(cx);
-    let view = root.read_with(cx, |root, _| root.view().clone());
+    draw(&mut cx);
+    let view = root.read_with(&cx, |root, _| root.view().clone());
     let view = view.downcast::<Rooted>().expect("the rooted view");
-    let picker = view.read_with(cx, |v, _| v.picker.clone());
+    let picker = view.read_with(&cx, |v, _| v.picker.clone());
     (picker, events, cx)
 }
 
@@ -743,7 +743,7 @@ fn minutes(state: DatePickerState, cx: &mut Context<DatePickerState>) -> DatePic
 /// and stays open, typed time commits with the date, a second press on the picked day closes; the trigger shows both.
 #[gpui::test]
 fn a_time_granularity_edits_the_time_in_the_popup(cx: &mut TestAppContext) {
-    let (picker, events, cx) = rooted(cx, 1000., minutes, |p| {
+    let (picker, events, ref mut cx) = rooted(cx, 1000., minutes, |p| {
         p.presentation(PickerPresentation::Popover)
     });
     click(cx, "date-picker-trigger");
@@ -803,7 +803,7 @@ fn granularity_sets_precision_and_format() {
 /// Typed entry with a time: the time field sits beside the date field, and a typed time commits with the date.
 #[gpui::test]
 fn typed_entry_takes_a_time(cx: &mut TestAppContext) {
-    let (picker, events, cx) = rooted(cx, 1000., minutes, |p| p.entry(DateEntry::Field));
+    let (picker, events, ref mut cx) = rooted(cx, 1000., minutes, |p| p.entry(DateEntry::Field));
     let field = picker.read_with(cx, |p, _| p.time_field().clone());
     cx.update(|window, cx| {
         let focus = field.read(cx).focus_handle(cx);
@@ -848,7 +848,7 @@ impl Render for Both {
 #[gpui::test]
 fn the_calendar_and_time_field_claim_the_active_descendant_by_focus(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
-    let (view, cx) = cx.add_window_view(|window, cx| Both {
+    let (view, ref mut cx) = cx.add_window_view(|window, cx| Both {
         group: cx.focus_handle(),
         calendar: cx.new(|cx| CalendarState::new(window, cx)),
         field: cx.new(|cx| TimeFieldState::new(window, cx)),
@@ -918,7 +918,7 @@ fn the_sheet_opens_by_the_table_and_closes_on_a_pick(cx: &mut TestAppContext) {
         ),
     ];
     for (name, width, build, touch, panel) in rows {
-        let (picker, events, cx) = rooted(cx, width, none, build);
+        let (picker, events, ref mut cx) = rooted(cx, width, none, build);
         let at = trigger_center(cx);
         if touch {
             tap(cx, at);
@@ -967,7 +967,7 @@ fn escape_steps_back_before_closing(cx: &mut TestAppContext) {
         state
     }
     for (name, build) in [("popover", popover as Build), ("sheet", sheet as Build)] {
-        let (picker, _, cx) = rooted(cx, 1000., none, build);
+        let (picker, _, ref mut cx) = rooted(cx, 1000., none, build);
         click(cx, "date-picker-trigger");
         settle(cx);
         click(cx, "calendar-MonthToggle");
@@ -999,7 +999,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, build, width) in rows {
-        let (_, cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), build);
+        let (_, ref mut cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), build);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             date_picker: s
                 .date_picker

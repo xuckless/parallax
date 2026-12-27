@@ -58,6 +58,7 @@ sed -i -E "/^\[workspace.package\]/,/^\[/ { s/^version = \".*\"$/version = \"$ve
 # version). Crates GPUI never publishes are left out (`unpublished`).
 unversioned=(
     "wasm_thread 0.3.3" # GPUI #397: its fork only silences a start-up warning of the `multithreaded` web feature
+    "async-task 4.8.0"  # GPUI #968: its fork adds `WeakWaker`, not yet released (docs/upstream-notes-2.md)
 )
 unpublished=(gpui_visual_tests)
 for row in "${unversioned[@]}"; do

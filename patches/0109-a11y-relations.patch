@@ -35,7 +35,7 @@ Why a patch: relations need node ids that only the window's tree builder knows a
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index f64a0f4d..a8dbe4cc 100644
+index 3e6c5b7..7858d19 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
 @@ -1479,6 +1479,42 @@ pub trait StatefulInteractiveElement: InteractiveElement {
@@ -143,7 +143,7 @@ index f64a0f4d..a8dbe4cc 100644
              global_id,
              |mut element_state, window| {
 diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
-index 47205edb..054522f2 100644
+index 47205ed..054522f 100644
 --- a/gpui/src/window/a11y.rs
 +++ b/gpui/src/window/a11y.rs
 @@ -107,6 +107,7 @@ pub(crate) mod form;
@@ -197,7 +197,7 @@ index 47205edb..054522f2 100644
  
 diff --git a/gpui/src/window/a11y/relations.rs b/gpui/src/window/a11y/relations.rs
 new file mode 100644
-index 00000000..d528e68c
+index 0000000..6b42916
 --- /dev/null
 +++ b/gpui/src/window/a11y/relations.rs
 @@ -0,0 +1,306 @@
@@ -435,7 +435,7 @@ index 00000000..d528e68c
 +    #[crate::test]
 +    fn active_descendant_for_a_focus_handle(cx: &mut TestAppContext) {
 +        for (name, open, highlighted, focus, expected, field_focused) in ROWS {
-+            let (view, cx) = cx.add_window_view(move |_, cx| Combobox {
++            let (view, ref mut cx) = cx.add_window_view(move |_, cx| Combobox {
 +                field: cx.focus_handle(),
 +                other: cx.focus_handle(),
 +                open,
@@ -488,7 +488,7 @@ index 00000000..d528e68c
 +    #[crate::test]
 +    fn controls_names_a_node_by_its_accessibility_id(cx: &mut TestAppContext) {
 +        for (name, open, controls, expected) in CONTROLS {
-+            let (_, cx) = cx.add_window_view(move |_, cx| Combobox {
++            let (_, ref mut cx) = cx.add_window_view(move |_, cx| Combobox {
 +                field: cx.focus_handle(),
 +                other: cx.focus_handle(),
 +                open,

@@ -14,7 +14,7 @@ Why a patch: the recognizer and the native views' hit test are the backend's own
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_macos/Cargo.toml b/gpui_platform_macos/Cargo.toml
-index 3f38d371..992f9702 100644
+index b7cf257..19b0e85 100644
 --- a/gpui_platform_macos/Cargo.toml
 +++ b/gpui_platform_macos/Cargo.toml
 @@ -150,6 +150,7 @@ features = [
@@ -26,10 +26,10 @@ index 3f38d371..992f9702 100644
      "NSImage",
      "NSMenu",
 diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
-index 2e17ad2d..3ea62fe3 100644
+index ecb1452..7a030cb 100644
 --- a/gpui_platform_macos/src/window.rs
 +++ b/gpui_platform_macos/src/window.rs
-@@ -1334,10 +1334,10 @@ impl MacWindow {
+@@ -1338,10 +1338,10 @@ impl MacWindow {
              native_view,
              setLayerContentsPlacement: NSViewLayerContentsPlacement::TopLeft
              ];
@@ -42,7 +42,7 @@ index 2e17ad2d..3ea62fe3 100644
  
              // Zoom a window opened maximized before anything orders it front. AppKit
 diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
-index 0460e357..69162adf 100644
+index 0460e35..69162ad 100644
 --- a/gpui_platform_macos/src/window/native_views.rs
 +++ b/gpui_platform_macos/src/window/native_views.rs
 @@ -17,7 +17,7 @@ use super::{
@@ -181,7 +181,7 @@ index 0460e357..69162adf 100644
              }
          }
 diff --git a/gpui_platform_macos/src/window/touch_recognizer.rs b/gpui_platform_macos/src/window/touch_recognizer.rs
-index 35c38203..d57ae9c8 100644
+index 35c3820..d57ae9c 100644
 --- a/gpui_platform_macos/src/window/touch_recognizer.rs
 +++ b/gpui_platform_macos/src/window/touch_recognizer.rs
 @@ -1,17 +1,22 @@

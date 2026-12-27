@@ -27,10 +27,10 @@ Upstream: not filed (patch rule 14). The module is gpui-kit's (Apache-2.0), cred
 third_party/gpui-kit/PORTED.md.
 
 diff --git a/gpui-macros/Cargo.toml b/gpui-macros/Cargo.toml
-index 19a9dce0..9e88e537 100644
+index ddc0a26..cd4c1aa 100644
 --- a/gpui-macros/Cargo.toml
 +++ b/gpui-macros/Cargo.toml
-@@ -58,6 +58,9 @@ path = "tests/render_test.rs"
+@@ -61,6 +61,9 @@ path = "tests/ui.rs"
  [dependencies.heck]
  version = "0.5"
  
@@ -42,7 +42,7 @@ index 19a9dce0..9e88e537 100644
  
 diff --git a/gpui-macros/src/facade_paths.rs b/gpui-macros/src/facade_paths.rs
 new file mode 100644
-index 00000000..ea87e8ec
+index 0000000..ea87e8e
 --- /dev/null
 +++ b/gpui-macros/src/facade_paths.rs
 @@ -0,0 +1,167 @@
@@ -214,13 +214,13 @@ index 00000000..ea87e8ec
 +    }
 +}
 diff --git a/gpui-macros/src/gpui_macros.rs b/gpui-macros/src/gpui_macros.rs
-index 8db62b97..88388cf5 100644
+index bf06a49..04cf210 100644
 --- a/gpui-macros/src/gpui_macros.rs
 +++ b/gpui-macros/src/gpui_macros.rs
 @@ -6,6 +6,8 @@ mod derive_app_context;
  mod derive_into_element;
  mod derive_render;
- mod derive_visual_context;
+ mod derive_window_context;
 +// Parallax patch 0123: macro output reaches GPUI through a facade crate (parallax::gpui) when the caller has one.
 +mod facade_paths;
  mod property_test;
@@ -280,18 +280,26 @@ index 8db62b97..88388cf5 100644
      derive_app_context::derive_app_context(input)
  }
  
-@@ -124,6 +146,10 @@ pub fn derive_app_context(input: TokenStream) -> TokenStream {
+@@ -123,13 +145,17 @@ pub fn derive_app_context(input: TokenStream) -> TokenStream {
  /// ```
- #[proc_macro_derive(VisualContext, attributes(window, app))]
- pub fn derive_visual_context(input: TokenStream) -> TokenStream {
-+    facade_paths::rewrite(expand_derive_visual_context(input))
-+}
-+
-+fn expand_derive_visual_context(input: TokenStream) -> TokenStream {
-     derive_visual_context::derive_visual_context(input)
+ #[proc_macro_derive(WindowContext, attributes(window, app))]
+ pub fn derive_window_context(input: TokenStream) -> TokenStream {
+-    derive_window_context::derive_window_context(input)
++    facade_paths::rewrite(expand_derive_window_context(input))
  }
  
-@@ -131,54 +157,90 @@ pub fn derive_visual_context(input: TokenStream) -> TokenStream {
+ /// Deprecated alias for `WindowContext`.
+ #[deprecated(since = "0.4.0", note = "use `WindowContext` instead")]
+ #[proc_macro_derive(VisualContext, attributes(window, app))]
+ pub fn derive_visual_context(input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_derive_window_context(input))
++}
++
++fn expand_derive_window_context(input: TokenStream) -> TokenStream {
+     derive_window_context::derive_window_context(input)
+ }
+ 
+@@ -137,54 +163,90 @@ pub fn derive_visual_context(input: TokenStream) -> TokenStream {
  #[proc_macro]
  #[doc(hidden)]
  pub fn style_helpers(input: TokenStream) -> TokenStream {
@@ -382,7 +390,7 @@ index 8db62b97..88388cf5 100644
      styles::box_shadow_style_methods(input)
  }
  
-@@ -224,6 +286,10 @@ pub fn box_shadow_style_methods(input: TokenStream) -> TokenStream {
+@@ -230,6 +292,10 @@ pub fn box_shadow_style_methods(input: TokenStream) -> TokenStream {
  ///   errors when `RUST_LOG` is unset.
  #[proc_macro_attribute]
  pub fn test(args: TokenStream, function: TokenStream) -> TokenStream {
@@ -393,7 +401,7 @@ index 8db62b97..88388cf5 100644
      test::test(args, function)
  }
  
-@@ -260,6 +326,10 @@ pub fn test(args: TokenStream, function: TokenStream) -> TokenStream {
+@@ -266,6 +332,10 @@ pub fn test(args: TokenStream, function: TokenStream) -> TokenStream {
  /// to name Criterion types itself, such as in a `bench_group!` `config`.
  #[proc_macro_attribute]
  pub fn bench(args: TokenStream, function: TokenStream) -> TokenStream {
@@ -404,7 +412,7 @@ index 8db62b97..88388cf5 100644
      bench::bench(args, function)
  }
  
-@@ -336,6 +406,10 @@ pub fn bench(args: TokenStream, function: TokenStream) -> TokenStream {
+@@ -342,6 +412,10 @@ pub fn bench(args: TokenStream, function: TokenStream) -> TokenStream {
  /// [`Strategy`]: https://docs.rs/proptest/latest/proptest/strategy/trait.Strategy.html
  #[proc_macro_attribute]
  pub fn property_test(args: TokenStream, function: TokenStream) -> TokenStream {
@@ -415,7 +423,7 @@ index 8db62b97..88388cf5 100644
      property_test::test(args.into(), function.into()).into()
  }
  
-@@ -358,6 +432,11 @@ pub fn property_test(args: TokenStream, function: TokenStream) -> TokenStream {
+@@ -364,6 +438,11 @@ pub fn property_test(args: TokenStream, function: TokenStream) -> TokenStream {
  #[cfg(any(feature = "inspector", debug_assertions))]
  #[proc_macro_attribute]
  pub fn derive_inspector_reflection(_args: TokenStream, input: TokenStream) -> TokenStream {

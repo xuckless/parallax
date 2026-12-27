@@ -62,11 +62,11 @@ fn harness(
     cx: &mut TestAppContext,
     checked: bool,
     disabled: bool,
-) -> (&mut VisualTestContext, Reports, Rc<RefCell<usize>>) {
+) -> (VisualTestContext, Reports, Rc<RefCell<usize>>) {
     cx.update(init_with_theme);
     let reports = Reports::default();
     let parent_clicks = Rc::new(RefCell::new(0));
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let (reports, parent_clicks) = (reports.clone(), parent_clicks.clone());
         move |_, _| Harness {
             checked,
@@ -84,7 +84,7 @@ fn harness(
 #[gpui::test]
 fn pointer_reports_the_next_value_once(cx: &mut TestAppContext) {
     for input in ["click", "tap"] {
-        let (cx, reports, _) = harness(cx, false, false);
+        let (ref mut cx, reports, _) = harness(cx, false, false);
         let at = point(px(10.), px(10.));
         match input {
             "click" => cx.simulate_click(at, Modifiers::default()),
@@ -98,7 +98,7 @@ fn pointer_reports_the_next_value_once(cx: &mut TestAppContext) {
 /// two keys toggle on and off.
 #[gpui::test]
 fn enter_and_space_report_one_native_keyboard_activation_each(cx: &mut TestAppContext) {
-    let (cx, reports, _) = harness(cx, false, false);
+    let (ref mut cx, reports, _) = harness(cx, false, false);
     cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
     reports.borrow_mut().clear();
     for key in ["enter", "space"] {
@@ -110,7 +110,7 @@ fn enter_and_space_report_one_native_keyboard_activation_each(cx: &mut TestAppCo
 /// gpui-base's `disabled_switch_is_inert_and_blocks_parent_activation`, plus a tap and a screen reader's Click.
 #[gpui::test]
 fn disabled_switch_is_inert_and_blocks_parent_activation(cx: &mut TestAppContext) {
-    let (cx, reports, parent_clicks) = harness(cx, false, true);
+    let (ref mut cx, reports, parent_clicks) = harness(cx, false, true);
     cx.simulate_a11y_activation();
     cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
     tap(cx, point(px(10.), px(10.)));
@@ -126,7 +126,7 @@ fn disabled_switch_is_inert_and_blocks_parent_activation(cx: &mut TestAppContext
 #[gpui::test]
 fn accessibility_exposes_switch_role_label_and_toggled_state(cx: &mut TestAppContext) {
     for (checked, disabled) in [(true, false), (false, true)] {
-        let (cx, reports, _) = harness(cx, checked, disabled);
+        let (ref mut cx, reports, _) = harness(cx, checked, disabled);
         cx.simulate_a11y_activation();
         let (_, switch) = node(cx, "Airplane mode");
         assert_eq!(switch.role(), Role::Switch);
@@ -163,7 +163,7 @@ fn the_thumb_moves_with_the_theme_motion(cx: &mut TestAppContext) {
             theme.motion.reduce_motion = reduce;
             theme.set(cx);
         });
-        let (_, cx) = cx.add_window_view(|_, _| Harness {
+        let (_, ref mut cx) = cx.add_window_view(|_, _| Harness {
             checked: false,
             disabled: false,
             reports: Reports::default(),
@@ -173,7 +173,7 @@ fn the_thumb_moves_with_the_theme_motion(cx: &mut TestAppContext) {
         let origin = cx.debug_bounds("switch-thumb").expect("thumb").origin.x;
         cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.executor().advance_clock(Duration::from_millis(ms));
+        cx.advance_clock(Duration::from_millis(ms));
         cx.run_until_parked();
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let moved = cx.debug_bounds("switch-thumb").expect("thumb").origin.x;
@@ -205,7 +205,7 @@ fn dragging_the_thumb_past_halfway_flips_the_switch(cx: &mut TestAppContext) {
         ("touch", &[14., 16.], &[(true, false)], 1),
     ];
     for (input, xs, expected, parent) in rows {
-        let (cx, reports, parent_clicks) = harness(cx, false, false);
+        let (ref mut cx, reports, parent_clicks) = harness(cx, false, false);
         let at = |x: f32| point(px(x), px(50.));
         let last = at(*xs.last().expect("a move"));
         match input {
@@ -233,7 +233,7 @@ fn dragging_the_thumb_past_halfway_flips_the_switch(cx: &mut TestAppContext) {
 /// A drag on a disabled switch moves nothing and reports nothing.
 #[gpui::test]
 fn a_disabled_switch_cannot_be_dragged(cx: &mut TestAppContext) {
-    let (cx, reports, _) = harness(cx, false, true);
+    let (ref mut cx, reports, _) = harness(cx, false, true);
     let at = |x: f32| point(px(x), px(50.));
     cx.simulate_mouse_down(at(12.), MouseButton::Left, Modifiers::default());
     for x in [15., 30.] {
@@ -275,7 +275,7 @@ fn laid(
     side: LabelSide,
     size: crate::ControlSize,
     rtl: bool,
-) -> &mut VisualTestContext {
+) -> VisualTestContext {
     cx.update(|cx| {
         init_with_theme(cx);
         let direction = if rtl {
@@ -285,7 +285,7 @@ fn laid(
         };
         direction.set_global(cx);
     });
-    let (_, cx) = cx.add_window_view(move |_, _| Laid {
+    let (_, mut cx) = cx.add_window_view(move |_, _| Laid {
         checked,
         side,
         size,
@@ -305,7 +305,7 @@ fn the_thumb_rests_on_the_start_edge(cx: &mut TestAppContext) {
         (true, true, px(2.)),
     ];
     for (checked, rtl, left) in rows {
-        let cx = laid(cx, checked, LabelSide::End, crate::ControlSize::Medium, rtl);
+        let cx = &mut laid(cx, checked, LabelSide::End, crate::ControlSize::Medium, rtl);
         let track = cx.debug_bounds("switch-track").expect("track");
         let thumb = cx.debug_bounds("switch-thumb").expect("thumb");
         assert_eq!(
@@ -326,7 +326,7 @@ fn the_label_side_is_logical(cx: &mut TestAppContext) {
         (LabelSide::Start, true, false),
     ];
     for (side, rtl, label_left) in rows {
-        let cx = laid(cx, false, side, crate::ControlSize::Medium, rtl);
+        let cx = &mut laid(cx, false, side, crate::ControlSize::Medium, rtl);
         let track = cx.debug_bounds("switch-track").expect("track");
         let label = cx.debug_bounds("switch-label").expect("label");
         assert_eq!(
@@ -342,7 +342,7 @@ fn the_label_side_is_logical(cx: &mut TestAppContext) {
 fn sizes_come_from_the_theme_table(cx: &mut TestAppContext) {
     use crate::ControlSize::{Large, Medium, Small};
     for (size, w, h) in [(Small, 28., 16.), (Medium, 36., 20.), (Large, 44., 24.)] {
-        let cx = laid(cx, false, LabelSide::End, size, false);
+        let cx = &mut laid(cx, false, LabelSide::End, size, false);
         let track = cx.debug_bounds("switch-track").expect("track");
         assert_eq!(track.size, gpui::size(px(w), px(h)), "{size:?}");
     }
@@ -368,9 +368,9 @@ fn restyled(
     cx: &mut TestAppContext,
     checked: bool,
     configure: fn(Switch) -> Switch,
-) -> (&mut VisualTestContext, gpui::Entity<Restyled>) {
+) -> (VisualTestContext, gpui::Entity<Restyled>) {
     cx.update(init_with_theme);
-    let (view, cx) = cx.add_window_view(move |_, _| Restyled { checked, configure });
+    let (view, mut cx) = cx.add_window_view(move |_, _| Restyled { checked, configure });
     cx.update(|window, cx| window.draw(cx).clear(cx));
     (cx, view)
 }
@@ -419,7 +419,7 @@ fn styles_refine_the_root_and_parts(cx: &mut TestAppContext) {
         ),
     ];
     for (row, checked, configure, selector, height) in rows {
-        let (cx, _) = restyled(cx, checked, configure);
+        let (ref mut cx, _) = restyled(cx, checked, configure);
         let bounds = cx.debug_bounds(selector).expect(selector);
         assert_eq!(bounds.size.height, px(height), "{row}");
     }
@@ -443,14 +443,14 @@ fn the_thumb_motion_can_be_overridden(cx: &mut TestAppContext) {
         ),
     ];
     for (configure, moving) in rows {
-        let (cx, view) = restyled(cx, false, configure);
+        let (ref mut cx, view) = restyled(cx, false, configure);
         let track = cx.debug_bounds("switch-track").expect("track").origin.x;
         view.update(cx, |view, cx| {
             view.checked = true;
             cx.notify();
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.executor().advance_clock(Duration::from_millis(400));
+        cx.advance_clock(Duration::from_millis(400));
         cx.run_until_parked();
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let left = cx.debug_bounds("switch-thumb").expect("thumb").origin.x - track;
@@ -478,7 +478,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (row, configure, height) in rows {
-        let (cx, _) = restyled(cx, false, configure);
+        let (ref mut cx, _) = restyled(cx, false, configure);
         redraw_with_sheet(cx, |s| ThemeStyles {
             switch: s.switch.part(TogglePart::Indicator, |s| s.h(px(30.))),
             ..s

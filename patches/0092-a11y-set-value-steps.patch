@@ -17,10 +17,10 @@ with and without its own SetValue listener).
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 6fb4906a..f119f04c 100644
+index 1ddc0ae..db4cc03 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -8391,6 +8391,11 @@ impl Window {
+@@ -8401,6 +8401,11 @@ impl Window {
              }
          }
  
@@ -33,7 +33,7 @@ index 6fb4906a..f119f04c 100644
          match request.action {
              accesskit::Action::Click => {
 diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
-index e5d26a8b..9769f229 100644
+index e5d26a8..9769f22 100644
 --- a/gpui/src/window/a11y.rs
 +++ b/gpui/src/window/a11y.rs
 @@ -103,6 +103,7 @@
@@ -83,7 +83,7 @@ index e5d26a8b..9769f229 100644
          let mut root_node = accesskit::Node::new(accesskit::Role::Window);
 diff --git a/gpui/src/window/a11y/set_value.rs b/gpui/src/window/a11y/set_value.rs
 new file mode 100644
-index 00000000..f8fc03cb
+index 0000000..eed83af
 --- /dev/null
 +++ b/gpui/src/window/a11y/set_value.rs
 @@ -0,0 +1,177 @@
@@ -231,7 +231,7 @@ index 00000000..f8fc03cb
 +    #[crate::test]
 +    fn set_value_on_a_stepper(cx: &mut TestAppContext) {
 +        for (name, takes_set_value, requested, counts, set_values) in ROWS {
-+            let (view, cx) = cx.add_window_view(move |_, _| Counter {
++            let (view, ref mut cx) = cx.add_window_view(move |_, _| Counter {
 +                count: 0,
 +                set_values: 0,
 +                takes_set_value,
@@ -255,7 +255,7 @@ index 00000000..f8fc03cb
 +                    target_node: target,
 +                    data: Some(ActionData::NumericValue(*value)),
 +                });
-+                cx.run_until_parked();
++                cx.run_until_parked_with_frame();
 +                let now = view.read_with(cx, |counter, _| counter.count);
 +                assert_eq!(now, *count, "{name}: after {value}");
 +            }

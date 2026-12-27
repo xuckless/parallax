@@ -47,22 +47,19 @@ impl Render for Harness {
 }
 
 /// Opens `harness` in a window, returning the view so a row can change it afterwards.
-fn open(
-    cx: &mut TestAppContext,
-    harness: Harness,
-) -> (&mut VisualTestContext, gpui::Entity<Harness>) {
+fn open(cx: &mut TestAppContext, harness: Harness) -> (VisualTestContext, gpui::Entity<Harness>) {
     cx.update(|cx| {
         init_with_theme(cx);
         cx.set_reduce_motion(true);
     });
     let view = cx.new(|_| harness);
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let view = view.clone();
         move |_, _| Wrap(view)
     });
     cx.simulate_resize(gpui::size(px(600.), px(400.)));
     cx.simulate_a11y_activation();
-    settle(cx);
+    settle(&mut cx);
     (cx, view)
 }
 
@@ -86,7 +83,7 @@ fn harness(axis: Axis, expansion: Expansion, fab: bool) -> Harness {
 /// A named toolbar holding the buttons.
 #[gpui::test]
 fn the_tree_is_a_toolbar(cx: &mut TestAppContext) {
-    let (cx, _) = open(cx, harness(Axis::Horizontal, Expansion::Expanded, true));
+    let (ref mut cx, _) = open(cx, harness(Axis::Horizontal, Expansion::Expanded, true));
     let tree = Tree::last(cx);
     let toolbar = tree.node("t");
     assert_eq!(toolbar.role(), AxRole::Toolbar);
@@ -105,7 +102,7 @@ fn arrows_along_the_axis_move_focus(cx: &mut TestAppContext) {
         ("end", Axis::Horizontal, &["end"], "Underline"),
     ];
     for (name, axis, keys, focused) in rows {
-        let (cx, _) = open(cx, harness(axis, Expansion::Expanded, false));
+        let (ref mut cx, _) = open(cx, harness(axis, Expansion::Expanded, false));
         cx.update(|window, cx| window.focus_next(cx));
         settle(cx);
         for key in keys {
@@ -165,7 +162,7 @@ fn collapsing_folds_the_toolbar_into_the_fab(cx: &mut TestAppContext) {
         ),
     ];
     for (name, axis, steps, fab, shows, side) in rows {
-        let (cx, view) = open(cx, harness(axis, Expansion::Expanded, fab));
+        let (ref mut cx, view) = open(cx, harness(axis, Expansion::Expanded, fab));
         let extent = |cx: &mut VisualTestContext| {
             cx.debug_bounds("floating-toolbar-content")
                 .expect("content")
@@ -217,7 +214,7 @@ fn sheet_and_app_rows_take_effect(cx: &mut TestAppContext) {
             true => StyleSheet::default().part(FloatingToolbarPart::Fab, |s| s.size(px(70.))),
             false => StyleSheet::default(),
         };
-        let (cx, _) = open(
+        let (ref mut cx, _) = open(
             cx,
             Harness {
                 sheet,

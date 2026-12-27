@@ -16,10 +16,10 @@ animation frames of a canvas out of view, and GPUI asks for frames whatever a wi
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_web/Cargo.toml b/gpui_platform_web/Cargo.toml
-index ca9f5344..becb7aac 100644
+index 5baf7de..4037968 100644
 --- a/gpui_platform_web/Cargo.toml
 +++ b/gpui_platform_web/Cargo.toml
-@@ -162,6 +162,9 @@ features = [
+@@ -153,6 +153,9 @@ features = [
      "IdleRequestOptions",
      "ImageData",
      "InputEvent",
@@ -30,7 +30,7 @@ index ca9f5344..becb7aac 100644
      "Location",
      "MediaQueryList",
 diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
-index 93bd3a0f..d51a625a 100644
+index ac91d39..a6e34f7 100644
 --- a/gpui_platform_web/src/events.rs
 +++ b/gpui_platform_web/src/events.rs
 @@ -541,7 +541,7 @@ impl WebWindowInner {
@@ -42,7 +42,7 @@ index 93bd3a0f..d51a625a 100644
              }
          });
          if let Err(error) = self
-@@ -1158,7 +1158,7 @@ impl WebWindowInner {
+@@ -1154,7 +1154,7 @@ impl WebWindowInner {
                  if this.suppress_focus_status_events.get() {
                      return;
                  }
@@ -51,7 +51,7 @@ index 93bd3a0f..d51a625a 100644
              },
          )
      }
-@@ -1172,7 +1172,7 @@ impl WebWindowInner {
+@@ -1168,7 +1168,7 @@ impl WebWindowInner {
                  if this.suppress_focus_status_events.get() {
                      return;
                  }
@@ -61,7 +61,7 @@ index 93bd3a0f..d51a625a 100644
          )
      }
 diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
-index fbd1c649..76d7be8f 100644
+index fbd1c64..76d7be8 100644
 --- a/gpui_platform_web/src/gpui_platform_web.rs
 +++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -46,6 +46,8 @@ mod native_views;
@@ -83,10 +83,10 @@ index fbd1c649..76d7be8f 100644
  
  #[cfg(target_family = "wasm")]
 diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
-index 15fff52f..1084cfa7 100644
+index c82aa08..e15d7c4 100644
 --- a/gpui_platform_web/src/platform.rs
 +++ b/gpui_platform_web/src/platform.rs
-@@ -923,7 +923,7 @@ impl WebLifecycle {
+@@ -935,7 +935,7 @@ impl WebLifecycle {
      }
  }
  
@@ -97,10 +97,10 @@ index 15fff52f..1084cfa7 100644
          has_focus: browser_window
 diff --git a/gpui_platform_web/src/sight_watch.rs b/gpui_platform_web/src/sight_watch.rs
 new file mode 100644
-index 00000000..24cfb8b2
+index 0000000..3789a7a
 --- /dev/null
 +++ b/gpui_platform_web/src/sight_watch.rs
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,129 @@
 +//! The DOM side of window_sight.rs: an IntersectionObserver on each window's canvas feeds its frame loop, and the
 +//! window reports the view it derives to GPUI.
 +
@@ -185,6 +185,7 @@ index 00000000..24cfb8b2
 +                    |callbacks| &mut callbacks.request_frame,
 +                    |callback| {
 +                        callback(RequestFrameOptions {
++                            bypass_inactive_throttling: false,
 +                            require_presentation: true,
 +                            force_render: true,
 +                            signal_at: None,
@@ -230,7 +231,7 @@ index 00000000..24cfb8b2
 +    }
 +}
 diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
-index a161f53b..723435db 100644
+index 104ee9b..a3b5f54 100644
 --- a/gpui_platform_web/src/window.rs
 +++ b/gpui_platform_web/src/window.rs
 @@ -3,8 +3,10 @@ use crate::event_translation::TouchIds;
@@ -303,7 +304,7 @@ index a161f53b..723435db 100644
              _raf_closure: raf_closure,
              _resize_observer: resize_observer,
              _resize_observer_closure: resize_observer_closure,
-@@ -448,18 +458,9 @@ impl WebWindow {
+@@ -448,19 +458,9 @@ impl WebWindow {
              // ResizeObserver runs after layout but before the browser paints.
              // Render synchronously here so the newly resized CSS canvas is
              // never presented with its previous backing image stretched into
@@ -312,6 +313,7 @@ index a161f53b..723435db 100644
 -                |callbacks| &mut callbacks.request_frame,
 -                |callback| {
 -                    callback(RequestFrameOptions {
+-                        bypass_inactive_throttling: false,
 -                        require_presentation: true,
 -                        force_render: true,
 -                        signal_at: None,
@@ -325,7 +327,7 @@ index a161f53b..723435db 100644
              inner.update_native_view_shields();
          })
      }
-@@ -503,16 +504,6 @@ impl WebWindowInner {
+@@ -504,16 +504,6 @@ impl WebWindowInner {
          );
      }
  
@@ -342,7 +344,7 @@ index a161f53b..723435db 100644
      /// Invokes a registered callback with take/call/restore semantics.
      ///
      /// The callback is removed from the slot for the duration of the call, so
-@@ -560,7 +551,12 @@ impl WebWindowInner {
+@@ -562,7 +552,12 @@ impl WebWindowInner {
          closure
      }
  
@@ -355,7 +357,7 @@ index a161f53b..723435db 100644
          if self.raf_id.get().is_some() {
              return;
          }
-@@ -615,20 +611,7 @@ impl WebWindowInner {
+@@ -617,20 +612,7 @@ impl WebWindowInner {
          Some(EventListenerHandle::add(
              document.as_ref(),
              "visibilitychange",
@@ -377,7 +379,7 @@ index a161f53b..723435db 100644
          ))
      }
  
-@@ -754,14 +737,6 @@ pub(crate) fn document_visibility(browser_window: &web_sys::Window) -> WindowVis
+@@ -756,14 +738,6 @@ pub(crate) fn document_visibility(browser_window: &web_sys::Window) -> WindowVis
      }
  }
  
@@ -394,7 +396,7 @@ index a161f53b..723435db 100644
      _closure: Closure<dyn FnMut(JsValue)>,
 diff --git a/gpui_platform_web/src/window_sight.rs b/gpui_platform_web/src/window_sight.rs
 new file mode 100644
-index 00000000..5f023a9d
+index 0000000..5f023a9
 --- /dev/null
 +++ b/gpui_platform_web/src/window_sight.rs
 @@ -0,0 +1,158 @@

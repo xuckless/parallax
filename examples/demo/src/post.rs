@@ -446,7 +446,10 @@ fn menu(app: &Entity<Paraphrase>, id: PostId, cx: &App) -> Vec<MenuItem> {
                         (Entry::Block, _) => format!("You blocked @{handle}"),
                         (Entry::Report, _) => "Thanks for letting us know".to_string(),
                         (Entry::CopyLink, _) => {
-                            cx.write_to_clipboard(ClipboardItem::new_string(link(&app, id, cx)));
+                            cx.write_clipboard(
+                                parallax::gpui::ClipboardKind::Standard,
+                                ClipboardItem::new_string(link(&app, id, cx)),
+                            );
                             "Copied to clipboard".to_string()
                         }
                     };
@@ -475,8 +478,13 @@ pub fn share(app: &Entity<Paraphrase>, id: PostId, window: &mut Window, cx: &mut
                 Ok(_) => None,
                 Err(error) => {
                     log::info!("paraphrase: no share sheet ({error}); copying the link");
-                    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(url)))
-                        .ok();
+                    cx.update(|_, cx| {
+                        cx.write_clipboard(
+                            parallax::gpui::ClipboardKind::Standard,
+                            ClipboardItem::new_string(url),
+                        )
+                    })
+                    .ok();
                     Some("Link copied")
                 }
             };

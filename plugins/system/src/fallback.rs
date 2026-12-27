@@ -527,7 +527,10 @@ pub(crate) fn share(
                 "Copy".into(),
                 ButtonVariant::Primary,
                 move |_, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(body.clone()));
+                    cx.write_clipboard(
+                        parallax::gpui::ClipboardKind::Standard,
+                        ClipboardItem::new_string(body.clone()),
+                    );
                     pending::finish(token, Outcome::Done(Answer::Share(ShareOutcome::Copied)));
                 },
             )

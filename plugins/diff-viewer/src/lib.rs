@@ -951,7 +951,10 @@ fn render_diff(
             if text.is_empty() {
                 cx.propagate();
             } else {
-                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                cx.write_clipboard(
+                    parallax::gpui::ClipboardKind::Standard,
+                    ClipboardItem::new_string(text),
+                );
             }
         }))
         .child(

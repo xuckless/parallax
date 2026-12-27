@@ -17,7 +17,8 @@ otherwise it starts a new sequence at 1. GPUI kept counting past 2 (triple click
 only as Flutter's `isFlingGesture` allows: velocity above the minimum and the velocity estimate's offset along the
 axis (0011's `VelocityEstimate.offset`) beyond the physics' `min_fling_distance`. `TouchGestureRecognizer::handle_event`, `pending_long_press` and `tick_momentum` take `now`
 from the window's `cx.background_executor().now()` instead of `Instant::now()`. `Window::set_gesture_tuning`
-(`#[cfg(test)]`) lets a test pass its own tuning.
+(`#[cfg(test)]`) lets a test pass its own tuning; GPUI's own pan tests count with its 8 px slop (`gpui_tuning`).
+A pan's first step leaves the slop out (GPUI #753), which the rows' scroll steps follow; the table's header says how.
 
 Why: Flutter's recognizer tests, ported as table rows (`gestures/recognizer_tests.rs`, below), fail on GPUI's tuning
 and tap counting: 5 of 44 rows. An 8 px slop makes a 17 px wiggle a pan ("Short distance does not cancel tap") and
@@ -57,7 +58,7 @@ tuning, tap counting and fling rule above are unchanged.
 Upstream PR: not filed yet.
 
 diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
-index 7b0c822..eca7a05 100644
+index be488c7..1fbaf3f 100644
 --- a/gpui/src/gestures.rs
 +++ b/gpui/src/gestures.rs
 @@ -6,6 +6,7 @@
@@ -83,7 +84,7 @@ index 7b0c822..eca7a05 100644
  
  use std::mem;
  use std::time::Duration;
-@@ -115,17 +121,24 @@ impl OngoingScroll {
+@@ -126,17 +132,24 @@ impl OngoingScroll {
  }
  
  /// Feel constants consumed by gesture recognizers. Provided on a best-effort
@@ -95,7 +96,7 @@ index 7b0c822..eca7a05 100644
  #[derive(Clone, Copy, Debug, PartialEq)]
  pub struct GestureTuning {
      /// Distance a touch may travel before it stops being a potential tap and
-     /// becomes a pan/drag.
+     /// becomes a pan/drag. A pan's first scroll step holds this distance back.
      pub touch_slop: Pixels,
 -    /// Maximum interval between taps for them to accumulate a tap count.
 +    /// Maximum interval from the end of one tap to the start of the next for
@@ -112,7 +113,7 @@ index 7b0c822..eca7a05 100644
      /// How long a touch must remain within [`Self::touch_slop`] to be
      /// recognized as a long press.
      pub long_press_duration: Duration,
-@@ -139,20 +152,63 @@ pub struct GestureTuning {
+@@ -150,20 +163,63 @@ pub struct GestureTuning {
      pub velocity_tracker: VelocityTrackerKind,
  }
  
@@ -181,7 +182,7 @@ index 7b0c822..eca7a05 100644
  pub mod physics;
  mod scroll_physics;
  mod scroll_simulation;
-@@ -238,10 +294,6 @@ pub struct NullPlatformGestures;
+@@ -249,10 +305,6 @@ pub struct NullPlatformGestures;
  
  impl PlatformGestures for NullPlatformGestures {}
  
@@ -192,7 +193,7 @@ index 7b0c822..eca7a05 100644
  /// The portable recognizer behind raw touch input: it watches the
  /// [`TouchEvent`] stream for one touch at a time and resolves it into either
  /// a tap or a pan, following the competition model described in the module
-@@ -301,8 +353,18 @@ enum TouchGestureState {
+@@ -312,8 +364,18 @@ enum TouchGestureState {
      TouchDragging(ActiveTouch),
  }
  
@@ -211,7 +212,7 @@ index 7b0c822..eca7a05 100644
      /// What the gestures recognized from this touch report as their device.
      device: PointerDevice,
      start_position: Point<Pixels>,
-@@ -322,8 +384,10 @@ struct ActiveTouch {
+@@ -334,8 +396,10 @@ struct ActiveTouch {
  }
  
  struct CompletedTap {
@@ -224,7 +225,7 @@ index 7b0c822..eca7a05 100644
      count: usize,
  }
  
-@@ -359,15 +423,19 @@ impl TouchGestureRecognizer {
+@@ -371,15 +435,19 @@ impl TouchGestureRecognizer {
      /// Each gesture is paired with the device it reports: the touch's own,
      /// except the closing step of a fling this touch catches, which keeps the
      /// device of the touch that flung, like the momentum steps before it.
@@ -245,7 +246,7 @@ index 7b0c822..eca7a05 100644
          // A touch that catches a fling closes the fling's scroll first.
          let fling_end = flung_by.and_then(|device| Some((device, gestures.next()?)));
          fling_end
-@@ -380,6 +448,7 @@ impl TouchGestureRecognizer {
+@@ -392,6 +460,7 @@ impl TouchGestureRecognizer {
          &mut self,
          event: &TouchEvent,
          now: Instant,
@@ -253,7 +254,7 @@ index 7b0c822..eca7a05 100644
      ) -> SmallVec<[RecognizedTouchGesture; 2]> {
          // When the contact was sampled, for velocity estimation: the
          // platform's timestamp, clamped so a skewed clock cannot put a sample
-@@ -406,6 +475,8 @@ impl TouchGestureRecognizer {
+@@ -418,6 +487,8 @@ impl TouchGestureRecognizer {
                      velocity_tracker.add_position(sampled_at, event.position);
                      let touch = ActiveTouch {
                          id: event.id,
@@ -262,7 +263,7 @@ index 7b0c822..eca7a05 100644
                          device: event.device,
                          start_position: event.position,
                          last_position: event.position,
-@@ -489,7 +560,7 @@ impl TouchGestureRecognizer {
+@@ -506,7 +577,7 @@ impl TouchGestureRecognizer {
                          // is an ordinary pan, so let the pan arm emit it.
                          let axis = dominant_axis(accumulated);
                          self.state = TouchGestureState::Panning { touch, axis };
@@ -271,7 +272,7 @@ index 7b0c822..eca7a05 100644
                      }
                  }
                  TouchGestureState::Panning { mut touch, axis } if touch.id == event.id => {
-@@ -552,19 +623,35 @@ impl TouchGestureRecognizer {
+@@ -569,19 +640,35 @@ impl TouchGestureRecognizer {
              },
              TouchPhase::Ended => match mem::replace(&mut self.state, TouchGestureState::Idle) {
                  TouchGestureState::Pending { touch, .. } if touch.id == event.id => {
@@ -312,7 +313,7 @@ index 7b0c822..eca7a05 100644
                          count: tap_count,
                      });
                      recognized.push(RecognizedTouchGesture::Tap {
-@@ -598,17 +685,25 @@ impl TouchGestureRecognizer {
+@@ -615,17 +702,25 @@ impl TouchGestureRecognizer {
                      // estimate. A release long after the last movement
                      // means the finger had already stopped: the tracker
                      // reports zero, so nothing flings.
@@ -343,7 +344,7 @@ index 7b0c822..eca7a05 100644
                          if let Some(simulation) =
                              fling_simulation(self.tuning.scroll_physics, speed)
                          {
-@@ -702,7 +797,10 @@ impl TouchGestureRecognizer {
+@@ -719,7 +814,10 @@ impl TouchGestureRecognizer {
          recognized
      }
  
@@ -355,7 +356,7 @@ index 7b0c822..eca7a05 100644
          let TouchGestureState::Pending {
              touch,
              deadline,
-@@ -715,7 +813,7 @@ impl TouchGestureRecognizer {
+@@ -732,7 +830,7 @@ impl TouchGestureRecognizer {
          Some((
              touch.id,
              touch.device,
@@ -364,7 +365,7 @@ index 7b0c822..eca7a05 100644
          ))
      }
  
-@@ -807,9 +905,12 @@ impl TouchGestureRecognizer {
+@@ -824,9 +922,12 @@ impl TouchGestureRecognizer {
      /// to dispatch, or `None` when no momentum is in progress. The final step
      /// carries [`TouchPhase::Ended`] to close the synthetic scroll stream.
      /// Paired with the device of the touch that flung.
@@ -379,7 +380,7 @@ index 7b0c822..eca7a05 100644
      }
  
      fn tick_momentum_at(&mut self, now: Instant) -> Option<RecognizedTouchGesture> {
-@@ -856,6 +957,9 @@ fn scroll_event(
+@@ -873,6 +974,9 @@ fn scroll_event(
      }
  }
  
@@ -389,7 +390,7 @@ index 7b0c822..eca7a05 100644
  #[cfg(test)]
  mod tests {
      use super::*;
-@@ -979,18 +1083,23 @@ mod tests {
+@@ -996,18 +1100,23 @@ mod tests {
          let now = Instant::now();
          let touch = TouchId(1);
  
@@ -415,7 +416,7 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Tap { down, up }] = recognized.as_slice() else {
              panic!("expected tap, got {recognized:?}");
-@@ -1005,20 +1114,27 @@ mod tests {
+@@ -1022,20 +1131,27 @@ mod tests {
          let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
          let now = Instant::now();
  
@@ -444,7 +445,7 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Tap { down, .. }] = recognized.as_slice() else {
              panic!("expected tap, got {recognized:?}");
-@@ -1029,10 +1145,12 @@ mod tests {
+@@ -1046,10 +1162,12 @@ mod tests {
          recognizer.handle_event_at(
              &touch_event(TouchId(3), TouchPhase::Started, 14., 10.),
              late_down,
@@ -457,7 +458,23 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Tap { down, .. }] = recognized.as_slice() else {
              panic!("expected tap, got {recognized:?}");
-@@ -1046,11 +1164,16 @@ mod tests {
+@@ -1057,17 +1175,31 @@ mod tests {
+         assert_eq!(down.click_count, 1);
+     }
+ 
++    /// The tuning GPUI's pan tests count with: its own 8 px slop, where the default here is Flutter's 18
++    /// (recognizer_tests.rs has the rows for that).
++    fn gpui_tuning() -> GestureTuning {
++        GestureTuning {
++            touch_slop: px(8.),
++            ..GestureTuning::default()
++        }
++    }
++
+     #[test]
+     fn touch_beyond_slop_resolves_to_pan() {
+-        let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
++        let mut recognizer = TouchGestureRecognizer::new(gpui_tuning());
          let now = Instant::now();
          let touch = TouchId(1);
  
@@ -475,7 +492,7 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
-@@ -1062,6 +1185,7 @@ mod tests {
+@@ -1083,6 +1215,7 @@ mod tests {
          let recognized = recognizer.handle_event_at(
              &touch_event(touch, TouchPhase::Moved, 100., 135.),
              now + Duration::from_millis(32),
@@ -483,7 +500,7 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
-@@ -1073,6 +1197,7 @@ mod tests {
+@@ -1097,6 +1230,7 @@ mod tests {
          let recognized = recognizer.handle_event_at(
              &touch_event(touch, TouchPhase::Ended, 100., 135.),
              now + Duration::from_millis(48),
@@ -491,7 +508,12 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
-@@ -1086,11 +1211,16 @@ mod tests {
+@@ -1106,15 +1240,20 @@ mod tests {
+ 
+     #[test]
+     fn touch_pan_stays_locked_to_its_initial_dominant_axis() {
+-        let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
++        let mut recognizer = TouchGestureRecognizer::new(gpui_tuning());
          let now = Instant::now();
          let touch = TouchId(1);
  
@@ -509,7 +531,7 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
-@@ -1100,6 +1230,7 @@ mod tests {
+@@ -1128,6 +1267,7 @@ mod tests {
          let recognized = recognizer.handle_event_at(
              &touch_event(touch, TouchPhase::Moved, 134., 125.),
              now + Duration::from_millis(32),
@@ -517,7 +539,12 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
-@@ -1113,11 +1244,16 @@ mod tests {
+@@ -1140,15 +1280,20 @@ mod tests {
+ 
+     #[test]
+     fn touch_pan_locks_to_horizontal_axis() {
+-        let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
++        let mut recognizer = TouchGestureRecognizer::new(gpui_tuning());
          let now = Instant::now();
          let touch = TouchId(1);
  
@@ -535,7 +562,30 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
-@@ -1131,12 +1267,16 @@ mod tests {
+@@ -1164,7 +1309,7 @@ mod tests {
+     /// of it and up at the last, 16 ms apart, and returns what the recognizer
+     /// made of it: each scroll event's phase and delta, in order.
+     fn pan_deltas(path: &[(f32, f32)]) -> Vec<(TouchPhase, Point<Pixels>)> {
+-        let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
++        let mut recognizer = TouchGestureRecognizer::new(gpui_tuning());
+         let now = Instant::now();
+         let touch = TouchId(1);
+         let mut steps = Vec::new();
+@@ -1206,7 +1351,7 @@ mod tests {
+     // travel follows, in all four directions.
+     #[test]
+     fn the_first_pan_step_carries_only_the_movement_beyond_the_slop() {
+-        assert_eq!(GestureTuning::default().touch_slop, px(8.));
++        assert_eq!(gpui_tuning().touch_slop, px(8.));
+ 
+         // Each drag crosses the slop in one `Moved` (20 px), then moves 15 px
+         // more. Content starts from rest, so the first step is 12 px (20 - 8)
+@@ -1361,17 +1506,21 @@ mod tests {
+ 
+     #[test]
+     fn predicted_positions_lead_the_pan_but_totals_converge_on_release() {
+-        let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
++        let mut recognizer = TouchGestureRecognizer::new(gpui_tuning());
          let now = Instant::now();
          let touch = TouchId(1);
  
@@ -546,7 +596,8 @@ index 7b0c822..eca7a05 100644
 +            None,
 +        );
  
-         // The first pan step scrolls to the predicted position, not the raw one.
+         // The first pan step scrolls to the predicted position, not the raw one,
+         // less the slop: 28 px of predicted travel, 20 px of content.
          let mut moved = touch_event(touch, TouchPhase::Moved, 100., 120.);
          moved.predicted_position = Some(point(px(106.), px(128.)));
 -        let recognized = recognizer.handle_event_at(&moved, now + Duration::from_millis(16));
@@ -554,7 +605,7 @@ index 7b0c822..eca7a05 100644
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
          };
-@@ -1146,7 +1286,7 @@ mod tests {
+@@ -1384,7 +1533,7 @@ mod tests {
          // the content, so an overshoot is paid back here.
          let mut moved = touch_event(touch, TouchPhase::Moved, 100., 130.);
          moved.predicted_position = Some(point(px(104.), px(134.)));
@@ -563,7 +614,7 @@ index 7b0c822..eca7a05 100644
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
          };
-@@ -1158,6 +1298,7 @@ mod tests {
+@@ -1400,6 +1549,7 @@ mod tests {
          let recognized = recognizer.handle_event_at(
              &touch_event(touch, TouchPhase::Ended, 100., 130.),
              now + Duration::from_millis(120),
@@ -571,7 +622,12 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
-@@ -1173,11 +1314,15 @@ mod tests {
+@@ -1414,15 +1564,19 @@ mod tests {
+ 
+     #[test]
+     fn predicted_positions_do_not_emit_false_reversals() {
+-        let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
++        let mut recognizer = TouchGestureRecognizer::new(gpui_tuning());
          let now = Instant::now();
          let touch = TouchId(1);
  
@@ -589,7 +645,7 @@ index 7b0c822..eca7a05 100644
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
          };
-@@ -1185,7 +1330,7 @@ mod tests {
+@@ -1434,7 +1588,7 @@ mod tests {
  
          let mut moved = touch_event(touch, TouchPhase::Moved, 100., 125.);
          moved.predicted_position = Some(point(px(100.), px(127.)));
@@ -598,7 +654,7 @@ index 7b0c822..eca7a05 100644
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
          };
-@@ -1196,7 +1341,7 @@ mod tests {
+@@ -1445,7 +1599,7 @@ mod tests {
  
          let mut moved = touch_event(touch, TouchPhase::Moved, 100., 125.);
          moved.predicted_position = Some(point(px(100.), px(126.)));
@@ -607,7 +663,7 @@ index 7b0c822..eca7a05 100644
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
          };
-@@ -1207,7 +1352,7 @@ mod tests {
+@@ -1456,7 +1610,7 @@ mod tests {
  
          let mut moved = touch_event(touch, TouchPhase::Moved, 100., 132.);
          moved.predicted_position = Some(point(px(100.), px(136.)));
@@ -616,7 +672,7 @@ index 7b0c822..eca7a05 100644
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
          };
-@@ -1215,7 +1360,7 @@ mod tests {
+@@ -1467,7 +1621,7 @@ mod tests {
  
          let mut moved = touch_event(touch, TouchPhase::Moved, 100., 124.);
          moved.predicted_position = Some(point(px(100.), px(140.)));
@@ -625,7 +681,7 @@ index 7b0c822..eca7a05 100644
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
          };
-@@ -1249,6 +1394,7 @@ mod tests {
+@@ -1504,6 +1658,7 @@ mod tests {
              recognizer.handle_event_at(
                  &touch_event(TouchId(1), TouchPhase::Started, 100., 500.),
                  now,
@@ -633,7 +689,7 @@ index 7b0c822..eca7a05 100644
              );
              for step in 1..=5u64 {
                  let raw_y = 500. - step as f32 * 40.;
-@@ -1256,8 +1402,11 @@ mod tests {
+@@ -1511,8 +1666,11 @@ mod tests {
                  if use_prediction {
                      moved.predicted_position = Some(point(px(100.), px(raw_y - 25.)));
                  }
@@ -647,7 +703,7 @@ index 7b0c822..eca7a05 100644
                  drain(&recognized, use_prediction);
              }
              // The release leaves the emitted position 25px ahead of the raw
-@@ -1265,6 +1414,7 @@ mod tests {
+@@ -1520,6 +1678,7 @@ mod tests {
              let recognized = recognizer.handle_event_at(
                  &touch_event(TouchId(1), TouchPhase::Ended, 100., 300.),
                  now + Duration::from_millis(90),
@@ -655,7 +711,7 @@ index 7b0c822..eca7a05 100644
              );
              drain(&recognized, use_prediction);
              assert!(recognizer.has_momentum());
-@@ -1296,16 +1446,22 @@ mod tests {
+@@ -1551,16 +1710,22 @@ mod tests {
          let now = Instant::now();
          let touch = TouchId(1);
  
@@ -679,7 +735,7 @@ index 7b0c822..eca7a05 100644
          );
          assert!(recognizer.has_momentum());
  
-@@ -1349,7 +1505,11 @@ mod tests {
+@@ -1604,7 +1769,11 @@ mod tests {
          let now = Instant::now();
          let touch = TouchId(1);
  
@@ -692,7 +748,7 @@ index 7b0c822..eca7a05 100644
          for step in 1..=5 {
              let recognized = recognizer.handle_event_at(
                  &touch_event(
-@@ -1359,6 +1519,7 @@ mod tests {
+@@ -1614,6 +1783,7 @@ mod tests {
                      300. - step as f32 * 20.,
                  ),
                  now + Duration::from_millis(step * 16),
@@ -700,7 +756,7 @@ index 7b0c822..eca7a05 100644
              );
              let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
                  panic!("expected scroll, got {recognized:?}");
-@@ -1368,6 +1529,7 @@ mod tests {
+@@ -1626,6 +1796,7 @@ mod tests {
          recognizer.handle_event_at(
              &touch_event(touch, TouchPhase::Ended, 115., 200.),
              now + Duration::from_millis(6 * 16),
@@ -708,7 +764,7 @@ index 7b0c822..eca7a05 100644
          );
          assert!(recognizer.has_momentum());
  
-@@ -1383,24 +1545,80 @@ mod tests {
+@@ -1641,24 +1812,80 @@ mod tests {
          }
      }
  
@@ -790,7 +846,7 @@ index 7b0c822..eca7a05 100644
          );
          assert!(!recognizer.has_momentum());
      }
-@@ -1413,6 +1631,7 @@ mod tests {
+@@ -1671,6 +1898,7 @@ mod tests {
          recognizer.handle_event_at(
              &touch_event(TouchId(1), TouchPhase::Started, 100., 300.),
              now,
@@ -798,7 +854,7 @@ index 7b0c822..eca7a05 100644
          );
          for step in 1..=3 {
              recognizer.handle_event_at(
-@@ -1423,17 +1642,20 @@ mod tests {
+@@ -1681,17 +1909,20 @@ mod tests {
                      300. - step as f32 * 33.,
                  ),
                  now + Duration::from_millis(step * 16),
@@ -819,7 +875,7 @@ index 7b0c822..eca7a05 100644
          );
          assert!(!recognizer.has_momentum());
          let [
-@@ -1457,6 +1679,7 @@ mod tests {
+@@ -1725,6 +1956,7 @@ mod tests {
          recognizer.handle_event_at(
              &touch_event(TouchId(1), TouchPhase::Started, 100., 300.),
              now,
@@ -827,7 +883,7 @@ index 7b0c822..eca7a05 100644
          );
          for step in 1..=3 {
              recognizer.handle_event_at(
-@@ -1467,23 +1690,27 @@ mod tests {
+@@ -1735,23 +1967,27 @@ mod tests {
                      300. - step as f32 * 33.,
                  ),
                  now + Duration::from_millis(step * 16),
@@ -855,7 +911,7 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
-@@ -1495,6 +1722,7 @@ mod tests {
+@@ -1766,6 +2002,7 @@ mod tests {
          let recognized = recognizer.handle_event_at(
              &touch_event(TouchId(2), TouchPhase::Ended, 100., 197.),
              now + Duration::from_millis(232),
@@ -863,7 +919,7 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
-@@ -1511,6 +1739,7 @@ mod tests {
+@@ -1782,6 +2019,7 @@ mod tests {
          recognizer.handle_event_at(
              &touch_event(TouchId(1), TouchPhase::Started, 300., 300.),
              now,
@@ -871,7 +927,7 @@ index 7b0c822..eca7a05 100644
          );
          for step in 1..=3 {
              recognizer.handle_event_at(
-@@ -1521,11 +1750,13 @@ mod tests {
+@@ -1792,11 +2030,13 @@ mod tests {
                      300.,
                  ),
                  now + Duration::from_millis(step * 16),
@@ -885,7 +941,7 @@ index 7b0c822..eca7a05 100644
          );
          assert!(recognizer.has_momentum());
  
-@@ -1534,10 +1765,12 @@ mod tests {
+@@ -1805,10 +2045,12 @@ mod tests {
          recognizer.handle_event_at(
              &touch_event(TouchId(2), TouchPhase::Started, 200., 300.),
              now + Duration::from_millis(200),
@@ -898,7 +954,7 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
-@@ -1549,6 +1782,7 @@ mod tests {
+@@ -1823,6 +2065,7 @@ mod tests {
          let recognized = recognizer.handle_event_at(
              &touch_event(TouchId(2), TouchPhase::Moved, 205., 260.),
              now + Duration::from_millis(232),
@@ -906,7 +962,7 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
-@@ -1562,14 +1796,20 @@ mod tests {
+@@ -1839,14 +2082,20 @@ mod tests {
          let now = Instant::now();
          let touch = TouchId(1);
  
@@ -928,7 +984,7 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected cancelled scroll, got {recognized:?}");
-@@ -1578,10 +1818,15 @@ mod tests {
+@@ -1855,10 +2104,15 @@ mod tests {
          assert!(!recognizer.has_momentum());
  
          let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
@@ -945,7 +1001,7 @@ index 7b0c822..eca7a05 100644
          );
          assert!(recognized.is_empty(), "cancelled tap must not click");
      }
-@@ -1594,20 +1839,24 @@ mod tests {
+@@ -1871,20 +2125,24 @@ mod tests {
          recognizer.handle_event_at(
              &touch_event(TouchId(1), TouchPhase::Started, 100., 100.),
              now,
@@ -970,7 +1026,7 @@ index 7b0c822..eca7a05 100644
          );
          assert!(recognized.is_empty());
  
-@@ -1615,6 +1864,7 @@ mod tests {
+@@ -1892,6 +2150,7 @@ mod tests {
          let recognized = recognizer.handle_event_at(
              &touch_event(TouchId(1), TouchPhase::Moved, 100., 150.),
              now + Duration::from_millis(32),
@@ -978,7 +1034,7 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::Scroll(scroll)] = recognized.as_slice() else {
              panic!("expected scroll, got {recognized:?}");
-@@ -1662,6 +1912,7 @@ mod tests {
+@@ -1939,6 +2198,7 @@ mod tests {
              recognizer.handle_event_at(
                  &touch_event(TouchId(1), TouchPhase::Started, 100., 500.),
                  now,
@@ -986,7 +1042,7 @@ index 7b0c822..eca7a05 100644
              );
              for step in 1..=3 {
                  recognizer.handle_event_at(
-@@ -1672,11 +1923,13 @@ mod tests {
+@@ -1949,11 +2209,13 @@ mod tests {
                          500. - step as f32 * 40.,
                      ),
                      now + Duration::from_millis(step * 16),
@@ -1000,7 +1056,7 @@ index 7b0c822..eca7a05 100644
              );
              assert!(recognizer.has_momentum());
  
-@@ -1822,7 +2075,11 @@ mod tests {
+@@ -2099,7 +2361,11 @@ mod tests {
          let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
          let touch = TouchId(1);
          let now = Instant::now();
@@ -1013,7 +1069,7 @@ index 7b0c822..eca7a05 100644
          let Some(RecognizedTouchGesture::TouchDrag(started)) = recognizer.offer_touch_drag(touch)
          else {
              panic!("expected touch drag");
-@@ -1834,6 +2091,7 @@ mod tests {
+@@ -2111,6 +2377,7 @@ mod tests {
          let moved = recognizer.handle_event_at(
              &touch_event(touch, TouchPhase::Moved, 40., 50.),
              now + Duration::from_millis(10),
@@ -1021,7 +1077,7 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::TouchDrag(moved)] = moved.as_slice() else {
              panic!("expected moved touch drag, got {moved:?}");
-@@ -1844,6 +2102,7 @@ mod tests {
+@@ -2121,6 +2388,7 @@ mod tests {
          let ended = recognizer.handle_event_at(
              &touch_event(touch, TouchPhase::Ended, 45., 55.),
              now + Duration::from_millis(20),
@@ -1029,7 +1085,7 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::TouchDrag(ended)] = ended.as_slice() else {
              panic!("expected ended touch drag, got {ended:?}");
-@@ -1857,13 +2116,14 @@ mod tests {
+@@ -2134,13 +2402,14 @@ mod tests {
          let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
          let touch = TouchId(1);
          let now = Instant::now();
@@ -1045,7 +1101,7 @@ index 7b0c822..eca7a05 100644
          );
          assert!(matches!(
              moved.as_slice(),
-@@ -1879,7 +2139,11 @@ mod tests {
+@@ -2156,7 +2425,11 @@ mod tests {
          let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
          let touch = TouchId(1);
          let now = Instant::now();
@@ -1058,7 +1114,7 @@ index 7b0c822..eca7a05 100644
          let Some(RecognizedTouchGesture::LongPress(started)) = recognizer.offer_long_press(touch)
          else {
              panic!("expected long press");
-@@ -1891,6 +2155,7 @@ mod tests {
+@@ -2168,6 +2441,7 @@ mod tests {
          let moved = recognizer.handle_event_at(
              &touch_event(touch, TouchPhase::Moved, 12., 21.),
              now + Duration::from_millis(510),
@@ -1066,7 +1122,7 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::LongPress(moved)] = moved.as_slice() else {
              panic!("expected moved long press, got {moved:?}");
-@@ -1900,6 +2165,7 @@ mod tests {
+@@ -2177,6 +2451,7 @@ mod tests {
          let ended = recognizer.handle_event_at(
              &touch_event(touch, TouchPhase::Ended, 12., 21.),
              now + Duration::from_millis(520),
@@ -1074,7 +1130,7 @@ index 7b0c822..eca7a05 100644
          );
          let [RecognizedTouchGesture::LongPress(ended)] = ended.as_slice() else {
              panic!("expected ended long press, got {ended:?}");
-@@ -1912,13 +2178,18 @@ mod tests {
+@@ -2189,13 +2464,18 @@ mod tests {
          let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
          let touch = TouchId(1);
          let now = Instant::now();
@@ -1094,7 +1150,7 @@ index 7b0c822..eca7a05 100644
          );
          assert!(matches!(
              ended.as_slice(),
-@@ -1931,13 +2202,14 @@ mod tests {
+@@ -2208,13 +2488,14 @@ mod tests {
          let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
          let touch = TouchId(1);
          let now = Instant::now();
@@ -1110,7 +1166,7 @@ index 7b0c822..eca7a05 100644
          );
          assert!(matches!(
              moved.as_slice(),
-@@ -1952,11 +2224,19 @@ mod tests {
+@@ -2229,11 +2510,19 @@ mod tests {
      fn long_press_offer_is_one_shot_and_specific_to_pending_touch() {
          let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
          let touch = TouchId(1);
@@ -1132,7 +1188,7 @@ index 7b0c822..eca7a05 100644
                  .is_empty()
          );
          assert!(recognizer.offer_long_press(TouchId(2)).is_none());
-@@ -1970,11 +2250,12 @@ mod tests {
+@@ -2247,11 +2536,12 @@ mod tests {
              let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
              let touch = TouchId(1);
              let now = Instant::now();
@@ -1146,7 +1202,7 @@ index 7b0c822..eca7a05 100644
              );
              assert!(recognizer.offer_long_press(touch).is_none());
          }
-@@ -1984,16 +2265,28 @@ mod tests {
+@@ -2261,16 +2551,28 @@ mod tests {
      fn claimed_long_press_emits_cancelled_for_its_touch_only() {
          let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
          let touch = TouchId(1);
@@ -1178,7 +1234,7 @@ index 7b0c822..eca7a05 100644
          let [(_, RecognizedTouchGesture::LongPress(cancelled))] = cancelled.as_slice() else {
              panic!("expected cancelled long press, got {cancelled:?}");
          };
-@@ -2007,11 +2300,19 @@ mod tests {
+@@ -2284,11 +2586,19 @@ mod tests {
          for phase in [TouchPhase::Ended, TouchPhase::Cancelled] {
              let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
              let touch = TouchId(1);
@@ -1200,7 +1256,7 @@ index 7b0c822..eca7a05 100644
                      .is_empty()
              );
              assert!(recognizer.offer_long_press(touch).is_some());
-@@ -2023,9 +2324,21 @@ mod tests {
+@@ -2300,9 +2610,21 @@ mod tests {
          let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
          let completed_touch = TouchId(1);
          let replacement_touch = TouchId(2);
@@ -1352,10 +1408,10 @@ index 0000000..8addabb
 +pub const kPrecisePointerScaleSlop: Pixels = kPrecisePointerHitSlop; // Logical pixels
 diff --git a/gpui/src/gestures/recognizer_tests.rs b/gpui/src/gestures/recognizer_tests.rs
 new file mode 100644
-index 0000000..f8a1d4a
+index 0000000..a765743
 --- /dev/null
 +++ b/gpui/src/gestures/recognizer_tests.rs
-@@ -0,0 +1,885 @@
+@@ -0,0 +1,890 @@
 +// Ported from flutter/flutter packages/flutter/test/gestures/tap_test.dart, double_tap_test.dart,
 +// long_press_test.dart and drag_test.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
 +// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
@@ -1365,6 +1421,11 @@ index 0000000..f8a1d4a
 +//! gestures the window dispatches come out. One row per Flutter test; its name
 +//! is the row's. Flutter's arena (`closeArena`, `sweep`) has no counterpart:
 +//! the recognizer resolves a touch by claims.
++//!
++//! A `Scroll(Started, ..)` row is the trace's travel along the pan's axis less the 18 px touch slop, never under 0:
++//! a scroll view's drag leaves the slop out (`Scrollable.dragStartBehavior` is `DragStartBehavior.start`). Flutter's
++//! drops the whole movement that won the pan; GPUI keeps what that has beyond the slop. The Flutter rows recorded
++//! with `DragStartBehavior.down` report the slop too, so they differ from these by exactly it.
 +
 +use std::{cell::RefCell, rc::Rc, time::Duration};
 +
@@ -1631,7 +1692,7 @@ index 0000000..f8a1d4a
 +                touch(0, 3, Ended, 25., 25.),
 +            ],
 +            until_ms: 0,
-+            expected: &[(0, Scroll(Started, 0., 15.)), (0, Scroll(Ended, 0., 0.))],
++            expected: &[(0, Scroll(Started, 0., 0.)), (0, Scroll(Ended, 0., 0.))],
 +        },
 +        Row {
 +            // Moves ~17 px, less than kTouchSlop.
@@ -1690,7 +1751,7 @@ index 0000000..f8a1d4a
 +            targets: &[],
 +            trace: &[touch(0, 3, Started, 10., 10.), touch(0, 3, Moved, 25., 25.)],
 +            until_ms: 0,
-+            expected: &[(0, Scroll(Started, 0., 15.))],
++            expected: &[(0, Scroll(Started, 0., 0.))],
 +        },
 +        Row {
 +            name: "non-primary pointers does not trigger timeout",
@@ -1717,7 +1778,7 @@ index 0000000..f8a1d4a
 +                touch(0, 2, Started, 10., 20.),
 +            ],
 +            until_ms: 0,
-+            expected: &[(0, Scroll(Started, 50., 0.))],
++            expected: &[(0, Scroll(Started, 32., 0.))],
 +        },
 +        // double_tap_test.dart. down1/up1 (10, 10)/(11, 9); down2/up2 (12, 12)/(13, 11);
 +        // down3/up3 (130, 130)/(131, 129); down4/move4/up4 (10, 10)/(25, 25)/(25, 25);
@@ -1764,7 +1825,7 @@ index 0000000..f8a1d4a
 +            ],
 +            until_ms: 0,
 +            expected: &[
-+                (0, Scroll(Started, 0., 15.)),
++                (0, Scroll(Started, 0., 0.)),
 +                (0, Scroll(Ended, 0., 0.)),
 +                (0, Tap(1)),
 +            ],
@@ -1920,7 +1981,7 @@ index 0000000..f8a1d4a
 +            ],
 +            until_ms: 1600,
 +            expected: &[
-+                (300, Scroll(Started, 0., 190.)),
++                (300, Scroll(Started, 0., 172.)),
 +                (1300, Scroll(Ended, 0., -191.)),
 +            ],
 +        },
@@ -1989,7 +2050,7 @@ index 0000000..f8a1d4a
 +            ],
 +            until_ms: 1600,
 +            expected: &[
-+                (300, Scroll(Started, 0., 190.)),
++                (300, Scroll(Started, 0., 172.)),
 +                (1300, Scroll(Ended, 0., -191.)),
 +            ],
 +        },
@@ -2038,7 +2099,7 @@ index 0000000..f8a1d4a
 +            ],
 +            until_ms: 0,
 +            expected: &[
-+                (0, Scroll(Started, 0., 20.)),
++                (0, Scroll(Started, 0., 2.)),
 +                (0, Scroll(Moved, 0., -5.)),
 +                (0, Scroll(Ended, 0., 0.)),
 +            ],
@@ -2050,7 +2111,7 @@ index 0000000..f8a1d4a
 +            targets: &[],
 +            trace: &[touch(0, 5, Started, 10., 10.), touch(0, 5, Moved, 30., 0.)],
 +            until_ms: 0,
-+            expected: &[(0, Scroll(Started, 20., 0.))],
++            expected: &[(0, Scroll(Started, 2., 0.))],
 +        },
 +        Row {
 +            name: "Should report most recent point to onStart with a start configuration",
@@ -2059,7 +2120,7 @@ index 0000000..f8a1d4a
 +            targets: &[],
 +            trace: &[touch(0, 5, Started, 10., 10.), touch(0, 5, Moved, 30., 0.)],
 +            until_ms: 0,
-+            expected: &[(0, Scroll(Started, 20., 0.))],
++            expected: &[(0, Scroll(Started, 2., 0.))],
 +        },
 +        Row {
 +            // The horizontal drag ignores the vertical delta: (20, 0).
@@ -2069,7 +2130,7 @@ index 0000000..f8a1d4a
 +            targets: &[],
 +            trace: &[touch(0, 5, Started, 10., 10.), touch(0, 5, Moved, 30., 0.)],
 +            until_ms: 0,
-+            expected: &[(0, Scroll(Started, 20., 0.))],
++            expected: &[(0, Scroll(Started, 2., 0.))],
 +        },
 +        Row {
 +            name: "Should recognize drag (line 137)",
@@ -2121,7 +2182,7 @@ index 0000000..f8a1d4a
 +            ],
 +            until_ms: 700,
 +            expected: &[
-+                (700, Scroll(Started, 20., 0.)),
++                (700, Scroll(Started, 2., 0.)),
 +                (700, Scroll(Ended, 0., 0.)),
 +            ],
 +        },
@@ -2303,33 +2364,32 @@ index dbc995b..8b3aa29 100644
      /// the first time or after each time the drag motion stopped.
      ///
 diff --git a/gpui/src/test.rs b/gpui/src/test.rs
-index 00cbde0..9951fdf 100644
+index c766090..8361bcf 100644
 --- a/gpui/src/test.rs
 +++ b/gpui/src/test.rs
-@@ -24,13 +24,17 @@
- //!   assert!(true)
- //! }
- //! ```
--use crate::{Entity, Subscription, TestAppContext, TestDispatcher, calculate_seeds};
+@@ -34,13 +34,17 @@ pub use executor::TestForegroundExecutorExt;
+ #[cfg(not(target_family = "wasm"))]
+ pub(crate) use executor::wait_for;
+ 
+-use crate::{Entity, Subscription, TestAppContext, calculate_seeds};
 +use crate::{
 +    AnyWindowHandle, App, AppContext as _, Entity, PlatformInput, Subscription, TestAppContext,
-+    TestDispatcher, Window, calculate_seeds,
++    Window, calculate_seeds,
 +};
  use futures::StreamExt as _;
+ use gpui_scheduler::{TestRuntime, TestSchedulerConfig};
  use proptest::prelude::{Just, Strategy, any};
  use std::{
-     env,
      panic::{self, RefUnwindSafe, UnwindSafe},
      pin::Pin,
 +    time::Duration,
  };
  
- /// Strategy injected into `#[gpui::property_test]` tests to control the seed
-@@ -191,3 +195,51 @@ pub fn observe<T: 'static>(entity: &Entity<T>, cx: &mut TestAppContext) -> Obser
-     });
+ pub(crate) fn default_seed() -> u64 {
+@@ -195,6 +199,54 @@ pub fn observe<T: 'static>(entity: &Entity<T>, cx: &mut TestAppContext) -> Obser
      Observation::new(rx, subscription)
  }
-+
+ 
 +/// What [`play_trace`] just did, for its callback.
 +#[derive(Debug)]
 +pub enum TraceStep<'a> {
@@ -2357,12 +2417,12 @@ index 00cbde0..9951fdf 100644
 +    for (at_ms, input) in inputs.chain([(until_ms, None)]) {
 +        while now < at_ms {
 +            let step = frame_ms.map_or(at_ms - now, |frame| (frame - now % frame).min(at_ms - now));
-+            cx.executor().advance_clock(Duration::from_millis(step));
++            cx.advance_clock(Duration::from_millis(step));
 +            cx.run_until_parked();
 +            now += step;
 +            if frame_ms.is_some_and(|frame| now % frame == 0) {
 +                cx.update_window(window, |_, window, cx| {
-+                    window.simulate_next_frame(cx);
++                    window.run_next_frame_callbacks(cx);
 +                    on_step(TraceStep::Frame(now), window, cx);
 +                })
 +                .expect("the trace's window stays open");
@@ -2377,11 +2437,15 @@ index 00cbde0..9951fdf 100644
 +        }
 +    }
 +}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 6f67d86..07868f4 100644
+index 70ea229..4cea628 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -3954,6 +3954,13 @@ impl Window {
+@@ -3975,6 +3975,13 @@ impl Window {
          self.long_press_capture == Some(entity.entity_id())
      }
  
@@ -2395,7 +2459,7 @@ index 6f67d86..07868f4 100644
      /// The current state of the keyboard's modifiers
      pub fn modifiers(&self) -> Modifiers {
          self.modifiers
-@@ -6856,14 +6863,28 @@ impl Window {
+@@ -6869,14 +6876,28 @@ impl Window {
          if !self.touch_prediction_enabled {
              event.predicted_position = None;
          }
@@ -2426,7 +2490,7 @@ index 6f67d86..07868f4 100644
          {
              self.long_press_capture = None;
          }
-@@ -6874,7 +6895,11 @@ impl Window {
+@@ -6887,7 +6908,11 @@ impl Window {
          }
          if event.phase == crate::TouchPhase::Started {
              self.schedule_long_press_timer(cx);
@@ -2439,7 +2503,7 @@ index 6f67d86..07868f4 100644
              self.long_press_timer.take();
          }
          if tapped {
-@@ -6967,7 +6992,10 @@ impl Window {
+@@ -6980,7 +7005,10 @@ impl Window {
  
      fn schedule_long_press_timer(&mut self, cx: &mut App) {
          self.long_press_timer.take();
@@ -2451,7 +2515,7 @@ index 6f67d86..07868f4 100644
              return;
          };
          self.long_press_timer = Some(self.spawn(cx, async move |cx| {
-@@ -6990,7 +7018,10 @@ impl Window {
+@@ -7003,7 +7031,10 @@ impl Window {
  
      fn schedule_touch_momentum_tick(&mut self) {
          self.on_next_frame(|window, cx| {
@@ -2463,13 +2527,81 @@ index 6f67d86..07868f4 100644
                  window.dispatch_recognized_touch_gesture(gesture, device, cx);
              }
              if window.touch_gestures.has_momentum() {
-@@ -11623,6 +11654,9 @@ mod tests {
+@@ -11666,6 +11697,10 @@ mod tests {
                      assert_eq!(window.pointer_source(), None, "{name}: after dispatch");
                  })
                  .unwrap();
 +                // The recognizer reads the executor's clock: a fling needs time
 +                // to pass between samples, as between a touch screen's reports.
-+                cx.executor().advance_clock(Duration::from_millis(8));
++                cx.advance_clock(Duration::from_millis(8));
++                cx.run_until_parked_with_frame();
              }
              let mut seen = seen.borrow().clone();
              seen.dedup();
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
+index bcac6f5..cc7b488 100644
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
+@@ -451,7 +451,7 @@ mod tests {
+                 window.focus(&view.native_view.focus_handle(cx), cx);
+             })
+             .unwrap();
+-        cx.run_until_parked();
++        cx.run_until_parked_with_frame();
+         let press = |keystroke: &'static str| KeyDownEvent {
+             keystroke: Keystroke::parse(keystroke).unwrap(),
+             is_held: false,
+@@ -518,7 +518,7 @@ mod tests {
+         let id = window
+             .update(cx, |view, _, _| view.native_view.0.id)
+             .unwrap();
+-        cx.run_until_parked();
++        cx.run_until_parked_with_frame();
+ 
+         let uncovered = point(px(75.), px(75.));
+         let covered = point(px(25.), px(25.));
+@@ -542,7 +542,7 @@ mod tests {
+     #[gpui::test]
+     fn mouse_press_on_a_native_view_reaches_nothing_behind_it(cx: &mut TestAppContext) {
+         let window = open_window(cx);
+-        cx.run_until_parked();
++        cx.run_until_parked_with_frame();
+         let mut cx = VisualTestContext::from_window(window.into(), cx);
+ 
+         // The platform passes on a press that it gives to the view.
+@@ -593,7 +593,7 @@ mod tests {
+                 cx.notify();
+             })
+             .unwrap();
+-        cx.run_until_parked();
++        cx.run_until_parked_with_frame();
+ 
+         window
+             .update(cx, |_, window, _| {
+@@ -714,7 +714,7 @@ mod tests {
+         }
+ 
+         let w = cx.add_window(|w, cx| Pair(new_native_view(w, cx), 0));
+-        cx.run_until_parked();
++        cx.run_until_parked_with_frame();
+         let mut cx = VisualTestContext::from_window(w.into(), cx);
+         cx.simulate_click(point(px(240.), px(40.)), Modifiers::none());
+         assert_eq!(w.update(&mut cx, |v, _, _| v.1).unwrap(), 0);
+@@ -835,7 +835,7 @@ mod tests {
+     #[gpui::test]
+     fn native_view_is_drawn_in_paint_order(cx: &mut TestAppContext) {
+         let window = open_window(cx);
+-        cx.run_until_parked();
++        cx.run_until_parked_with_frame();
+ 
+         // The view shows through its container's background, and the element
+         // painted after it covers it.
+@@ -887,7 +887,7 @@ mod tests {
+             paints_native_view_twice: false,
+             unmark_count: 0,
+         });
+-        cx.run_until_parked();
++        cx.run_until_parked_with_frame();
+ 
+         other_window
+             .update(cx, |_, window, _| {

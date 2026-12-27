@@ -32,9 +32,9 @@ pub(crate) fn redraw_with_sheet(cx: &mut VisualTestContext, sheet: fn(ThemeStyle
 /// animations painted at a present). An endless widget paints at presents and asks for no frame, so its view is not
 /// rendered again; one under reduced motion does neither.
 pub(crate) fn endless_frame(cx: &mut VisualTestContext) -> (usize, usize) {
-    cx.executor().advance_clock(Duration::from_millis(16));
+    cx.advance_clock(Duration::from_millis(16));
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+    let asked = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
     let painted = cx.update(|window, cx| window.simulate_present(cx));
     (asked, painted)
 }
@@ -44,7 +44,7 @@ pub(crate) fn endless_frame(cx: &mut VisualTestContext) -> (usize, usize) {
 pub(crate) fn open_still(
     cx: &mut gpui::TestAppContext,
     build: impl Fn() -> gpui::AnyElement + 'static,
-) -> &mut VisualTestContext {
+) -> VisualTestContext {
     use gpui::{ParentElement as _, Styled as _};
     struct Host(std::rc::Rc<dyn Fn() -> gpui::AnyElement>);
     impl gpui::Render for Host {
@@ -61,7 +61,7 @@ pub(crate) fn open_still(
         cx.set_reduce_motion(true);
     });
     let build: std::rc::Rc<dyn Fn() -> gpui::AnyElement> = std::rc::Rc::new(build);
-    let (_, cx) = cx.add_window_view(move |_, _| Host(build.clone()));
+    let (_, mut cx) = cx.add_window_view(move |_, _| Host(build.clone()));
     cx.simulate_resize(gpui::size(gpui::px(400.), gpui::px(300.)));
     cx.simulate_a11y_activation();
     cx.update(|window, cx| window.draw(cx).clear(cx));

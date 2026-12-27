@@ -40,13 +40,13 @@ fn open(
     cx: &mut TestAppContext,
     build: Build,
 ) -> (
-    &mut VisualTestContext,
+    VisualTestContext,
     Entity<TextField>,
     Rc<RefCell<Vec<SharedString>>>,
 ) {
     cx.update(init_with_theme);
     let submits: Rc<RefCell<Vec<SharedString>>> = Rc::default();
-    let (view, cx) = cx.add_window_view({
+    let (view, mut cx) = cx.add_window_view({
         let submits = submits.clone();
         move |_, cx| Harness {
             field: cx.new(|cx| TextField::new("query", cx).placeholder("Search")),
@@ -55,8 +55,8 @@ fn open(
         }
     });
     cx.simulate_a11y_activation();
-    settle(cx);
-    let field = view.read_with(cx, |this, _| this.field.clone());
+    settle(&mut cx);
+    let field = view.read_with(&cx, |this, _| this.field.clone());
     (cx, field, submits)
 }
 
@@ -72,7 +72,7 @@ fn the_input_is_a_search_box(cx: &mut TestAppContext) {
         ("unnamed: the placeholder hints", |b| b, None),
     ];
     for (name, build, label) in rows {
-        let (cx, _, _) = open(cx, build);
+        let (ref mut cx, _, _) = open(cx, build);
         let tree = Tree::last(cx);
         let node = tree.node("query");
         assert_eq!(node.role(), AxRole::SearchInput, "{name}");
@@ -89,7 +89,7 @@ fn enter_submits_the_query(cx: &mut TestAppContext) {
         ("an empty query", "", &[""]),
     ];
     for (name, text, expected) in rows {
-        let (cx, field, submits) = open(cx, |b| b);
+        let (ref mut cx, field, submits) = open(cx, |b| b);
         cx.update(|window, cx| {
             field.update(cx, |field, cx| {
                 field.set_text(text, window, cx);
@@ -118,7 +118,7 @@ fn the_magnifier_focuses_the_field(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, focused) in rows {
-        let (cx, field, _) = open(cx, build);
+        let (ref mut cx, field, _) = open(cx, build);
         let at = cx.debug_bounds("search-bar-leading").expect(name).center();
         cx.simulate_click(at, Modifiers::none());
         settle(cx);
@@ -166,7 +166,7 @@ fn part_styles_take_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, selector, height) in rows {
-        let (cx, _, _) = open(cx, build);
+        let (ref mut cx, _, _) = open(cx, build);
         assert_eq!(
             cx.debug_bounds(selector).map(|b| b.size.height),
             Some(px(height)),
@@ -188,7 +188,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, build, height) in rows {
-        let (cx, _, _) = open(cx, build);
+        let (ref mut cx, _, _) = open(cx, build);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             search_bar: s.search_bar.part(SearchBarPart::Root, |s| s.h(px(64.))),
             ..s

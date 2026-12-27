@@ -22,7 +22,7 @@ Tests: `native_view_layout::tests::pointer_target_steps` (one row per state × e
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index a99ea091..4c651c4f 100644
+index 336fee4..ab90226 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
 @@ -46,7 +46,9 @@ pub(crate) enum KeyOrder {
@@ -37,12 +37,12 @@ index a99ea091..4c651c4f 100644
  /// The view is composited beneath the window's GPUI content and shows through
  /// wherever this handle is used as an element, so elements painted after it
 diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
-index 2b0f4fdc..a5ea2741 100644
+index c72a1f1..b5d1960 100644
 --- a/gpui_platform_web/src/events.rs
 +++ b/gpui_platform_web/src/events.rs
 @@ -11,6 +11,7 @@ use wasm_bindgen::prelude::*;
  
- use crate::event_translation::keystroke_modifiers;
+ use crate::event_translation::{keystroke_modifiers, wheel_scroll_delta};
  use crate::ime_mirror::ImeMirror;
 +use crate::native_view_layout::PointerTarget;
  use crate::window::WebWindowInner;
@@ -138,7 +138,7 @@ index 2b0f4fdc..a5ea2741 100644
  
              let position = pointer_position_in_element(&event);
 diff --git a/gpui_platform_web/src/native_view_layout.rs b/gpui_platform_web/src/native_view_layout.rs
-index 6c8828e8..84ffc764 100644
+index 6c8828e..84ffc76 100644
 --- a/gpui_platform_web/src/native_view_layout.rs
 +++ b/gpui_platform_web/src/native_view_layout.rs
 @@ -1,5 +1,5 @@
@@ -327,7 +327,7 @@ index 6c8828e8..84ffc764 100644
 +    }
  }
 diff --git a/gpui_platform_web/src/native_views.rs b/gpui_platform_web/src/native_views.rs
-index 9b48c138..1364c57c 100644
+index 9b48c13..1364c57 100644
 --- a/gpui_platform_web/src/native_views.rs
 +++ b/gpui_platform_web/src/native_views.rs
 @@ -4,42 +4,99 @@
@@ -848,10 +848,10 @@ index 9b48c138..1364c57c 100644
      }
  }
 diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
-index afd600a3..dba58b80 100644
+index d42c305..37c2d6b 100644
 --- a/gpui_platform_web/src/window.rs
 +++ b/gpui_platform_web/src/window.rs
-@@ -413,6 +413,7 @@ impl WebWindow {
+@@ -414,6 +414,7 @@ impl WebWindow {
                      })
                  },
              );
@@ -859,7 +859,7 @@ index afd600a3..dba58b80 100644
          })
      }
  }
-@@ -502,6 +503,7 @@ impl WebWindowInner {
+@@ -504,6 +505,7 @@ impl WebWindowInner {
                      })
                  },
              );
@@ -867,7 +867,7 @@ index afd600a3..dba58b80 100644
          });
  
          let js_func: js_sys::Function =
-@@ -1127,6 +1129,17 @@ impl PlatformWindow for WebWindow {
+@@ -1129,6 +1131,17 @@ impl PlatformWindow for WebWindow {
          self.inner.attach_native_view(id, content)
      }
  

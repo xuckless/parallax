@@ -11,7 +11,7 @@ neither. The platform's listeners are private to gpui_web.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
-index 650cf216..3c7d8dd0 100644
+index 8711b7a..dbd6f04 100644
 --- a/gpui_platform_web/src/platform.rs
 +++ b/gpui_platform_web/src/platform.rs
 @@ -48,6 +48,31 @@ pub struct WebPlatform {
@@ -56,7 +56,7 @@ index 650cf216..3c7d8dd0 100644
          }
      }
  
-@@ -511,6 +539,29 @@ impl Platform for WebPlatform {
+@@ -516,6 +544,29 @@ impl Platform for WebPlatform {
          self.callbacks.borrow_mut().reopen = Some(callback);
      }
  

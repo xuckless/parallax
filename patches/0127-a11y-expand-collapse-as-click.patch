@@ -22,10 +22,10 @@ closes, a node's own Expand listener is not pressed as well); its first two rows
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index f8eef243..dc129b94 100644
+index 8f06b3b..5999548 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -8497,6 +8497,10 @@ impl Window {
+@@ -8507,6 +8507,10 @@ impl Window {
          if let Some(step) = self.set_value_as_step(&request) {
              return self.handle_a11y_action(step, cx);
          }
@@ -37,7 +37,7 @@ index f8eef243..dc129b94 100644
          // Fall back to built-in action handling.
          match request.action {
 diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
-index 90329554..602b41ea 100644
+index 9032955..602b41e 100644
 --- a/gpui/src/window/a11y.rs
 +++ b/gpui/src/window/a11y.rs
 @@ -103,6 +103,7 @@
@@ -50,7 +50,7 @@ index 90329554..602b41ea 100644
  mod form_tests;
 diff --git a/gpui/src/window/a11y/expand_as_click.rs b/gpui/src/window/a11y/expand_as_click.rs
 new file mode 100644
-index 00000000..5b5491bb
+index 0000000..a9ff2b3
 --- /dev/null
 +++ b/gpui/src/window/a11y/expand_as_click.rs
 @@ -0,0 +1,124 @@
@@ -146,7 +146,7 @@ index 00000000..5b5491bb
 +    #[crate::test]
 +    fn expand_and_collapse_on_a_click_only_trigger(cx: &mut TestAppContext) {
 +        for (name, takes_expand, actions, after) in ROWS {
-+            let (view, cx) = cx.add_window_view(move |_, _| Trigger {
++            let (view, ref mut cx) = cx.add_window_view(move |_, _| Trigger {
 +                open: false,
 +                clicks: 0,
 +                expands: 0,

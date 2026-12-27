@@ -79,21 +79,21 @@ const TWO: Spot = Spot(0., 150., 150.);
 /// '/twoInset': '/two' 50 px to the right.
 const TWO_INSET: Spot = Spot(50., 150., 150.);
 
-fn open(cx: &mut TestAppContext, home: Route) -> (Entity<Navigator>, &mut VisualTestContext) {
-    let (shell, cx) = cx.add_window_view(|_, cx| Shell {
+fn open(cx: &mut TestAppContext, home: Route) -> (Entity<Navigator>, VisualTestContext) {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| Shell {
         navigator: cx.new(|cx| Navigator::new([home], cx)),
     });
-    let navigator = shell.read_with(cx, |shell, _| shell.navigator.clone());
-    pump(cx, 0);
+    let navigator = shell.read_with(&cx, |shell, _| shell.navigator.clone());
+    pump(&mut cx, 0);
     (navigator, cx)
 }
 
 /// Flutter's `tester.pump(Duration(milliseconds: ms))`: one frame, `ms` later. Returns the frames asked for.
 fn pump(cx: &mut VisualTestContext, ms: u64) -> usize {
-    cx.executor().advance_clock(Duration::from_millis(ms));
-    cx.run_until_parked();
-    let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
-    cx.run_until_parked();
+    cx.advance_clock(Duration::from_millis(ms));
+    cx.run_until_parked_with_frame();
+    let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+    cx.run_until_parked_with_frame();
     frames
 }
 
@@ -105,13 +105,13 @@ fn settle(cx: &mut VisualTestContext) {
 fn push(cx: &mut VisualTestContext, navigator: &Entity<Navigator>, route: Route) {
     cx.update(|window, cx| navigator.update(cx, |n, cx| drop(n.push::<()>(route, window, cx))));
     // The navigator redraws at once: Flutter's first `pump()` after a push.
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 fn pop(cx: &mut VisualTestContext, navigator: &Entity<Navigator>) {
     cx.update(|window, cx| navigator.update(cx, |n, cx| n.pop(window, cx)))
         .expect("a route to pop");
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 /// The flight's rect on the last frame, if `tag` flew in it.
@@ -157,7 +157,7 @@ fn height(rect: Option<Bounds<Pixels>>) -> f32 {
 
 #[gpui::test]
 fn heroes_animate(cx: &mut TestAppContext) {
-    let (navigator, cx) = open(cx, page("/", "a", HOME, |hero| hero));
+    let (navigator, ref mut cx) = open(cx, page("/", "a", HOME, |hero| hero));
     push(cx, &navigator, page("/two", "a", TWO, |hero| hero)); // begin navigation
     // At this stage, the second route is offstage, so that we can form the hero party.
     assert_eq!(flight(cx, &navigator, "a"), None);
@@ -206,7 +206,7 @@ fn heroes_animation_curve(cx: &mut TestAppContext) {
     let rows = std::iter::once(("Default Hero animation is fastOutSlowIn", None))
         .chain(curves().map(|(name, curve)| (name, Some(curve))));
     for (name, curve) in rows {
-        let (navigator, cx) = open(cx, page("/", "a", HOME, with_curve(curve.clone())));
+        let (navigator, ref mut cx) = open(cx, page("/", "a", HOME, with_curve(curve.clone())));
         push(
             cx,
             &navigator,
@@ -260,7 +260,7 @@ fn popped_hero_curve(cx: &mut TestAppContext) {
                 }
             }
         };
-        let (navigator, cx) = open(cx, page("/", "test", Spot(0., 0., 100.), hero.clone()));
+        let (navigator, ref mut cx) = open(cx, page("/", "test", Spot(0., 0., 100.), hero.clone()));
         push(cx, &navigator, page("/2", "test", Spot(0., 0., 200.), hero));
         settle(cx);
         pop(cx, &navigator);
@@ -279,7 +279,7 @@ fn popped_hero_curve(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn hero_push_transition_interrupted_by_a_pop(cx: &mut TestAppContext) {
-    let (navigator, cx) = open(cx, page("/", "a", HOME, |hero| hero));
+    let (navigator, ref mut cx) = open(cx, page("/", "a", HOME, |hero| hero));
     push(cx, &navigator, page("/two", "a", TWO, |hero| hero));
     pump(cx, 0);
     pump(cx, 0);
@@ -307,7 +307,7 @@ fn hero_push_transition_interrupted_by_a_pop(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn hero_pop_transition_interrupted_by_a_push(cx: &mut TestAppContext) {
-    let (navigator, cx) = open(cx, page("/", "a", HOME, |hero| hero));
+    let (navigator, ref mut cx) = open(cx, page("/", "a", HOME, |hero| hero));
     push(cx, &navigator, page("/two", "a", TWO, |hero| hero));
     settle(cx);
     pop(cx, &navigator);
@@ -332,7 +332,7 @@ fn hero_pop_transition_interrupted_by_a_push(cx: &mut TestAppContext) {
 #[gpui::test]
 fn pop_interrupts_push_reverses_flight(cx: &mut TestAppContext) {
     let arc = |hero: Hero| hero.create_rect_tween(MaterialRectArcTween::new);
-    let (navigator, cx) = open(cx, page("/", "a", HOME, arc));
+    let (navigator, ref mut cx) = open(cx, page("/", "a", HOME, arc));
     push(cx, &navigator, page("/twoInset", "a", TWO_INSET, arc));
     pump(cx, 0);
     pump(cx, 0);
@@ -374,7 +374,7 @@ fn route_with_hero(includes: Rc<Cell<bool>>) -> Route {
 #[gpui::test]
 fn destination_hero_disappears_mid_flight(cx: &mut TestAppContext) {
     let route_includes_hero = Rc::new(Cell::new(true));
-    let (navigator, cx) = open(cx, page("/", "H", Spot(0., 0., 100.), |hero| hero));
+    let (navigator, ref mut cx) = open(cx, page("/", "H", Spot(0., 0., 100.), |hero| hero));
     push(cx, &navigator, route_with_hero(route_includes_hero.clone()));
     pump(cx, 0);
     pump(cx, 0);
@@ -404,7 +404,7 @@ fn destination_hero_disappears_mid_flight(cx: &mut TestAppContext) {
 #[gpui::test]
 fn destination_hero_vanishes_mid_flight_and_the_shuttle_fades(cx: &mut TestAppContext) {
     let route_includes_hero = Rc::new(Cell::new(true));
-    let (navigator, cx) = open(cx, page("/", "H", Spot(0., 0., 100.), |hero| hero));
+    let (navigator, ref mut cx) = open(cx, page("/", "H", Spot(0., 0., 100.), |hero| hero));
     push(cx, &navigator, route_with_hero(route_includes_hero.clone()));
     pump(cx, 0);
     pump(cx, 0);
@@ -428,7 +428,7 @@ fn destination_hero_vanishes_mid_flight_and_the_shuttle_fades(cx: &mut TestAppCo
 #[gpui::test]
 fn destination_hero_scrolls_mid_flight(cx: &mut TestAppContext) {
     let offset = Rc::new(Cell::new(0.));
-    let (navigator, cx) = open(cx, page("/", "H", Spot(0., 200., 100.), |hero| hero));
+    let (navigator, ref mut cx) = open(cx, page("/", "H", Spot(0., 200., 100.), |hero| hero));
     let scroll = offset.clone();
     push(
         cx,
@@ -519,7 +519,7 @@ fn flight_shuttle_builders(cx: &mut TestAppContext) {
                 false => hero,
             }
         };
-        let (navigator, cx) = open(cx, page("/", "a", HOME, with(from_builds, "from")));
+        let (navigator, ref mut cx) = open(cx, page("/", "a", HOME, with(from_builds, "from")));
         push(
             cx,
             &navigator,
@@ -546,7 +546,7 @@ fn can_override_flight_launch_pads(cx: &mut TestAppContext) {
             })
         }
     };
-    let (navigator, cx) = open(cx, page("/", "a", HOME, pad("Venom")));
+    let (navigator, ref mut cx) = open(cx, page("/", "a", HOME, pad("Venom")));
     push(cx, &navigator, page("/two", "a", TWO, pad("Joker")));
     pump(cx, 0);
     pump(cx, 10);
@@ -558,7 +558,7 @@ fn can_override_flight_launch_pads(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn one_route_two_heroes_same_tag_throws(cx: &mut TestAppContext) {
-    let (navigator, cx) = open(
+    let (navigator, ref mut cx) = open(
         cx,
         Route::new(|route, _, _| {
             div()
@@ -584,7 +584,7 @@ fn one_route_two_heroes_same_tag_throws(cx: &mut TestAppContext) {
 /// Not a Flutter row: heroes fly only between equal tags.
 #[gpui::test]
 fn no_flight_when_tags_differ(cx: &mut TestAppContext) {
-    let (navigator, cx) = open(cx, page("/", "a", HOME, |hero| hero));
+    let (navigator, ref mut cx) = open(cx, page("/", "a", HOME, |hero| hero));
     push(cx, &navigator, page("/two", "b", TWO, |hero| hero));
     pump(cx, 0);
     pump(cx, 0);
@@ -600,7 +600,7 @@ fn no_flight_when_tags_differ(cx: &mut TestAppContext) {
 #[gpui::test]
 fn reduce_motion_flies_no_hero(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (navigator, cx) = open(cx, page("/", "a", HOME, |hero| hero));
+    let (navigator, ref mut cx) = open(cx, page("/", "a", HOME, |hero| hero));
     push(cx, &navigator, page("/two", "a", TWO, |hero| hero));
     settle(cx);
     assert_eq!(flights_started(cx, &navigator), 0);
@@ -610,7 +610,7 @@ fn reduce_motion_flies_no_hero(cx: &mut TestAppContext) {
 /// After a flight the window gets no frames (Gate 7's idle rule).
 #[gpui::test]
 fn no_frames_after_a_flight(cx: &mut TestAppContext) {
-    let (navigator, cx) = open(cx, page("/", "a", HOME, |hero| hero));
+    let (navigator, ref mut cx) = open(cx, page("/", "a", HOME, |hero| hero));
     push(cx, &navigator, page("/two", "a", TWO, |hero| hero));
     settle(cx);
     assert_eq!(flights_started(cx, &navigator), 1);
@@ -625,7 +625,7 @@ fn no_frames_after_a_flight(cx: &mut TestAppContext) {
 /// `createRectTween` on the controller: `MaterialApp`'s arc path ("Hero createRectTween").
 #[gpui::test]
 fn hero_create_rect_tween(cx: &mut TestAppContext) {
-    let (navigator, cx) = open(cx, page("/", "a", HOME, |hero| hero));
+    let (navigator, ref mut cx) = open(cx, page("/", "a", HOME, |hero| hero));
     cx.update(|_, cx| {
         navigator.update(cx, |n, cx| {
             n.set_hero_controller(
@@ -672,17 +672,17 @@ fn back(cx: &mut VisualTestContext, phase: BackGesturePhase, progress: f32) {
 fn gesture_heroes(
     cx: &mut TestAppContext,
     on_gestures: bool,
-) -> (Entity<Navigator>, &mut VisualTestContext) {
+) -> (Entity<Navigator>, VisualTestContext) {
     let hero = move |hero: Hero| hero.transition_on_user_gestures(on_gestures);
-    let (navigator, cx) = open(cx, page("/", "a", HOME, hero));
-    push(cx, &navigator, page("/two", "a", TWO, hero));
-    settle(cx);
+    let (navigator, mut cx) = open(cx, page("/", "a", HOME, hero));
+    push(&mut cx, &navigator, page("/two", "a", TWO, hero));
+    settle(&mut cx);
     (navigator, cx)
 }
 
 #[gpui::test]
 fn heroes_do_not_transition_on_back_gestures_by_default(cx: &mut TestAppContext) {
-    let (navigator, cx) = gesture_heroes(cx, false);
+    let (navigator, ref mut cx) = gesture_heroes(cx, false);
     assert_eq!(hidden(cx, &navigator, "a"), ["/"]);
     back(cx, BackGesturePhase::Started, 0.);
     back(cx, BackGesturePhase::Progressed, 0.5);
@@ -696,7 +696,7 @@ fn heroes_do_not_transition_on_back_gestures_by_default(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn heroes_can_transition_on_gesture_in_one_frame(cx: &mut TestAppContext) {
-    let (navigator, cx) = gesture_heroes(cx, true);
+    let (navigator, ref mut cx) = gesture_heroes(cx, true);
     back(cx, BackGesturePhase::Started, 0.);
     back(cx, BackGesturePhase::Progressed, 0.25);
     pump(cx, 0);
@@ -725,7 +725,7 @@ fn heroes_can_transition_on_gesture_in_one_frame(cx: &mut TestAppContext) {
 fn heroes_animate_should_hide_destination_hero_and_display_original_hero_in_case_of_dismissed(
     cx: &mut TestAppContext,
 ) {
-    let (navigator, cx) = gesture_heroes(cx, true);
+    let (navigator, ref mut cx) = gesture_heroes(cx, true);
     back(cx, BackGesturePhase::Started, 0.);
     back(cx, BackGesturePhase::Progressed, 0.1);
     pump(cx, 0);
@@ -740,7 +740,7 @@ fn heroes_animate_should_hide_destination_hero_and_display_original_hero_in_case
 
 #[gpui::test]
 fn remove_user_gesture_driven_flights_when_the_gesture_is_invalid(cx: &mut TestAppContext) {
-    let (navigator, cx) = gesture_heroes(cx, true);
+    let (navigator, ref mut cx) = gesture_heroes(cx, true);
     for _ in 0..2 {
         // A swipe that never moves toward a pop.
         back(cx, BackGesturePhase::Started, 0.);

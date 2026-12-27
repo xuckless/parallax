@@ -507,11 +507,11 @@ impl Input {
     /// belong in app-owned state beside the input (e.g. `Attachment`s), never
     /// inside it.
     ///
-    /// Known limit: on web `read_from_clipboard()` is `None`, so the handler
+    /// Known limit: on web `read_clipboard()` is `None`, so the handler
     /// is skipped there and the input inserts the plain text itself (a
     /// keyboard paste arrives through the platform input handler, a menu
     /// paste through the asynchronous clipboard read); image paste there
-    /// needs `read_from_clipboard_async` and permission, out of scope here.
+    /// needs `read_clipboard_async` and permission, out of scope here.
     pub fn on_paste(
         mut self,
         handler: impl Fn(&parallax::gpui::ClipboardItem, &mut Window, &mut App) -> bool + 'static,
@@ -967,7 +967,9 @@ impl RenderOnce for Input {
             .children(overlays.floating)
             .when_some(paste_handler, |this, handler| {
                 this.capture_action(move |_: &crate::input::Paste, window, cx| {
-                    if let Some(clipboard) = cx.read_from_clipboard() {
+                    if let Some(clipboard) =
+                        cx.read_clipboard(parallax::gpui::ClipboardKind::Standard)
+                    {
                         if handler(&clipboard, window, cx) {
                             cx.stop_propagation();
                         }

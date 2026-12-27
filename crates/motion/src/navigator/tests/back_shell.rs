@@ -181,11 +181,11 @@ impl Render for Stacks {
     }
 }
 
-fn open_stacks<'a>(
-    cx: &'a mut TestAppContext,
+fn open_stacks(
+    cx: &mut TestAppContext,
     hidden: &[bool],
     sidebar: bool,
-) -> (Vec<Entity<Navigator>>, &'a mut VisualTestContext) {
+) -> (Vec<Entity<Navigator>>, VisualTestContext) {
     let (stacks, cx) = cx.add_window_view(|_, cx| Stacks {
         navigators: hidden
             .iter()
@@ -193,7 +193,7 @@ fn open_stacks<'a>(
             .collect(),
         sidebar,
     });
-    let navigators = stacks.read_with(cx, |stacks, _| {
+    let navigators = stacks.read_with(&cx, |stacks, _| {
         stacks.navigators.iter().map(|(n, _)| n.clone()).collect()
     });
     (navigators, cx)
@@ -210,7 +210,7 @@ fn push(cx: &mut VisualTestContext, navigator: &Entity<Navigator>) {
 /// and a hidden one does not count (S3).
 #[gpui::test]
 fn the_platform_hears_the_drawn_navigators_combined(cx: &mut TestAppContext) {
-    let (navigators, cx) = open_stacks(cx, &[false, false, true], false);
+    let (navigators, ref mut cx) = open_stacks(cx, &[false, false, true], false);
     let handles =
         |cx: &mut VisualTestContext| cx.update(|window, _| window.framework_handles_back());
     settle(cx);
@@ -229,7 +229,7 @@ fn the_platform_hears_the_drawn_navigators_combined(cx: &mut TestAppContext) {
 /// the platform delivers it (S4).
 #[gpui::test]
 fn a_key_press_beside_a_sidebar_reaches_the_navigator(cx: &mut TestAppContext) {
-    let (navigators, cx) = open_stacks(cx, &[false], true);
+    let (navigators, ref mut cx) = open_stacks(cx, &[false], true);
     push(cx, &navigators[0]);
     let at = cx.update(|window, _| BackGestureEvent::key_press_position(window.viewport_size()));
     assert!(at.x < px(100.), "the press lands on the sidebar");
@@ -279,7 +279,7 @@ impl Render for Around {
 fn the_back_action_on_the_first_route_propagates(cx: &mut TestAppContext) {
     assert!(!super::super::BACK_KEYS.contains(&"escape"));
     let heard = Rc::new(Cell::new(0));
-    let (around, cx) = cx.add_window_view(|_, cx| Around {
+    let (around, ref mut cx) = cx.add_window_view(|_, cx| Around {
         navigator: cx.new(|cx| Navigator::new([route("/")], cx)),
         heard: heard.clone(),
     });
@@ -321,7 +321,7 @@ fn width(cx: &mut VisualTestContext) -> Pixels {
 #[gpui::test]
 fn an_edge_drag_left_of_the_navigator_is_not_a_back_gesture(cx: &mut TestAppContext) {
     use gpui::TouchPhase::{Ended, Moved, Started};
-    let (navigators, cx) = open_stacks(cx, &[false], true);
+    let (navigators, ref mut cx) = open_stacks(cx, &[false], true);
     cx.update(|_, cx| {
         navigators[0].update(cx, |n, cx| {
             n.set_edge_swipe(super::super::EdgeSwipe::Cupertino, cx)
@@ -332,7 +332,7 @@ fn an_edge_drag_left_of_the_navigator_is_not_a_back_gesture(cx: &mut TestAppCont
     touch(cx, Started, 5.);
     for step in 1..=10 {
         touch(cx, Moved, 5. + width * 0.07 * step as f32);
-        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
     }
     touch(cx, Ended, 5. + width * 0.7);
     settle(cx);
@@ -423,7 +423,7 @@ fn back_swipe_rows(cx: &mut TestAppContext, with_a_drag: bool) -> Vec<String> {
     }
     let play = |cx: &mut TestAppContext, lanes: &[(Who, Lane)], keep: &dyn Fn(Who) -> bool| {
         let heard = Heard::default();
-        let (navigator, cx) = open(cx);
+        let (navigator, ref mut cx) = open(cx);
         cx.update(|window, cx| {
             navigator.update(cx, |n, cx| {
                 n.set_edge_swipe(super::super::EdgeSwipe::Cupertino, cx);
@@ -453,9 +453,9 @@ fn back_swipe_rows(cx: &mut TestAppContext, with_a_drag: bool) -> Vec<String> {
                         );
                     });
                 }
-                cx.executor().advance_clock(Duration::from_millis(16));
-                cx.run_until_parked();
-                cx.update(|window, cx| window.simulate_next_frame(cx));
+                cx.advance_clock(Duration::from_millis(16));
+                cx.run_until_parked_with_frame();
+                cx.update(|window, cx| window.run_next_frame_callbacks(cx));
             }
         }
         settle(cx);
@@ -474,7 +474,7 @@ fn back_swipe_rows(cx: &mut TestAppContext, with_a_drag: bool) -> Vec<String> {
         (routes, heard)
     };
     let width = {
-        let (navigator, cx) = open(cx);
+        let (navigator, ref mut cx) = open(cx);
         settle(cx);
         navigator.read_with(cx, |n, _| {
             n.frames

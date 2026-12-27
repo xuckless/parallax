@@ -65,7 +65,7 @@ fn harness(
     cx: &mut TestAppContext,
     items: Vec<SelectItem>,
     disabled: bool,
-) -> (&mut VisualTestContext, Entity<Harness>) {
+) -> (VisualTestContext, Entity<Harness>) {
     let configure: Configure = match disabled {
         true => |combobox| combobox.disabled(true),
         false => |combobox| combobox,
@@ -80,9 +80,9 @@ fn harness_with(
     selected: Option<usize>,
     custom_value: bool,
     configure: Configure,
-) -> (&mut VisualTestContext, Entity<Harness>) {
+) -> (VisualTestContext, Entity<Harness>) {
     cx.update(init_with_theme);
-    let (view, cx) = cx.add_window_view(move |window, cx| {
+    let (view, mut cx) = cx.add_window_view(move |window, cx| {
         let state = cx.new(|cx| {
             ComboboxState::new(
                 items,
@@ -118,12 +118,12 @@ fn harness_with(
     // An active window, so focus moving away from the field is a blur.
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
-    draw(cx);
+    draw(&mut cx);
     cx.update(|window, cx| {
         let focus = view.read(cx).state.focus_handle(cx);
         focus.focus(window, cx);
     });
-    draw(cx);
+    draw(&mut cx);
     (cx, view)
 }
 
@@ -219,7 +219,7 @@ fn apg_keyboard(cx: &mut TestAppContext) {
             Seen { focus_moved_on: true, ..closed("Python", Some(2)) }),
     ];
     for (name, keys, expected) in rows {
-        let (cx, view) = harness(cx, languages(), false);
+        let (ref mut cx, view) = harness(cx, languages(), false);
         press(cx, keys);
         assert_eq!(seen(cx, &view), expected, "{name}: {keys}");
     }
@@ -229,7 +229,7 @@ fn apg_keyboard(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_disabled_combobox_ignores_keys(cx: &mut TestAppContext) {
     for keys in ["down", "up", "enter", "r"] {
-        let (cx, view) = harness(cx, languages(), true);
+        let (ref mut cx, view) = harness(cx, languages(), true);
         press(cx, keys);
         assert_eq!(seen(cx, &view), closed("", None), "{keys}");
     }
@@ -244,7 +244,7 @@ fn an_empty_list(cx: &mut TestAppContext) {
         ("text matches nothing", "a", closed("a", None)),
     ];
     for (name, keys, expected) in rows {
-        let (cx, view) = harness(cx, vec![], false);
+        let (ref mut cx, view) = harness(cx, vec![], false);
         press(cx, keys);
         assert_eq!(seen(cx, &view), expected, "{name}");
     }
@@ -295,7 +295,7 @@ fn presses_open_and_choose(cx: &mut TestAppContext) {
     ];
     for (device, press) in presses {
         for (name, labels, expected) in &rows {
-            let (cx, view) = harness(cx, languages(), false);
+            let (ref mut cx, view) = harness(cx, languages(), false);
             cx.simulate_a11y_activation();
             draw(cx);
             for label in labels {
@@ -314,7 +314,7 @@ fn presses_open_and_choose(cx: &mut TestAppContext) {
 /// edit field.)
 #[gpui::test]
 fn the_accessibility_tree(cx: &mut TestAppContext) {
-    let (cx, _) = harness(cx, languages(), false);
+    let (ref mut cx, _) = harness(cx, languages(), false);
     cx.simulate_a11y_activation();
     press(cx, "p");
     let update = tree(cx);
@@ -402,7 +402,8 @@ fn typed_text_commits_or_reverts(cx: &mut TestAppContext) {
         ("custom: the chosen label stands", true, "backspace t escape leave", rust("Rust", false, vec![], true)),
     ];
     for (name, custom, keys, expected) in rows {
-        let (cx, view) = harness_with(cx, languages(), Some(0), custom, |combobox| combobox);
+        let (ref mut cx, view) =
+            harness_with(cx, languages(), Some(0), custom, |combobox| combobox);
         // "leave" moves focus to the next stop (the field types a Tab, as it has no tab binding here).
         for key in keys.split(' ') {
             match key {
@@ -421,7 +422,7 @@ fn typed_text_commits_or_reverts(cx: &mut TestAppContext) {
 /// React Aria's `onInputChange`: every edit by the user is a `Query`; text set from code is not.
 #[gpui::test]
 fn edits_send_queries(cx: &mut TestAppContext) {
-    let (cx, view) = harness(cx, languages(), false);
+    let (ref mut cx, view) = harness(cx, languages(), false);
     press(cx, "r u backspace");
     cx.update(|window, cx| {
         let state = view.read(cx).state.clone();
@@ -436,7 +437,7 @@ fn edits_send_queries(cx: &mut TestAppContext) {
 /// row; `set_selected_value` puts the label in the field without an event.
 #[gpui::test]
 fn options_from_code(cx: &mut TestAppContext) {
-    let (cx, view) = harness(cx, languages(), false);
+    let (ref mut cx, view) = harness(cx, languages(), false);
     let state = view.read_with(cx, |view, _| view.state.clone());
     cx.simulate_a11y_activation();
     press(cx, "z");
@@ -484,7 +485,7 @@ fn options_from_code(cx: &mut TestAppContext) {
 /// gpui-kit's `cleanable`: the ✕ (touch-sized, "Clear") empties the field and the choice: `Change(None)`.
 #[gpui::test]
 fn the_clear_button_clears(cx: &mut TestAppContext) {
-    let (cx, view) = harness_with(cx, languages(), Some(1), false, |combobox| {
+    let (ref mut cx, view) = harness_with(cx, languages(), Some(1), false, |combobox| {
         combobox.cleanable(true)
     });
     cx.simulate_a11y_activation();
@@ -523,7 +524,7 @@ fn a_tap_on_the_field_opens(cx: &mut TestAppContext) {
     };
     let presses: [(&str, Press, bool); 2] = [("mouse", click, false), ("touch", tap, true)];
     for (device, press, opens) in presses {
-        let (cx, view) = harness(cx, languages(), false);
+        let (ref mut cx, view) = harness(cx, languages(), false);
         cx.simulate_a11y_activation();
         draw(cx);
         let update = tree(cx);
@@ -552,7 +553,7 @@ fn a_tap_on_the_field_opens(cx: &mut TestAppContext) {
 /// in the field. (The highlighted option used to be silent.)
 #[gpui::test]
 fn the_active_option_is_announced(cx: &mut TestAppContext) {
-    let (cx, _) = harness(cx, languages(), false);
+    let (ref mut cx, _) = harness(cx, languages(), false);
     cx.simulate_a11y_activation();
     for (keys, active) in [("p", "Python"), ("down", "PHP")] {
         press(cx, keys);
@@ -614,7 +615,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, configure, width) in rows {
-        let (cx, _) = harness_with(cx, languages(), None, false, configure);
+        let (ref mut cx, _) = harness_with(cx, languages(), None, false, configure);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             combobox: s.combobox.part(SelectPart::Surface, |s| s.w(px(260.))),
             ..s

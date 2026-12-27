@@ -125,7 +125,7 @@ impl Island {
         let window = self.state.window.get().unwrap();
         for _ in 0..2 {
             window
-                .update(cx, |_, window, cx| window.simulate_next_frame(cx))
+                .update(cx, |_, window, cx| window.run_next_frame_callbacks(cx))
                 .unwrap();
         }
         cx.run_until_parked();
@@ -210,7 +210,7 @@ fn a_frame_of_an_older_window_does_not_unveil(cx: &mut TestAppContext) {
     host.send(&island.state, Event::Evict);
     host.send(&island.state, Event::Near);
     for _ in 0..2 {
-        old.update(cx, |_, window, cx| window.simulate_next_frame(cx))
+        old.update(cx, |_, window, cx| window.run_next_frame_callbacks(cx))
             .unwrap();
     }
     assert_eq!(island.state.phase.get(), Phase::Warming);
@@ -341,7 +341,7 @@ fn a_text_field_hears_focus_in_its_next_window(cx: &mut TestAppContext) {
                 window.focus(&focus, cx);
             })
             .unwrap();
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     };
     island.scroll(&host, 0.);
     cx.run_until_parked();

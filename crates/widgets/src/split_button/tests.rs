@@ -34,7 +34,7 @@ fn each_half_does_its_own_thing(cx: &mut TestAppContext) {
     ];
     for (name, half, clicks, open) in rows {
         let count = Rc::new(Cell::new(0));
-        let cx = open_still(cx, split(count.clone()));
+        let cx = &mut open_still(cx, split(count.clone()));
         let at = cx.debug_bounds(half).expect(half).center();
         cx.simulate_click(at, Modifiers::default());
         cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -50,7 +50,7 @@ fn each_half_does_its_own_thing(cx: &mut TestAppContext) {
 /// A group of two buttons; the arrow is named and has a menu popup.
 #[gpui::test]
 fn it_is_a_group_of_two_buttons(cx: &mut TestAppContext) {
-    let cx = open_still(cx, split(Rc::default()));
+    let cx = &mut open_still(cx, split(Rc::default()));
     let update = cx.a11y_tree_updates().pop().expect("a tree update");
     let find = |role, label: &str| {
         update
@@ -74,7 +74,7 @@ fn it_is_a_group_of_two_buttons(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_arrow_sits_at_the_end(cx: &mut TestAppContext) {
     for (rtl, arrow_after) in [(false, true), (true, false)] {
-        let cx = open_still(cx, split(Rc::default()));
+        let cx = &mut open_still(cx, split(Rc::default()));
         cx.update(|window, cx| {
             match rtl {
                 true => LayoutDirection::Rtl,
@@ -99,7 +99,7 @@ fn part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
         ("the app's row beats it", true, gpui::px(5.)),
     ];
     for (name, own, width) in rows {
-        let cx = open_still(cx, move || {
+        let cx = &mut open_still(cx, move || {
             SplitButton::new("s")
                 .label("Go")
                 .when(own, |b| {
@@ -125,7 +125,7 @@ fn part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
 /// The arrow's padding is a default under the forwarded rows: a sheet row on the arrow sets its width.
 #[gpui::test]
 fn an_arrow_row_beats_its_padding(cx: &mut TestAppContext) {
-    let cx = open_still(cx, || SplitButton::new("s").label("Go").into_any_element());
+    let cx = &mut open_still(cx, || SplitButton::new("s").label("Go").into_any_element());
     redraw_with_sheet(cx, |s| crate::ThemeStyles {
         split_button: s.split_button.part(SplitButtonPart::Arrow, |s| {
             s.px(gpui::px(20.)).min_w(gpui::px(0.))

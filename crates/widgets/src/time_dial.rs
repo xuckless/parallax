@@ -1022,7 +1022,7 @@ impl RenderOnce for TimeDial {
         });
         let (hx, hy) = offset_for_theta(theta, handle_radius);
         let (handle_x, handle_y) = (center + hx, center + hy);
-        // The labels under the selector, in its box (`clipPath` of the selector circle; GPUI clips to the box).
+        // The labels under the selector, clipped to its circle (`clipPath`).
         let selected = placed
             .iter()
             .filter(|(_, (x, y), _)| {

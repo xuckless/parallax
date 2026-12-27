@@ -36,16 +36,16 @@ impl Render for Page {
 }
 
 /// Opens a page holding a field on Android's row (Flutter's selection engine), with `text` and the caret at 0.
-fn page<'a>(
-    cx: &'a mut TestAppContext,
+fn page(
+    cx: &mut TestAppContext,
     multi_line: bool,
     text: &'static str,
-) -> (Entity<TextField>, ScrollHandle, &'a mut VisualTestContext) {
+) -> (Entity<TextField>, ScrollHandle, VisualTestContext) {
     cx.update(crate::test_support::init_with_theme);
     let android = behaviour(Some(Target::Android)).expect("Android has a row");
     // Android's gesture feel (touch slop, clamping physics, flings), as the facade sets it at launch.
     cx.update(|cx| cx.set_gesture_tuning(android.gesture_tuning(None)));
-    let (page, cx) = cx.add_window_view(|_, cx| Page {
+    let (page, mut cx) = cx.add_window_view(|_, cx| Page {
         field: cx.new(|cx| {
             let field = TextField {
                 selection_ui: TextSelection::for_behaviour(android),
@@ -59,30 +59,30 @@ fn page<'a>(
         page: ScrollHandle::new(),
     });
     cx.update(|window, _| window.activate_window());
-    cx.run_until_parked();
-    let (field, handle) = page.read_with(cx, |page, _| (page.field.clone(), page.page.clone()));
+    cx.run_until_parked_with_frame();
+    let (field, handle) = page.read_with(&cx, |page, _| (page.field.clone(), page.page.clone()));
     cx.update(|window, cx| {
         field.update(cx, |field, cx| {
             field.set_text(text, window, cx);
             field.set_selection(Selection::collapsed(0), window, cx);
         })
     });
-    frame(cx);
+    frame(&mut cx);
     (field, handle, cx)
 }
 
 /// Draws a frame (the test platform draws on demand).
 fn frame(cx: &mut VisualTestContext) {
     cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }
 
 /// A finger down at `from`, moved to `to` in `steps` moves `ms` apart, then lifted.
 fn drag(cx: &mut VisualTestContext, from: Point<Pixels>, to: Point<Pixels>, steps: usize, ms: u64) {
     let send = |cx: &mut VisualTestContext, phase, position| {
         cx.simulate_event(TouchEvent::new(TouchId(7), phase, position));
-        cx.executor().advance_clock(Duration::from_millis(ms));
-        cx.run_until_parked();
+        cx.advance_clock(Duration::from_millis(ms));
+        cx.run_until_parked_with_frame();
     };
     send(cx, TouchPhase::Started, from);
     for step in 1..=steps {
@@ -113,7 +113,7 @@ fn view(field: &Entity<TextField>, cx: &mut VisualTestContext) -> gpui::Bounds<P
 
 #[gpui::test]
 fn a_vertical_drag_scrolls_overflowing_lines_not_the_selection(cx: &mut TestAppContext) {
-    let (field, page, cx) = page(cx, true, LINES);
+    let (field, page, ref mut cx) = page(cx, true, LINES);
     let view = view(&field, cx);
     let from = point(view.center().x, view.bottom() - px(4.));
     drag(cx, from, from - point(px(0.), px(50.)), 10, 16);
@@ -130,7 +130,7 @@ fn a_vertical_drag_scrolls_overflowing_lines_not_the_selection(cx: &mut TestAppC
 
 #[gpui::test]
 fn a_horizontal_drag_scrolls_an_overflowing_line(cx: &mut TestAppContext) {
-    let (field, _, cx) = page(cx, false, LONG);
+    let (field, _, ref mut cx) = page(cx, false, LONG);
     let view = view(&field, cx);
     let from = point(view.right() - px(10.), view.center().y);
     drag(cx, from, from - point(px(120.), px(0.)), 10, 16);
@@ -146,14 +146,14 @@ fn a_horizontal_drag_scrolls_an_overflowing_line(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_long_press_still_selects_a_word(cx: &mut TestAppContext) {
-    let (field, _, cx) = page(cx, true, LINES);
+    let (field, _, ref mut cx) = page(cx, true, LINES);
     let view = view(&field, cx);
     let at = point(view.left() + px(6.), view.top() + px(4.));
     cx.simulate_event(TouchEvent::new(TouchId(1), TouchPhase::Started, at));
-    cx.executor().advance_clock(Duration::from_millis(700));
-    cx.run_until_parked();
+    cx.advance_clock(Duration::from_millis(700));
+    cx.run_until_parked_with_frame();
     cx.simulate_event(TouchEvent::new(TouchId(1), TouchPhase::Ended, at));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let selection = field.read_with(cx, |field, _| field.selection);
     assert_eq!(
         selection,
@@ -164,7 +164,7 @@ fn a_long_press_still_selects_a_word(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn at_the_edge_the_drag_goes_on_to_the_page(cx: &mut TestAppContext) {
-    let (field, page, cx) = page(cx, true, LINES);
+    let (field, page, ref mut cx) = page(cx, true, LINES);
     // The text scrolled to its end first.
     field.read_with(cx, |field, _| {
         let max = field.scroll.max_offset();
@@ -181,13 +181,13 @@ fn at_the_edge_the_drag_goes_on_to_the_page(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_fling_keeps_scrolling_after_the_finger_lifts(cx: &mut TestAppContext) {
-    let (field, page, cx) = page(cx, true, LINES);
+    let (field, page, ref mut cx) = page(cx, true, LINES);
     let view = view(&field, cx);
     let from = point(view.center().x, view.bottom() - px(4.));
     drag(cx, from, from - point(px(0.), px(40.)), 4, 8);
     let (lifted, _, _) = state(&field, &page, cx);
     for _ in 0..30 {
-        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.advance_clock(Duration::from_millis(16));
         frame(cx);
     }
     let (settled, _, _) = state(&field, &page, cx);

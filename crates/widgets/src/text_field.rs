@@ -1131,9 +1131,10 @@ impl TextField {
     /// Nothing obscured is copied (Flutter's `copyEnabled`).
     fn copy(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         if self.visibility() == TextVisibility::Plain && !self.selection.is_collapsed() {
-            cx.write_to_clipboard(ClipboardItem::new_string(
-                self.content[self.selected()].to_string(),
-            ));
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(self.content[self.selected()].to_string()),
+            );
         }
     }
 
@@ -1160,7 +1161,10 @@ impl TextField {
     }
 
     fn paste(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+        if let Some(text) = cx
+            .read_clipboard(gpui::ClipboardKind::Standard)
+            .and_then(|item| item.text())
+        {
             self.edit(None, &text, Mark::Commit, window, cx);
             window.notify_text_input_changed(&self.focus_handle);
         }

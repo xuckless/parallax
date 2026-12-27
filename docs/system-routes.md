@@ -9,7 +9,7 @@ fails when they differ ([system-checks.md](system-checks.md)).
 |---|---|---|---|---|---|---|
 | `AppMenus` | N (upstream NSMenu) | N (muda HMENU; `CustomTitleBar` probe → F) | F | F | N on an iPad (`MenuBar` probe; 0131), else U | U (no menu bar) |
 | `PopupMenu` | N (NSMenu) | N (TrackPopupMenuEx) | F | F | N (UIMenu at the point, iOS 17.4; before, UIEditMenuInteraction) | N (PopupMenu) |
-| `ContextMenu` | N (NSMenu at a right click) | N (right click) | F | F | N (UIContextMenuInteraction, 0135) | N (after GPUI's long press) |
+| `ContextMenu` | N (NSMenu at a right click) | N (right click) | F | F | N (UIContextMenuInteraction) | N (after GPUI's long press) |
 | `Alert` | N (upstream NSAlert) | N (upstream TaskDialog) | F | F | N (0129) | N (parallax-android's AlertDialog) |
 | `ActionSheet` | N (NSMenu at the anchor) | N (menu at the anchor) | F | F | N (UIAlertController) | N (list dialog) |
 | `PickDate` | N (NSDatePicker popover) | F | F | N with `showPicker()`, else F | N (UIDatePicker) | N (Date/TimePickerDialog) |

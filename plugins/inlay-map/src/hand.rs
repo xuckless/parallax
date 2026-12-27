@@ -43,6 +43,8 @@ pub fn order(input: &PlatformInput, props: &MapViewProps) -> Option<Order> {
             (_, delta) => {
                 let (by, rate) = match delta {
                     ScrollDelta::Lines(lines) => (lines.y * WHEEL_LINE, WHEEL_RATE),
+                    // Windows set to scroll a page per notch: a notch.
+                    ScrollDelta::Pages(pages) => (pages.y * 3. * WHEEL_LINE, WHEEL_RATE),
                     ScrollDelta::Pixels(pixels) => (f32::from(pixels.y), TOUCHPAD_RATE),
                 };
                 // A wheel turned only sideways is no zoom.

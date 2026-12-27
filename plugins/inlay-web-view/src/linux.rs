@@ -279,7 +279,7 @@ impl View {
             Wake::Key(input) => self.input(input),
             Wake::Paste => {
                 if let Some(text) = cx
-                    .read_from_clipboard()
+                    .read_clipboard(parallax::gpui::ClipboardKind::Standard)
                     .as_ref()
                     .and_then(ClipboardItem::text)
                 {
@@ -460,6 +460,10 @@ impl InlayImplementedInRust for View {
             PlatformInput::Scroll(event) => {
                 let (by, unit) = match event.delta {
                     ScrollDelta::Lines(lines) => ([lines.x, lines.y].map(f64::from), Unit::Lines),
+                    // No Linux backend sends pages: a page is a notch, three lines.
+                    ScrollDelta::Pages(pages) => {
+                        ([pages.x, pages.y].map(|n| f64::from(n) * 3.), Unit::Lines)
+                    }
                     ScrollDelta::Pixels(pixels) => (at(pixels), Unit::Pixels),
                 };
                 self.input(Input::Scroll {

@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui_platform_ios"
-version = "0.3.1-gpui.20261220.ga923622"
+version = "0.3.1-gpui.20261226.gdae5f99"
 build = false
 publish = true
 autolib = false
@@ -38,6 +38,10 @@ targets = ["aarch64-apple-ios"]
 
 [features]
 runtime_shaders = ["gpui_renderer_metal/runtime_shaders"]
+test-support = [
+    "gpui/test-support",
+    "gpui_renderer_metal/test-support",
+]
 
 [lib]
 name = "gpui_platform_ios"
@@ -69,15 +73,15 @@ version = "0.6"
 version = "0.3.34"
 
 [target.'cfg(target_os = "ios")'.dependencies.gpui]
-version = "=0.3.1-gpui.20261220.ga923622"
+version = "=0.3.1-gpui.20261226.gdae5f99"
 default-features = false
 
 [target.'cfg(target_os = "ios")'.dependencies.gpui_platform_apple]
-version = "=0.3.1-gpui.20261220.ga923622"
+version = "=0.3.1-gpui.20261226.gdae5f99"
 features = ["font-kit"]
 
 [target.'cfg(target_os = "ios")'.dependencies.gpui_renderer_metal]
-version = "=0.3.1-gpui.20261220.ga923622"
+version = "=0.3.1-gpui.20261226.gdae5f99"
 
 [target.'cfg(target_os = "ios")'.dependencies.log]
 version = "0.4"

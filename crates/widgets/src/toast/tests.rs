@@ -29,10 +29,10 @@ impl Render for Content {
     }
 }
 
-fn harness(cx: &mut TestAppContext) -> (&mut VisualTestContext, FocusHandle) {
+fn harness(cx: &mut TestAppContext) -> (VisualTestContext, FocusHandle) {
     cx.update(init_with_theme);
     let focus = cx.update(|cx| cx.focus_handle());
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let focus = focus.clone();
         move |window, cx| {
             let content = cx.new(|_| Content { focus });
@@ -51,8 +51,8 @@ fn harness(cx: &mut TestAppContext) -> (&mut VisualTestContext, FocusHandle) {
 /// `ms` of frames, 16 ms apart, each drawn as a display would.
 fn frames(cx: &mut VisualTestContext, ms: u64) {
     for _ in 0..ms / 16 {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.run_until_parked();
+        cx.advance_clock(Duration::from_millis(16));
+        cx.run_until_parked_with_frame();
         cx.update(|window, cx| window.draw(cx).clear(cx));
     }
 }
@@ -125,7 +125,7 @@ fn a_toast_is_a_live_region_that_keeps_focus_away(cx: &mut TestAppContext) {
         ),
     ];
     for (name, status, role, live) in rows {
-        let (cx, focus) = harness(cx);
+        let (ref mut cx, focus) = harness(cx);
         cx.simulate_a11y_activation();
         show(
             cx,
@@ -153,7 +153,7 @@ fn a_toast_is_a_live_region_that_keeps_focus_away(cx: &mut TestAppContext) {
 /// leaves by itself, stays drawn while it fades, then is gone.
 #[gpui::test]
 fn closing_toast_stays_mounted_until_its_transition_finishes(cx: &mut TestAppContext) {
-    let (cx, _) = harness(cx);
+    let (ref mut cx, _) = harness(cx);
     let closes = Closes::default();
     show(cx, recorded("a", &closes));
     assert_eq!(shown(cx), ["a"]);
@@ -191,7 +191,7 @@ fn a_countdown_holds_while_hovered_held_or_hidden(cx: &mut TestAppContext) {
         ),
     ];
     for (name, pause, resume) in rows {
-        let (cx, _) = harness(cx);
+        let (ref mut cx, _) = harness(cx);
         show(cx, Toast::new("Saved").id("a").close_button(false));
         let at = bounds(cx, "a").center();
         pause(cx, at);
@@ -207,7 +207,7 @@ fn a_countdown_holds_while_hovered_held_or_hidden(cx: &mut TestAppContext) {
 #[gpui::test]
 fn an_action_waits_for_a_screen_reader_user(cx: &mut TestAppContext) {
     for (screen_reader, stays) in [(false, false), (true, true)] {
-        let (cx, _) = harness(cx);
+        let (ref mut cx, _) = harness(cx);
         if screen_reader {
             cx.simulate_a11y_activation();
         }
@@ -221,7 +221,7 @@ fn an_action_waits_for_a_screen_reader_user(cx: &mut TestAppContext) {
 /// then the same toast says how it went.
 #[gpui::test]
 fn an_id_updates_in_place_and_a_promise_resolves(cx: &mut TestAppContext) {
-    let (cx, _) = harness(cx);
+    let (ref mut cx, _) = harness(cx);
     cx.simulate_a11y_activation();
     show(cx, Toast::new("Uploading").id("up"));
     show(cx, Toast::new("Uploading 50%").id("up"));
@@ -269,7 +269,7 @@ fn queue_shows_one_and_stack_shows_the_newest(cx: &mut TestAppContext) {
         ("expanded", ToastMode::Expanded, vec!["b", "c", "d"]),
     ];
     for (name, mode, drawn) in rows {
-        let (cx, _) = harness(cx);
+        let (ref mut cx, _) = harness(cx);
         cx.update(|window, cx| Toasts::configure(window, cx, |c| c.mode(mode)).expect("a Root"));
         for id in ["a", "b", "c", "d"] {
             show(cx, Toast::new(id).id(id).timeout(ToastTimeout::Never));
@@ -289,7 +289,7 @@ fn queue_shows_one_and_stack_shows_the_newest(cx: &mut TestAppContext) {
 /// it was.
 #[gpui::test]
 fn the_hotkey_focuses_and_escape_closes(cx: &mut TestAppContext) {
-    let (cx, focus) = harness(cx);
+    let (ref mut cx, focus) = harness(cx);
     let closes = Closes::default();
     show(cx, recorded("a", &closes));
     cx.simulate_keystrokes("f6");
@@ -326,7 +326,7 @@ fn the_close_button_closes(cx: &mut TestAppContext) {
         }),
     ];
     for (name, press) in rows {
-        let (cx, _) = harness(cx);
+        let (ref mut cx, _) = harness(cx);
         let closes = Closes::default();
         show(cx, recorded("a", &closes));
         let target = close_centre(cx);
@@ -348,7 +348,7 @@ fn close_centre(cx: &mut VisualTestContext) -> Point<Pixels> {
 /// A finger event, then a frame drawn (no time passes: the caller moves the clock).
 fn touch(cx: &mut VisualTestContext, phase: TouchPhase, position: Point<Pixels>) {
     cx.simulate_event(TouchEvent::new(TouchId(7), phase, position));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
@@ -364,7 +364,7 @@ fn a_swipe_dismisses_by_dismissibles_rule(cx: &mut TestAppContext) {
     ];
     for device in [PointerDevice::Touch, PointerDevice::Mouse] {
         for (name, distance, steps, step_ms, dismissed) in rows {
-            let (cx, _) = harness(cx);
+            let (ref mut cx, _) = harness(cx);
             let closes = Closes::default();
             show(
                 cx,
@@ -378,7 +378,7 @@ fn a_swipe_dismisses_by_dismissibles_rule(cx: &mut TestAppContext) {
                 PointerDevice::Touch | PointerDevice::Pen => touch(cx, TouchPhase::Started, start),
             }
             for step in 1..=steps {
-                cx.executor().advance_clock(Duration::from_millis(step_ms));
+                cx.advance_clock(Duration::from_millis(step_ms));
                 let at = start + point(px(0.), px(distance * step as f32 / steps as f32));
                 match device {
                     PointerDevice::Mouse => {
@@ -473,7 +473,7 @@ fn placement_follows_corner_direction_and_insets(cx: &mut TestAppContext) {
         ),
     ];
     for (name, placement, rtl, insets, (left, x), (top, y)) in rows {
-        let (cx, _) = harness(cx);
+        let (ref mut cx, _) = harness(cx);
         cx.update(|_, cx| {
             let direction = if rtl {
                 LayoutDirection::Rtl
@@ -502,7 +502,7 @@ fn placement_follows_corner_direction_and_insets(cx: &mut TestAppContext) {
 /// Reduced motion: a toast is in place on its first frame, and its exit takes one frame.
 #[gpui::test]
 fn reduced_motion_shows_and_hides_at_once(cx: &mut TestAppContext) {
-    let (cx, _) = harness(cx);
+    let (ref mut cx, _) = harness(cx);
     cx.update(|_, cx| cx.set_reduce_motion(true));
     cx.update(|window, cx| {
         Toasts::show(
@@ -524,9 +524,9 @@ fn reduced_motion_shows_and_hides_at_once(cx: &mut TestAppContext) {
 /// As a platform draws: a frame only while one is asked for (GPUI's next-frame callbacks), 16 ms apart.
 fn asked_frames(cx: &mut VisualTestContext) {
     for _ in 0..60 {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.run_until_parked();
-        if cx.update(|window, cx| window.simulate_next_frame(cx)) == 0 {
+        cx.advance_clock(Duration::from_millis(16));
+        cx.run_until_parked_with_frame();
+        if cx.update(|window, cx| window.run_next_frame_callbacks(cx)) == 0 {
             return;
         }
         cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -540,7 +540,7 @@ fn asked_frames(cx: &mut VisualTestContext) {
 #[gpui::test]
 fn a_toast_asks_for_the_frames_that_place_it(cx: &mut TestAppContext) {
     for (name, reduce) in [("with motion", false), ("reduced motion", true)] {
-        let (cx, _) = harness(cx);
+        let (ref mut cx, _) = harness(cx);
         cx.update(|_, cx| cx.set_reduce_motion(reduce));
         asked_frames(cx);
         cx.update(|window, cx| {
@@ -562,7 +562,7 @@ fn a_toast_asks_for_the_frames_that_place_it(cx: &mut TestAppContext) {
 /// hovered, (d) an enter override still sliding when the theme's has ended.
 #[gpui::test]
 fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
-    let (cx, _) = harness(cx);
+    let (ref mut cx, _) = harness(cx);
     cx.update(|window, cx| {
         Toasts::configure(window, cx, |c| {
             c.part(ToastPart::Region, |s| s.w(px(300.))).part_state(
@@ -589,7 +589,7 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
 
     let mut moving = Vec::new();
     for long in [false, true] {
-        let (cx, _) = harness(cx);
+        let (ref mut cx, _) = harness(cx);
         cx.update(|window, cx| {
             let toast = Toast::new("Sliding").id("b").motion(move |m| match long {
                 true => m.enter(parallax_motion::Timing::new(
@@ -641,7 +641,7 @@ fn a_press_on_a_toast_stays_on_the_toast(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
     for (name, at, want) in rows {
         let presses = Rc::new(RefCell::new(0));
-        let (_, cx) = cx.add_window_view({
+        let (_, ref mut cx) = cx.add_window_view({
             let presses = presses.clone();
             move |window, cx| {
                 let content = cx.new(|_| Underneath { presses });
@@ -670,7 +670,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ("the app's rows beat them", true, (px(320.), px(130.))),
     ];
     for (name, own, (width, height)) in rows {
-        let (cx, _) = harness(cx);
+        let (ref mut cx, _) = harness(cx);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             toast: s
                 .toast

@@ -7,8 +7,9 @@ The instance layout and plan a renderer reads to draw backdrop materials. The ty
 
 ## For renderer patches
 
-- `PaintBackdrop` is `repr(C)`, 264 bytes. It holds `order` (u32), then `tier` and `corner_shape` (u16 each), then
-  `bounds`, `content_mask` and `corner_radii` (4 × f32 each), then `material`, then `group` (patch 0158: id,
+- `PaintBackdrop` is `repr(C)`, 296 bytes. It holds `order` (u32), then `tier` and `corner_shape` (u16 each), then
+  `bounds` (4 × f32), `content_mask` (12 × f32: its bounds, its rounded shape's bounds and radii, patch 0244) and
+  `corner_radii` (4 × f32), then `material`, then `group` (patch 0158: id,
   merge, member, members, bounds). The material is eleven vec4 rows:
   `[bezel curve depth soft] [ior dispersion gap frost] [milk stain saturation luminosity]
   [grain edge shine opacity] tint fallback [glow x y radius intensity] [morph x y width height]

@@ -14,7 +14,7 @@ The owner chose fork crates over an AccessKit PR (2026-11-28); their sources and
 Upstream PR: none; Zed would take this only once AccessKit has the hooks.
 
 diff --git a/gpui_platform_macos/Cargo.toml b/gpui_platform_macos/Cargo.toml
-index 3c2a3bcb..8ec24fd2 100644
+index 314a7ad..d41a637 100644
 --- a/gpui_platform_macos/Cargo.toml
 +++ b/gpui_platform_macos/Cargo.toml
 @@ -77,7 +77,8 @@ version = "0.25.2"
@@ -28,7 +28,7 @@ index 3c2a3bcb..8ec24fd2 100644
  [target.'cfg(target_os = "macos")'.dependencies.anyhow]
  version = "1.0.86"
 diff --git a/gpui_platform_windows/Cargo.toml b/gpui_platform_windows/Cargo.toml
-index 700cca04..d4fb72ba 100644
+index 39aea43..3b8e283 100644
 --- a/gpui_platform_windows/Cargo.toml
 +++ b/gpui_platform_windows/Cargo.toml
 @@ -80,7 +80,8 @@ version = "0.25.2"

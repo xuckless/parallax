@@ -159,8 +159,8 @@ pub struct SemanticsRow {
 pub struct Reads {
     /// The last frames of a window, at most this many.
     pub frames: fn(WindowId, usize, &App) -> FrameBars,
-    /// A window's semantics tree in reading order, or why there is none.
-    pub semantics: fn(&Window, &App) -> Result<Vec<SemanticsRow>, String>,
+    /// A window's semantics tree in reading order, or why there is none yet; the first call has GPUI build it.
+    pub semantics: fn(&mut Window) -> Result<Vec<SemanticsRow>, String>,
 }
 
 impl Global for Reads {}

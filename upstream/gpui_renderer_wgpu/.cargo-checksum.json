@@ -1,20 +1,20 @@
 {
 "files": {
-"Cargo.lock": "e931e89b432ba56ac39bf57da81fb386aae0aa389f2182ad43dea2263d7d4936",
-"Cargo.toml": "9fcfe24b3eeaae90c08498b32f3f064f0456b69b2bee51d34c29f0c0ff86c473",
+"Cargo.lock": "9ee1b74649bd8f342f6339c394e1b37d38ed82e6f5338ab6b5fc0ebf017ac64a",
+"Cargo.toml": "c8e6dd7d0d9e6b5fd5399d3750703c81a164b348b9318b6e6703d6ec4ffe37d3",
 "Cargo.toml.orig": "d17d85fbf31d0bd6f3f9fda674e0833b073bc56ed06fb88a1997f9e5b36c3edb",
 "LICENSE-APACHE": "752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a",
 "README.md": "b949de08fb747376c7bdabb437082b69079d5d4a674e592aa54a381d1704b31d",
 "benches/layout_line.rs": "6d6d8a9de5ea674915d5f68d61c33c6c595b0c8f9618bb8b90052179bcce600c",
-"src/cosmic_text_system.rs": "ae2d5be632dc716d7d9bff4d4642a98d68c7c32c46dc10b387f65526e87ff375",
+"src/cosmic_text_system.rs": "eebb2c354bcdbf1ae76939b4f93bfd46d3a65b4ed79509aebfe3713fa748def0",
 "src/gpui_renderer_wgpu.rs": "fbebba6cac25024b54684068662e8dc8871f818205affcb0f7b8b751c22cbc98",
 "src/shaders.wgsl": "8b1fa2da385da6a85cf11a4f6cbe9c784fb19f6c245d596165838a38f360fc73",
 "src/shaders_storage.wgsl": "3a746a8291cfffc4da6023796ed4c6606474824d83b63014a4ef415d67fdd3cf",
 "src/shaders_subpixel.wgsl": "db06b1fda3937f6b8db6128a3d8c15bcd306fe75dd36ee2c6259582f19d0afa1",
 "src/shaders_webgl.wgsl": "610262f326ac82470dddf3a2426232612d35fcab2d1f06c0dfdbeafca6c79599",
 "src/wgpu_atlas.rs": "479804c0d4fba9088895d4bfd9d2ea304e9a75499ad970089d45754bee913c95",
-"src/wgpu_context.rs": "b8ecacf0b3a362a11d512e6265be3aee619ba67e9a463dbd7cc059aa44073103",
-"src/wgpu_renderer.rs": "3b177e3a5c22a6ad3dba22798e153af93e21f869cc43ceb88be57b60edcdc214"
+"src/wgpu_context.rs": "7c67f0931a9172f56f619ba7ccac99173cd63d72c22c4814bc3ac56adc412965",
+"src/wgpu_renderer.rs": "5ff89633bbd6841c19de9d58ba627edbac725622a70704105e646039d3d5b12b"
 },
-"package": "2f431e167c56c96e037268b0deb95e4d9eed1f8018feee3a6a76a76cc2051760"
+"package": "a268b07435acc214002cb0f3f7375d56684cecf3a06d31b3a8f485804ffe5cdc"
 }

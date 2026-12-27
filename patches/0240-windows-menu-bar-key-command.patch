@@ -1,0 +1,74 @@
+Windows: `SC_KEYMENU` and Alt with a letter open the menu bar of a window that has one.
+
+What: `should_suppress_syscommand` swallows `SC_KEYMENU`, and `should_suppress_syschar` a `WM_SYSCHAR`, only when the window
+has no `HMENU` menu bar (`GetMenu` is null). A window without one keeps GPUI's behaviour: both are dropped, except
+Alt+Space's window menu and Alt+Enter on a minimised window.
+
+Why: since GPUI b3503fc (#549) every `SC_KEYMENU` but Alt+Space's, and every `WM_SYSCHAR` of a letter, is answered with 0, so
+`DefWindowProc` never opened a native menu bar (`SetMenu`) for them. CI's `system windows` row "File > New from the window's
+menu bar" stopped there; a mouse press on the bar (patch 0227) still worked. A key the app handles still opens nothing:
+`translate_accelerator` takes it before `TranslateMessage` would make the `WM_SYSCHAR`.
+
+Limits: GPUI answers `WM_SYSKEYUP` of Alt and F10 before `DefWindowProc` could turn them into `SC_KEYMENU`: either key alone
+does not enter the bar. A letter no menu has beeps, as in any window with a menu bar. Not run on Windows here, only
+compiled for it.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
+index 105eb23..88812a9 100644
+--- a/gpui_platform_windows/src/window/events.rs
++++ b/gpui_platform_windows/src/window/events.rs
+@@ -93,7 +93,14 @@ pub(super) fn wheel_scroll_delta(
+     }
+ }
+ 
+-fn should_suppress_syschar(wparam: WPARAM, is_iconic: bool) -> bool {
++/// Whether the window has an `HMENU` menu bar, which `DefWindowProc` opens on `SC_KEYMENU` and on Alt with a letter
++/// (Parallax patch 0240).
++fn has_menu_bar(handle: HWND) -> bool {
++    // SAFETY: `handle` is the window whose message is being handled.
++    !unsafe { GetMenu(handle) }.is_invalid()
++}
++
++fn should_suppress_syschar(handle: HWND, wparam: WPARAM, is_iconic: bool) -> bool {
+     let ch = wparam.0;
+     if ch == VK_SPACE.0 as usize {
+         return false;
+@@ -101,12 +108,15 @@ fn should_suppress_syschar(wparam: WPARAM, is_iconic: bool) -> bool {
+     if ch == VK_RETURN.0 as usize && is_iconic {
+         return false;
+     }
+-    true
++    // A key the app handled never gets here: `dispatch_message` translates only what `translate_accelerator` left.
++    !has_menu_bar(handle)
+ }
+ 
+-fn should_suppress_syscommand(wparam: WPARAM, lparam: LPARAM) -> bool {
++fn should_suppress_syscommand(handle: HWND, wparam: WPARAM, lparam: LPARAM) -> bool {
+     let cmd = (wparam.0 & 0xFFF0) as u32;
+-    cmd == SC_KEYMENU && lparam.0 != VK_SPACE.0 as isize
++    cmd == SC_KEYMENU
++        && lparam.0 != VK_SPACE.0 as isize
++        && !has_menu_bar(handle)
+ }
+ 
+ impl WindowsWindowInner {
+@@ -202,7 +212,7 @@ impl WindowsWindowInner {
+             WM_KEYUP => self.handle_keyup_msg(wparam, lparam),
+             WM_CHAR => self.handle_char_msg(wparam),
+             WM_SYSCHAR => self.handle_syschar_msg(handle, wparam),
+-            WM_SYSCOMMAND => should_suppress_syscommand(wparam, lparam).then_some(0),
++            WM_SYSCOMMAND => should_suppress_syscommand(handle, wparam, lparam).then_some(0),
+             WM_PASTE => self.handle_paste_msg(),
+             WM_IME_STARTCOMPOSITION => self.handle_ime_position(handle),
+             WM_IME_COMPOSITION => self.handle_ime_composition(handle, lparam),
+@@ -711,7 +721,7 @@ impl WindowsWindowInner {
+         // SAFETY: `handle` is this window, live while its own message is dispatched; `IsIconic`
+         // only reads its state.
+         let is_iconic = unsafe { IsIconic(handle).as_bool() };
+-        should_suppress_syschar(wparam, is_iconic).then_some(0)
++        should_suppress_syschar(handle, wparam, is_iconic).then_some(0)
+     }
+ 
+     fn handle_paste_msg(self: &Rc<Self>) -> Option<isize> {

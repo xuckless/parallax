@@ -1,0 +1,62 @@
+The last accessibility trees, with those of native views (debug builds).
+
+What: `Window::a11y_tree_updates` returns the last frame's trees: the window's own (`last_a11y_tree_update`, whose gate widens
+from `test-support` to GPUI's inspector's, `any(feature = "inspector", debug_assertions)`), then the tree of each native view
+grafted into it. Nothing in a release build.
+
+Why a patch: the grafts are private to the window, and `cargo parallax inspect` had to turn `test-support` on for the window's
+own tree, which changes GPUI's scheduler and does not build for the web.
+
+Limits: only trees an app gives a native view (`NativeView::set_accessibility_tree`); a view the platform stitches in itself
+(patches 0076 on) has no tree on GPUI's side.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
+index 710ab8d..964e733 100644
+--- a/gpui/src/window/a11y.rs
++++ b/gpui/src/window/a11y.rs
+@@ -485,7 +485,7 @@ impl A11y {
+     }
+ }
+ 
+-#[cfg(any(test, feature = "test-support"))]
++#[cfg(any(test, feature = "test-support", feature = "inspector", debug_assertions))]
+ impl Window {
+     /// Returns the last accessibility tree captured for this window.
+     pub fn last_a11y_tree_update(&self) -> Option<&TreeUpdate> {
+diff --git a/gpui/src/window/native_view/a11y.rs b/gpui/src/window/native_view/a11y.rs
+index 0181a63..07c150f 100644
+--- a/gpui/src/window/native_view/a11y.rs
++++ b/gpui/src/window/native_view/a11y.rs
+@@ -212,6 +212,30 @@ impl NativeViewState {
+ }
+ 
+ impl Window {
++    /// The trees of the last frame, for a tool that reads them: the window's own, then each grafted view's, as an adapter
++    /// that asked now would get them. Empty until a frame was drawn with accessibility active
++    /// ([`Window::keep_a11y_tree`]).
++    #[cfg(any(feature = "inspector", debug_assertions))]
++    pub fn a11y_tree_updates(&self) -> Vec<TreeUpdate> {
++        if !self.a11y.is_active() {
++            return Vec::new();
++        }
++        let grafts = self.a11y.native_view_grafts.iter().filter_map(|(_, view)| {
++            let state = self
++                .native_views
++                .iter()
++                .filter_map(Weak::upgrade)
++                .find(|state| state.id == *view)?;
++            let a11y = state.a11y.borrow();
++            Some(a11y.graft.as_ref()?.update.clone())
++        });
++        self.last_a11y_tree_update()
++            .cloned()
++            .into_iter()
++            .chain(grafts)
++            .collect()
++    }
++
+     /// The native views' placeholder nodes in the tree last built, for platform adapters and tests.
+     pub fn a11y_native_view_nodes(&self) -> &[NativeViewA11yNode] {
+         &self.a11y.native_view_nodes

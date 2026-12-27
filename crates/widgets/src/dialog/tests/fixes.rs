@@ -24,7 +24,7 @@ fn modals(cx: &mut VisualTestContext) -> Entity<Modals> {
 /// gpui-kit component dialog.rs's layout: a body taller than the window scrolls between a fixed header and footer.
 #[gpui::test]
 fn long_content_scrolls_between_a_fixed_header_and_footer(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx, |dialog, events| {
+    let (ref mut cx, _, _) = harness(cx, |dialog, events| {
         (0..60).fold(recorded(dialog, events), |dialog, line| {
             dialog.child(format!("Line {line}"))
         })
@@ -86,7 +86,7 @@ fn dialogs_and_sheets_take_their_sizes(cx: &mut TestAppContext) {
         ),
     ];
     for (name, configure, width, height) in rows {
-        let (cx, _, _) = harness(cx, move |dialog, events| {
+        let (ref mut cx, _, _) = harness(cx, move |dialog, events| {
             configure(recorded(dialog, events))
         });
         open(cx);
@@ -102,7 +102,7 @@ fn dialogs_and_sheets_take_their_sizes(cx: &mut TestAppContext) {
         }
     }
     // An unsized bottom sheet with tall content stops at 9/16 of the window.
-    let (cx, _, _) = harness(cx, |dialog, events| {
+    let (ref mut cx, _, _) = harness(cx, |dialog, events| {
         (0..60).fold(recorded(dialog, events).sheet(Placement::Bottom), |d, l| {
             d.child(format!("Line {l}"))
         })
@@ -188,7 +188,7 @@ fn hosts_keep_clear_of_the_safe_area_and_the_keyboard() {
 #[gpui::test]
 fn the_keyboard_lifts_dialogs_and_sheets(cx: &mut TestAppContext) {
     for sheet in [false, true] {
-        let (cx, _, _) = harness(cx, move |dialog, events| {
+        let (ref mut cx, _, _) = harness(cx, move |dialog, events| {
             let dialog = recorded(dialog, events);
             if sheet {
                 dialog.sheet(Placement::Bottom)
@@ -240,7 +240,7 @@ impl Render for Behind {
 fn the_scrim_blocks_scrolling_behind(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
     let scroll = ScrollHandle::new();
-    let (_, cx) = cx.add_window_view({
+    let (_, ref mut cx) = cx.add_window_view({
         let scroll = scroll.clone();
         move |window, cx| {
             let content = cx.new(|_| Behind { scroll });
@@ -272,7 +272,7 @@ fn the_scrim_blocks_scrolling_behind(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_closing_dialog_does_not_answer_again(cx: &mut TestAppContext) {
     let oks = Rc::new(Cell::new(0));
-    let (cx, _, events) = harness(cx, recorded);
+    let (ref mut cx, _, events) = harness(cx, recorded);
     open(cx);
     let modals = modals(cx);
     let closed = cx.update(|_, cx| {
@@ -338,7 +338,7 @@ fn platform_back_closes_the_top_dialog(cx: &mut TestAppContext) {
         ("mouse", false),
     ];
     for (way, alert) in rows {
-        let (cx, opener, events) = harness(cx, move |dialog, events| {
+        let (ref mut cx, opener, events) = harness(cx, move |dialog, events| {
             let dialog = recorded(dialog, events);
             if alert { dialog.alert() } else { dialog }
         });
@@ -375,7 +375,7 @@ fn platform_back_closes_the_top_dialog(cx: &mut TestAppContext) {
 fn close_on_scrim_press_overrides_the_kind(cx: &mut TestAppContext) {
     // (alert, close_on_scrim_press, closes)
     for (alert, value, closes) in [(false, false, false), (true, true, true)] {
-        let (cx, _, _) = harness(cx, move |dialog, events| {
+        let (ref mut cx, _, _) = harness(cx, move |dialog, events| {
             let dialog = recorded(dialog, events).close_on_scrim_press(value);
             if alert { dialog.alert() } else { dialog }
         });
@@ -390,7 +390,7 @@ fn close_on_scrim_press_overrides_the_kind(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_close_button_closes_as_cancel(cx: &mut TestAppContext) {
     for (alert, has) in [(false, true), (true, false)] {
-        let (cx, _, events) = harness(cx, move |dialog, events| {
+        let (ref mut cx, _, events) = harness(cx, move |dialog, events| {
             let dialog = recorded(dialog, events);
             if alert { dialog.alert() } else { dialog }
         });
@@ -409,7 +409,7 @@ fn the_close_button_closes_as_cancel(cx: &mut TestAppContext) {
 /// Flutter `AlertDialog`'s `OverflowBar`: footer buttons that do not fit a narrow window wrap onto another row.
 #[gpui::test]
 fn footer_buttons_wrap_on_a_narrow_window(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx, |dialog, _| {
+    let (ref mut cx, _, _) = harness(cx, |dialog, _| {
         dialog
             .title("Narrow")
             .footer(
@@ -424,6 +424,7 @@ fn footer_buttons_wrap_on_a_narrow_window(cx: &mut TestAppContext) {
             )
     });
     cx.simulate_resize(size(px(260.), px(600.)));
+    draw(cx);
     open(cx);
     let (a, b) = (bounds(cx, "a"), bounds(cx, "b"));
     let surface = bounds(cx, "dialog-0");
@@ -434,7 +435,7 @@ fn footer_buttons_wrap_on_a_narrow_window(cx: &mut TestAppContext) {
 /// gpui-kit component root.rs `close_all_dialogs`: every layer closes, focus returns to the first opener.
 #[gpui::test]
 fn close_all_closes_every_layer(cx: &mut TestAppContext) {
-    let (cx, opener, events) = harness(cx, recorded);
+    let (ref mut cx, opener, events) = harness(cx, recorded);
     cx.update(|window, cx| opener.focus(window, cx));
     open(cx);
     cx.update(|window, cx| {
@@ -495,7 +496,7 @@ fn sheets_round_and_border_only_their_inner_edge() {
 #[gpui::test]
 fn drag_to_close_can_be_turned_off(cx: &mut TestAppContext) {
     for (alert, value, closes) in [(false, false, false), (true, true, true)] {
-        let (cx, _, _) = harness(cx, move |dialog, events| {
+        let (ref mut cx, _, _) = harness(cx, move |dialog, events| {
             let dialog = recorded(dialog, events)
                 .sheet(Placement::Bottom)
                 .drag_to_close(value);
@@ -532,7 +533,7 @@ fn drag(cx: &mut VisualTestContext, start: Point<Pixels>, distance: Pixels, step
 /// Flutter `BottomSheet` (`enableDrag`): a drag on the sheet's title, not only its grabber, moves and closes it.
 #[gpui::test]
 fn a_bottom_sheet_drags_from_anywhere_on_it(cx: &mut TestAppContext) {
-    let (cx, _, events) = harness(cx, |dialog, events| {
+    let (ref mut cx, _, events) = harness(cx, |dialog, events| {
         recorded(dialog, events).sheet(Placement::Bottom)
     });
     open(cx);
@@ -985,7 +986,7 @@ fn detent(cx: &mut VisualTestContext) -> Option<usize> {
 fn a_sheet_rests_at_detents(cx: &mut TestAppContext) {
     let heard = Rc::new(std::cell::RefCell::new(Vec::new()));
     let log = heard.clone();
-    let (cx, _, _) = harness(cx, move |dialog, events| {
+    let (ref mut cx, _, _) = harness(cx, move |dialog, events| {
         let log = log.clone();
         sheet_with_detents(dialog, events)
             .on_detent_change(move |index, _, _| log.borrow_mut().push(index))
@@ -1013,7 +1014,7 @@ fn a_sheet_rests_at_detents(cx: &mut TestAppContext) {
 /// UIKit's grabber is adjustable: a screen reader's Increment and Decrement move between detents.
 #[gpui::test]
 fn the_grabber_steps_between_detents(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx, sheet_with_detents);
+    let (ref mut cx, _, _) = harness(cx, sheet_with_detents);
     cx.simulate_a11y_activation();
     open(cx);
     let (_, grabber) = nodes(cx)
@@ -1036,7 +1037,7 @@ fn the_grabber_steps_between_detents(cx: &mut TestAppContext) {
 /// is not modal; above it the scrim is back.
 #[gpui::test]
 fn below_the_undimmed_detent_the_content_behind_takes_input(cx: &mut TestAppContext) {
-    let (cx, _, events) = harness(cx, |dialog, events| {
+    let (ref mut cx, _, events) = harness(cx, |dialog, events| {
         sheet_with_detents(dialog, events).largest_undimmed_detent(0)
     });
     open(cx);
@@ -1065,7 +1066,7 @@ fn below_the_undimmed_detent_the_content_behind_takes_input(cx: &mut TestAppCont
 /// gorhom `keyboardBehavior="extend"`: the keyboard raises the sheet to its largest detent; hidden, it returns.
 #[gpui::test]
 fn the_keyboard_extends_a_sheet(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx, |dialog, events| {
+    let (ref mut cx, _, _) = harness(cx, |dialog, events| {
         sheet_with_detents(dialog, events).keyboard_behavior(KeyboardBehavior::Extend)
     });
     open(cx);
@@ -1097,12 +1098,12 @@ fn the_keyboard_extends_a_sheet(cx: &mut TestAppContext) {
 #[gpui::test]
 fn root_part_state_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
     // Root: GPUI `Styled` on the dialog sets the surface's width.
-    let (cx, _, _) = harness(cx, |dialog, events| recorded(dialog, events).w(px(320.)));
+    let (ref mut cx, _, _) = harness(cx, |dialog, events| recorded(dialog, events).w(px(320.)));
     open(cx);
     assert_eq!(bounds(cx, "dialog-0").size.width, px(320.), "root style");
 
     // A part: the footer's top margin. A part in a state: `Open` while it is open.
-    let (cx, _, _) = harness(cx, |dialog, events| {
+    let (ref mut cx, _, _) = harness(cx, |dialog, events| {
         recorded(dialog, events)
             .part(DialogPart::Body, |s| s.min_h(px(150.)))
             .part_state(DialogPart::Surface, State::Open, |s| s.w(px(380.)))
@@ -1120,7 +1121,7 @@ fn root_part_state_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
     );
 
     // Motion: a slow enter keeps the dialog fading after the theme's 150 ms would have finished.
-    let (cx, _, _) = harness(cx, |dialog, events| {
+    let (ref mut cx, _, _) = harness(cx, |dialog, events| {
         recorded(dialog, events).motion(|m| {
             m.enter(Timing::new(
                 Duration::from_secs(10),
@@ -1131,7 +1132,7 @@ fn root_part_state_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
     let at = bounds(cx, "open").center();
     cx.simulate_click(at, Modifiers::default());
     draw(cx);
-    cx.executor().advance_clock(Duration::from_millis(500));
+    cx.advance_clock(Duration::from_millis(500));
     draw(cx);
     let modals = modals(cx);
     let reveal = cx.update(|_, cx| modals.read(cx).layers[0].reveal.value());
@@ -1143,7 +1144,7 @@ fn root_part_state_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
 /// listener (the sheet's hand-off) hears the scroll its Div takes (patch 0111 chains after it).
 #[gpui::test]
 fn a_body_drag_grows_a_medium_sheet_before_the_body_scrolls(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx, |dialog, events| {
+    let (ref mut cx, _, _) = harness(cx, |dialog, events| {
         (0..80).fold(sheet_with_detents(dialog, events), |dialog, line| {
             dialog.child(format!("Line {line}"))
         })
@@ -1156,7 +1157,7 @@ fn a_body_drag_grows_a_medium_sheet_before_the_body_scrolls(cx: &mut TestAppCont
         .chain([(TouchPhase::Moved, -40.); 4])
         .chain([(TouchPhase::Ended, 0.)]);
     for (touch_phase, dy) in steps {
-        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.advance_clock(Duration::from_millis(16));
         cx.simulate_event(ScrollEvent {
             position: at,
             delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
@@ -1181,7 +1182,7 @@ fn a_body_drag_grows_a_medium_sheet_before_the_body_scrolls(cx: &mut TestAppCont
 /// where it was.
 #[gpui::test]
 fn dragging_across_the_undimmed_detent_switches_modal_once_each_way(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx, |dialog, events| {
+    let (ref mut cx, _, _) = harness(cx, |dialog, events| {
         sheet_with_detents(dialog, events).largest_undimmed_detent(0)
     });
     cx.simulate_a11y_activation();

@@ -194,7 +194,10 @@ impl Refresher {
     ) {
         let (pan, input) = self.pan.step(event);
         self.pan = pan;
-        let delta = event.delta.pixel_delta(window.line_height()).y;
+        let delta = event
+            .delta
+            .pixel_delta(window.line_height(), window.viewport_size())
+            .y;
         let input = match input {
             Some(RefreshPan::Move) => RefreshInput::Pull { delta, at_top },
             Some(RefreshPan::End) => RefreshInput::Release,

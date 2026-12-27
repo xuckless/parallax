@@ -15,7 +15,7 @@ Tests: `test_write_a11y_info_custom_actions`; parallax-widgets' list tests drive
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index 716e065c..4c600053 100644
+index e8cad84..a64c8a1 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
 @@ -1722,6 +1722,29 @@ pub trait StatefulInteractiveElement: InteractiveElement {
@@ -57,7 +57,7 @@ index 716e065c..4c600053 100644
  }
  
  #[derive(Default)]
-@@ -3788,6 +3813,12 @@ impl Interactivity {
+@@ -3809,6 +3834,12 @@ impl Interactivity {
          for (action, _) in &self.a11y_action_listeners {
              node.add_action(*action);
          }
@@ -70,7 +70,7 @@ index 716e065c..4c600053 100644
      }
  }
  
-@@ -6099,6 +6130,24 @@ mod tests {
+@@ -6245,6 +6276,24 @@ mod tests {
          assert_eq!(list_node.size_of_set(), Some(3));
      }
  

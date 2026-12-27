@@ -58,7 +58,7 @@ fn open_pages(
     Entity<Navigator>,
     HashMap<&'static str, FocusHandle>,
     FocusHandle,
-    &mut VisualTestContext,
+    VisualTestContext,
 ) {
     let buttons: HashMap<&'static str, FocusHandle> = cx.update(|cx| {
         PAGES
@@ -67,24 +67,24 @@ fn open_pages(
             .collect()
     });
     let root = page("/", &buttons["/"]);
-    let (shell, cx) = cx.add_window_view(|_, cx| FocusShell {
+    let (shell, mut cx) = cx.add_window_view(|_, cx| FocusShell {
         navigator: cx.new(|cx| Navigator::new([root], cx)),
         outside: cx.focus_handle(),
     });
-    let (navigator, outside) = shell.read_with(cx, |shell, _| {
+    let (navigator, outside) = shell.read_with(&cx, |shell, _| {
         (shell.navigator.clone(), shell.outside.clone())
     });
     cx.simulate_a11y_activation();
-    settle(cx);
+    settle(&mut cx);
     (navigator, buttons, outside, cx)
 }
 
 /// One frame 16 ms on: a transition is under way.
 fn one_frame(cx: &mut VisualTestContext) {
-    cx.executor().advance_clock(Duration::from_millis(16));
-    cx.run_until_parked();
-    cx.update(|window, cx| window.simulate_next_frame(cx));
-    cx.run_until_parked();
+    cx.advance_clock(Duration::from_millis(16));
+    cx.run_until_parked_with_frame();
+    cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+    cx.run_until_parked_with_frame();
 }
 
 /// The pages a screen reader reaches: the last tree's labelled nodes outside every `hidden` subtree (what
@@ -123,7 +123,7 @@ fn top(navigator: &Navigator) -> super::super::RouteId {
 /// route keeping it until it is gone (its barrier stays in the overlay through the pop).
 #[gpui::test]
 fn covered_routes_leave_the_accessibility_tree(cx: &mut TestAppContext) {
-    let (navigator, buttons, _, cx) = open_pages(cx);
+    let (navigator, buttons, _, ref mut cx) = open_pages(cx);
     let rows: [(&str, Op, bool, &[&str]); 7] = [
         ("first route", |_, _, _, _| {}, true, &["/"]),
         (
@@ -217,7 +217,7 @@ fn swipe(cx: &mut VisualTestContext, phase: BackGesturePhase) -> bool {
 /// platform draws at once), and once the routes settle.
 #[gpui::test]
 fn focus_follows_the_top_route(cx: &mut TestAppContext) {
-    let (navigator, buttons, outside, cx) = open_pages(cx);
+    let (navigator, buttons, outside, ref mut cx) = open_pages(cx);
     cx.update(|window, cx| window.focus(&buttons["/"], cx));
     let rows: [(&str, Step, Focus, Focus); 9] = [
         (
@@ -320,6 +320,7 @@ fn focus_follows_the_top_route(cx: &mut TestAppContext) {
             cx.update(|window, cx| window.focus(&outside, cx));
         }
         step(&navigator, &buttons, cx);
+        cx.run_frame();
         for (when, expected) in [("at once", at_once), ("settled", settled)] {
             if when == "settled" {
                 settle(cx);

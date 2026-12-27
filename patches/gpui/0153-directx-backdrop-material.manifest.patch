@@ -1,0 +1,17 @@
+GPUI's manifest change for patches/0153-directx-backdrop-material.patch, which patch-paths.sh cannot translate.
+The backdrop golden rows read and write PNGs, and GPUI's image codecs are a feature that is off by default.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui_renderer_d3d11/Cargo.toml b/crates/gpui_renderer_d3d11/Cargo.toml
+--- a/crates/gpui_renderer_d3d11/Cargo.toml
++++ b/crates/gpui_renderer_d3d11/Cargo.toml
+@@ -50,7 +50,7 @@
+ find-msvc-tools.workspace = true
+ 
+ [target.'cfg(target_os = "windows")'.dev-dependencies]
+-gpui = { workspace = true, features = ["test-support"] }
++gpui = { workspace = true, features = ["image", "test-support"] }
+ 
+ [package.metadata.docs.rs]
+ targets = ["x86_64-pc-windows-msvc"]

@@ -25,7 +25,7 @@ blank WebGPU they log both failures and still open the window.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
-index a4f7b90d..c23bebc6 100644
+index a4f7b90..c23bebc 100644
 --- a/gpui_platform_web/src/gpui_platform_web.rs
 +++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -48,6 +48,8 @@ mod text_system;
@@ -38,7 +38,7 @@ index a4f7b90d..c23bebc6 100644
  
  #[cfg(target_family = "wasm")]
 diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
-index 3c7d8dd0..9c4a5c24 100644
+index dbd6f04..c3d8dee 100644
 --- a/gpui_platform_web/src/platform.rs
 +++ b/gpui_platform_web/src/platform.rs
 @@ -6,6 +6,7 @@ use crate::events::EventListenerHandle;
@@ -70,7 +70,7 @@ index 3c7d8dd0..9c4a5c24 100644
                      return Ok((webgpu_canvas, context, surface));
 diff --git a/gpui_platform_web/src/webgpu_canvas_probe.rs b/gpui_platform_web/src/webgpu_canvas_probe.rs
 new file mode 100644
-index 00000000..72a41591
+index 0000000..72a4159
 --- /dev/null
 +++ b/gpui_platform_web/src/webgpu_canvas_probe.rs
 @@ -0,0 +1,178 @@

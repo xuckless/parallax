@@ -18,7 +18,7 @@ unmoved, moved, shown, hidden and restacked view), run on the host by scripts/pa
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui_platform_apple/src/gpui_platform_apple.rs b/gpui_platform_apple/src/gpui_platform_apple.rs
-index d212d778..844e6743 100644
+index d212d77..844e674 100644
 --- a/gpui_platform_apple/src/gpui_platform_apple.rs
 +++ b/gpui_platform_apple/src/gpui_platform_apple.rs
 @@ -4,6 +4,7 @@
@@ -31,7 +31,7 @@ index d212d778..844e6743 100644
  #[cfg(feature = "font-kit")]
 diff --git a/gpui_platform_apple/src/native_view_placement.rs b/gpui_platform_apple/src/native_view_placement.rs
 new file mode 100644
-index 00000000..a679e637
+index 0000000..a679e63
 --- /dev/null
 +++ b/gpui_platform_apple/src/native_view_placement.rs
 @@ -0,0 +1,274 @@
@@ -310,7 +310,7 @@ index 00000000..a679e637
 +    }
 +}
 diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
-index ac7407c7..0ad5f4ba 100644
+index ac7407c..0ad5f4b 100644
 --- a/gpui_platform_macos/src/window/native_views.rs
 +++ b/gpui_platform_macos/src/window/native_views.rs
 @@ -15,9 +15,10 @@ use super::{

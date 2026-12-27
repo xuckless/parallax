@@ -24,7 +24,7 @@ only refused there, as that setup has no shared handles.
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/live_image/windows.rs b/gpui/src/live_image/windows.rs
-index 401d1606..8c5b32a0 100644
+index 401d160..8c5b32a 100644
 --- a/gpui/src/live_image/windows.rs
 +++ b/gpui/src/live_image/windows.rs
 @@ -5,9 +5,13 @@ use crate::{DevicePixels, size};
@@ -45,7 +45,7 @@ index 401d1606..8c5b32a0 100644
          let mut desc = D3D11_TEXTURE2D_DESC::default();
          // SAFETY: `desc` is a valid place for the description of a live texture.
 diff --git a/gpui_renderer_d3d11/build.rs b/gpui_renderer_d3d11/build.rs
-index 1eea2ab6..e4ee2c5b 100644
+index 1eea2ab..e4ee2c5 100644
 --- a/gpui_renderer_d3d11/build.rs
 +++ b/gpui_renderer_d3d11/build.rs
 @@ -5,7 +5,7 @@ use std::{
@@ -66,7 +66,7 @@ index 1eea2ab6..e4ee2c5b 100644
      "rounded_native_view",
      "backdrop_material",
 diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
-index 787ff7e7..eb74f7d3 100644
+index 787ff7e..eb74f7d 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer.rs
 @@ -74,6 +74,7 @@ use crate::directx_renderer::shader_resources::{ShaderModule, ShaderStage, shade
@@ -136,7 +136,7 @@ index 787ff7e7..eb74f7d3 100644
              (ShaderModule::NativeView, ShaderStage::Fragment) => compiled_shader!("native_view_ps"),
              (ShaderModule::RoundedNativeView, ShaderStage::Vertex) => {
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs
-index 13cd5102..e9e64cd3 100644
+index 13cd510..e9e64cd 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs
 @@ -305,7 +305,7 @@ impl D3D11Renderer {
@@ -200,7 +200,7 @@ index 13cd5102..e9e64cd3 100644
              context.VSSetShader(&pipelines.pyramid_vertex, None);
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_live_image.rs b/gpui_renderer_d3d11/src/directx_renderer/directx_live_image.rs
 new file mode 100644
-index 00000000..a85fe664
+index 0000000..a85fe66
 --- /dev/null
 +++ b/gpui_renderer_d3d11/src/directx_renderer/directx_live_image.rs
 @@ -0,0 +1,346 @@
@@ -551,7 +551,7 @@ index 00000000..a85fe664
 +    }
 +}
 diff --git a/gpui_renderer_d3d11/src/shaders.hlsl b/gpui_renderer_d3d11/src/shaders.hlsl
-index a1a58b78..f4a9e2b9 100644
+index a1a58b7..f4a9e2b 100644
 --- a/gpui_renderer_d3d11/src/shaders.hlsl
 +++ b/gpui_renderer_d3d11/src/shaders.hlsl
 @@ -1589,6 +1589,127 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe

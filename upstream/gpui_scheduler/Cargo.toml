@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui_scheduler"
-version = "0.3.1-gpui.20261220.ga923622"
+version = "0.3.1-gpui.20261226.gdae5f99"
 build = false
 publish = true
 autolib = false
@@ -38,9 +38,16 @@ license = "Apache-2.0"
 repository = "https://github.com/zed-industries/gpui"
 resolver = "2"
 
+[package.metadata.docs.rs]
+features = ["test-support"]
+
 [features]
-test-support = []
-wasm-threads = ["flume/spin"]
+test-support = [
+    "dep:backtrace",
+    "dep:blocking",
+    "dep:rand",
+]
+wasm-threads = []
 
 [lib]
 name = "gpui_scheduler"
@@ -52,14 +59,13 @@ version = "4.8.0"
 
 [dependencies.backtrace]
 version = "0.3"
-
-[dependencies.flume]
-version = "0.12"
-features = ["async"]
-default-features = false
+optional = true
 
 [dependencies.futures]
 version = "0.3.34"
+
+[dependencies.indexmap]
+version = "2.14"
 
 [dependencies.parking_lot]
 version = "0.13.0"
@@ -71,6 +77,7 @@ features = [
     "std_rng",
     "os_rng",
 ]
+optional = true
 default-features = false
 
 [dependencies.web-time]
@@ -78,6 +85,16 @@ version = "1.1.0"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies.blocking]
 version = "1.6.2"
+optional = true
+
+[target.'cfg(target_family = "wasm")'.dependencies.spin]
+version = "0.10"
+features = [
+    "mutex",
+    "spin_mutex",
+    "lock_api",
+]
+default-features = false
 
 [lints.cargo]
 unused_dependencies = "allow"

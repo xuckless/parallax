@@ -12,11 +12,11 @@ use std::{
 use futures::channel::oneshot;
 use gpui::{
     AccessibilityDisplaySettings, Action, ActivityGuard, AnyWindowHandle, AppLifecyclePhase,
-    BackgroundExecutor, Bounds, ClipboardItem, CursorStyle, DisplayId, DummyKeyboardMapper,
-    ForegroundExecutor, Keymap, Menu, MenuCommandState, MenuItem, OperatingSystem, PathFilter,
-    PathPromptOptions, Pixels, Platform, PlatformDisplay, PlatformInfo, PlatformKeyboardLayout,
-    PlatformKeyboardMapper, PlatformTarget, PlatformTextSystem, PlatformWindow, Task, ThermalState,
-    WindowAppearance, WindowParams,
+    BackgroundExecutor, Bounds, ClipboardItem, ClipboardKind, CursorStyle, DisplayId,
+    DummyKeyboardMapper, ForegroundExecutor, Keymap, Menu, MenuCommandState, MenuItem,
+    OperatingSystem, PathFilter, PathPromptOptions, Pixels, Platform, PlatformDisplay,
+    PlatformInfo, PlatformKeyboardLayout, PlatformKeyboardMapper, PlatformTarget,
+    PlatformTextSystem, PlatformWindow, Task, ThermalState, WindowAppearance, WindowParams,
 };
 
 use gpui_wgpu::CosmicTextSystem;
@@ -152,6 +152,10 @@ impl Platform for AndroidPlatform {
     fn run(&self, on_finish_launching: Box<dyn 'static + FnOnce()>) {
         // Embedded: the Looper already runs; launch and return (`Application::run_embedded`).
         on_finish_launching();
+    }
+
+    fn quits_after_last_window_by_default(&self) -> bool {
+        false // Android ends the process, as iOS does
     }
 
     fn quit(&self) {
@@ -409,7 +413,8 @@ impl Platform for AndroidPlatform {
 
     // Plain text, as Flutter's Android clipboard: `PlatformPlugin.getClipboardData` with no format (its
     // channel's default, plain text) (docs/android-clipboard.md).
-    fn read_from_clipboard(&self) -> Option<ClipboardItem> {
+    fn read_clipboard(&self, kind: ClipboardKind) -> Option<ClipboardItem> {
+        let ClipboardKind::Standard = kind;
         let read = self.platform_plugin(|env, plugin| {
             let format = JObject::null();
             let text = env
@@ -442,7 +447,8 @@ impl Platform for AndroidPlatform {
 
     // `PlatformPlugin.setClipboardData`: the item's text; GPUI's metadata and images do not reach Android's
     // clipboard (docs/android-clipboard.md).
-    fn write_to_clipboard(&self, item: ClipboardItem) {
+    fn write_clipboard(&self, kind: ClipboardKind, item: ClipboardItem) {
+        let ClipboardKind::Standard = kind;
         let Some(text) = item.text() else {
             return log::warn!("parallax: only text reaches the Android clipboard");
         };

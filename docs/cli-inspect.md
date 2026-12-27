@@ -13,6 +13,9 @@ cargo parallax inspect --json tree                # the answer as JSON; a failur
 claude mcp add parallax -- cargo parallax inspect --mcp    # any MCP client: that command, on stdio
 ```
 
+The first question about the tree has GPUI build it from then on, whether or not a screen reader runs
+(`Window::keep_a11y_tree`, patch 0241); `is_a11y_active` is then true, so a toast with an action stays, as for a screen reader.
+
 Commands: `tree`, `layout`, `screenshot`, `tap`, `long-press`, `type`, `scroll`, `drag`, `key`, `back`, `wait`, `idle`,
 `logs`, `frames`, `windows` (`COMMANDS` in [inspect/mod.rs](../crates/cli/src/inspect/mod.rs)). The MCP tools are the same
 requests ([mcp.rs](../crates/cli/src/inspect/mcp.rs)). An act answers once the window has drawn nothing for 100 ms, after 2 s
@@ -21,7 +24,7 @@ at most, with `handled` (whether the app took it, where that can be told) and `s
 A **place** is a point, `120,48` in logical pixels from the window's top left, or a **selector**: `id:save` (accessibility id,
 else element id), `label:Close` (the whole name), `text:Total` (part of a shown text), `role:button[Save]`; `a >> b` looks
 inside `a`; `>> nth=0` picks one of several. An unknown prefix is an error, and so is a selector that names several things:
-the error lists them. A tap on what is scrolled out of view is an error too: `scroll` first.
+the error gives the selector of each, with what it is, where, and what it is in. A tap on what is scrolled out of view is an error too: `scroll` first.
 
 ## Finding the app
 
@@ -42,11 +45,14 @@ their `--pid`; several windows: `--window`, from `windows`.
 
 Such an answer is a `not_available` error that says what to do instead.
 
-- **Tree and selectors on a desktop** need accessibility on in the system (a screen reader; on Linux
-  `org.a11y.Status IsEnabled`): GPUI builds the tree only then and has no public switch. Android, iOS and the web turn it on
-  themselves. Points, layout, logs and frame times work without. Native views' own nodes show on the web only.
-- **Screenshot**: macOS and Windows. Elsewhere GPUI can't read an open window's frame back; the error names the other way
-  (`adb exec-out screencap -p`, `xcrun simctl io booted screenshot`, `cargo parallax shot`, the browser).
+- **What the OS draws** is not in a screenshot: a native view, a native title bar, a status bar, the on-screen keyboard. The
+  picture is GPUI's last frame, drawn again off screen (`Window::capture_frame`, patch 0243). For all of it: `adb exec-out
+  screencap -p`, `xcrun simctl io booted screenshot`, the browser. That is the way on the Android emulator too, whose OpenGL
+  gives no pixels back, and for a high dynamic range window, except Apple's.
+- **The keyboard's cover** is not told: a tap under it reaches the app, where a finger would hit a key.
+- **Text without a role** is in no tree: a `Text` that is no heading, a plain `div`'s words. Tap it by its point, from a
+  screenshot. The nodes of a native view show where the app gives GPUI its tree (`NativeView::set_accessibility_tree`).
+- **A hidden window** draws no frames, so it has no tree and no layout.
 - **Logs**: an app that calls `parallax::set_logger`, as `cargo parallax new`'s does. Android's are in `adb logcat`, the web's
   in the browser's console.
 - **Dropped frames** on the web: the browser does not tell the refresh rate.

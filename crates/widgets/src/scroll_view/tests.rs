@@ -53,7 +53,7 @@ fn open(
     cx: &mut TestAppContext,
     style: RefreshStyle,
     build: Build,
-) -> (&mut VisualTestContext, Rc<Cell<usize>>) {
+) -> (VisualTestContext, Rc<Cell<usize>>) {
     cx.update(|cx| {
         init_with_theme(cx);
         let mut theme = cx.theme().clone();
@@ -61,7 +61,7 @@ fn open(
         theme.set(cx);
     });
     let refreshes = Rc::new(Cell::new(0));
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let refreshes = refreshes.clone();
         move |_, _| Harness { refreshes, build }
     });
@@ -72,7 +72,7 @@ fn open(
 /// Draws frames for `ms` milliseconds, 16 ms apart, as a display would.
 fn frames(cx: &mut VisualTestContext, ms: u64) {
     for _ in 0..ms / 16 {
-        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.advance_clock(Duration::from_millis(16));
         cx.run_until_parked();
         cx.update(|window, cx| window.draw(cx).clear(cx));
     }
@@ -184,7 +184,7 @@ fn pulls_refresh_by_their_style_rule(cx: &mut TestAppContext) {
         ),
     ];
     for (name, style, source, precise, pulls, refreshed) in rows {
-        let (cx, refreshes) = open(cx, style, |view| view);
+        let (ref mut cx, refreshes) = open(cx, style, |view| view);
         pan(cx, source, precise, pulls);
         assert_eq!(refreshes.get(), refreshed, "{name}");
         // The refresh runs 500 ms, then the indicator goes and the view can refresh again.
@@ -197,7 +197,7 @@ fn pulls_refresh_by_their_style_rule(cx: &mut TestAppContext) {
 /// comes back to the top instead of keeping the inset for the rest of the session.
 #[gpui::test]
 fn a_finished_inset_refresh_puts_the_content_back(cx: &mut TestAppContext) {
-    let (cx, _) = open(cx, RefreshStyle::Cupertino, |view| view);
+    let (ref mut cx, _) = open(cx, RefreshStyle::Cupertino, |view| view);
     let row = |cx: &mut VisualTestContext| cx.debug_bounds("row-0").expect("row-0").origin.y;
     let at_rest = row(cx);
     pan(cx, ScrollSource::Touch, true, &[50., 50.]);
@@ -218,7 +218,7 @@ fn a_finished_inset_refresh_puts_the_content_back(cx: &mut TestAppContext) {
 /// (`show()` while refreshing); when it ends the button is idle again.
 #[gpui::test]
 fn a_refresh_runs_until_its_task_ends(cx: &mut TestAppContext) {
-    let (cx, refreshes) = open(cx, RefreshStyle::Material, |view| view);
+    let (ref mut cx, refreshes) = open(cx, RefreshStyle::Material, |view| view);
     cx.simulate_a11y_activation();
     pan(cx, ScrollSource::Touch, true, &[60., 60.]);
     frames(cx, 200);
@@ -232,7 +232,7 @@ fn a_refresh_runs_until_its_task_ends(cx: &mut TestAppContext) {
 /// Keyboard: the scroll view is a Tab stop; arrows, Page Down, End and Home scroll it; F5 and Ctrl+R refresh.
 #[gpui::test]
 fn keys_scroll_and_refresh(cx: &mut TestAppContext) {
-    let (cx, refreshes) = open(cx, RefreshStyle::Material, |view| view);
+    let (ref mut cx, refreshes) = open(cx, RefreshStyle::Material, |view| view);
     cx.update(|window, cx| window.focus_next(cx));
     let top = |cx: &mut VisualTestContext| cx.debug_bounds("row-0").expect("row 0 drawn").top();
     // (key, row 0's top after it); 30 rows × 40 px in a 400 px viewport: 800 px to scroll.
@@ -263,7 +263,7 @@ fn keys_scroll_and_refresh(cx: &mut TestAppContext) {
 /// Screen reader: a labelled scroll view, and a "Refresh" button whose Click refreshes.
 #[gpui::test]
 fn screen_readers_get_a_refresh_button(cx: &mut TestAppContext) {
-    let (cx, refreshes) = open(cx, RefreshStyle::Material, |view| view);
+    let (ref mut cx, refreshes) = open(cx, RefreshStyle::Material, |view| view);
     cx.simulate_a11y_activation();
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let roles: Vec<(Option<String>, A11yRole)> = nodes(cx)
@@ -287,7 +287,7 @@ fn reduce_motion_lands_at_once(cx: &mut TestAppContext) {
         theme.set(cx);
     });
     let refreshes = Rc::new(Cell::new(0));
-    let (_, cx) = cx.add_window_view({
+    let (_, ref mut cx) = cx.add_window_view({
         let refreshes = refreshes.clone();
         move |_, _| Harness {
             refreshes,
@@ -297,7 +297,7 @@ fn reduce_motion_lands_at_once(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
     press_refresh(cx);
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+    let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
     assert_eq!(frames, 0, "nothing animates under reduced motion");
 }
 
@@ -333,7 +333,7 @@ fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, refresh, left) in rows {
-        let (cx, _) = open(cx, RefreshStyle::Material, build);
+        let (ref mut cx, _) = open(cx, RefreshStyle::Material, build);
         if refresh {
             press_refresh(cx);
             frames(cx, 100);
@@ -350,7 +350,7 @@ fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
             }
             false => |view| view,
         };
-        let (cx, _) = open(cx, RefreshStyle::Cupertino, build);
+        let (ref mut cx, _) = open(cx, RefreshStyle::Cupertino, build);
         press_refresh(cx);
         frames(cx, 300);
         let inset = cx.debug_bounds("row-0").expect("row 0 drawn").top();
@@ -398,7 +398,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, build, left) in rows {
-        let (cx, _) = open(cx, RefreshStyle::Material, build);
+        let (ref mut cx, _) = open(cx, RefreshStyle::Material, build);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             scroll_view: s
                 .scroll_view

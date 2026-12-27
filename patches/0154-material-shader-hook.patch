@@ -32,10 +32,10 @@ files, `custom_material.rs` per renderer); upstream files get small hooks.
 Needs patches 0150 to 0153. Upstream: not filed (patch rule 14). Docs: docs/material-shaders.md.
 
 diff --git a/gpui/Cargo.toml b/gpui/Cargo.toml
-index f8ea723..f224208 100644
+index 7bc322a..dadd287 100644
 --- a/gpui/Cargo.toml
 +++ b/gpui/Cargo.toml
-@@ -413,6 +413,10 @@ default-features = false
+@@ -415,6 +415,10 @@ default-features = false
  [dependencies.lyon_path]
  version = "1.0.19"
  
@@ -46,7 +46,7 @@ index f8ea723..f224208 100644
  [dependencies.num_cpus]
  version = "1.13"
  
-@@ -569,6 +573,14 @@ optional = true
+@@ -567,6 +571,14 @@ version = "1.2.0"
  [dev-dependencies.accesskit_consumer]
  version = "0.39"
  
@@ -61,7 +61,7 @@ index f8ea723..f224208 100644
  [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies.async-channel]
  version = "2.5"
  default-features = false
-@@ -620,6 +632,14 @@ version = "1.6.2"
+@@ -618,6 +630,14 @@ version = "1.6.2"
  [target.'cfg(not(target_family = "wasm"))'.dependencies.pollster]
  version = "1.0.3"
  
@@ -77,10 +77,10 @@ index f8ea723..f224208 100644
  version = "0.3.4"
  features = ["wasm_js"]
 diff --git a/gpui/src/app.rs b/gpui/src/app.rs
-index 29cb8ef..eed0dde 100644
+index a4f3de1..55a3589 100644
 --- a/gpui/src/app.rs
 +++ b/gpui/src/app.rs
-@@ -1096,6 +1096,8 @@ pub struct App {
+@@ -1028,6 +1028,8 @@ pub struct App {
      reduce_transparency: bool,
      /// The highest material tier the app's windows draw ([`App::set_material_tier_cap`]).
      material_tier_cap: MaterialTier,
@@ -89,7 +89,7 @@ index 29cb8ef..eed0dde 100644
      /// What the app follows of the OS's display settings ([`App::follow_os_display`]).
      os_display: OsDisplay,
      /// The app's override of the platform's gesture tuning, set by [`App::set_gesture_tuning`].
-@@ -1257,6 +1259,7 @@ impl App {
+@@ -1192,6 +1194,7 @@ impl App {
                  reduce_motion: startup_display.reduce_motion,
                  reduce_transparency: startup_display.reduce_transparency,
                  material_tier_cap: MaterialTier::Full,
@@ -97,7 +97,7 @@ index 29cb8ef..eed0dde 100644
                  os_display: OsDisplay {
                      last: accessibility_display,
                      motion: SetBy::Os,
-@@ -1665,6 +1668,19 @@ impl App {
+@@ -1542,6 +1545,19 @@ impl App {
          self.material_tier_cap
      }
  
@@ -118,10 +118,10 @@ index 29cb8ef..eed0dde 100644
      /// ([`crate::tier`]): [`MaterialTier::Blur`] drops refraction, [`MaterialTier::Solid`] draws fallback colours.
      pub fn set_material_tier_cap(&mut self, cap: MaterialTier) {
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index 1b32c78..f7d3a2d 100644
+index c0add47..afd6f35 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
-@@ -59,6 +59,7 @@ mod material;
+@@ -60,6 +60,7 @@ mod material;
  /// The scenes and comparison every renderer's backdrop golden rows share.
  #[cfg(any(test, feature = "test-support"))]
  pub mod material_goldens;
@@ -1170,19 +1170,19 @@ index 0000000..c34e64c
 +    return vec4<f32>(color.rgb * multiplier, alpha);
 +}
 diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index 86feae1..59a5155 100644
+index c8f454a..6c8b16d 100644
 --- a/gpui/src/platform/test/window.rs
 +++ b/gpui/src/platform/test/window.rs
-@@ -10,7 +10,7 @@ use crate::{
-     TextInputStateChange, WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowInsets,
-     WindowParams, WindowVisibility, platform::test::TestPlatform,
+@@ -6,7 +6,7 @@ use crate::{
+     TextInputStateChange, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
+     WindowControlArea, WindowInsets, WindowParams, WindowVisibility, platform::test::TestPlatform,
  };
 -use crate::{GpuTier, PaintBackdrop};
 +use crate::{GpuTier, PaintBackdrop, PaintCustomMaterial};
  use gpui_util::ResultExt as _;
  use parking_lot::Mutex;
  use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-@@ -79,6 +79,7 @@ pub(super) struct TestWindowState {
+@@ -86,6 +86,7 @@ pub(super) struct TestWindowState {
      pub(crate) a11y: super::a11y::TestA11y,
      gpu_tier: GpuTier,
      backdrops: Vec<PaintBackdrop>,
@@ -1190,7 +1190,7 @@ index 86feae1..59a5155 100644
  }
  
  /// A simulated window. Only the original platform window owns the registration;
-@@ -202,6 +203,7 @@ impl TestWindow {
+@@ -193,6 +194,7 @@ impl TestWindow {
              haptics: Vec::new(),
              gpu_tier: GpuTier::None,
              backdrops: Vec::new(),
@@ -1198,26 +1198,30 @@ index 86feae1..59a5155 100644
              virtual_keyboard_dismissals: 0,
              composition_ends: 0,
              moved_callback: None,
-@@ -353,6 +355,11 @@ impl TestWindow {
-         self.0.lock().backdrops.clone()
-     }
- 
-+    /// The custom materials in the last frame drawn, in drawing order. Solid ones are quads, so never here.
-+    pub fn custom_materials(&self) -> Vec<PaintCustomMaterial> {
-+        self.0.lock().custom_materials.clone()
-+    }
-+
-     /// The haptics GPUI played on this window, oldest first.
-     pub fn haptics(&self) -> Vec<crate::Haptic> {
-         self.0.lock().haptics.clone()
-@@ -1042,6 +1049,7 @@ impl PlatformWindow for TestWindow {
-         state.frame_callback_pending = true;
-         state.frame_scheduled = true;
+@@ -780,6 +782,7 @@ impl PlatformWindow for TestWindow {
+         // A successful presentation is followed by a compositor callback.
+         state.frame_scheduled.set(true);
          state.backdrops.clone_from(&scene.backdrops);
 +        state.custom_materials.clone_from(&scene.custom_materials);
          let device_size: Size<DevicePixels> = state.bounds.size.to_device_pixels(scale_factor);
          if let Some(renderer) = &mut state.renderer {
              renderer.render_scene(scene, device_size).warn_on_err();
+diff --git a/gpui/src/platform/test/window/simulation.rs b/gpui/src/platform/test/window/simulation.rs
+index 7ceef8b..5b9c72e 100644
+--- a/gpui/src/platform/test/window/simulation.rs
++++ b/gpui/src/platform/test/window/simulation.rs
+@@ -191,6 +191,11 @@ impl TestWindow {
+         self.0.lock().backdrops.clone()
+     }
+ 
++    /// The custom materials in the last frame drawn, in drawing order. Solid ones are quads, so never here.
++    pub fn custom_materials(&self) -> Vec<crate::PaintCustomMaterial> {
++        self.0.lock().custom_materials.clone()
++    }
++
+     /// Returns how many times [`PlatformWindow::draw`] has been called on this window.
+     pub fn draw_count(&self) -> usize {
+         self.0.lock().draw_count
 diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
 index a0824b5..3eb1655 100644
 --- a/gpui/src/scene.rs
@@ -1464,10 +1468,20 @@ index a0824b5..3eb1655 100644
      }
  }
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 4fd5764..ae21275 100644
+index e84fc2b..5db4db5 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -8,7 +8,6 @@ use crate::WindowDecorations;
+@@ -18,8 +18,8 @@ mod replay;
+ mod style;
+ mod tab_stop;
+ 
+-pub use a11y::{A11ySubtreeBuilder, PASSWORD_MASKING_CHARACTER};
+ pub use a11y::announce::{Assertiveness, LIVE_MESSAGE_DURATION};
++pub use a11y::{A11ySubtreeBuilder, PASSWORD_MASKING_CHARACTER};
+ pub(crate) use focus::FocusGeneration;
+ pub use focus::{FocusOutEvent, Focusable};
+ pub use native_view::NativeView;
+@@ -37,7 +37,6 @@ use crate::WindowDecorations;
  use crate::profiler;
  use crate::subscription::SingleSubscriberSet;
  use crate::taffy::{LeafMeasurement, TaffyLayoutEngine};
@@ -1475,7 +1489,7 @@ index 4fd5764..ae21275 100644
  use crate::{
      Action, AnyElement, AnyImageCache, AnyTooltip, AnyView, App, AppContext, Asset,
      AsyncWindowContext, AtlasKey, AtlasTile, AvailableSpace, Background, BorderStyle, Bounds,
-@@ -44,6 +43,7 @@ use crate::{SystemWindowTab, SystemWindowTabController};
+@@ -73,6 +72,7 @@ use crate::{SystemWindowTab, SystemWindowTabController};
  
  use crate::gestures::{GestureTuning, RecognizedTouchGesture, TouchGestureRecognizer};
  use crate::interactive::{PointerDevice, PointerSource, TouchEvent, TouchId, TouchPhase};
@@ -1483,17 +1497,7 @@ index 4fd5764..ae21275 100644
  use anyhow::{Context as _, Result, anyhow};
  use derive_more::{Deref, DerefMut};
  use futures::channel::oneshot;
-@@ -98,8 +98,8 @@ mod replay;
- mod style;
- mod tab_stop;
- 
--pub use a11y::{A11ySubtreeBuilder, PASSWORD_MASKING_CHARACTER};
- pub use a11y::announce::{Assertiveness, LIVE_MESSAGE_DURATION};
-+pub use a11y::{A11ySubtreeBuilder, PASSWORD_MASKING_CHARACTER};
- use focus::AnyWindowFocusListener;
- pub(crate) use focus::FocusGeneration;
- pub use focus::{FocusOutEvent, Focusable};
-@@ -1369,6 +1369,8 @@ pub struct Window {
+@@ -1383,6 +1383,8 @@ pub struct Window {
      freed_records: FreedRecords,
      /// See [`Window::material_tier`].
      material_tier: MaterialTier,
@@ -1502,7 +1506,7 @@ index 4fd5764..ae21275 100644
      next_hitbox_id: HitboxId,
      native_views: Vec<std::rc::Weak<NativeViewState>>,
      next_native_view_id: NativeViewId,
-@@ -2646,6 +2648,7 @@ impl Window {
+@@ -2659,6 +2661,7 @@ impl Window {
              freed_records: FreedRecords::default(),
              // Set from the renderer and the app at the start of every draw, before anything paints.
              material_tier: MaterialTier::Solid,
@@ -1510,7 +1514,7 @@ index 4fd5764..ae21275 100644
              next_frame_callbacks,
              next_hitbox_id: HitboxId::FIRST,
              native_views: Vec::new(),
-@@ -5750,21 +5753,37 @@ impl Window {
+@@ -5759,21 +5762,37 @@ impl Window {
  
          let opacity = self.element_opacity();
          let scale_factor = self.scale_factor();
@@ -1563,7 +1567,7 @@ index 4fd5764..ae21275 100644
      }
  
      /// How much of a backdrop material this window draws ([`crate::tier`]): from its renderer's GPU tier, the app's
-@@ -8955,6 +8974,7 @@ impl Window {
+@@ -8993,6 +9012,7 @@ impl Window {
  
          self.layout_engine.as_mut().unwrap().clear();
          self.text_system().finish_frame();
@@ -1591,7 +1595,7 @@ index 3ea2793..4aa67d6 100644
      }
  }
 diff --git a/gpui_renderer_d3d11/Cargo.toml b/gpui_renderer_d3d11/Cargo.toml
-index dc9a916..f82e0ce 100644
+index 49c30a7..0002a87 100644
 --- a/gpui_renderer_d3d11/Cargo.toml
 +++ b/gpui_renderer_d3d11/Cargo.toml
 @@ -96,6 +96,7 @@ features = [
@@ -3236,7 +3240,7 @@ index 0000000..a1cb42e
 +    }
 +}
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
-index 6c0c89f..54f450d 100644
+index eeff960..b759050 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
 @@ -17,6 +17,7 @@ use std::rc::Rc;
@@ -3253,10 +3257,10 @@ index 6c0c89f..54f450d 100644
      backdrops: backdrop::BackdropRenderer,
 +    /// Draws custom materials, the app's material shaders (patch 0154).
 +    custom_materials: custom_material::CustomMaterialRenderer,
-     /// Read by the headless renderer to create its render target.
+     /// The format the pipelines draw into, for creating offscreen render targets.
      target_format: wgpu::TextureFormat,
      max_texture_size: u32,
-@@ -1473,6 +1476,7 @@ impl WgpuRendererCore {
+@@ -1524,6 +1527,7 @@ impl WgpuRendererCore {
              depth_texture: None,
              native_view_hole_inset: ScaledPixels(0.),
              backdrops: backdrop::BackdropRenderer::default(),
@@ -3264,7 +3268,7 @@ index 6c0c89f..54f450d 100644
              target_format,
              max_texture_size,
          }
-@@ -1607,6 +1611,18 @@ impl WgpuRendererCore {
+@@ -1659,6 +1663,18 @@ impl WgpuRendererCore {
              bytemuck::bytes_of(&globals),
          );
          self.prepare_texture_bind_groups(scene);
@@ -3283,7 +3287,7 @@ index 6c0c89f..54f450d 100644
          self.ensure_depth_texture(size);
          let depth_view = &self
              .depth_texture
-@@ -1667,6 +1683,40 @@ impl WgpuRendererCore {
+@@ -1719,6 +1735,40 @@ impl WgpuRendererCore {
                      maximum_depth,
                  );
  
@@ -3324,7 +3328,7 @@ index 6c0c89f..54f450d 100644
                  match batch {
                      PrimitiveBatch::Quads(range) => {
                          quad_cursor += range.len() as u32;
-@@ -1747,40 +1797,29 @@ impl WgpuRendererCore {
+@@ -1799,40 +1849,29 @@ impl WgpuRendererCore {
                              self.draw_instances(holes, pipeline, instance_range(range), &mut pass);
                          }
                      }
@@ -3383,7 +3387,7 @@ index 6c0c89f..54f450d 100644
                      // Kinds newer than this renderer draw nothing.
                      _ => {}
                  }
-@@ -3174,6 +3213,7 @@ mod tests {
+@@ -3247,6 +3286,7 @@ mod tests {
      use super::*;
  
      mod backdrop;

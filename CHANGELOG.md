@@ -14,8 +14,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   simulator, and built again elsewhere ([cli-dev.md](docs/cli-dev.md)).
 - `cargo parallax run <target> --inspect` and `cargo parallax inspect`: see and drive a running debug build from a prompt, a
   script (`--json`) or an agent (`--mcp`, an MCP server): its semantics tree, layout, log and frame times, taps, typing,
-  scrolling, drags and keys. New crate `parallax-inspect`, behind `parallax`'s `inspect` feature
-  ([cli-inspect.md](docs/cli-inspect.md)).
+  scrolling, drags and keys, screenshots. It needs no screen reader running. New crate `parallax-inspect`, behind
+  `parallax`'s `inspect` feature ([cli-inspect.md](docs/cli-inspect.md)).
+- GPUI, debug builds: `Window::keep_a11y_tree`, `Window::a11y_tree_updates` and `Window::capture_frame`, for a tool that reads
+  an open window: its accessibility tree with no assistive technology asking, and its picture (fork patches 0241 to 0243).
+- `ContentMask::rounded(bounds, radii, corner_shape)`: a clip with rounded corners, for custom painting
+  ([rounded-clipping.md](docs/rounded-clipping.md)).
 - `parallax::set_logger(logger, level)`: installs the app's logger; with `inspect` its last lines are kept for
   `cargo parallax inspect logs`.
 - Theme files: `ThemeFile::parse` and `Theme::apply_file` lay a `theme.toml`'s tokens over a theme
@@ -57,6 +61,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 - Animations read one clock, `parallax::motion::animation_now(cx)`, which a debug build can slow down. So
   `slider::elastic::Clock::now`, `ElasticFieldState::show` and `ElasticListState::show` take `cx`.
+- An element with rounded corners and hidden overflow clips its children to its rounded shape, as CSS does; before, to its
+  square box. To let a child reach past the corners, drop `overflow_hidden` or move the child out (fork patch 0244, ported
+  from Quill; [rounded-clipping.md](docs/rounded-clipping.md)).
+- **Breaking**: `ContentMask { bounds }` is `ContentMask::rect(bounds)`.
 - `cargo parallax new`: apps get a `[profile.release]` with fat LTO, one codegen unit and no symbols: hello-app is 41 %
   smaller on macOS and its frames up to 14 % faster, for a slower release build. An older app copies the lines from
   [release-size.md](docs/release-size.md). Debug builds of a new app optimise the AVIF decoder.
@@ -68,15 +76,30 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: the neutral look is denser under a mouse: controls are 32 px tall, not 44 to 48, with paddings,
   radii and icons to match. Touch sizes and the OS looks are unchanged. `Sizing::design` keeps the old sizes
   ([widgets-sizing.md](docs/widgets-sizing.md)).
-- GPUI is [zed-industries/gpui](https://github.com/zed-industries/gpui) `a923622` (2026-12-20, was `dbda355`). An
+- GPUI is [zed-industries/gpui](https://github.com/zed-industries/gpui) `dae5f99` (2026-12-26, was `dbda355`). An
   app that uses these APIs changes with it: `capture_screenshot` and `render_scene_to_image` return `BgraImage`
   (straight-alpha BGRA, was `RgbaImage`); `Menu` owns its items (`OwnedMenu` and `OwnedMenuItem` are deprecated
   aliases, `Menu::owned` does nothing); `ImageFormat`'s values are upper case (`PNG`, `SVG`, `PNM`); scroll offsets
-  are `PrecisePixels`; `set_client_corner_radii` exists on Wayland only.
+  are `PrecisePixels`; `set_client_corner_radii` exists on Wayland only; `ScrollDelta` has `Pages`, and
+  `pixel_delta` takes the size of the scrolled area too; `OperatingSystem` has `Illumos`; the clipboard is
+  `read_clipboard(ClipboardKind::Standard)` and `write_clipboard(ClipboardKind::Standard, item)` (the old names are
+  deprecated, as `VisualContext`, now `WindowContext`, is). Its tests change more: `add_window_view` and
+  `add_empty_window` return an owned context (bind it `mut`); a test window redraws only when told
+  (`run_until_parked_with_frame`, `run_frame`); a simulated keystroke also releases its key; `TestAppContext::builder()`
+  replaces `HeadlessAppContext`; window and dialog controls are behind `cx.platform()`; the clock is
+  `cx.advance_clock`.
+- A touch scroll no longer jumps by the touch slop when it starts: the content trails the finger by it (18 px; on
+  Android the device's, often 8 dp), as in Flutter and Android ([upstream-notes-2.md](docs/upstream-notes-2.md)).
+- iOS and the web: closing the last window no longer asks the app to quit, which neither can do.
 
 ### Fixed
 
 - The layout inspector no longer panics on the web, where the app's own fonts are the only ones.
+- Windows: a window's native menu bar opens again for Alt with its letter, when the app leaves that key alone, and for what
+  asks by `SC_KEYMENU`, as a screen reader does (fork patch 0240).
+- `Heading` and `Text` headings tell screen readers their text; the node had no name.
+- Shadows with a spread keep the corner shape CSS gives them, and a held Enter or Space no longer clicks an element
+  that got the focus meanwhile (both from GPUI).
 - Layout inspector: its marks (rulers, outline, padding, gaps, baselines, flags) paint over the page again; the panel's scroll
   clipped them to the panel. The top ruler ends at the panel.
 - `parallax-style`: a `layout_id` / `morph_layout` morph at fractional positions (scale 1.25) no longer stays stuck at an old size: the painted size is compared to the layout's within 0.01 px. A window resize jumps the morphs to their new layout instead of trailing it (Framer's `updateBlockedByResize`).

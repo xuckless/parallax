@@ -178,7 +178,12 @@ pub fn start(gpu: Option<Gpu>, cx: &mut App) {
     let (copied, copies) = async_channel::unbounded();
     cx.spawn(async move |cx| {
         while let Ok(text) = copies.recv().await {
-            cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string(text)));
+            cx.update(|cx| {
+                cx.write_clipboard(
+                    parallax::gpui::ClipboardKind::Standard,
+                    ClipboardItem::new_string(text),
+                )
+            });
         }
     })
     .detach();

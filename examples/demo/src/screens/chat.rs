@@ -615,7 +615,10 @@ impl Bubble {
                                 .ok();
                         }),
                         MenuItem::new("Copy message").on_select(move |window, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
+                            cx.write_clipboard(
+                                parallax::gpui::ClipboardKind::Standard,
+                                ClipboardItem::new_string(text.to_string()),
+                            );
                             toast("Copied to clipboard", window, cx);
                         }),
                         MenuItem::separator(),

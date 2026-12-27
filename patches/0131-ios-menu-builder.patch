@@ -40,10 +40,10 @@ Simulator (iPad): the menu bar shows `set_menus`' items (docs/os-dialogs.md).
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
-index 7274b2e4..b42ba5c5 100644
+index 3840e77..c41a51a 100644
 --- a/gpui_platform_ios/Cargo.toml
 +++ b/gpui_platform_ios/Cargo.toml
-@@ -160,13 +160,19 @@ features = [
+@@ -164,13 +164,19 @@ features = [
      "UINotificationFeedbackGenerator",
      "UISelectionFeedbackGenerator",
      "UIGeometry",
@@ -64,7 +64,7 @@ index 7274b2e4..b42ba5c5 100644
      "UIPasteboard",
      "UIPresentationController",
 diff --git a/gpui_platform_ios/src/ios.rs b/gpui_platform_ios/src/ios.rs
-index 33beaf85..b07d89f4 100644
+index 33beaf8..b07d89f 100644
 --- a/gpui_platform_ios/src/ios.rs
 +++ b/gpui_platform_ios/src/ios.rs
 @@ -2,6 +2,7 @@
@@ -77,7 +77,7 @@ index 33beaf85..b07d89f4 100644
  mod document_picker;
 diff --git a/gpui_platform_ios/src/ios/app_menu.rs b/gpui_platform_ios/src/ios/app_menu.rs
 new file mode 100644
-index 00000000..3332117d
+index 0000000..3332117
 --- /dev/null
 +++ b/gpui_platform_ios/src/ios/app_menu.rs
 @@ -0,0 +1,734 @@
@@ -816,7 +816,7 @@ index 00000000..3332117d
 +    }
 +}
 diff --git a/gpui_platform_ios/src/ios/application.rs b/gpui_platform_ios/src/ios/application.rs
-index 76c7be36..a2e4f53c 100644
+index 76c7be3..a2e4f53 100644
 --- a/gpui_platform_ios/src/ios/application.rs
 +++ b/gpui_platform_ios/src/ios/application.rs
 @@ -5,16 +5,16 @@ use objc2::{
@@ -886,10 +886,10 @@ index 76c7be36..a2e4f53c 100644
  
      unsafe impl UIApplicationDelegate for AppDelegate {
 diff --git a/gpui_platform_ios/src/ios/platform.rs b/gpui_platform_ios/src/ios/platform.rs
-index 1346fcc3..24e014e0 100644
+index 534bedf..5ba1209 100644
 --- a/gpui_platform_ios/src/ios/platform.rs
 +++ b/gpui_platform_ios/src/ios/platform.rs
-@@ -33,9 +33,9 @@ use objc2_ui_kit::{
+@@ -34,9 +34,9 @@ use objc2_ui_kit::{
      UIAccessibilityIsReduceMotionEnabled, UIAccessibilityIsReduceTransparencyEnabled,
      UIAccessibilityReduceMotionStatusDidChangeNotification,
      UIAccessibilityReduceTransparencyStatusDidChangeNotification, UIApplication,
@@ -902,7 +902,7 @@ index 1346fcc3..24e014e0 100644
  };
  #[allow(deprecated)]
  // Match UIScreen enumeration, including displays without a connected scene.
-@@ -68,6 +68,9 @@ pub(crate) struct IosPlatformState {
+@@ -69,6 +69,9 @@ pub(crate) struct IosPlatformState {
      pub(super) a11y_host: RefCell<Option<super::A11yHostFactory>>,
      /// The last document picker's delegate, kept alive here as UIKit holds it weakly (document_picker.rs).
      document_picker: RefCell<Option<Retained<super::document_picker::DocumentPickerDelegate>>>,
@@ -912,7 +912,7 @@ index 1346fcc3..24e014e0 100644
  }
  
  impl Default for IosPlatform {
-@@ -97,6 +100,8 @@ impl IosPlatform {
+@@ -98,6 +101,8 @@ impl IosPlatform {
              text_scale_observer: RefCell::new(None),
              a11y_host: RefCell::new(None),
              document_picker: RefCell::new(None),
@@ -921,7 +921,7 @@ index 1346fcc3..24e014e0 100644
          });
          let (sender, mut receiver) = mpsc::unbounded();
          let block = RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| {
-@@ -422,6 +427,17 @@ impl Platform for IosPlatform {
+@@ -428,6 +433,17 @@ impl Platform for IosPlatform {
          self.0.application.memory_warning.set(callback);
      }
  

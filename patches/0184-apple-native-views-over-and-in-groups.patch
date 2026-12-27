@@ -20,7 +20,7 @@ Why a patch: the containers are placed and stacked inside the platform crates, i
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_apple/src/gpui_platform_apple.rs b/gpui_platform_apple/src/gpui_platform_apple.rs
-index 70520115..74881778 100644
+index 7052011..7488177 100644
 --- a/gpui_platform_apple/src/gpui_platform_apple.rs
 +++ b/gpui_platform_apple/src/gpui_platform_apple.rs
 @@ -4,6 +4,7 @@
@@ -33,7 +33,7 @@ index 70520115..74881778 100644
  pub mod process_info;
 diff --git a/gpui_platform_apple/src/native_view_layer.rs b/gpui_platform_apple/src/native_view_layer.rs
 new file mode 100644
-index 00000000..037b040f
+index 0000000..037b040
 --- /dev/null
 +++ b/gpui_platform_apple/src/native_view_layer.rs
 @@ -0,0 +1,104 @@
@@ -142,7 +142,7 @@ index 00000000..037b040f
 +    mask
 +}
 diff --git a/gpui_platform_apple/src/native_view_placement.rs b/gpui_platform_apple/src/native_view_placement.rs
-index 5a5f5bba..9ab1e4eb 100644
+index 5a5f5bb..9ab1e4e 100644
 --- a/gpui_platform_apple/src/native_view_placement.rs
 +++ b/gpui_platform_apple/src/native_view_placement.rs
 @@ -5,7 +5,10 @@
@@ -425,10 +425,10 @@ index 5a5f5bba..9ab1e4eb 100644
              assert_eq!(layout.placements, placements, "{name}");
              assert_eq!(layout.stacking, restacked, "{name}");
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 54561197..5848e783 100644
+index 37bf18a..4f3d357 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
-@@ -1429,6 +1429,10 @@ impl PlatformWindow for IosWindow {
+@@ -1436,6 +1436,10 @@ impl PlatformWindow for IosWindow {
          unsafe { native_views::attach(&self.state, id, view) }
      }
  
@@ -440,7 +440,7 @@ index 54561197..5848e783 100644
          gpui::NativeViewInputSupport::TouchesHandedOverByWindow
      }
 diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
-index e2159717..c6416630 100644
+index e215971..c641663 100644
 --- a/gpui_platform_ios/src/ios/window/native_views.rs
 +++ b/gpui_platform_ios/src/ios/window/native_views.rs
 @@ -1,5 +1,6 @@
@@ -702,10 +702,10 @@ index e2159717..c6416630 100644
  
  /// Gives GPUI's host view the views' gap colour, or none.
 diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
-index 92f5da51..d045108e 100644
+index 2d4377f..5a76a22 100644
 --- a/gpui_platform_macos/src/window.rs
 +++ b/gpui_platform_macos/src/window.rs
-@@ -2438,6 +2438,10 @@ impl PlatformWindow for MacWindow {
+@@ -2442,6 +2442,10 @@ impl PlatformWindow for MacWindow {
          unsafe { native_views::attach(&self.0, id, view) }
      }
  
@@ -717,7 +717,7 @@ index 92f5da51..d045108e 100644
          native_views::set_focused(&self.0, id);
      }
 diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
-index edf6a6e1..9823bf43 100644
+index edf6a6e..9823bf4 100644
 --- a/gpui_platform_macos/src/window/native_views.rs
 +++ b/gpui_platform_macos/src/window/native_views.rs
 @@ -1,4 +1,5 @@

@@ -40,10 +40,10 @@ an extension trait can add them. cfg: the crate's own (iOS).
 Upstream PR: not filed yet.
 
 diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
-index bb00e98e..5c355e15 100644
+index 7925c17..2413978 100644
 --- a/gpui_platform_ios/Cargo.toml
 +++ b/gpui_platform_ios/Cargo.toml
-@@ -117,6 +117,7 @@ features = [
+@@ -121,6 +121,7 @@ features = [
      "objc2-core-foundation",
      "std",
      "NSThread",
@@ -51,7 +51,7 @@ index bb00e98e..5c355e15 100644
      "NSOperation",
      "NSUserActivity",
      "block2",
-@@ -155,8 +156,12 @@ features = [
+@@ -159,8 +160,12 @@ features = [
      "UIPanGestureRecognizer",
      "UIScreenEdgePanGestureRecognizer",
      "UIInterface",
@@ -65,7 +65,7 @@ index bb00e98e..5c355e15 100644
      "UIScene",
      "UISceneConfiguration",
 diff --git a/gpui_platform_ios/src/ios.rs b/gpui_platform_ios/src/ios.rs
-index 350a36db..7de94711 100644
+index 350a36d..7de9471 100644
 --- a/gpui_platform_ios/src/ios.rs
 +++ b/gpui_platform_ios/src/ios.rs
 @@ -3,6 +3,7 @@
@@ -78,7 +78,7 @@ index 350a36db..7de94711 100644
  mod window;
 diff --git a/gpui_platform_ios/src/ios/keyboard.rs b/gpui_platform_ios/src/ios/keyboard.rs
 new file mode 100644
-index 00000000..84ea87fc
+index 0000000..84ea87f
 --- /dev/null
 +++ b/gpui_platform_ios/src/ios/keyboard.rs
 @@ -0,0 +1,1069 @@
@@ -1152,7 +1152,7 @@ index 00000000..84ea87fc
 +    }
 +}
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 04b43ccc..8bd5d5fa 100644
+index a0f602b..1da6446 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
 @@ -10,6 +10,7 @@
@@ -1247,7 +1247,7 @@ index 04b43ccc..8bd5d5fa 100644
  }
  
  /// Set the iOS status bar content style (light or dark text/icons).
-@@ -295,6 +351,10 @@ pub(crate) struct IosWindowState {
+@@ -299,6 +355,10 @@ pub(crate) struct IosWindowState {
      mouse_position: Cell<Point<Pixels>>,
      /// Current modifiers
      modifiers: Cell<Modifiers>,
@@ -1258,7 +1258,7 @@ index 04b43ccc..8bd5d5fa 100644
      renderer: Mutex<MetalRenderer>,
  }
  
-@@ -453,6 +513,8 @@ impl IosWindow {
+@@ -458,6 +518,8 @@ impl IosWindow {
              keyboard_height: Cell::new(0.),
              mouse_position: Cell::new(Point::default()),
              modifiers: Cell::new(Modifiers::default()),
@@ -1267,7 +1267,7 @@ index 04b43ccc..8bd5d5fa 100644
              renderer: Mutex::new(renderer),
          };
  
-@@ -556,6 +618,95 @@ impl IosWindowState {
+@@ -561,6 +623,95 @@ impl IosWindowState {
          }
      }
  
@@ -1363,7 +1363,7 @@ index 04b43ccc..8bd5d5fa 100644
      /// Delivers one step of a trackpad or mouse-wheel scroll gesture.
      fn handle_scroll(&self, recognizer: &UIPanGestureRecognizer) {
          let Some(event) = scroll_event(recognizer, &self.view) else {
-@@ -741,6 +892,11 @@ impl IosWindowState {
+@@ -757,6 +908,12 @@ impl IosWindowState {
      pub(super) fn notify_active_status_change(&self, is_active: bool) {
          log::info!("GPUI iOS: Window active status changed to: {}", is_active);
  
@@ -1372,10 +1372,11 @@ index 04b43ccc..8bd5d5fa 100644
 +            self.key_responder.borrow_mut().stop_repeat();
 +            self.restart_key_repeat();
 +        }
-         self.active_status_callback
++
+         // Hover follows activation. Update it first so activation observers see both change.
+         self.hover_status_callback
              .with(|callback| callback(is_active));
-     }
-@@ -804,6 +960,19 @@ impl IosWindowState {
+@@ -823,6 +980,19 @@ impl IosWindowState {
      }
  }
  
@@ -1395,7 +1396,7 @@ index 04b43ccc..8bd5d5fa 100644
  /// Whether UIKit can resolve corner configurations, which arrived in iOS 26.
  fn reports_corner_radii(view: &UIView) -> bool {
      view.respondsToSelector(sel!(effectiveRadiusForCorner:))
-@@ -897,8 +1066,7 @@ impl PlatformWindow for IosWindow {
+@@ -916,8 +1086,7 @@ impl PlatformWindow for IosWindow {
      }
  
      fn capslock(&self) -> Capslock {

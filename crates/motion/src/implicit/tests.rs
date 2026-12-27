@@ -583,17 +583,17 @@ fn open(cx: &mut TestAppContext) -> (WindowHandle<Shown>, Painted) {
         grown: false,
         painted: shown,
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     (window, painted)
 }
 
 /// Delivers the next frame after `step`, returning how many frame callbacks were waiting.
 fn frame(window: &WindowHandle<Shown>, cx: &mut TestAppContext, step: Duration) -> usize {
-    cx.executor().advance_clock(step);
+    cx.advance_clock(step);
     let callbacks = window
-        .update(cx, |_, window, cx| window.simulate_next_frame(cx))
+        .update(cx, |_, window, cx| window.run_next_frame_callbacks(cx))
         .unwrap_or(0);
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     callbacks
 }
 
@@ -619,7 +619,7 @@ fn every_change_animates_then_the_window_idles(cx: &mut TestAppContext) {
                 cx.notify();
             })
             .ok();
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let mut moving = 0;
         while frame(&window, cx, ms(16)) > 0 {
             moving += 1;
@@ -655,7 +655,7 @@ fn reduced_motion_requests_no_frames(cx: &mut TestAppContext) {
             cx.notify();
         })
         .ok();
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(frame(&window, cx, ms(16)), 0);
 }
 
@@ -670,5 +670,5 @@ fn animated_size_does_not_crash_at_zero_size(cx: &mut TestAppContext) {
         }
     }
     cx.open_window(size(px(100.), px(100.)), |_, _| Zero);
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
 }

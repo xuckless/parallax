@@ -287,28 +287,28 @@ impl Render for Harness {
     }
 }
 
-struct Fixture<'a> {
-    cx: &'a mut VisualTestContext,
+struct Fixture {
+    cx: VisualTestContext,
     state: Entity<ColorPickerState>,
     events: Events,
 }
 
-impl Fixture<'_> {
+impl Fixture {
     fn draw(&mut self) {
         self.cx.update(|window, cx| window.draw(cx).clear(cx));
     }
 
     fn hex(&mut self) -> SharedString {
-        self.state.read_with(self.cx, |state, _| state.hex())
+        self.state.read_with(&self.cx, |state, _| state.hex())
     }
 
     fn color(&mut self) -> Hsb {
-        self.state.read_with(self.cx, |state, _| state.color)
+        self.state.read_with(&self.cx, |state, _| state.color)
     }
 
     fn field_text(&mut self) -> String {
         self.state
-            .read_with(self.cx, |state, cx| state.hex.read(cx).text().to_string())
+            .read_with(&self.cx, |state, cx| state.hex.read(cx).text().to_string())
     }
 
     /// The kinds of event since the last call: `c` a change, `r` a release.
@@ -335,16 +335,16 @@ impl Fixture<'_> {
 }
 
 /// #3366CC (hue 220, saturation 75, brightness 80) with `configure` applied, a screen reader on.
-fn fixture(cx: &mut TestAppContext, configure: Configure) -> Fixture<'_> {
+fn fixture(cx: &mut TestAppContext, configure: Configure) -> Fixture {
     cx.update(init_with_theme);
     let events = Events::default();
-    let (view, cx) = cx.add_window_view(|_, cx| Harness {
+    let (view, mut cx) = cx.add_window_view(|_, cx| Harness {
         state: cx.new(|cx| {
             ColorPickerState::new("pick", cx).default_value(hsla(220. / 360., 0.6, 0.5, 1.))
         }),
         configure,
     });
-    let state = view.read_with(cx, |view, _| view.state.clone());
+    let state = view.read_with(&cx, |view, _| view.state.clone());
     cx.update({
         let events = events.clone();
         |_, cx| {
@@ -366,7 +366,7 @@ fn default_value_reaches_the_hex_field_and_sliders(cx: &mut TestAppContext) {
     let mut f = fixture(cx, |picker| picker.alpha(true));
     assert_eq!(f.hex(), "#3366CC");
     assert_eq!(f.field_text(), "#3366CC");
-    let (hue, alpha) = f.state.read_with(f.cx, |state, cx| {
+    let (hue, alpha) = f.state.read_with(&f.cx, |state, cx| {
         (
             state.hue.read(cx).value().end(),
             state.alpha.read(cx).value().end(),
@@ -408,16 +408,16 @@ fn screen_readers_read_every_part(cx: &mut TestAppContext) {
         ("Red", Role::ListBoxOption, None, None),
     ];
     for (label, role, value, numeric) in rows {
-        let (_, found) = node(f.cx, label);
+        let (_, found) = node(&mut f.cx, label);
         assert_eq!(found.role(), role, "{label}");
         if value.is_some() {
             assert_eq!(found.value(), value, "{label}");
         }
         assert_eq!(found.numeric_value(), numeric, "{label}");
     }
-    let (_, red) = node(f.cx, "Red");
+    let (_, red) = node(&mut f.cx, "Red");
     assert_eq!(red.is_selected(), Some(false), "Red is not the value");
-    let (_, current) = node(f.cx, "#3366CC");
+    let (_, current) = node(&mut f.cx, "#3366CC");
     assert_eq!(current.role(), Role::ListBoxOption, "named by its hex");
     assert_eq!(current.is_selected(), Some(true), "the value's swatch");
     f.draw();
@@ -437,7 +437,7 @@ fn keys_move_the_area(cx: &mut TestAppContext) {
         let mut f = fixture(cx, |picker| picker);
         f.focus_first();
         for key in keys {
-            press(f.cx, key);
+            press(&mut f.cx, key);
         }
         let color = f.color();
         assert_eq!(
@@ -445,7 +445,7 @@ fn keys_move_the_area(cx: &mut TestAppContext) {
             (saturation, brightness),
             "{keys:?}"
         );
-        let (_, node) = node(f.cx, focused);
+        let (_, node) = node(&mut f.cx, focused);
         let stepped = node.value().unwrap_or_default().to_string();
         assert!(
             !stepped.contains(','),
@@ -496,22 +496,22 @@ fn the_pointer_takes_the_colour_under_it(cx: &mut TestAppContext) {
 fn touch_takes_and_drags_the_colour(cx: &mut TestAppContext) {
     let mut f = fixture(cx, |picker| picker);
     let area = f.bounds("color-area");
-    tap(f.cx, area.center());
+    tap(&mut f.cx, area.center());
     let color = f.color();
     assert_eq!((color.saturation, color.brightness), (50., 50.), "a tap");
 
     let start = area.center();
     let end = point(area.left() + area.size.width * 0.2, area.center().y);
     // Past the double-tap window, so the next touch is a new gesture.
-    f.cx.executor().advance_clock(Duration::from_secs(1));
-    touch(f.cx, TouchPhase::Started, start);
+    f.cx.advance_clock(Duration::from_secs(1));
+    touch(&mut f.cx, TouchPhase::Started, start);
     f.draw();
     for step in 1..=4 {
         let x = start.x + (end.x - start.x) * (step as f32 / 4.);
-        touch(f.cx, TouchPhase::Moved, point(x, start.y));
+        touch(&mut f.cx, TouchPhase::Moved, point(x, start.y));
         f.draw();
     }
-    touch(f.cx, TouchPhase::Ended, end);
+    touch(&mut f.cx, TouchPhase::Ended, end);
     f.draw();
     assert_eq!(f.color().saturation, 20., "a finger drag");
 }
@@ -520,24 +520,24 @@ fn touch_takes_and_drags_the_colour(cx: &mut TestAppContext) {
 #[gpui::test]
 fn screen_reader_actions_change_the_value(cx: &mut TestAppContext) {
     let mut f = fixture(cx, |picker| picker);
-    act(f.cx, "Saturation", Action::Increment, None);
-    act(f.cx, "Brightness", Action::Decrement, None);
+    act(&mut f.cx, "Saturation", Action::Increment, None);
+    act(&mut f.cx, "Brightness", Action::Decrement, None);
     assert_eq!(
         (f.color().saturation, f.color().brightness),
         (76., 79.),
         "a step each"
     );
     act(
-        f.cx,
+        &mut f.cx,
         "Saturation",
         Action::SetValue,
         Some(ActionData::NumericValue(42.4)),
     );
     assert_eq!(f.color().saturation, 42., "SetValue snaps to the step");
-    act(f.cx, "Hue", Action::Increment, None);
+    act(&mut f.cx, "Hue", Action::Increment, None);
     assert_eq!(f.color().hue, 221., "the hue slider");
     act(
-        f.cx,
+        &mut f.cx,
         "Hex",
         Action::SetValue,
         Some(ActionData::Value("#ff0000".into())),
@@ -551,14 +551,14 @@ fn screen_reader_actions_change_the_value(cx: &mut TestAppContext) {
 #[gpui::test]
 fn typing_a_hex_changes_the_value(cx: &mut TestAppContext) {
     let mut f = fixture(cx, |picker| picker);
-    let field = f.state.read_with(f.cx, |state, _| state.hex.clone());
+    let field = f.state.read_with(&f.cx, |state, _| state.hex.clone());
     f.cx.update(|window, cx| {
         let handle = field.focus_handle(cx);
         window.focus(&handle, cx);
     });
     f.draw();
     for _ in 0..7 {
-        press(f.cx, "backspace");
+        press(&mut f.cx, "backspace");
     }
     f.cx.simulate_input("#00ff0");
     f.draw();
@@ -569,7 +569,7 @@ fn typing_a_hex_changes_the_value(cx: &mut TestAppContext) {
     f.draw();
     assert_eq!(f.hex(), "#00FF00", "a hex takes effect");
     assert_eq!(f.field_text(), "#00ff00", "the text as typed while focused");
-    press(f.cx, "enter");
+    press(&mut f.cx, "enter");
     f.draw();
     assert_eq!(f.field_text(), "#00FF00", "submitting shows the value");
     assert!(f.take().ends_with('r'), "and releases");
@@ -581,7 +581,7 @@ fn typing_a_hex_changes_the_value(cx: &mut TestAppContext) {
         "#00FF00x",
         "text that is no hex stays as typed"
     );
-    press(f.cx, "enter");
+    press(&mut f.cx, "enter");
     f.draw();
     assert_eq!(
         (f.hex().to_string(), f.field_text()),
@@ -601,8 +601,8 @@ fn swatches_choose_a_colour(cx: &mut TestAppContext) {
     f.draw();
     assert_eq!(f.hex(), "#FF0000", "a click");
     assert_eq!(f.take(), "cr");
-    press(f.cx, "right");
-    press(f.cx, "enter");
+    press(&mut f.cx, "right");
+    press(&mut f.cx, "enter");
     assert_eq!(f.hex(), "#00FF00", "an arrow then Enter");
 }
 
@@ -612,13 +612,13 @@ fn swatches_choose_a_colour(cx: &mut TestAppContext) {
 fn a_disabled_picker_ignores_input(cx: &mut TestAppContext) {
     let mut f = fixture(cx, |picker| picker.disabled(true));
     f.focus_first();
-    press(f.cx, "right");
+    press(&mut f.cx, "right");
     let area = f.bounds("color-area");
     f.cx.simulate_click(area.center(), Modifiers::none());
-    act(f.cx, "Saturation", Action::Increment, None);
+    act(&mut f.cx, "Saturation", Action::Increment, None);
     assert_eq!(f.hex(), "#3366CC");
     assert_eq!(f.take(), "");
-    let (_, saturation) = node(f.cx, "Saturation");
+    let (_, saturation) = node(&mut f.cx, "Saturation");
     assert!(saturation.is_disabled(), "reads as disabled");
 }
 
@@ -679,10 +679,10 @@ fn styles_and_motion_refine_the_picker(cx: &mut TestAppContext) {
     let area = f.bounds("color-area");
     let before = f.bounds("color-area-thumb").center().x;
     f.focus_first();
-    press(f.cx, "end");
-    press(f.cx, "end");
-    press(f.cx, "end");
-    f.cx.executor().advance_clock(Duration::from_millis(200));
+    press(&mut f.cx, "end");
+    press(&mut f.cx, "end");
+    press(&mut f.cx, "end");
+    f.cx.advance_clock(Duration::from_millis(200));
     f.cx.run_until_parked();
     f.draw();
     let now = f.bounds("color-area-thumb").center().x;
@@ -706,7 +706,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
     ];
     for (row, configure, height) in rows {
         let mut f = fixture(cx, configure);
-        redraw_with_sheet(f.cx, |s| crate::ThemeStyles {
+        redraw_with_sheet(&mut f.cx, |s| crate::ThemeStyles {
             color_picker: s.color_picker.part(ColorPickerPart::Area, |s| s.h(px(90.))),
             ..s
         });

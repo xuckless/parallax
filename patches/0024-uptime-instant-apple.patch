@@ -19,7 +19,7 @@ the clock maths serves both, instead of macOS copying iOS's. No cfg beyond the c
 Upstream PR: not filed yet.
 
 diff --git a/gpui_platform_apple/src/process_info.rs b/gpui_platform_apple/src/process_info.rs
-index a9885811..e0763ca4 100644
+index db5a193..42071bc 100644
 --- a/gpui_platform_apple/src/process_info.rs
 +++ b/gpui_platform_apple/src/process_info.rs
 @@ -7,6 +7,25 @@ use objc2_foundation::{

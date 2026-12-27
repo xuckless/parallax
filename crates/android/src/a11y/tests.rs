@@ -559,7 +559,7 @@ fn a_grafted_password_reaches_the_adapter_masked(cx: &mut gpui::TestAppContext) 
                 .child(self.0.clone())
         }
     }
-    let (host, cx) = cx.add_window_view(|window, cx| {
+    let (host, ref mut cx) = cx.add_window_view(|window, cx| {
         // SAFETY: The test platform never reads the view it is given.
         Host(
             unsafe { gpui::NativeView::new(std::ptr::NonNull::dangling(), window, cx) }

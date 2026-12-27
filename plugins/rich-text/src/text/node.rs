@@ -4567,14 +4567,11 @@ impl BlockNode {
     /// Corner radii for the first and last table rows, derived from the
     /// frame radius in `style.table()`.
     ///
-    /// GPUI clips children with a rectangular content mask, so a square row
-    /// background (e.g. the header fill) pokes out of a rounded table frame
-    /// at the corners. Rounding the first row's top and the last row's
-    /// bottom corners to the frame radius — inset by the frame's 1px border
-    /// sitting between frame and rows — keeps the row fills inside the
-    /// frame. (A horizontally scrolled track can still meet the viewport
-    /// corner with a square edge mid-scroll; only a rounded content mask
-    /// could clip that, and gpui masks are rectangular.)
+    /// A square row background (e.g. the header fill) pokes out of a rounded
+    /// table frame that does not hide its overflow. Rounding the first row's
+    /// top and the last row's bottom corners to the frame radius — inset by
+    /// the frame's 1px border sitting between frame and rows — keeps the row
+    /// fills inside the frame.
     fn table_row_corner_radii(style: &TextViewStyle, window: &Window) -> [Option<Pixels>; 4] {
         let rem_size = window.rem_size();
         let inset = |radius: Option<parallax::gpui::AbsoluteLength>| {

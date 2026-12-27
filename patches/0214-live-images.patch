@@ -39,10 +39,10 @@ Wayland (NVIDIA, Vulkan; XR24 and NV12 dmabufs) and in Chromium (WebGPU and WebG
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/Cargo.toml b/gpui/Cargo.toml
-index cec2fa07..e3214f6c 100644
+index 6d616f0..0f67d3c 100644
 --- a/gpui/Cargo.toml
 +++ b/gpui/Cargo.toml
-@@ -665,6 +665,14 @@ features = [
+@@ -663,6 +663,14 @@ features = [
      "js",
  ]
  
@@ -57,7 +57,7 @@ index cec2fa07..e3214f6c 100644
  [target.'cfg(target_os = "macos")'.dependencies.log]
  version = "0.4"
  features = ["std"]
-@@ -688,6 +696,10 @@ version = "0.6"
+@@ -686,6 +694,10 @@ version = "0.6"
  version = "0.62"
  features = [
      "Win32_Foundation",
@@ -69,7 +69,7 @@ index cec2fa07..e3214f6c 100644
      "Win32_Security",
      "Win32_Storage_FileSystem",
 diff --git a/gpui/src/backdrop_plan.rs b/gpui/src/backdrop_plan.rs
-index b8e54e55..070d55ab 100644
+index b8e54e5..070d55a 100644
 --- a/gpui/src/backdrop_plan.rs
 +++ b/gpui/src/backdrop_plan.rs
 @@ -11,8 +11,9 @@
@@ -240,7 +240,7 @@ index b8e54e55..070d55ab 100644
                  for (element, backdrop) in scene.backdrops[range].iter().enumerate() {
                      let drawn = backdrop.bounds.intersect(&backdrop.content_mask.bounds);
 diff --git a/gpui/src/elements/img.rs b/gpui/src/elements/img.rs
-index b4a5413b..107b3e65 100644
+index 590f9e2..f496021 100644
 --- a/gpui/src/elements/img.rs
 +++ b/gpui/src/elements/img.rs
 @@ -236,44 +236,7 @@ impl Element for Img {
@@ -289,7 +289,7 @@ index b4a5413b..107b3e65 100644
  
                              if global_id.is_some()
                                  && data.frame_count() > 1
-@@ -401,6 +364,41 @@ impl Element for Img {
+@@ -402,6 +365,41 @@ impl Element for Img {
      }
  }
  
@@ -332,7 +332,7 @@ index b4a5413b..107b3e65 100644
      fn style(&mut self) -> &mut StyleRefinement {
          &mut self.interactivity.base_style
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index bb20db7e..53ace9f9 100644
+index 6431c98..e2b84fc 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
 @@ -2404,8 +2404,10 @@ impl Interactivity {
@@ -350,7 +350,7 @@ index bb20db7e..53ace9f9 100644
                              } else {
 diff --git a/gpui/src/elements/live_image.rs b/gpui/src/elements/live_image.rs
 new file mode 100644
-index 00000000..79b8e261
+index 0000000..79b8e26
 --- /dev/null
 +++ b/gpui/src/elements/live_image.rs
 @@ -0,0 +1,136 @@
@@ -491,7 +491,7 @@ index 00000000..79b8e261
 +    }
 +}
 diff --git a/gpui/src/elements/mod.rs b/gpui/src/elements/mod.rs
-index d8fe459a..e7965e26 100644
+index d8fe459..e7965e2 100644
 --- a/gpui/src/elements/mod.rs
 +++ b/gpui/src/elements/mod.rs
 @@ -8,6 +8,7 @@ mod image_cache;
@@ -511,10 +511,10 @@ index d8fe459a..e7965e26 100644
  pub use svg::*;
  pub use text::*;
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index 44f98133..ac6d9bb5 100644
+index 8082e25..4311b62 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
-@@ -60,6 +60,7 @@ mod inspector;
+@@ -61,6 +61,7 @@ mod inspector;
  mod interactive;
  mod key_dispatch;
  mod keymap;
@@ -524,7 +524,7 @@ index 44f98133..ac6d9bb5 100644
  #[cfg(any(test, feature = "test-support"))]
 diff --git a/gpui/src/live_image.rs b/gpui/src/live_image.rs
 new file mode 100644
-index 00000000..eab8d07a
+index 0000000..eab8d07
 --- /dev/null
 +++ b/gpui/src/live_image.rs
 @@ -0,0 +1,483 @@
@@ -1013,7 +1013,7 @@ index 00000000..eab8d07a
 +}
 diff --git a/gpui/src/live_image/apple.rs b/gpui/src/live_image/apple.rs
 new file mode 100644
-index 00000000..a0dbe51d
+index 0000000..a0dbe51
 --- /dev/null
 +++ b/gpui/src/live_image/apple.rs
 @@ -0,0 +1,40 @@
@@ -1059,7 +1059,7 @@ index 00000000..a0dbe51d
 +}
 diff --git a/gpui/src/live_image/linux.rs b/gpui/src/live_image/linux.rs
 new file mode 100644
-index 00000000..1644e87c
+index 0000000..1644e87
 --- /dev/null
 +++ b/gpui/src/live_image/linux.rs
 @@ -0,0 +1,107 @@
@@ -1172,7 +1172,7 @@ index 00000000..1644e87c
 +}
 diff --git a/gpui/src/live_image/web.rs b/gpui/src/live_image/web.rs
 new file mode 100644
-index 00000000..2403c615
+index 0000000..2403c61
 --- /dev/null
 +++ b/gpui/src/live_image/web.rs
 @@ -0,0 +1,94 @@
@@ -1272,7 +1272,7 @@ index 00000000..2403c615
 +}
 diff --git a/gpui/src/live_image/windows.rs b/gpui/src/live_image/windows.rs
 new file mode 100644
-index 00000000..401d1606
+index 0000000..401d160
 --- /dev/null
 +++ b/gpui/src/live_image/windows.rs
 @@ -0,0 +1,22 @@
@@ -1299,7 +1299,7 @@ index 00000000..401d1606
 +    }
 +}
 diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
-index d346d9f8..cbed8eea 100644
+index d346d9f..cbed8ee 100644
 --- a/gpui/src/scene.rs
 +++ b/gpui/src/scene.rs
 @@ -8,9 +8,14 @@ use schemars::JsonSchema;
@@ -1782,26 +1782,25 @@ index d346d9f8..cbed8eea 100644
  ///
  /// The view sits beneath the window's rendered content, so the renderer
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index b9e05214..8aa38891 100644
+index 3ccdb23..97c2301 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -82,6 +82,7 @@ use uuid::Uuid;
- 
+@@ -1,5 +1,6 @@
  pub(crate) mod a11y;
  mod bounds_history;
 +mod live_images;
  mod dispatch;
  mod focus;
  mod frame_records;
-@@ -116,6 +117,7 @@ mod tab_stop;
+@@ -34,6 +35,7 @@ mod tab_stop;
  
  pub use a11y::announce::{Assertiveness, LIVE_MESSAGE_DURATION};
  pub use a11y::{A11ySubtreeBuilder, PASSWORD_MASKING_CHARACTER};
 +pub use live_images::PictureForGlassRequest;
- use focus::AnyWindowFocusListener;
  pub(crate) use focus::FocusGeneration;
  pub use focus::{FocusOutEvent, Focusable};
-@@ -931,6 +933,10 @@ pub(crate) struct Frame {
+ pub use native_view::NativeView;
+@@ -932,6 +934,10 @@ pub(crate) struct Frame {
      pub(crate) deferred_draws: SlotMap<DeferredDrawId, DeferredDraw>,
      active_deferred_draws: Vec<DeferredDrawId>,
      painted_images: Vec<ImageTileKey>,
@@ -1809,19 +1808,19 @@ index b9e05214..8aa38891 100644
 +    /// when it no longer shows them (patch 0214).
 +    live_images: Vec<live_images::WatchedLiveImage>,
 +    live_images_before: Vec<live_images::WatchedLiveImage>,
-     #[cfg(any(test, feature = "test-support"))]
+     #[cfg(any(test, all(debug_assertions, feature = "test-support")))]
      pub(crate) debug_bounds: FxHashMap<String, Bounds<Pixels>>,
      #[cfg(any(feature = "inspector", debug_assertions))]
-@@ -1121,6 +1127,8 @@ impl Frame {
+@@ -1122,6 +1128,8 @@ impl Frame {
              deferred_draws: SlotMap::with_key(),
              active_deferred_draws: Vec::new(),
              painted_images: Vec::new(),
 +            live_images: Vec::new(),
 +            live_images_before: Vec::new(),
  
-             #[cfg(any(test, feature = "test-support"))]
+             #[cfg(any(test, all(debug_assertions, feature = "test-support")))]
              debug_bounds: FxHashMap::default(),
-@@ -1432,6 +1440,8 @@ pub struct Window {
+@@ -1446,6 +1454,8 @@ pub struct Window {
      opened_at: Instant,
      next_hitbox_id: HitboxId,
      native_views: Vec<std::rc::Weak<NativeViewState>>,
@@ -1830,7 +1829,7 @@ index b9e05214..8aa38891 100644
      next_native_view_id: NativeViewId,
      native_view_focus: NativeViewFocus,
      next_tooltip_id: TooltipId,
-@@ -2415,6 +2425,12 @@ impl Window {
+@@ -2431,6 +2441,12 @@ impl Window {
                          .update(&mut cx, |_, window, cx| {
                              window.advance_scene_animations(cx);
                              draw_outcome = Some(window.present());
@@ -1843,7 +1842,7 @@ index b9e05214..8aa38891 100644
                          })
                          .with_context(|| {
                              format!("presenting frame for window {:?}", handle.window_id())
-@@ -2782,6 +2798,7 @@ impl Window {
+@@ -2789,6 +2805,7 @@ impl Window {
              next_frame_callbacks,
              next_hitbox_id: HitboxId::FIRST,
              native_views: Vec::new(),
@@ -1851,7 +1850,7 @@ index b9e05214..8aa38891 100644
              next_native_view_id: NativeViewId::FIRST,
              native_view_focus: NativeViewFocus::default(),
              next_tooltip_id: TooltipId::default(),
-@@ -4478,19 +4495,7 @@ impl Window {
+@@ -4493,19 +4510,7 @@ impl Window {
          {
              self.platform_window.end_composition();
          }
@@ -1872,7 +1871,7 @@ index b9e05214..8aa38891 100644
          let material_tier = crate::tier(
              self.platform_window.gpu_tier(),
              cx.reduce_transparency(),
-@@ -4595,6 +4600,7 @@ impl Window {
+@@ -4608,6 +4613,7 @@ impl Window {
                  .clear_dropping(&self.freed_records.layout_scopes);
          }
          self.text_system().finish_frame();
@@ -1880,7 +1879,7 @@ index b9e05214..8aa38891 100644
          self.rendered_frame.scene.native_views_attached = self
              .native_views
              .iter()
-@@ -4619,6 +4625,9 @@ impl Window {
+@@ -4627,6 +4633,9 @@ impl Window {
          self.rendered_frame
              .records
              .collect_painted_images(&mut self.rendered_frame.painted_images);
@@ -1890,7 +1889,7 @@ index b9e05214..8aa38891 100644
          self.rendered_frame
              .records
              .collect_window_control_hitboxes(&mut self.rendered_frame.window_control_hitboxes);
-@@ -4643,10 +4652,12 @@ impl Window {
+@@ -4651,10 +4660,12 @@ impl Window {
          {
              self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position);
          }
@@ -1903,7 +1902,7 @@ index b9e05214..8aa38891 100644
          self.image_atlas_cache.finish_frame(
              self.sprite_atlas.as_ref(),
              &self.rendered_frame.painted_images,
-@@ -4703,6 +4714,7 @@ impl Window {
+@@ -4711,6 +4722,7 @@ impl Window {
              self.refresh();
          }
          self.needs_present.set(true);
@@ -1911,7 +1910,7 @@ index b9e05214..8aa38891 100644
  
          #[cfg(feature = "profiler")]
          {
-@@ -4719,6 +4731,23 @@ impl Window {
+@@ -4727,6 +4739,23 @@ impl Window {
          arena_scope.exit(&cx.element_arena)
      }
  
@@ -1935,7 +1934,7 @@ index b9e05214..8aa38891 100644
      fn sweep_freed_records(&mut self, prev_root: FrameRecordId) {
          self.rendered_frame
              .records
-@@ -4766,6 +4795,10 @@ impl Window {
+@@ -4774,6 +4803,10 @@ impl Window {
          let _foreground_turn = profiler::journal::foreground_turn();
          #[cfg(feature = "profiler")]
          let present_start = self.window_profiler.now();
@@ -1946,7 +1945,7 @@ index b9e05214..8aa38891 100644
          let outcome = self.platform_window.draw(&self.rendered_frame.scene);
          match outcome {
              crate::DrawOutcome::Presented => {
-@@ -6007,8 +6040,9 @@ impl Window {
+@@ -6010,8 +6043,9 @@ impl Window {
      ) {
          let mut material = material;
          material.shape = shape.id;
@@ -1958,7 +1957,7 @@ index b9e05214..8aa38891 100644
          }
          self.paint_backdrop(
              bounds,
-@@ -6110,7 +6144,7 @@ impl Window {
+@@ -6113,7 +6147,7 @@ impl Window {
          // Under a shader transform the parts' masks would clip to their bounding boxes, showing
          // the interior's square corners past rounded ones and cutting the antialiased edge, and
          // transformed parts skip the opaque prepass anyway: draw the quad whole.
@@ -1967,7 +1966,7 @@ index b9e05214..8aa38891 100644
              .is_some_and(|transform| transform.transforms_in_shaders());
          if (has_background && is_rectangle) || transformed {
              self.rendered_frame.insert_primitive(quad);
-@@ -9286,11 +9320,14 @@ impl Window {
+@@ -9327,11 +9361,14 @@ impl Window {
  
          self.layout_engine.as_mut().unwrap().clear();
          self.text_system().finish_frame();
@@ -1984,7 +1983,7 @@ index b9e05214..8aa38891 100644
              .records
              .collect_window_control_hitboxes(&mut self.rendered_frame.window_control_hitboxes);
 diff --git a/gpui/src/window/frame_records.rs b/gpui/src/window/frame_records.rs
-index b5d7d602..19b7b339 100644
+index f9fdb60..b9dc15b 100644
 --- a/gpui/src/window/frame_records.rs
 +++ b/gpui/src/window/frame_records.rs
 @@ -176,6 +176,8 @@ pub(crate) struct FrameRecords {
@@ -2043,7 +2042,7 @@ index b5d7d602..19b7b339 100644
          out: &mut Vec<(WindowControlArea, HitboxId)>,
 diff --git a/gpui/src/window/live_images.rs b/gpui/src/window/live_images.rs
 new file mode 100644
-index 00000000..0c029b5c
+index 0000000..0c029b5
 --- /dev/null
 +++ b/gpui/src/window/live_images.rs
 @@ -0,0 +1,261 @@
@@ -2309,7 +2308,7 @@ index 00000000..0c029b5c
 +    }
 +}
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index d402c3b2..74807bbb 100644
+index d1987d8..ec3456e 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
 @@ -8,6 +8,8 @@ use crate::{
@@ -2361,7 +2360,7 @@ index d402c3b2..74807bbb 100644
              order: 0,
              id,
 diff --git a/gpui/src/window/native_view_placement.rs b/gpui/src/window/native_view_placement.rs
-index 432b32e6..d7936569 100644
+index 432b32e..d793656 100644
 --- a/gpui/src/window/native_view_placement.rs
 +++ b/gpui/src/window/native_view_placement.rs
 @@ -429,14 +429,14 @@ mod tests {
@@ -2403,7 +2402,7 @@ index 432b32e6..d7936569 100644
          let rows: [(&str, Range<usize>, &[(HoleShape, Range<usize>)]); 3] = [
              (
 diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
-index c613a90e..ced13a27 100644
+index c613a90..ced13a2 100644
 --- a/gpui/src/window/paint_transform.rs
 +++ b/gpui/src/window/paint_transform.rs
 @@ -328,6 +328,10 @@ impl DevicePaintTransform {
@@ -2432,7 +2431,7 @@ index c613a90e..ced13a27 100644
              // subtree (its own content is laid out again by the OS, not scaled).
              Primitive::NativeView(native_view) => {
 diff --git a/gpui_renderer_wgpu/Cargo.toml b/gpui_renderer_wgpu/Cargo.toml
-index 2e0c4f3a..c22d879b 100644
+index fb39971..f03926b 100644
 --- a/gpui_renderer_wgpu/Cargo.toml
 +++ b/gpui_renderer_wgpu/Cargo.toml
 @@ -107,6 +107,9 @@ features = [
@@ -2483,7 +2482,7 @@ index 2e0c4f3a..c22d879b 100644
  version = "31.0.1"
 diff --git a/gpui_renderer_wgpu/src/shaders_live_image.wgsl b/gpui_renderer_wgpu/src/shaders_live_image.wgsl
 new file mode 100644
-index 00000000..d557c633
+index 0000000..d557c63
 --- /dev/null
 +++ b/gpui_renderer_wgpu/src/shaders_live_image.wgsl
 @@ -0,0 +1,137 @@
@@ -2625,7 +2624,7 @@ index 00000000..d557c633
 +    return color * live.opacity * saturate(0.5 - distance);
 +}
 diff --git a/gpui_renderer_wgpu/src/wgpu_context.rs b/gpui_renderer_wgpu/src/wgpu_context.rs
-index 1a138381..a6da6aec 100644
+index f04e507..e6aedfe 100644
 --- a/gpui_renderer_wgpu/src/wgpu_context.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_context.rs
 @@ -435,6 +435,11 @@ impl WgpuContext {
@@ -2641,7 +2640,7 @@ index 1a138381..a6da6aec 100644
          #[cfg(feature = "bench-support")]
          {
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
-index 17da2339..de69b3fc 100644
+index 847fd51..3a25636 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
 @@ -21,6 +21,7 @@ mod custom_material;
@@ -2663,7 +2662,7 @@ index 17da2339..de69b3fc 100644
      /// Draws custom materials, the app's material shaders (patch 0154).
      custom_materials: custom_material::CustomMaterialRenderer,
      /// Times each frame on the GPU for the window's frame-time governor (patch 0156); `None` without timestamp
-@@ -1620,6 +1625,8 @@ impl WgpuRendererCore {
+@@ -1672,6 +1677,8 @@ impl WgpuRendererCore {
              depth_texture: None,
              native_view_hole_inset: ScaledPixels(0.),
              backdrops: backdrop::BackdropRenderer::default(),
@@ -2672,7 +2671,7 @@ index 17da2339..de69b3fc 100644
              custom_materials: custom_material::CustomMaterialRenderer::default(),
              gpu_timer,
              target_format,
-@@ -1773,6 +1780,19 @@ impl WgpuRendererCore {
+@@ -1826,6 +1833,19 @@ impl WgpuRendererCore {
              target.copyable,
              clear_color,
          );
@@ -2692,7 +2691,7 @@ index 17da2339..de69b3fc 100644
          let globals = GlobalParams {
              viewport_size: [size.width.0 as f32, size.height.0 as f32],
              path_paint_base: instance_bindings.path_tiles.paint_base,
-@@ -1879,7 +1899,13 @@ impl WgpuRendererCore {
+@@ -1932,7 +1952,13 @@ impl WgpuRendererCore {
                          queries.pass_ending(&mut pass);
                      }
                      drop(pass);
@@ -2707,7 +2706,7 @@ index 17da2339..de69b3fc 100644
                      pass = begin_frame_pass(
                          &mut encoder,
                          frame_view,
-@@ -1968,6 +1994,7 @@ impl WgpuRendererCore {
+@@ -2021,6 +2047,7 @@ impl WgpuRendererCore {
                      // Surfaces are macOS-only for video playback and are not
                      // implemented by the WGPU renderer.
                      PrimitiveBatch::Surfaces(_surfaces) => {}
@@ -2716,7 +2715,7 @@ index 17da2339..de69b3fc 100644
                      // renderer only cuts their holes, in paint order.
                      PrimitiveBatch::NativeViews(range) => {
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs b/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
-index 3b4822b7..91968194 100644
+index 3b4822b..9196819 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
 @@ -11,12 +11,13 @@
@@ -2804,7 +2803,7 @@ index 3b4822b7..91968194 100644
              .collect();
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/live_image.rs b/gpui_renderer_wgpu/src/wgpu_renderer/live_image.rs
 new file mode 100644
-index 00000000..e1bf0546
+index 0000000..e1bf054
 --- /dev/null
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/live_image.rs
 @@ -0,0 +1,674 @@
@@ -3484,7 +3483,7 @@ index 00000000..e1bf0546
 +}
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/live_image/dmabuf.rs b/gpui_renderer_wgpu/src/wgpu_renderer/live_image/dmabuf.rs
 new file mode 100644
-index 00000000..8d61ad6d
+index 0000000..8d61ad6
 --- /dev/null
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/live_image/dmabuf.rs
 @@ -0,0 +1,403 @@
@@ -3893,7 +3892,7 @@ index 00000000..8d61ad6d
 +}
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/live_image/web.rs b/gpui_renderer_wgpu/src/wgpu_renderer/live_image/web.rs
 new file mode 100644
-index 00000000..28ff3f90
+index 0000000..28ff3f9
 --- /dev/null
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/live_image/web.rs
 @@ -0,0 +1,104 @@

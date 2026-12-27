@@ -66,14 +66,10 @@ fn open(
     cx: &mut TestAppContext,
     selected: usize,
     build: fn(TabBar) -> TabBar,
-) -> (
-    &mut VisualTestContext,
-    Entity<Harness>,
-    Rc<RefCell<Vec<usize>>>,
-) {
+) -> (VisualTestContext, Entity<Harness>, Rc<RefCell<Vec<usize>>>) {
     cx.update(init_with_theme);
     let selects: Rc<RefCell<Vec<usize>>> = Rc::default();
-    let (view, cx) = cx.add_window_view({
+    let (view, mut cx) = cx.add_window_view({
         let selects = selects.clone();
         move |_, _| Harness {
             selected,
@@ -83,7 +79,7 @@ fn open(
         }
     });
     cx.simulate_a11y_activation();
-    settle(cx);
+    settle(&mut cx);
     (cx, view, selects)
 }
 
@@ -157,7 +153,7 @@ fn the_keyboard_moves_along_the_bar(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, selected, keys, focused, expected) in rows {
-        let (cx, _, selects) = open(cx, selected, build);
+        let (ref mut cx, _, selects) = open(cx, selected, build);
         cx.update(|window, cx| window.focus_next(cx));
         settle(cx);
         for key in keys {
@@ -185,7 +181,7 @@ fn clicks_and_taps_select_and_reselect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, finger, item, expected) in rows {
-        let (cx, _, selects) = open(cx, 0, |b| b);
+        let (ref mut cx, _, selects) = open(cx, 0, |b| b);
         let at = Tree::last(cx).bounds(item).center();
         match finger {
             true => tap(cx, at),
@@ -198,7 +194,7 @@ fn clicks_and_taps_select_and_reselect(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_tree_is_a_tab_list(cx: &mut TestAppContext) {
-    let (cx, _, _) = open(cx, 0, |b| b);
+    let (ref mut cx, _, _) = open(cx, 0, |b| b);
     let tree = Tree::last(cx);
     let list = tree.node("bar");
     assert_eq!(list.role(), AxRole::TabList);
@@ -223,7 +219,7 @@ fn the_tree_is_a_tab_list(cx: &mut TestAppContext) {
 /// items' hit areas at least the touch target. (name, build, inset edges, bar size along its edge)
 #[gpui::test]
 fn the_bar_and_the_rail_keep_clear_of_the_safe_area(cx: &mut TestAppContext) {
-    let (cx, _, _) = open(cx, 0, |b| b);
+    let (ref mut cx, _, _) = open(cx, 0, |b| b);
     let insets = WindowInsets {
         safe_area: Edges {
             bottom: px(34.),
@@ -246,7 +242,7 @@ fn the_bar_and_the_rail_keep_clear_of_the_safe_area(cx: &mut TestAppContext) {
         "{item:?}"
     );
 
-    let (cx, _, _) = open(cx, 0, |b| b.rail(true));
+    let (ref mut cx, _, _) = open(cx, 0, |b| b.rail(true));
     cx.simulate_insets_change(insets);
     settle(cx);
     let rail = cx.debug_bounds("bar").expect("the rail");
@@ -298,7 +294,7 @@ fn a_wide_rail_widens_and_puts_labels_beside_icons(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, width, beside, header) in rows {
-        let (cx, _, _) = open(cx, 0, build);
+        let (ref mut cx, _, _) = open(cx, 0, build);
         if let Some(width) = width {
             let rail = cx.debug_bounds("bar").expect("the rail");
             assert_eq!(rail.size.width, width, "{name}: width");
@@ -317,7 +313,7 @@ fn a_wide_rail_widens_and_puts_labels_beside_icons(cx: &mut TestAppContext) {
 /// `hide_on_scroll`: the bar slides away as the content scrolls forward and returns on a scroll back.
 #[gpui::test]
 fn the_bar_hides_on_scroll(cx: &mut TestAppContext) {
-    let (cx, view, _) = open(cx, 0, |b| b);
+    let (ref mut cx, view, _) = open(cx, 0, |b| b);
     let rows = [(0., 80.), (30., 50.), (500., 0.), (470., 30.)];
     for (offset, height) in rows {
         view.update(cx, |this, cx| {
@@ -355,7 +351,7 @@ fn root_part_state_and_motion_take_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, id, width) in rows {
-        let (cx, _, _) = open(cx, 0, build);
+        let (ref mut cx, _, _) = open(cx, 0, build);
         assert_eq!(Tree::last(cx).bounds(id).size.width, px(width), "{name}");
     }
 
@@ -377,11 +373,11 @@ fn root_part_state_and_motion_take_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, arrived) in motions {
-        let (cx, _, _) = open(cx, 0, build);
+        let (ref mut cx, _, _) = open(cx, 0, build);
         let at = Tree::last(cx).bounds("bar-item-3").center();
         cx.simulate_click(at, Modifiers::none());
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.advance_clock(Duration::from_millis(300));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let pill = cx.debug_bounds("tab-bar-indicator").expect("a pill");
         assert_eq!(
@@ -421,7 +417,7 @@ impl Render for Stacks {
 #[gpui::test]
 fn tab_stacks_keep_each_stack_and_reselect_pops_to_the_root(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
-    let (view, cx) = cx.add_window_view(|_, cx| Stacks {
+    let (view, ref mut cx) = cx.add_window_view(|_, cx| Stacks {
         stacks: cx.new(|cx| TabStacks::new([named_page("home"), named_page("inbox")], cx)),
     });
     cx.simulate_a11y_activation();
@@ -486,7 +482,7 @@ fn tab_stacks_move_focus_with_the_shown_tab(cx: &mut TestAppContext) {
         })
     };
     let roots = [page("home", &buttons[0]), page("inbox", &buttons[1])];
-    let (view, cx) = cx.add_window_view(|_, cx| Stacks {
+    let (view, ref mut cx) = cx.add_window_view(|_, cx| Stacks {
         stacks: cx.new(|cx| TabStacks::new(roots, cx)),
     });
     settle(cx);
@@ -532,7 +528,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, build, width) in rows {
-        let (cx, _, _) = open(cx, 0, build);
+        let (ref mut cx, _, _) = open(cx, 0, build);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             tab_bar: s
                 .tab_bar

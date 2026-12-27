@@ -22,7 +22,7 @@ No filters is every file. `PathFilter` is `#[non_exhaustive]`: build it with `ne
 | Windows ([0141](../patches/0141-windows-path-prompt-filters.patch)) | IFileDialog `SetFileTypes` (globs per filter, the first extension the default); MIME-only filters are left out, and none left is "All files" | a dropdown, one filter at a time: "All supported files" (their union) first and preselected, then each filter |
 | Linux ([0142](../patches/0142-linux-path-prompt-filters.patch)) | the FileChooser portal's `filters` (globs, case-insensitive as `*.[pP][nN][gG]`, and MIME types per filter), open and save | the same dropdown: the union first, then each filter |
 | Android | the storage access framework's MIME types: `mime`, then `extensions` through `MimeTypeMap` ([android-dialogs.md](android-dialogs.md)) | one list: any filter matches |
-| Test platform | recorded: `TestAppContext::path_prompt_filters()` | as given |
+| Test platform | recorded: `TestPlatform::path_prompt_filters()` | as given |
 | Others | `Platform::prompt_for_paths_filtered`'s default: the unfiltered prompt | every file |
 
 The union is `PathFilter::with_all_supported`, so `pick_images(Both)` opens on images and videos everywhere. The

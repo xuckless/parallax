@@ -1244,7 +1244,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                     .last_layout
                     .as_ref()
                     .map_or(window.line_height(), |layout| layout.line_height);
-                let delta = event.delta.pixel_delta(line_height);
+                let delta = event
+                    .delta
+                    .pixel_delta(line_height, state.read(cx).input_bounds.size);
                 let now = cx.background_executor().now();
                 let claimed_around = crate::scroll_bounce::claimed_around(hitbox, window, cx);
                 let (takes, held) = state.update(cx, |state, cx| {
@@ -5039,12 +5041,12 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             editor_paddings,
             prepaint.last_layout.gutter_side,
         );
-        let text_mask = (prepaint.last_layout.line_number_width > px(0.)).then(|| ContentMask {
-            bounds: editor_text_bounds(
+        let text_mask = (prepaint.last_layout.line_number_width > px(0.)).then(|| {
+            ContentMask::rect(editor_text_bounds(
                 window.content_mask().bounds,
                 gutter_bounds,
                 prepaint.last_layout.gutter_side,
-            ),
+            ))
         });
 
         let cursor_row_y = window.with_content_mask(text_mask, |window| {

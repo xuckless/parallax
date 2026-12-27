@@ -12,7 +12,7 @@ and the presentation's token ([pending.rs](../plugins/system/src/pending.rs)); e
 | `alert`, `window.prompt` | `UIAlertController` alert | fork patch 0129 (React Native `RCTAlertManager.mm`) |
 | `action_sheet` | `UIAlertController` action sheet | React Native `RCTActionSheetManager.mm` |
 | `popup_menu` | UIKit's context menu at the point: react-native-menu's button there, opened with `performPrimaryAction()` (iOS 17.4; before, `UIEditMenuInteraction`) | react-native-menu `MenuViewImplementation.swift`, `RCTMenuItem.swift` (rows), glue `ParallaxMenu.swift` |
-| `.native_context_menu` | one `UIContextMenuInteraction` on GPUI's view (patch 0135): UIKit's long press or secondary click over the element's region (GPUI's hit test, src/ios.rs) opens its menu, the region lifted as the preview | react-native-menu `MenuViewImplementation.swift` (`configurationForMenuAtLocation`), glue |
+| `.native_context_menu` | one `UIContextMenuInteraction` on GPUI's view (GPUI #852): UIKit's long press or secondary click over the element's region (GPUI's hit test, src/ios.rs) opens its menu, the region lifted as the preview | react-native-menu `MenuViewImplementation.swift` (`configurationForMenuAtLocation`), glue |
 | `pick_date` | `UIDatePicker` (calendar for dates, wheels for times) in a half-height sheet | datetimepicker `RNDateTimePicker.m` |
 | `share` | `UIActivityViewController` (text, link, files) | `RCTActionSheetManager.mm`, expo-sharing's file rule |
 | `pick_images` | `PHPickerViewController`, picks copied to `tmp/parallax-picked/` | react-native-image-picker `ImagePickerManager.mm` |
@@ -35,7 +35,7 @@ first menu joins the app menu (macOS's rule), the others replace or join UIKit's
 | What | Why |
 |---|---|
 | Before iOS 17.4 a popup menu draws no check marks | `UIEditMenuInteraction` was UIKit's only menu at a point from code |
-| The edge swipe back is an owner check | idb's synthetic touches never start UIKit's screen-edge recognizer; patch 0135 keeps it GPUI's (its delegate is the view) |
+| The edge swipe back is an owner check | idb's synthetic touches never start UIKit's screen-edge recognizer; GPUI (#852) keeps it GPUI's (its delegate is the view) |
 | An iPad action sheet hides its cancel action; a tap outside chooses it | UIKit's popover rule |
 
 ## Checks

@@ -123,7 +123,7 @@ impl Server {
 
     #[tool(
         description = "A picture of the window as it is drawn now, for what the tree can't tell: colours, images, looks. \
-        Not available on every target; the error then names the command that takes one there.",
+        Without what the OS draws: native views, title and status bars. The Android emulator has none: use `adb exec-out screencap -p`.",
         annotations(read_only_hint = true)
     )]
     async fn screenshot(&self) -> CallToolResult {

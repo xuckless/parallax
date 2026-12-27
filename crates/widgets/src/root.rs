@@ -460,7 +460,7 @@ mod tests {
         cx: &mut TestAppContext,
         control_count: usize,
     ) -> (
-        &mut VisualTestContext,
+        VisualTestContext,
         FocusHandle,
         Vec<FocusHandle>,
         Vec<FocusHandle>,
@@ -481,7 +481,7 @@ mod tests {
             )
         });
         let background_focuses = Rc::new(Cell::new(0));
-        let (_, cx) = cx.add_window_view({
+        let (_, mut cx) = cx.add_window_view({
             let container = container.clone();
             let controls = controls.clone();
             let background = background.clone();
@@ -508,7 +508,7 @@ mod tests {
             }
         });
         cx.update(|window, _| window.activate_window());
-        cx.executor().run_until_parked();
+        cx.run_until_parked();
         cx.update(|window, cx| window.draw(cx).clear(cx));
         (cx, container, controls, background, background_focuses)
     }
@@ -527,7 +527,7 @@ mod tests {
 
     #[gpui::test]
     fn focus_trap_wraps_forward_past_more_than_100_background_stops(cx: &mut TestAppContext) {
-        let (cx, container, controls, _, background_focuses) = trap_harness(cx, 2);
+        let (ref mut cx, container, controls, _, background_focuses) = trap_harness(cx, 2);
         cx.update(|window, cx| {
             controls[1].focus(window, cx);
             window.draw(cx).clear(cx);
@@ -542,7 +542,7 @@ mod tests {
 
     #[gpui::test]
     fn focus_trap_wraps_backward_past_more_than_100_background_stops(cx: &mut TestAppContext) {
-        let (cx, container, controls, _, background_focuses) = trap_harness(cx, 2);
+        let (ref mut cx, container, controls, _, background_focuses) = trap_harness(cx, 2);
         cx.update(|window, cx| {
             controls[0].focus(window, cx);
             window.draw(cx).clear(cx);
@@ -557,7 +557,7 @@ mod tests {
 
     #[gpui::test]
     fn focus_trap_without_tab_stops_keeps_its_container_focused(cx: &mut TestAppContext) {
-        let (cx, container, _, _, background_focuses) = trap_harness(cx, 0);
+        let (ref mut cx, container, _, _, background_focuses) = trap_harness(cx, 0);
         cx.update(|window, cx| {
             container.focus(window, cx);
             window.draw(cx).clear(cx);
@@ -572,7 +572,7 @@ mod tests {
 
     #[gpui::test]
     fn focus_trap_search_ends_at_a_short_cycle_on_its_container(cx: &mut TestAppContext) {
-        let (cx, container, controls, background, _) = trap_harness(cx, 2);
+        let (ref mut cx, container, controls, background, _) = trap_harness(cx, 2);
         cx.update(|window, cx| {
             controls[0].focus(window, cx);
             window.draw(cx).clear(cx);
@@ -598,7 +598,7 @@ mod tests {
 
     #[gpui::test]
     fn inactive_focus_trap_does_not_capture_background_navigation(cx: &mut TestAppContext) {
-        let (cx, _, _, background, background_focuses) = trap_harness(cx, 2);
+        let (ref mut cx, _, _, background, background_focuses) = trap_harness(cx, 2);
         cx.update(|window, cx| {
             background[0].focus(window, cx);
             window.draw(cx).clear(cx);
@@ -713,7 +713,7 @@ mod tests {
                         .collect::<Vec<_>>(),
                 )
             });
-            let (root, cx) = cx.add_window_view({
+            let (root, ref mut cx) = cx.add_window_view({
                 let containers = containers.clone();
                 let controls = controls.clone();
                 move |window, cx| {
@@ -779,7 +779,7 @@ mod tests {
     fn size_full_view_fills_window_height(cx: &mut TestAppContext) {
         cx.update(init_with_theme);
         let bar = Rc::new(Cell::new(None));
-        let (_, cx) = cx.add_window_view({
+        let (_, ref mut cx) = cx.add_window_view({
             let bar = bar.clone();
             move |window, cx| {
                 let view = cx.new(|_| BottomBarDemo { bar });
@@ -876,7 +876,7 @@ mod tests {
             (Dropdown::Combobox, "shift-tab"),
         ];
         for (kind, key) in rows {
-            let (view, cx) = cx.add_window_view(move |window, cx| {
+            let (view, ref mut cx) = cx.add_window_view(move |window, cx| {
                 let content = cx.new(|cx| DropdownInTrap {
                     background: cx.focus_handle().tab_stop(true),
                     container: cx.focus_handle(),

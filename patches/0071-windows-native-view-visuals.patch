@@ -28,7 +28,7 @@ them back through `WebMessageReceived`), and GPUI draws 0 frames per second whil
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index 4c651c4f..222fab47 100644
+index ab90226..ae506d8 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
 @@ -31,11 +31,12 @@ pub(crate) enum KeyOrder {
@@ -71,7 +71,7 @@ index 4c651c4f..222fab47 100644
      /// made on the window's own `wl_display`, with no role, no `wp_viewport`
      /// and no subsurfaces of its own; GPUI makes it a subsurface of the window
 diff --git a/gpui_platform_windows/src/gpui_platform_windows.rs b/gpui_platform_windows/src/gpui_platform_windows.rs
-index 31c23570..2d5f291f 100644
+index 8fb9881..064e3a0 100644
 --- a/gpui_platform_windows/src/gpui_platform_windows.rs
 +++ b/gpui_platform_windows/src/gpui_platform_windows.rs
 @@ -12,6 +12,7 @@ mod keyboard;
@@ -91,7 +91,7 @@ index 31c23570..2d5f291f 100644
  
  // `cfg(test)` here doesn't build `gpui_renderer_d3d11`'s headless renderer; only its features do.
 diff --git a/gpui_platform_windows/src/graphics.rs b/gpui_platform_windows/src/graphics.rs
-index d04dbbe4..98a3aed6 100644
+index d04dbbe..98a3aed 100644
 --- a/gpui_platform_windows/src/graphics.rs
 +++ b/gpui_platform_windows/src/graphics.rs
 @@ -155,5 +155,23 @@ impl GraphicsRenderer {
@@ -120,7 +120,7 @@ index d04dbbe4..98a3aed6 100644
  }
 diff --git a/gpui_platform_windows/src/native_view_host.rs b/gpui_platform_windows/src/native_view_host.rs
 new file mode 100644
-index 00000000..d6181ffa
+index 0000000..d6181ff
 --- /dev/null
 +++ b/gpui_platform_windows/src/native_view_host.rs
 @@ -0,0 +1,64 @@
@@ -189,10 +189,10 @@ index 00000000..d6181ffa
 +    window_from_hwnd(HWND(handle.hwnd.get() as _))
 +}
 diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
-index 786f774d..d2b9f30a 100644
+index f50548b..b21ffb8 100644
 --- a/gpui_platform_windows/src/window.rs
 +++ b/gpui_platform_windows/src/window.rs
-@@ -1489,7 +1489,8 @@ impl PlatformWindow for WindowsWindow {
+@@ -1512,7 +1512,8 @@ impl PlatformWindow for WindowsWindow {
      }
  
      /// `view` is any COM object `IDCompositionVisual::SetContent` takes, usually a composition swap chain the app
@@ -203,10 +203,10 @@ index 786f774d..d2b9f30a 100644
          &self,
          id: NativeViewId,
 diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
-index 4bdfbb4d..6fb33561 100644
+index 0236e9f..3f15b5e 100644
 --- a/gpui_platform_windows/src/window/events.rs
 +++ b/gpui_platform_windows/src/window/events.rs
-@@ -1832,6 +1832,8 @@ impl WindowsWindowInner {
+@@ -1850,6 +1850,8 @@ impl WindowsWindowInner {
          if let Err(err) = result {
              panic!("Device lost: {err}");
          }
@@ -216,7 +216,7 @@ index 4bdfbb4d..6fb33561 100644
          // from the forced WM_GPUI_FORCE_UPDATE_WINDOW or a stray WM_PAINT in
          // between) is treated as a forced render so it both clears
 diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
-index dc047a15..b5a1aeda 100644
+index dc047a1..b5a1aed 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer.rs
 @@ -472,7 +472,7 @@ impl D3D11Renderer {
@@ -229,7 +229,7 @@ index dc047a15..b5a1aeda 100644
  
          self.atlas
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
-index cdbf9ce2..a22e5b48 100644
+index cdbf9ce..a22e5b4 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 @@ -10,6 +10,7 @@

@@ -669,12 +669,10 @@ impl RenderOnce for ElasticBadge {
                         if l.vis > 0. {
                             fill_part(window, &l.badge, s, l.badge.size.height / 2., paints.fill);
                         }
-                        let mask = ContentMask {
-                            bounds: Bounds::new(
-                                point(px(l.badge.origin.x / s), px(l.badge.origin.y / s)),
-                                size(px(l.badge.size.width / s), px(l.badge.size.height / s)),
-                            ),
-                        };
+                        let mask = ContentMask::rect(Bounds::new(
+                            point(px(l.badge.origin.x / s), px(l.badge.origin.y / s)),
+                            size(px(l.badge.size.width / s), px(l.badge.size.height / s)),
+                        ));
                         window.with_content_mask(Some(mask), |window| {
                             for g in &l.glyphs {
                                 let mut ink = paints.ink;

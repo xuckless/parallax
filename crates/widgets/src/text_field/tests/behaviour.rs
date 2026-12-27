@@ -23,11 +23,11 @@ fn after<T>(
     steps: &[Step],
     read: impl FnOnce(&TextField) -> T,
 ) -> T {
-    let (form, cx) = open(cx, build);
+    let (form, ref mut cx) = open(cx, build);
     run(&form, cx, steps);
     // A scroll the caret asked for applies on the next frame (the test platform draws on demand).
     cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     field(&form, cx).read_with(cx, |field, _| read(field))
 }
 
@@ -35,7 +35,7 @@ fn after<T>(
 fn a11y_node(cx: &mut gpui::VisualTestContext) -> gpui::accesskit::Node {
     cx.simulate_a11y_activation();
     cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     super::node(cx)
 }
 
@@ -79,13 +79,13 @@ fn long_text_scrolls_to_keep_the_caret_in_view(cx: &mut TestAppContext) {
 /// Focus and Blur events, programmatic focus and selection (the audit's Focus/Blur and focus rows).
 #[gpui::test]
 fn focus_blur_and_programmatic_selection(cx: &mut TestAppContext) {
-    let (form, cx) = open(cx, |field| field);
+    let (form, ref mut cx) = open(cx, |field| field);
     run(&form, cx, &[Step::Type("hello")]);
     let field = field(&form, cx);
     cx.update(|window, cx| window.blur(cx));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.update(|window, cx| field.update(cx, |field, cx| field.focus(window, cx)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.update(|window, cx| {
         field.update(cx, |field, cx| {
             // Past the end and inside no character: clamped.
@@ -99,7 +99,7 @@ fn focus_blur_and_programmatic_selection(cx: &mut TestAppContext) {
             )
         })
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let events: Vec<TextFieldEvent> = form.read_with(cx, |form, _| {
         form.events
             .iter()
@@ -149,7 +149,7 @@ fn invalid_required_and_described(cx: &mut TestAppContext) {
         ),
     ];
     for (row, build, description, invalid, required) in rows {
-        let (_form, cx) = open(cx, build);
+        let (_form, ref mut cx) = open(cx, build);
         let node = a11y_node(cx);
         assert_eq!(node.description(), description, "{row}");
         assert_eq!(node.invalid() == Some(Invalid::True), invalid, "{row}");
@@ -160,7 +160,7 @@ fn invalid_required_and_described(cx: &mut TestAppContext) {
 /// A reveal button flips a password field at runtime: the drawn text and the node's role follow.
 #[gpui::test]
 fn secure_flips_at_runtime(cx: &mut TestAppContext) {
-    let (form, cx) = open(cx, |field| {
+    let (form, ref mut cx) = open(cx, |field| {
         field.configuration(TextInputConfiguration {
             secure: true,
             ..TextInputConfiguration::default()
@@ -170,7 +170,7 @@ fn secure_flips_at_runtime(cx: &mut TestAppContext) {
     let field = field(&form, cx);
     assert_eq!(a11y_node(cx).role(), Role::PasswordInput);
     cx.update(|window, cx| field.update(cx, |field, cx| field.set_secure(false, window, cx)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let drawn = field.read_with(cx, |field, _| {
         field.last_layout.as_ref().map(|shaped| shaped.text())
     });
@@ -190,7 +190,7 @@ fn the_caret_blinks(cx: &mut TestAppContext) {
         ),
     ];
     for (row, policy, visible_after) in rows {
-        let (form, cx) = open(cx, move |field| match policy {
+        let (form, ref mut cx) = open(cx, move |field| match policy {
             Some(policy) => field.motion(move |motion| motion.caret_blink(policy)),
             None => field,
         });
@@ -201,8 +201,8 @@ fn the_caret_blinks(cx: &mut TestAppContext) {
         };
         assert!(visible(cx), "{row}: on after typing");
         // The typing pause (300 ms) ends in a blink off.
-        cx.executor().advance_clock(Duration::from_millis(400));
-        cx.run_until_parked();
+        cx.advance_clock(Duration::from_millis(400));
+        cx.run_until_parked_with_frame();
         assert_eq!(visible(cx), visible_after, "{row}: after a blink");
     }
 }
@@ -210,7 +210,7 @@ fn the_caret_blinks(cx: &mut TestAppContext) {
 /// The field is at least the touch-target minimum tall (Flutter's 48 px field), as a button's hit area.
 #[gpui::test]
 fn at_least_a_touch_target_tall(cx: &mut TestAppContext) {
-    let (form, cx) = open(cx, |field| field);
+    let (form, ref mut cx) = open(cx, |field| field);
     run(&form, cx, &[]);
     let target = cx.update(|_, cx| cx.theme().size.min_touch_target);
     let bounds = a11y_node(cx).bounds().expect("the field has bounds");
@@ -244,22 +244,22 @@ impl Render for Column {
 #[gpui::test]
 fn a_focused_field_is_scrolled_into_view(cx: &mut TestAppContext) {
     cx.update(crate::test_support::init_with_theme);
-    let (column, cx) = cx.add_window_view(|_, cx| Column {
+    let (column, ref mut cx) = cx.add_window_view(|_, cx| Column {
         field: cx.new(|cx| TextField::new("field", cx)),
         scroll: ScrollHandle::new(),
     });
     cx.update(|window, _| window.activate_window());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let (field, scroll) = column.read_with(cx, |column, _| {
         (column.field.clone(), column.scroll.clone())
     });
     assert_eq!(scroll.offset().y, px(0.));
     cx.update(|window, cx| field.update(cx, |field, cx| field.focus(window, cx)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     // The scroll applies on the frame after the request (GPUI's test platform draws frames on demand).
     let next_frame = |cx: &mut gpui::VisualTestContext| {
         cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     };
     next_frame(cx);
     let viewport = cx.update(|window, _| window.viewport_size());
@@ -279,7 +279,7 @@ fn a_focused_field_is_scrolled_into_view(cx: &mut TestAppContext) {
         },
         ..WindowInsets::default()
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     next_frame(cx);
     assert!(
         shown(cx, viewport.height - keyboard),
@@ -344,7 +344,7 @@ fn multi_line_rows(cx: &mut TestAppContext) {
         ),
     ];
     for (row, build, steps, text, text_rows, shown_rows) in rows {
-        let (form, cx) = open(cx, build);
+        let (form, ref mut cx) = open(cx, build);
         run(&form, cx, &steps);
         let field = field(&form, cx);
         let (content, rows, height, line) = field.read_with(cx, |field, _| {
@@ -371,7 +371,7 @@ fn multi_line_rows(cx: &mut TestAppContext) {
 /// Up and Down move by visual line in a multi-line field, keeping the column.
 #[gpui::test]
 fn vertical_moves_keep_the_column(cx: &mut TestAppContext) {
-    let (form, cx) = open(cx, |field| field.multi_line(1, None, None));
+    let (form, ref mut cx) = open(cx, |field| field.multi_line(1, None, None));
     run(&form, cx, &[Step::Set("abcdef\nab\nabcdef")]);
     let field = field(&form, cx);
     cx.update(|window, cx| {
@@ -392,7 +392,7 @@ fn vertical_moves_keep_the_column(cx: &mut TestAppContext) {
 #[gpui::test]
 fn styles_and_motion_take_effect(cx: &mut TestAppContext) {
     let red = gpui::red();
-    let (form, cx) = open(cx, move |field| {
+    let (form, ref mut cx) = open(cx, move |field| {
         field
             .w(px(250.))
             .part(TextFieldPart::Caret, move |style| style.bg(red).w(px(5.)))
@@ -436,7 +436,7 @@ fn motions_rest_when_nothing_changes(cx: &mut TestAppContext) {
         ),
     ];
     for (row, build, floating, text) in rows {
-        let (form, cx) = open(cx, build);
+        let (form, ref mut cx) = open(cx, build);
         if floating {
             cx.update(|window, cx| {
                 let mut theme = cx.theme().clone();
@@ -451,9 +451,9 @@ fn motions_rest_when_nothing_changes(cx: &mut TestAppContext) {
         }
         // Every turn longer than the longest of the field's motions, with the field rendered again in each.
         for _ in 0..4 {
-            cx.executor().advance_clock(Duration::from_secs(1));
+            cx.advance_clock(Duration::from_secs(1));
             field.update(cx, |_, cx| cx.notify());
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         let moving = field.read_with(cx, |field, _| {
             (
@@ -475,7 +475,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ("the app's row beats it", true, px(5.)),
     ];
     for (name, own, width) in rows {
-        let (form, cx) = open(cx, move |field| match own {
+        let (form, ref mut cx) = open(cx, move |field| match own {
             true => field.part(TextFieldPart::Caret, |style| style.w(px(5.))),
             false => field,
         });

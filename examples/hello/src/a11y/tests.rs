@@ -11,19 +11,19 @@ use crate::Hello;
 const EXPECTED: &str = include_str!("../../a11y/expected.json");
 
 /// hello's window with a screen reader on, on its accessibility screen (entered by the table's entry row).
-fn open<'a>(cx: &'a mut TestAppContext, table: &Value) -> &'a mut VisualTestContext {
+fn open(cx: &mut TestAppContext, table: &Value) -> VisualTestContext {
     // The theme hello's launch sets, with the Linux row: the tree does not depend on the host.
     cx.update(|cx| {
         let row = parallax::platform::behaviour::behaviour(Some(parallax::platform::Target::Linux))
             .expect("Linux has a row");
         crate::hello_theme(row).set(cx);
     });
-    let (_, cx) = cx.add_window_view(|_, cx| Hello::new(cx));
+    let (_, mut cx) = cx.add_window_view(|_, cx| Hello::new(cx));
     cx.simulate_a11y_activation();
     let entry = &table["entry"];
-    Tree::last(cx).check(entry, "entry");
+    Tree::last(&mut cx).check(entry, "entry");
     let id = entry["id"].as_str().expect("the entry row has an id");
-    press(cx, id, "Click", None);
+    press(&mut cx, id, "Click", None);
     cx
 }
 
@@ -43,7 +43,7 @@ fn table() -> Value {
 #[parallax::gpui::test]
 fn the_tree_matches_the_node_table(cx: &mut TestAppContext) {
     let table = table();
-    let cx = open(cx, &table);
+    let cx = &mut open(cx, &table);
     let tree = Tree::last(cx);
     for row in table["nodes"].as_array().expect("nodes is a list") {
         tree.check(row, "nodes");
@@ -55,7 +55,7 @@ fn each_action_changes_what_the_action_table_says(cx: &mut TestAppContext) {
     let table = table();
     for row in table["actions"].as_array().expect("actions is a list") {
         let case = format!("{} {}", row["id"], row["action"]);
-        let cx = open(cx, &table);
+        let cx = &mut open(cx, &table);
         for given in row["given"].as_array().into_iter().flatten() {
             press_row(cx, given);
         }

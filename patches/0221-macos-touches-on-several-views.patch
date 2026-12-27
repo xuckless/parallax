@@ -13,7 +13,7 @@ Tests: none, AppKit's direct touches cannot be synthesized; the rules are the SD
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_macos/src/window/touch_recognizer.rs b/gpui_platform_macos/src/window/touch_recognizer.rs
-index d57ae9c8..26fb0bc0 100644
+index d57ae9c..26fb0bc 100644
 --- a/gpui_platform_macos/src/window/touch_recognizer.rs
 +++ b/gpui_platform_macos/src/window/touch_recognizer.rs
 @@ -8,8 +8,9 @@

@@ -20,8 +20,7 @@ panel no clicks. Then:
 - **An idle window stays idle.** The overlay draws only when the window draws: the bars move when something else does.
 - The panel is 30 rem wide on any window, so on a phone in portrait it covers the app and nothing can be pinned.
 - Dropped frames are not counted on the web: a browser does not tell its refresh rate.
-- The semantics tree on a desktop needs accessibility on in the system, as `inspect tree` does
-  ([why](cli-inspect.md#what-is-not-available-and-why)).
+- The semantics tree needs no screen reader: GPUI builds it once the tab is open, as for [`inspect tree`](cli-inspect.md).
 
 ## What quarter speed slows
 

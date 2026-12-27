@@ -29,10 +29,10 @@ diagonal move before the horizontal drag's slop" now moves past kPanSlop. Run `s
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
-index 44f0e69d..3db70275 100644
+index 49a6b5d..91a4517 100644
 --- a/gpui/src/gestures.rs
 +++ b/gpui/src/gestures.rs
-@@ -661,7 +661,12 @@ impl TouchGestureRecognizer {
+@@ -673,7 +673,12 @@ impl TouchGestureRecognizer {
                      // A competing drag sees the move before the pan does, as
                      // the deeper recognizer's route runs first in Flutter: on
                      // a move both accept, the drag wins.
@@ -46,7 +46,7 @@ index 44f0e69d..3db70275 100644
                      let drag_won = match &mut touch_drag {
                          TouchDragOffer::Competing {
                              kind,
-@@ -670,7 +675,7 @@ impl TouchGestureRecognizer {
+@@ -682,7 +687,7 @@ impl TouchGestureRecognizer {
                              *global_distance_moved += kind.global_distance_moved(moved);
                              kind.has_sufficient_global_distance_to_accept(
                                  *global_distance_moved,
@@ -56,10 +56,10 @@ index 44f0e69d..3db70275 100644
                              .then_some(*kind)
                          }
 diff --git a/gpui/src/gestures/recognizer_tests.rs b/gpui/src/gestures/recognizer_tests.rs
-index 86c27a51..f61aa09a 100644
+index 6a24556..1e434af 100644
 --- a/gpui/src/gestures/recognizer_tests.rs
 +++ b/gpui/src/gestures/recognizer_tests.rs
-@@ -1023,6 +1023,88 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
+@@ -1028,6 +1028,88 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              until_ms: 0,
              expected: &[(0, Tap(1))],
          },
@@ -141,14 +141,14 @@ index 86c27a51..f61aa09a 100644
 +            ],
 +            until_ms: 30,
 +            expected: &[
-+                (20, Scroll(Started, 40., 0.)),
++                (20, Scroll(Started, 22., 0.)),
 +                (30, Scroll(Ended, 0., 0.)),
 +            ],
 +        },
          // Not Flutter tests: monodrag.dart's `_hasSufficientGlobalDistanceToAccept`.
          // In a container scrolling on one axis the pan, as Flutter's
          // VerticalDragGestureRecognizer, accepts only on that axis' travel.
-@@ -1154,7 +1236,8 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
+@@ -1159,7 +1241,8 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              ],
          },
          Row {
@@ -158,7 +158,7 @@ index 86c27a51..f61aa09a 100644
              name: "The pan takes a diagonal move before the horizontal drag's slop",
              tuning: flutter,
              claim: Claim::LongPressAndCompete(TouchDragKind::Horizontal),
-@@ -1163,12 +1246,13 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
+@@ -1168,12 +1251,13 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              trace: &[
                  touch(0, 5, Started, 10., 10.),
                  touch(10, 5, Moved, 25., 22.),
@@ -171,16 +171,16 @@ index 86c27a51..f61aa09a 100644
              expected: &[
 -                (10, Scroll(Started, 15., 0.)),
 -                (20, Scroll(Ended, 0., 0.)),
-+                (20, Scroll(Started, 0., 40.)),
++                (20, Scroll(Started, 0., 22.)),
 +                (30, Scroll(Ended, 0., 0.)),
              ],
          },
          Row {
 diff --git a/gpui/src/interactive.rs b/gpui/src/interactive.rs
-index 7f477bb3..24180552 100644
+index 47101ef..ca77cb8 100644
 --- a/gpui/src/interactive.rs
 +++ b/gpui/src/interactive.rs
-@@ -126,12 +126,15 @@ pub enum TouchDragStart {
+@@ -128,12 +128,15 @@ pub enum TouchDragStart {
  
  /// The drag an element competes for, and so what the touch must travel for it
  /// to win: Flutter's `TapAndHorizontalDragGestureRecognizer` (a text field on
@@ -198,7 +198,7 @@ index 7f477bb3..24180552 100644
      /// Wins when the travel on any axis passes the pan slop.
      Pan,
  }
-@@ -139,8 +142,9 @@ pub enum TouchDragKind {
+@@ -141,8 +144,9 @@ pub enum TouchDragKind {
  // Ported from flutter/flutter packages/flutter/lib/src/gestures/tap_and_drag.dart @ 3.50.1
  // (ae9b586f34a8443573f82ef57c3bf914a908cbf7) (BaseTapAndDragGestureRecognizer._checkDrag;
  // TapAndHorizontalDragGestureRecognizer's and TapAndPanGestureRecognizer's _getDeltaForDetails,
@@ -210,7 +210,7 @@ index 7f477bb3..24180552 100644
  impl TouchDragKind {
      /// What one move of `delta` adds to `_globalDistanceMoved`:
      /// `_getDeltaForDetails(delta).distance * (_getPrimaryValueFromOffset(delta) ?? 1).sign`.
-@@ -148,6 +152,8 @@ impl TouchDragKind {
+@@ -150,6 +154,8 @@ impl TouchDragKind {
          match self {
              // Offset(delta.dx, 0.0), signed by dx: the horizontal travel.
              TouchDragKind::Horizontal => f32::from(delta.x),
@@ -219,7 +219,7 @@ index 7f477bb3..24180552 100644
              // The whole delta, unsigned.
              TouchDragKind::Pan => delta.magnitude() as f32,
          }
-@@ -160,7 +166,7 @@ impl TouchDragKind {
+@@ -162,7 +168,7 @@ impl TouchDragKind {
          slops: Slops,
      ) -> bool {
          let slop = match self {
@@ -228,7 +228,7 @@ index 7f477bb3..24180552 100644
              TouchDragKind::Pan => slops.pan,
          };
          global_distance_moved.abs() > f32::from(slop)
-@@ -173,7 +179,8 @@ impl TouchDragKind {
+@@ -175,7 +181,8 @@ impl TouchDragKind {
  /// dispatched (`Window::scroll_container_under_touch`).
  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
  pub(crate) enum PanAxes {
@@ -238,7 +238,7 @@ index 7f477bb3..24180552 100644
      NoContainer,
      /// Only containers scrolling on this axis: Flutter's
      /// `VerticalDragGestureRecognizer` or `HorizontalDragGestureRecognizer`.
-@@ -204,20 +211,36 @@ impl PanAxes {
+@@ -206,20 +213,36 @@ impl PanAxes {
      }
  
      /// The axis the pan locks to once `accumulated` (the travel since the

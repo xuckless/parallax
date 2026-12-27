@@ -106,7 +106,7 @@ fn the_header_and_switch_report_the_next_state(cx: &mut TestAppContext) {
     ];
     for (name, state, input, next, shown) in rows {
         let seen = Rc::new(Cell::new(None));
-        let cx = open_still(cx, expander(state, seen.clone()));
+        let cx = &mut open_still(cx, expander(state, seen.clone()));
         assert_eq!(
             cx.debug_bounds("inside").is_some(),
             shown,
@@ -140,7 +140,7 @@ fn the_header_reads_expanded_and_disabled(cx: &mut TestAppContext) {
         (Disclosure::Off, false, true),
     ];
     for (state, expanded, disabled) in rows {
-        let cx = open_still(cx, expander(state, Rc::default()));
+        let cx = &mut open_still(cx, expander(state, Rc::default()));
         let node = a11y_node(cx, A11yRole::Button, "Wi-Fi");
         assert_eq!(node.is_expanded(), Some(expanded), "{state:?}");
         assert_eq!(node.is_disabled(), disabled, "{state:?}");
@@ -155,7 +155,7 @@ fn part_state_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
         (Disclosure::Collapsed, px(20.)),
         (Disclosure::Expanded, px(30.)),
     ] {
-        let cx = open_still(cx, move || {
+        let cx = &mut open_still(cx, move || {
             Expander::new("e")
                 .title("T")
                 .state(state)
@@ -170,7 +170,7 @@ fn part_state_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
         );
     }
     for (name, own, size) in [("sheet", false, px(14.)), ("app beats it", true, px(18.))] {
-        let cx = open_still(cx, move || {
+        let cx = &mut open_still(cx, move || {
             Expander::new("e")
                 .title("T")
                 .when(own, |e| e.part(ExpanderPart::Arrow, |s| s.size(px(18.))))

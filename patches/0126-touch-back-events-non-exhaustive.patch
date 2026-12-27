@@ -20,10 +20,10 @@ start_position, progress, source }` becomes `BackGestureEvent::new(phase, start_
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/interactive.rs b/gpui/src/interactive.rs
-index baf3d71d..7f477bb3 100644
+index 23727af..47101ef 100644
 --- a/gpui/src/interactive.rs
 +++ b/gpui/src/interactive.rs
-@@ -241,7 +241,11 @@ impl MouseEvent for TouchDragEvent {}
+@@ -243,7 +243,11 @@ impl MouseEvent for TouchDragEvent {}
  /// gesture when it starts; the platform cancels the gesture if no element does.
  /// Every phase is delivered at the start position, so the claiming element
  /// should stay in place while it animates its contents.
@@ -35,7 +35,7 @@ index baf3d71d..7f477bb3 100644
  pub struct BackGestureEvent {
      /// The phase of the gesture.
      pub phase: BackGesturePhase,
-@@ -254,6 +258,21 @@ pub struct BackGestureEvent {
+@@ -256,6 +260,21 @@ pub struct BackGestureEvent {
  }
  
  impl BackGestureEvent {
@@ -57,7 +57,7 @@ index baf3d71d..7f477bb3 100644
      /// Where a back press with no pointer ([`BackGestureSource::Key`]) is delivered in a window
      /// of `size`, since back gestures are hit-tested: the left edge, mid-height, where an edge
      /// swipe would start. Every platform that sends key back presses uses it.
-@@ -343,7 +362,11 @@ pub struct TouchId(pub u64);
+@@ -345,7 +364,11 @@ pub struct TouchId(pub u64);
  /// once, at [`TouchPhase::Started`], occlusion-aware; all subsequent events
  /// for the same [`TouchId`] are delivered to the elements under the starting
  /// position, even after the touch moves outside them.
@@ -69,7 +69,7 @@ index baf3d71d..7f477bb3 100644
  pub struct TouchEvent {
      /// Which touch this event belongs to.
      pub id: TouchId,
-@@ -383,6 +406,42 @@ pub struct TouchEvent {
+@@ -385,6 +408,42 @@ pub struct TouchEvent {
      pub device: PointerDevice,
  }
  
@@ -113,7 +113,7 @@ index baf3d71d..7f477bb3 100644
  #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
  pub enum PointerDevice {
 diff --git a/gpui_platform_ios/src/ios/events.rs b/gpui_platform_ios/src/ios/events.rs
-index 62316cc2..4bf3d720 100644
+index 62316cc..4bf3d72 100644
 --- a/gpui_platform_ios/src/ios/events.rs
 +++ b/gpui_platform_ios/src/ios/events.rs
 @@ -56,12 +56,12 @@ pub(super) fn back_event(
@@ -134,10 +134,10 @@ index 62316cc2..4bf3d720 100644
  
  pub(super) fn touch_location_in_view(touch: &UITouch, view: &UIView) -> Point<Pixels> {
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index c7b7ab15..d949c7bd 100644
+index 594b264..7427db0 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
-@@ -805,15 +805,10 @@ impl IosWindowState {
+@@ -810,15 +810,10 @@ impl IosWindowState {
          let position = touch_location_in_view(touch, &self.view);
          self.mouse_position.set(position);
          for (id, phase) in touches {
@@ -157,7 +157,7 @@ index c7b7ab15..d949c7bd 100644
              self.handle_keyboard_dismiss_touch(&event);
              self.input_callback
                  .with(|callback| callback(PlatformInput::Touch(event)));
-@@ -928,12 +923,12 @@ impl IosWindowState {
+@@ -944,12 +939,12 @@ impl IosWindowState {
          let claimed = self
              .input_callback
              .with(|callback| {
@@ -176,10 +176,10 @@ index c7b7ab15..d949c7bd 100644
              .is_some_and(|result| result.default_prevented);
          self.back_gesture_start
 diff --git a/gpui_platform_linux/src/linux.rs b/gpui_platform_linux/src/linux.rs
-index 6a5a1626..194a67ab 100644
+index 9195f31..a9a134c 100644
 --- a/gpui_platform_linux/src/linux.rs
 +++ b/gpui_platform_linux/src/linux.rs
-@@ -57,10 +57,7 @@ mod tests {
+@@ -55,10 +55,7 @@ mod tests {
      #[test]
      fn blocked_window_input() {
          let touch = |phase| {
@@ -192,7 +192,7 @@ index 6a5a1626..194a67ab 100644
          let rows = [
              ("a touch ends", touch(TouchPhase::Ended), true),
 diff --git a/gpui_platform_linux/src/linux/wayland/touch.rs b/gpui_platform_linux/src/linux/wayland/touch.rs
-index b2c66077..1419fdff 100644
+index b2c6607..1419fdf 100644
 --- a/gpui_platform_linux/src/linux/wayland/touch.rs
 +++ b/gpui_platform_linux/src/linux/wayland/touch.rs
 @@ -12,7 +12,7 @@
@@ -231,7 +231,7 @@ index b2c66077..1419fdff 100644
                  .collect();
              assert_eq!(out, expected, "{name}");
 diff --git a/gpui_platform_linux/src/linux/x11/event.rs b/gpui_platform_linux/src/linux/x11/event.rs
-index 1ac02b9e..2de67006 100644
+index 1ac02b9..2de6700 100644
 --- a/gpui_platform_linux/src/linux/x11/event.rs
 +++ b/gpui_platform_linux/src/linux/x11/event.rs
 @@ -5,8 +5,7 @@ use x11rb::protocol::{
@@ -294,7 +294,7 @@ index 1ac02b9e..2de67006 100644
              // TouchEvent has no PartialEq; its Debug form shows every field.
              assert_eq!(format!("{touch:?}"), format!("{expected:?}"), "{name}");
 diff --git a/gpui_platform_macos/src/window/touch.rs b/gpui_platform_macos/src/window/touch.rs
-index b9e14b9a..34a9aaac 100644
+index b9e14b9..34a9aaa 100644
 --- a/gpui_platform_macos/src/window/touch.rs
 +++ b/gpui_platform_macos/src/window/touch.rs
 @@ -535,10 +535,7 @@ mod tests {
@@ -310,7 +310,7 @@ index b9e14b9a..34a9aaac 100644
              }
              let got: Vec<_> = std::iter::from_fn(|| queue.pop())
 diff --git a/gpui_platform_macos/src/window/touch_recognizer.rs b/gpui_platform_macos/src/window/touch_recognizer.rs
-index 41f4062a..410b5f1d 100644
+index 41f4062..410b5f1 100644
 --- a/gpui_platform_macos/src/window/touch_recognizer.rs
 +++ b/gpui_platform_macos/src/window/touch_recognizer.rs
 @@ -11,7 +11,7 @@ use super::{
@@ -349,7 +349,7 @@ index 41f4062a..410b5f1d 100644
              msg_send![native_event, touchesMatchingPhase: CHANGED, inView: view];
          let changed: *mut AnyObject = msg_send![changed, allObjects];
 diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
-index 4f6915cd..fc1ce3a5 100644
+index e7d926d..0f8cbe4 100644
 --- a/gpui_platform_web/src/events.rs
 +++ b/gpui_platform_web/src/events.rs
 @@ -279,15 +279,10 @@ impl WebWindowInner {
@@ -437,7 +437,7 @@ index 4f6915cd..fc1ce3a5 100644
                  return;
              }
  
-@@ -1306,7 +1291,10 @@ pub(crate) fn is_mac_platform(os: gpui::OperatingSystem) -> bool {
+@@ -1302,7 +1287,10 @@ pub(crate) fn is_mac_platform(os: gpui::OperatingSystem) -> bool {
  
  /// Flutter's `operatingSystem == iOs || android` test (text_editing.rs).
  pub(crate) fn is_mobile(os: gpui::OperatingSystem) -> bool {
@@ -450,7 +450,7 @@ index 4f6915cd..fc1ce3a5 100644
  
  pub(crate) fn platform_info(browser_window: &web_sys::Window) -> gpui::PlatformInfo {
 diff --git a/gpui_platform_web/src/url_strategy.rs b/gpui_platform_web/src/url_strategy.rs
-index bf79e33a..32e26335 100644
+index bf79e33..32e2633 100644
 --- a/gpui_platform_web/src/url_strategy.rs
 +++ b/gpui_platform_web/src/url_strategy.rs
 @@ -148,12 +148,12 @@ impl WebWindowInner {
@@ -471,7 +471,7 @@ index bf79e33a..32e26335 100644
          };
          let claimed = dispatch(BackGesturePhase::Started).is_some_and(|result| result.default_prevented);
 diff --git a/gpui_platform_windows/src/pointer.rs b/gpui_platform_windows/src/pointer.rs
-index a10c2df9..6c593e83 100644
+index a10c2df..6c593e8 100644
 --- a/gpui_platform_windows/src/pointer.rs
 +++ b/gpui_platform_windows/src/pointer.rs
 @@ -239,15 +239,10 @@ impl Contact {

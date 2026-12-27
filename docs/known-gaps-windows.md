@@ -18,7 +18,7 @@ From the first pass by hand, in a Windows 11 VM without a GPU (2026-12-16). Fix 
   (packaged apps have their identity).
 - The print dialog runs modal inside the click handler, so its repaints log `RefCell already borrowed` while it is open.
   Printing works, page range included.
-- ZoomView's zoomed picture spills about 4 px past its frame at the top and left; rounded `overflow_hidden` clips square.
+- ZoomView's zoomed picture spills about 4 px past its frame at the top and left.
   Seen on Windows; other targets unchecked.
 - With Windows' three- and four-finger gestures off, injected two-finger pinches go unrecognised (taps work).
 - An MSIX installs only signed, and needs `[windows] publisher` in parallax.toml.

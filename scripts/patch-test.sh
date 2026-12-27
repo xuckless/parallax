@@ -57,13 +57,15 @@ ln -s ../../goldens "$out/goldens"
 dev_deps=(
     'parallax-gpui|static_assertions = "1.1"'                                # executor.rs's Send and Sync checks
     'parallax-gpui-wgpu|naga = { version = "31", features = ["wgsl-in"] }'   # shader tests (wgpu 31's Naga)
+    'parallax-gpui-wgpu|wgpu = { version = "31.0.1", default-features = false, features = ["noop"] }' # adapter selection without a GPU
     'parallax-gpui-linux|async-io = "2.6"'                                   # power.rs's logind test
 )
 for row in "${dev_deps[@]}"; do
     IFS='|' read -r crate dep <<<"$row"
     manifest="$out/crates/$crate/Cargo.toml"
-    grep -q '^\[dev-dependencies\]' "$manifest" && die "$crate has dev-dependencies now: update this script"
-    printf '\n[dev-dependencies]\n%s\n' "$dep" >> "$manifest"
+    grep -q '^\[dev-dependencies\]' "$in/$crate/Cargo.toml" && die "$crate has dev-dependencies now: update this script"
+    grep -q '^\[dev-dependencies\]' "$manifest" || printf '\n[dev-dependencies]\n' >> "$manifest"
+    printf '%s\n' "$dep" >> "$manifest"
 done
 
 # Tests skipped by full name, one row each with the reason. Add a row only for a test this setup can't run, never

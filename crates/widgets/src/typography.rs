@@ -260,12 +260,14 @@ impl RenderOnce for Text {
                 this.font_features(tabular_digits())
             })
             .refine_style(&self.style)
-            .child(self.text);
+            .child(self.text.clone());
         match heading_level {
             Some(level) => text
                 .id(instance_id(self.id, window))
                 .role(Role::Heading)
                 .aria_level(level)
+                // The text inside is no node of its own, so the heading says it.
+                .aria_label(self.text)
                 .into_any_element(),
             None => text.into_any_element(),
         }

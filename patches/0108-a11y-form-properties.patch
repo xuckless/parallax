@@ -26,7 +26,7 @@ element per property (parallax-widgets' `A11yDisabled`), which a combobox field 
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index 1bb09dc4..f64a0f4d 100644
+index a5d56f2..3e6c5b7 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
 @@ -1613,6 +1613,54 @@ pub trait StatefulInteractiveElement: InteractiveElement {
@@ -92,7 +92,7 @@ index 1bb09dc4..f64a0f4d 100644
  }
  
  #[derive(Default)]
-@@ -3725,9 +3774,10 @@ impl AriaProperties {
+@@ -3746,9 +3795,10 @@ impl AriaProperties {
          if let Some(count) = self.column_count {
              node.set_column_count(count);
          }
@@ -105,7 +105,7 @@ index 1bb09dc4..f64a0f4d 100644
  }
  
 diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
-index 604054a3..47205edb 100644
+index 604054a..47205ed 100644
 --- a/gpui/src/window/a11y.rs
 +++ b/gpui/src/window/a11y.rs
 @@ -103,6 +103,9 @@
@@ -120,7 +120,7 @@ index 604054a3..47205edb 100644
  pub use password::PASSWORD_MASKING_CHARACTER;
 diff --git a/gpui/src/window/a11y/form.rs b/gpui/src/window/a11y/form.rs
 new file mode 100644
-index 00000000..d4da8bac
+index 0000000..d4da8ba
 --- /dev/null
 +++ b/gpui/src/window/a11y/form.rs
 @@ -0,0 +1,45 @@
@@ -171,7 +171,7 @@ index 00000000..d4da8bac
 +}
 diff --git a/gpui/src/window/a11y/form_tests.rs b/gpui/src/window/a11y/form_tests.rs
 new file mode 100644
-index 00000000..9f14b0f7
+index 0000000..2ccac7e
 --- /dev/null
 +++ b/gpui/src/window/a11y/form_tests.rs
 @@ -0,0 +1,98 @@
@@ -257,7 +257,7 @@ index 00000000..9f14b0f7
 +#[crate::test]
 +fn form_setters_reach_the_tree(cx: &mut TestAppContext) {
 +    for (name, setter, check) in ROWS {
-+        let (_, cx) = cx.add_window_view(move |_, _| Field(setter));
++        let (_, ref mut cx) = cx.add_window_view(move |_, _| Field(setter));
 +        cx.simulate_a11y_activation();
 +        let field = cx
 +            .a11y_tree_updates()

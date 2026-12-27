@@ -45,9 +45,9 @@ fn open(
     cx: &mut TestAppContext,
     pages: usize,
     build: fn(AppBar) -> AppBar,
-) -> (&mut VisualTestContext, Entity<Harness>) {
+) -> (VisualTestContext, Entity<Harness>) {
     cx.update(init_with_theme);
-    let (view, cx) = cx.add_window_view(move |_, cx| {
+    let (view, mut cx) = cx.add_window_view(move |_, cx| {
         let navigator = cx.new(|cx| Navigator::new((0..pages).map(|_| page("page")), cx));
         cx.observe(&navigator, |_, _, cx| cx.notify()).detach();
         Harness {
@@ -57,7 +57,7 @@ fn open(
         }
     });
     cx.simulate_a11y_activation();
-    settle(cx);
+    settle(&mut cx);
     (cx, view)
 }
 
@@ -180,7 +180,7 @@ fn layout_follows_the_collapse() {
 /// the large title to the toolbar. (offset, bar height, heading's height is the large title's)
 #[gpui::test]
 fn the_large_title_collapses_with_the_scroll(cx: &mut TestAppContext) {
-    let (cx, view) = open(cx, 1, |bar| bar.large_title(true));
+    let (ref mut cx, view) = open(cx, 1, |bar| bar.large_title(true));
     let rows = [
         (0., 108., true),
         (30., 78., true),
@@ -207,7 +207,7 @@ fn the_large_title_collapses_with_the_scroll(cx: &mut TestAppContext) {
 /// `EnterAlways`: the bar leaves as the content scrolls forward and comes back on a scroll back.
 #[gpui::test]
 fn enter_always_hides_and_returns(cx: &mut TestAppContext) {
-    let (cx, view) = open(cx, 1, |bar| {
+    let (ref mut cx, view) = open(cx, 1, |bar| {
         bar.scroll_behavior(ScrollBehavior::EnterAlways)
     });
     let rows = [(0., 56.), (20., 36.), (300., 0.), (280., 20.), (0., 56.)];
@@ -232,7 +232,7 @@ fn the_back_button_follows_the_navigator(cx: &mut TestAppContext) {
         ),
     ];
     for (name, pages, build, shown) in rows {
-        let (cx, view) = open(cx, pages, build);
+        let (ref mut cx, view) = open(cx, pages, build);
         let tree = Tree::last(cx);
         assert_eq!(tree.has("bar-back"), shown, "{name}");
         if !shown {
@@ -251,7 +251,7 @@ fn the_back_button_follows_the_navigator(cx: &mut TestAppContext) {
 /// The bar pads itself by the top safe area (status bar, notch).
 #[gpui::test]
 fn the_bar_sits_below_the_top_safe_area(cx: &mut TestAppContext) {
-    let (cx, _) = open(cx, 1, |b| b);
+    let (ref mut cx, _) = open(cx, 1, |b| b);
     cx.simulate_insets_change(WindowInsets {
         safe_area: Edges {
             top: px(40.),
@@ -291,7 +291,7 @@ fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, offset, expected) in rows {
-        let (cx, view) = open(cx, 1, build);
+        let (ref mut cx, view) = open(cx, 1, build);
         scroll_to(cx, &view, offset);
         assert_eq!(height(cx), expected, "{name}");
     }
@@ -316,17 +316,17 @@ fn a_motion_override_takes_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, fading) in rows {
-        let (cx, view) = open(cx, 1, build);
+        let (ref mut cx, view) = open(cx, 1, build);
         view.update(cx, |this, cx| {
             this.offset = px(200.);
             cx.notify();
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.advance_clock(Duration::from_millis(300));
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames > 0, fading, "{name}");
     }
 }
@@ -344,7 +344,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, build, expected) in rows {
-        let (cx, _) = open(cx, 1, build);
+        let (ref mut cx, _) = open(cx, 1, build);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             app_bar: s.app_bar.part(AppBarPart::Root, |s| s.h(px(80.))),
             ..s

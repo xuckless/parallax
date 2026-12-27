@@ -3201,7 +3201,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             .as_ref()
             .map(|layout| layout.line_height)
             .unwrap_or(window.line_height());
-        let delta = event.delta.pixel_delta(line_height);
+        let delta = event.delta.pixel_delta(line_height, self.input_bounds.size);
         let now = cx.background_executor().now();
 
         // An event the text declines scrolls the areas around it instead.
@@ -3681,7 +3681,10 @@ impl<M: InputModeKind> InputBaseState<M> {
 
         let texts = self.selected_texts();
 
-        cx.write_to_clipboard(ClipboardItem::new_string(texts.join("\n")));
+        cx.write_clipboard(
+            parallax::gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string(texts.join("\n")),
+        );
     }
 
     pub(super) fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
@@ -3691,7 +3694,10 @@ impl<M: InputModeKind> InputBaseState<M> {
 
         let texts = self.selected_texts();
 
-        cx.write_to_clipboard(ClipboardItem::new_string(texts.join("\n")));
+        cx.write_clipboard(
+            parallax::gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string(texts.join("\n")),
+        );
 
         self.undo_manager.set_pending_intent(EditIntent::Atomic);
         self.replace_text_in_range_silent(None, "", window, cx);
@@ -3701,7 +3707,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         if !self.is_editable() {
             return;
         }
-        if let Some(clipboard) = cx.read_from_clipboard() {
+        if let Some(clipboard) = cx.read_clipboard(parallax::gpui::ClipboardKind::Standard) {
             self.insert_clipboard(clipboard, window, cx);
             return;
         }
@@ -3709,7 +3715,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         // asynchronous and permission-gated (the web), so fall back to the
         // real read. It has to start here, still inside the user activation
         // that dispatched `Paste`, or the browser refuses the read.
-        let read = cx.read_from_clipboard_async();
+        let read = cx.read_clipboard_async(parallax::gpui::ClipboardKind::Standard);
         let target = self.paste_target();
         cx.spawn_in(window, async move |this, cx| match read.await {
             Ok(Some(clipboard)) => {

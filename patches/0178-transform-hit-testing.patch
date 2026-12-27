@@ -20,10 +20,10 @@ window.rs (the hitbox field, the hit test line, the composed transform field, `i
 
 Upstream could take it as is (no platform-specific behaviour). Upstream PR: not filed (filing paused, patch rule 14).
 diff --git a/gpui/src/style.rs b/gpui/src/style.rs
-index 7f0f8195..a62e7348 100644
+index ec3f0c7..e4113dc 100644
 --- a/gpui/src/style.rs
 +++ b/gpui/src/style.rs
-@@ -303,7 +303,7 @@ pub struct Style {
+@@ -311,7 +311,7 @@ pub struct Style {
      /// The opacity of this element
      pub opacity: Option<f32>,
  
@@ -33,7 +33,7 @@ index 7f0f8195..a62e7348 100644
      pub transform: StyleTransform,
  
 diff --git a/gpui/src/style_transform.rs b/gpui/src/style_transform.rs
-index a8203a9a..a7781a9d 100644
+index 626d1a0..1a77e79 100644
 --- a/gpui/src/style_transform.rs
 +++ b/gpui/src/style_transform.rs
 @@ -6,10 +6,10 @@
@@ -50,7 +50,7 @@ index a8203a9a..a7781a9d 100644
  
  use crate::{
      AbsoluteLength, Bounds, ContentMask, DefiniteLength, Pixels, Point, PointRefinement, Radians,
-@@ -183,14 +183,14 @@ impl<T: Styled> StyledTransform for T {}
+@@ -178,14 +178,14 @@ impl<T: Styled> StyledTransform for T {}
  
  impl Window {
      /// An element's prepaint: its clip (`with_content_mask`) inside its CSS transform, so its
@@ -67,7 +67,7 @@ index a8203a9a..a7781a9d 100644
      }
  
      /// An element's paint: its opacity (`with_element_opacity`) inside its CSS transform.
-@@ -200,6 +200,6 @@ impl Window {
+@@ -195,6 +195,6 @@ impl Window {
          opacity: Option<f32>,
          f: impl FnOnce(&mut Self) -> R,
      ) -> R {
@@ -76,10 +76,10 @@ index a8203a9a..a7781a9d 100644
      }
  }
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index e380dbc8..f7632f10 100644
+index 876d176..04999a1 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -88,7 +88,7 @@ mod frame_records;
+@@ -6,7 +6,7 @@ mod frame_records;
  mod image_atlas;
  mod native_view;
  mod paint_animation;
@@ -88,7 +88,7 @@ index e380dbc8..f7632f10 100644
  pub use paint_transform::PaintTransform;
  mod paint_transform;
  mod native_view_input;
-@@ -677,6 +677,8 @@ pub struct Hitbox {
+@@ -678,6 +678,8 @@ pub struct Hitbox {
      /// The dispatch node of the element that inserted the hitbox, which tells
      /// a [`HitboxBehavior::BlockMouseExceptAncestors`] hitbox its ancestors.
      pub(crate) dispatch_node: Option<DispatchNodeId>,
@@ -97,7 +97,7 @@ index e380dbc8..f7632f10 100644
  }
  
  impl Hitbox {
-@@ -1175,7 +1177,8 @@ impl Frame {
+@@ -1176,7 +1178,8 @@ impl Frame {
          let mut occlusion = Occlusion::None;
          self.records.hitboxes_rev(|hitbox| {
              let bounds = hitbox.bounds.intersect(&hitbox.content_mask.bounds);
@@ -107,7 +107,7 @@ index e380dbc8..f7632f10 100644
                  occlusion = mem::replace(&mut occlusion, Occlusion::None).behind(hitbox, &self.dispatch_tree);
                  hit_test.ids.push(hitbox.id);
                  if !set_hover_hitbox_count
-@@ -1363,6 +1366,9 @@ pub struct Window {
+@@ -1377,6 +1380,9 @@ pub struct Window {
      element_opacity: f32,
      /// The backdrop group that backdrops painted now join (`with_backdrop_group`).
      backdrop_group: BackdropGroup,
@@ -117,7 +117,7 @@ index e380dbc8..f7632f10 100644
      pub(crate) prepaint_group_hover: SmallVec<[(SharedString, u32, bool); 2]>,
      content_mask_stack: Vec<ContentMask<Pixels>>,
      requested_autoscroll: Option<Bounds<Pixels>>,
-@@ -2660,6 +2666,7 @@ impl Window {
+@@ -2667,6 +2673,7 @@ impl Window {
              rendered_entity_stack: Vec::new(),
              element_offset_stack: Vec::new(),
              content_mask_stack: Vec::new(),
@@ -125,7 +125,7 @@ index e380dbc8..f7632f10 100644
              element_opacity: 1.0,
              backdrop_group: BackdropGroup::NONE,
              prepaint_group_hover: SmallVec::new(),
-@@ -6744,6 +6751,7 @@ impl Window {
+@@ -6748,6 +6755,7 @@ impl Window {
              behavior,
              // Dispatch nodes persist with their frame record, so a reused hitbox keeps a live node.
              dispatch_node: self.rendered_frame.dispatch_tree.active_node_id(),
@@ -134,7 +134,7 @@ index e380dbc8..f7632f10 100644
          self.rendered_frame
              .records
 diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
-index acf79f46..86551ac4 100644
+index acf79f4..86551ac 100644
 --- a/gpui/src/window/paint_transform.rs
 +++ b/gpui/src/window/paint_transform.rs
 @@ -13,11 +13,12 @@

@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui_platform"
-version = "0.3.1-gpui.20261220.ga923622"
+version = "0.3.1-gpui.20261226.gdae5f99"
 build = false
 publish = true
 autolib = false
@@ -63,6 +63,8 @@ runtime_shaders = [
 ]
 test-support = [
     "gpui/test-support",
+    "gpui_platform_ios/test-support",
+    "gpui_platform_linux/test-support",
     "gpui_platform_macos/test-support",
     "gpui_platform_windows/test-support",
     "gpui_renderer_wgpu/test-support",
@@ -71,6 +73,7 @@ test-support = [
 ]
 text-system = [
     "font-kit",
+    "gpui_platform_linux/text-system",
     "gpui_renderer_wgpu",
 ]
 wayland = ["gpui_platform_linux/wayland"]
@@ -99,6 +102,12 @@ path = "tests/renderer.rs"
 [[test]]
 name = "text_system"
 path = "tests/text_system.rs"
+
+[[test]]
+name = "visual"
+path = "tests/visual/main.rs"
+harness = false
+required-features = ["test-support"]
 
 [[bench]]
 name = "atlas_upload"
@@ -152,33 +161,33 @@ required-features = ["bench-support"]
 version = "1.0.86"
 
 [dependencies.gpui]
-version = "=0.3.1-gpui.20261220.ga923622"
+version = "=0.3.1-gpui.20261226.gdae5f99"
 default-features = false
 
-[target.'cfg(all(any(target_os = "linux", target_os = "freebsd"), not(target_env = "ohos")))'.dependencies.gpui_platform_linux]
-version = "=0.3.1-gpui.20261220.ga923622"
+[target.'cfg(all(any(target_os = "linux", target_os = "freebsd", target_os = "illumos"), not(target_env = "ohos")))'.dependencies.gpui_platform_linux]
+version = "=0.3.1-gpui.20261226.gdae5f99"
 default-features = false
 
 [target.'cfg(target_family = "wasm")'.dependencies.console_error_panic_hook]
 version = "0.1.7"
 
 [target.'cfg(target_family = "wasm")'.dependencies.gpui_platform_web]
-version = "=0.3.1-gpui.20261220.ga923622"
+version = "=0.3.1-gpui.20261226.gdae5f99"
 default-features = false
 
 [target.'cfg(target_os = "ios")'.dependencies.gpui_platform_ios]
-version = "=0.3.1-gpui.20261220.ga923622"
+version = "=0.3.1-gpui.20261226.gdae5f99"
 
 [target.'cfg(target_os = "linux")'.dependencies.gpui_renderer_wgpu]
-version = "=0.3.1-gpui.20261220.ga923622"
+version = "=0.3.1-gpui.20261226.gdae5f99"
 optional = true
 
 [target.'cfg(target_os = "macos")'.dependencies.gpui_platform_macos]
-version = "=0.3.1-gpui.20261220.ga923622"
+version = "=0.3.1-gpui.20261226.gdae5f99"
 default-features = false
 
 [target.'cfg(target_os = "windows")'.dependencies.gpui_platform_windows]
-version = "=0.3.1-gpui.20261220.ga923622"
+version = "=0.3.1-gpui.20261226.gdae5f99"
 features = [
     "d3d11",
     "windows-manifest",

@@ -10,7 +10,7 @@ out of the last frame, and so sent every visible view a proximity update on ever
 Upstream: native views are ours (patch 0049 on); not filed (patch rule 14).
 
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index 6bc847c..15ebdf9 100644
+index 1ab8786..1d986f8 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
 @@ -211,7 +211,8 @@ impl NativeView {

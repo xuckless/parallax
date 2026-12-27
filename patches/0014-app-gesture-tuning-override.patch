@@ -25,11 +25,11 @@ opening the keyboard. No cfg: the override is core and the same on every platfor
 Upstream PR: not filed yet.
 
 diff --git a/gpui/src/app.rs b/gpui/src/app.rs
-index a938a2b8..59da15b0 100644
+index 8c6db0b..f4b7562 100644
 --- a/gpui/src/app.rs
 +++ b/gpui/src/app.rs
-@@ -1093,6 +1093,8 @@ pub struct App {
-     pub(crate) mode: GpuiMode,
+@@ -1025,6 +1025,8 @@ pub struct App {
+     window_update_stack: Vec<WindowUpdateEntry>,
      pub(crate) cursor_hide_mode: CursorHideMode,
      reduce_motion: bool,
 +    /// The app's override of the platform's gesture tuning, set by [`App::set_gesture_tuning`].
@@ -37,15 +37,15 @@ index a938a2b8..59da15b0 100644
      /// Origin of the shared clock that phase-locks synced repeating animations.
      pub(crate) synced_animation_epoch: Instant,
      power_mode: PowerMode,
-@@ -1215,6 +1217,7 @@ impl App {
-                 quitting: false,
+@@ -1150,6 +1152,7 @@ impl App {
+                 quit_mode,
                  cursor_hide_mode: CursorHideMode::default(),
                  reduce_motion: false,
 +                gesture_tuning: None,
                  synced_animation_epoch,
                  power_mode,
-                 accessibility_force_disabled: false,
-@@ -1558,6 +1561,23 @@ impl App {
+                 accessibility_force_disabled,
+@@ -1435,6 +1438,23 @@ impl App {
          self.reduce_motion
      }
  
@@ -70,7 +70,7 @@ index a938a2b8..59da15b0 100644
      /// rendered in a static state instead of animating.
      pub fn set_reduce_motion(&mut self, reduce_motion: bool) {
 diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
-index eca7a05b..dc4b7d9b 100644
+index 1fbaf3f..e70a4e7 100644
 --- a/gpui/src/gestures.rs
 +++ b/gpui/src/gestures.rs
 @@ -17,8 +17,8 @@ mod velocity_tracker_data;
@@ -84,7 +84,7 @@ index eca7a05b..dc4b7d9b 100644
      kTouchSlop,
  };
  pub use velocity_tracker::VelocityTrackerKind;
-@@ -147,6 +147,8 @@ pub struct GestureTuning {
+@@ -158,6 +158,8 @@ pub struct GestureTuning {
      /// Minimum release velocity, in pixels per second, required to start
      /// scroll momentum.
      pub min_fling_velocity: f32,
@@ -93,7 +93,7 @@ index eca7a05b..dc4b7d9b 100644
      /// How a touch's release velocity is estimated: one of Flutter's
      /// per-platform velocity trackers.
      pub velocity_tracker: VelocityTrackerKind,
-@@ -167,8 +169,9 @@ impl Default for GestureTuning {
+@@ -178,8 +180,9 @@ impl Default for GestureTuning {
              multi_tap_min_interval: kDoubleTapMinTime,
              long_press_duration: kLongPressTimeout,
              scroll_physics: ScrollPhysics::ios(),
@@ -104,7 +104,7 @@ index eca7a05b..dc4b7d9b 100644
              velocity_tracker: VelocityTrackerKind::IOSScrollViewFling,
          }
      }
-@@ -703,7 +706,7 @@ impl TouchGestureRecognizer {
+@@ -720,7 +723,7 @@ impl TouchGestureRecognizer {
                          && distance > f32::from(self.tuning.scroll_physics.min_fling_distance())
                      {
                          let direction = point(velocity.x / speed, velocity.y / speed);
@@ -113,7 +113,7 @@ index eca7a05b..dc4b7d9b 100644
                          if let Some(simulation) =
                              fling_simulation(self.tuning.scroll_physics, speed)
                          {
-@@ -1594,6 +1597,39 @@ mod tests {
+@@ -1861,6 +1864,39 @@ mod tests {
          }
      }
  
@@ -154,10 +154,10 @@ index eca7a05b..dc4b7d9b 100644
      fn slow_release_does_not_start_momentum() {
          let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index 6d516b04..61aa8a6b 100644
+index b17bb6f..8f37b6c 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -3300,6 +3300,10 @@ pub struct WindowParams {
+@@ -3304,6 +3304,10 @@ pub struct WindowParams {
  
      #[cfg(target_os = "macos")]
      pub use_display_p3: bool,
@@ -169,10 +169,10 @@ index 6d516b04..61aa8a6b 100644
  
  /// Represents the status of how a window should be opened.
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 2e24dd10..9e03e045 100644
+index 4cea628..5cf754a 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -1801,6 +1801,7 @@ impl Window {
+@@ -1812,6 +1812,7 @@ impl Window {
                  .map(Window::window_bounds);
              default_bounds(active_window_bounds, display.as_deref())
          });
@@ -180,7 +180,7 @@ index 2e24dd10..9e03e045 100644
          let mut platform_window = cx.platform.open_window(
              handle,
              WindowParams {
-@@ -1821,6 +1822,7 @@ impl Window {
+@@ -1832,6 +1833,7 @@ impl Window {
                  tabbing_identifier,
                  #[cfg(target_os = "macos")]
                  use_display_p3,
@@ -188,7 +188,7 @@ index 2e24dd10..9e03e045 100644
              },
          )?;
  
-@@ -2565,11 +2567,7 @@ impl Window {
+@@ -2571,11 +2573,7 @@ impl Window {
              #[cfg(feature = "profiler")]
              window_profiler: profiler::WindowProfiler::with_clock(handle.window_id(), clock)?,
              last_input_modality: InputModality::Mouse,
@@ -201,7 +201,7 @@ index 2e24dd10..9e03e045 100644
              touch_prediction_enabled: true,
              pointer_source: None,
              touch_routes: FxHashMap::default(),
-@@ -3964,7 +3962,7 @@ impl Window {
+@@ -3978,7 +3976,7 @@ impl Window {
      /// Restarts touch recognition with the tuning a test passes, in place of
      /// the platform's.
      #[cfg(test)]
@@ -210,7 +210,7 @@ index 2e24dd10..9e03e045 100644
          self.touch_gestures = TouchGestureRecognizer::new(tuning);
      }
  
-@@ -11648,6 +11646,50 @@ mod tests {
+@@ -11708,6 +11706,50 @@ mod tests {
          }
      }
  
@@ -262,7 +262,7 @@ index 2e24dd10..9e03e045 100644
      fn long_press_is_claimed_only_when_started_prevents_default(cx: &mut TestAppContext) {
          for response in [
 diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
-index c76501dc..fcd5b719 100644
+index 95e556d..25ba929 100644
 --- a/gpui_platform_web/src/events.rs
 +++ b/gpui_platform_web/src/events.rs
 @@ -569,8 +569,7 @@ impl WebWindowInner {
@@ -276,7 +276,7 @@ index c76501dc..fcd5b719 100644
                      this.touch_tap_candidate.set(None);
                  }
 diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
-index e213678a..de13e76d 100644
+index a564874..a731241 100644
 --- a/gpui_platform_web/src/window.rs
 +++ b/gpui_platform_web/src/window.rs
 @@ -81,6 +81,10 @@ pub(crate) struct WebWindowInner {
