@@ -17,7 +17,7 @@ event cancels the older one. Runs: [GitHub Actions](https://github.com/xuckless/
 | `windows` | windows-latest | `cargo check --workspace`; hello opens | the same on Windows |
 | `macos` | macos-latest | `cargo check --workspace`; the plugins' Swift ([inlay-native-code-build.sh](../scripts/inlay-native-code-build.sh) `macos`); hello opens | the same on macOS |
 | `ios` | macos-latest | `cargo check --workspace` for device and simulator; the plugins' Swift (`ios`); hello opens on an iPad simulator | the same on iOS |
-| `android` | ubuntu-latest + KVM | `cargo check --workspace`; hello opens on an emulator, debug and R8-shrunk release | the same on Android, or a release build that crashes |
+| `android` | ubuntu-latest + KVM | `cargo check --workspace`; the plugins' Java and Kotlin (`android`); hello opens on an emulator, debug and R8-shrunk release | the same on Android, or a release build that crashes |
 | `web` | ubuntu-latest | `cargo check --workspace` for wasm32 (without the CLI and the push sender); hello opens in Chrome, debug and release | the same in a browser |
 | `package` | ubuntu-latest | `cargo package` of `PUBLISHED_LIBS` for Linux (with `cargo-parallax`), Android and wasm | a crate crates.io refuses, or one that does not build once installed |
 

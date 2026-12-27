@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Compiles the Kotlin or Swift of every inlay plugin and of parallax-passkeys, which a plain cargo build never sees
-# (docs/inlay.md), by adding them all to an example and building that through cargo-parallax. On android and ios the
-# example is examples/native-islands, so the islands library and the host app that shows it compile too
-# (docs/native-islands.md); on macos it is the inlay example. Then examples/inlay-wheel, an app with an inlay of its own
-# (guide/make-an-inlay.md). Nothing runs, so no device. CI's macos and ios jobs run it
-# (docs/ci.md); android is run by hand (plugins/inlay/ci.sh). Locally it puts back the files it changes.
+# Compiles the native code a plain cargo build never sees (docs/inlay.md, docs/plugins.md), by adding plugins to an
+# example and building that through cargo-parallax: the Kotlin or Swift of every inlay plugin and of parallax-passkeys
+# goes into an example, on android and ios examples/native-islands, so the islands library and the host app that shows
+# it compile too (docs/native-islands.md); on macos the inlay example. Then examples/inlay-wheel, an app with an inlay
+# of its own (guide/make-an-inlay.md), which on android also gets every other plugin with Android sources. Nothing runs,
+# so no device. CI's macos, ios and android jobs run it (docs/ci.md). Locally it puts back the files it changes.
 #
 # Usage: scripts/inlay-native-code-build.sh <android|ios|macos>
 # Needs: cargo-parallax on PATH; for android ANDROID_HOME, the NDK and a JDK 17+, for ios and macos a Mac with Xcode.
@@ -20,20 +20,30 @@ wheel=examples/inlay-wheel
 cd "$repo"
 
 kept=$(mktemp -d)
-changed=(Cargo.lock "$example/Cargo.toml" "$example/parallax.toml" "$wheel/parallax.toml")
+changed=(Cargo.lock "$example/Cargo.toml" "$example/parallax.toml" "$wheel/Cargo.toml" "$wheel/parallax.toml")
 tar cf - "${changed[@]}" | tar xf - -C "$kept"
 trap 'cp -R "$kept/." "$repo"; rm -rf "$kept"' EXIT
 
-plugins=
-for manifest in plugins/inlay-*/Cargo.toml plugins/passkeys/Cargo.toml; do
-  name=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -1)
-  # One the example names already stays as it is.
-  grep -q "^$name = " "$example/Cargo.toml" || plugins+="$name = { path = \"$repo/$(dirname "$manifest")\" }"$'\n'
-done
-printf '\n[target."cfg(all())".dependencies]\n%s' "$plugins" >> "$example/Cargo.toml"
+# add <app> <plugin manifest>...: the plugins become the app's dependencies.
+add() {
+  local app=$1 plugins= manifest name
+  shift
+  for manifest; do
+    name=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -1)
+    # One the app names already stays as it is.
+    grep -q "^$name = " "$app/Cargo.toml" || plugins+="$name = { path = \"$repo/$(dirname "$manifest")\" }"$'\n'
+  done
+  printf '\n[target."cfg(all())".dependencies]\n%s' "$plugins" >> "$app/Cargo.toml"
+}
+inlays=(plugins/inlay-*/Cargo.toml plugins/passkeys/Cargo.toml)
+add "$example" "${inlays[@]}"
 
 case $target in
   android)
+    # The rest go into an app, not the library: some name the app's Activity in their manifest XML.
+    mapfile -t others < <(grep -l '^\[package\.metadata\.parallax\.android\]' plugins/*/Cargo.toml examples/plugin-hello/Cargo.toml |
+      grep -vxF "$(printf '%s\n' "${inlays[@]}")")
+    add "$wheel" "${others[@]}"
     # One ABI: the Kotlin is the same for all.
     for toml in "$example/parallax.toml" "$wheel/parallax.toml"; do
       printf '\n[android]\nabis = ["arm64-v8a"]\n' >> "$toml"

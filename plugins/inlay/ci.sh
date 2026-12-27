@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# The inlay plugins' and parallax-passkeys' native checks on Android, run by hand (docs/ci-local.md): all their Kotlin
-# compiles, in the native islands library and the host app that shows it. Their Swift is CI's macos and ios jobs'
-# (docs/ci.md). Needs ANDROID_HOME, ANDROID_NDK_HOME and a JDK 17+.
+# The plugins' Android code compiled by hand, as CI's android job does (docs/ci.md): the inlays' and passkeys' Kotlin in
+# the native islands library and the host app that shows it, every other plugin's in an app. Needs ANDROID_HOME, ANDROID_NDK_HOME and a JDK 17+.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
