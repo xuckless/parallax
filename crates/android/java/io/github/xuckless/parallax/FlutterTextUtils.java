@@ -282,9 +282,10 @@ class FlutterTextUtils {
       // them.
       int regionalIndicatorSymbolCount = 0;
       int regionOffset = offset;
+      // Parallax: read at regionOffset; Flutter reads at offset, and so counts the wrong symbols.
       while (regionOffset > 0
-          && isRegionalIndicatorSymbol(Character.codePointBefore(text, offset))) {
-        regionOffset -= Character.charCount(Character.codePointBefore(text, offset));
+          && isRegionalIndicatorSymbol(Character.codePointBefore(text, regionOffset))) {
+        regionOffset -= Character.charCount(Character.codePointBefore(text, regionOffset));
         regionalIndicatorSymbolCount++;
       }
       if (regionalIndicatorSymbolCount % 2 == 0) {
