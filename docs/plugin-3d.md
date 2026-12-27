@@ -62,7 +62,8 @@ tells no visibility change), and an adapter that cannot present, a failed textur
 - A resize rebuilds the swap chain each frame it changes size (Android's 3D frame rate halves while it resizes).
 - Option 3 (an external texture in GPUI's scene) lifts the first three limits.
 
-Checks and their results: [plugin-3d-checks.md](plugin-3d-checks.md).
+Models, the orbit camera and picking: [plugin-3d-models.md](plugin-3d-models.md). Checks and their results:
+[plugin-3d-checks.md](plugin-3d-checks.md).
 
 ---
 *Last updated: 2026-12-04 · Audited for Parallax 0.10.x*

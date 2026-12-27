@@ -13,6 +13,14 @@ person, a script or an agent see and drive it. It adds a typed router, `Loadable
 
 ### Added
 
+- `parallax::gpu_textures` (feature `gpu-textures`, off by default): your own wgpu drawing on GPUI's device, shown as a live
+  image without a copy: in paint order, with rounded corners, clips, transforms and opacity, and with glass over it. Every
+  target but Windows ([gpu-textures.md](docs/gpu-textures.md); fork patches 0247 and 0248).
+- `Window::gpu_share` and `Window::on_gpu_share_changed`, `LiveImageFrame::from_gpu_texture` and `LiveImageTexels`: the same for
+  code built on GPUI's own renderer crates.
+- `parallax-3d`: `Model` and `Scene` show a glTF file with a light, its shadow and a `Sky`; `OrbitCamera` turns it under a mouse, a
+  finger or a trackpad (`Viewport3d::set_orbit_camera`), and `Viewport3d::pick` tells what is under a point
+  ([plugin-3d-models.md](docs/plugin-3d-models.md)).
 - `cargo parallax dev <target>`: runs the app and changes it as its files are saved. Theme tokens, translations and pictures
   show without a compile on every target but an iPhone; code is hot-patched through `dx` 0.7.10 on the desktop and the iOS
   simulator, and built again elsewhere ([cli-dev.md](docs/cli-dev.md)).

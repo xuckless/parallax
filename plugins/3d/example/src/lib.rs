@@ -1,4 +1,5 @@
-//! parallax-3d's example (docs/plugin-3d.md): the built-in [`LitCube`] in a 640×400 [`Viewport3d`] (the window's width
+//! parallax-3d's example (docs/plugin-3d.md): with `--model` a glTF file's still life under a sky, with an orbit camera,
+//! that names what is clicked; without, what the checks look at: the built-in [`LitCube`] in a 640×400 [`Viewport3d`] (the window's width
 //! less 32 on a phone), with an opaque
 //! GPUI div over its top-left corner. Once a second it logs
 //! `3d: gpui frames/s N, 3d frames/s M, presented T` (the checks read it); the viewport logs each surface size.
@@ -10,10 +11,13 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use parallax::gpui::{
-    App, Bounds, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, WindowBounds,
-    WindowOptions, canvas, div, prelude::*, px, rgb, size,
+    App, Bounds, ClickEvent, Context, Entity, IntoElement, ParentElement, Pixels, Point, Render,
+    SharedString, Styled, Window, WindowBounds, WindowOptions, canvas, div, prelude::*, px, rgb,
+    size,
 };
-use parallax_3d::{LitCube, Status, Viewport3d};
+use parallax_3d::{
+    LitCube, Model, ModelError, OrbitCamera, Scene, Sky, SkyCube, Status, Viewport3d,
+};
 use web_time::Instant;
 
 /// The window, the viewport and the div over it, in logical pixels (the checks look for these).
@@ -30,6 +34,7 @@ const GAP: u32 = 0xc000c0;
 #[derive(Copy, Clone, Default)]
 struct Options {
     animate: bool,
+    model: bool,
     seconds: Option<u64>,
 }
 
@@ -37,13 +42,36 @@ impl Options {
     fn parse(argument: impl Fn(&str) -> Option<String>) -> Self {
         Self {
             animate: argument("animate").is_some(),
+            model: argument("model").is_some(),
             seconds: argument("seconds").and_then(|value| value.parse().ok()),
         }
     }
 }
 
+/// The still life (assets/make-still-life.py makes it) and its viewport.
+fn still_life(
+    window: &mut Window,
+    cx: &mut App,
+) -> Result<(Model, Entity<Viewport3d>), ModelError> {
+    let model = Model::from_bytes(include_bytes!("../assets/still-life.glb"))?;
+    log::info!("3d: {model:?}");
+    let sky = SkyCube::gradient(rgb(0x3f6fb5), rgb(0xdfe7ee), rgb(0x59534c));
+    let scene = Scene::new(model.clone()).sky(Sky::Cube(sky));
+    let viewport = Viewport3d::new(scene, window, cx);
+    let camera = OrbitCamera::framing(&model);
+    viewport.update(cx, |viewport, cx| {
+        viewport.set_background(rgb(0x9fb4cc), cx);
+        viewport.set_accessibility_label("A still life");
+        viewport.set_orbit_camera(camera, cx);
+    });
+    Ok((model, viewport))
+}
+
 struct Demo {
     viewport: Entity<Viewport3d>,
+    /// With `--model`, and the name of what was clicked.
+    model: Option<Model>,
+    picked: Option<SharedString>,
     animate: bool,
     start: Instant,
     /// GPUI frames painted, counted by a canvas.
@@ -59,11 +87,21 @@ impl Demo {
             "3d: geometry viewport {width}x{height} narrowest {} cover {COVER_COLOUR:06x} gap {GAP:06x}",
             width * (middle - swing)
         );
-        let viewport = Viewport3d::new(LitCube::default(), window, cx);
-        viewport.update(cx, |viewport, cx| {
-            viewport.set_background(rgb(GAP), cx);
-            viewport.set_accessibility_label("A lit cube turning");
+        let still_life = options.model.then(|| still_life(window, cx)).transpose();
+        let still_life = still_life.unwrap_or_else(|error| {
+            log::error!("3d: {error}");
+            None
         });
+        let (model, viewport) = match still_life {
+            Some((model, viewport)) => (Some(model), viewport),
+            None => (None, Viewport3d::new(LitCube::default(), window, cx)),
+        };
+        if model.is_none() {
+            viewport.update(cx, |viewport, cx| {
+                viewport.set_background(rgb(GAP), cx);
+                viewport.set_accessibility_label("A lit cube turning");
+            });
+        }
         let gpui_frames = Rc::new(Cell::new(0));
         let counted = gpui_frames.clone();
         cx.spawn(async move |this, cx| {
@@ -91,10 +129,26 @@ impl Demo {
         .detach();
         Self {
             viewport,
+            model,
+            picked: None,
             animate: options.animate,
             start: Instant::now(),
             gpui_frames,
         }
+    }
+}
+
+impl Demo {
+    /// Names the node under `at`.
+    fn pick(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(model) = &self.model else { return };
+        let hit = self.viewport.read(cx).pick(at);
+        log::info!("3d: picked {hit:?}");
+        self.picked = hit.map(|hit| match model.node_name(hit.node) {
+            Some(name) => name.to_string().into(),
+            None => format!("node {}", hit.node).into(),
+        });
+        cx.notify();
     }
 }
 
@@ -135,8 +189,12 @@ impl Render for Demo {
                     .top(px(top))
                     .w(px(width))
                     .h(px(height))
+                    .id("viewport")
+                    .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                        this.pick(event.position(), cx);
+                    }))
                     .child(self.viewport.clone())
-                    .child(
+                    .children(self.model.is_none().then(|| {
                         div()
                             .absolute()
                             .left(px(cover_left))
@@ -145,9 +203,17 @@ impl Render for Demo {
                             .h(px(cover_height))
                             .bg(rgb(COVER_COLOUR))
                             .p_2()
-                            .child("GPUI over 3D"),
-                    ),
+                            .child("GPUI over 3D")
+                    })),
             )
+            .children(self.model.is_some().then(|| {
+                let picked = self.picked.clone().unwrap_or("Click something".into());
+                div()
+                    .absolute()
+                    .left(px(left))
+                    .top(px(top + height + 12.))
+                    .child(picked)
+            }))
             .child(
                 canvas(
                     |_, _, _| {},
@@ -244,7 +310,8 @@ fn intent_options(window: &mut Window) -> Option<Options> {
         Ok(Some(env.get_string(&text.into())?.into()))
     }
     let read = parallax::android::with_activity(window, |env, activity| {
-        ["animate", "seconds"].map(|name| (name, extra(env, activity, name).ok().flatten()))
+        ["animate", "model", "seconds"]
+            .map(|name| (name, extra(env, activity, name).ok().flatten()))
     });
     let extras = read
         .inspect_err(|error| log::error!("3d: cannot read the intent: {error}"))

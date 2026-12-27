@@ -56,6 +56,8 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0246](../patches/0246-restoration-data.patch) | `Window::set_restoration_data` and `restoration_data`: a string the app gets back after the OS ended it; iOS through the scene's `stateRestorationActivity` ([router.md](router.md)) |
 | [0250](../patches/0250-inspector-stop-picking.patch) | `Inspector::stop_picking`, and GPUI's inspector panel at most half the window wide, debug builds ([inspector.md](inspector.md)) |
 | [0251](../patches/0251-android-gl-rgba-atlas.patch) | Android on OpenGL ES: the colour atlas is RGBA, as on WebGL2, so images, colour emoji and live images draw (GL ES refuses BGRA bytes for wgpu's RGBA8 texture) |
+| [0247](../patches/0247-gpu-textures.patch) | `Window::gpu_share` and `on_gpu_share_changed`: the device a window draws with, for textures made outside GPUI; `LiveImagePixels::GpuTexture` shows one without a copy; core, wgpu ([gpu-textures.md](gpu-textures.md)) |
+| [0248](../patches/0248-metal-gpu-textures.patch) | The same on Metal (macOS, iOS), for the window whose queue the texture was drawn on (needs 0215, 0247) |
 
 ---
 *Last updated: 2026-12-26 · Audited for Parallax 0.10.x*

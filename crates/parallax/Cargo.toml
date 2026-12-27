@@ -18,6 +18,7 @@ workspace = true
 [dependencies]
 gpui.workspace = true
 log = { version = "0.4", features = ["std"] }
+thiserror = { workspace = true, optional = true }
 parallax-android.workspace = true
 parallax-ext.workspace = true
 parallax-icons.workspace = true
@@ -35,8 +36,19 @@ smallvec = { version = "1", optional = true }
 [target.'cfg(target_family = "wasm")'.dependencies]
 gpui_web = { workspace = true, default-features = false }
 parallax-web.workspace = true
+wasm-bindgen-futures = { version = "0.4", optional = true }
 # `parallax::asset_address`: the page's own address.
 web-sys = { version = "0.3", features = ["Location", "Window"] }
+
+# `parallax::gpu_textures`: GPUI's own wgpu where it draws with wgpu. On Apple platforms GPUI draws with Metal, so wgpu is
+# added there, at the version the fork's renderer uses elsewhere; on Windows only its types, as nothing is shared yet.
+[target.'cfg(any(target_os = "linux", target_os = "android", target_family = "wasm"))'.dependencies]
+gpui_wgpu = { workspace = true, optional = true }
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+gpui_metal = { workspace = true, optional = true }
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLDevice"], optional = true }
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "metal", "wgsl"], optional = true }
 
 # `parallax::linux`: a Wayland native view's buffers (`NativeViewBuffers`, behind gpui_linux's `wayland`).
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -45,6 +57,7 @@ gpui_linux = { workspace = true, features = ["wayland"] }
 # `parallax::windows`: GPUI's DirectComposition device for hosted visuals.
 [target.'cfg(target_os = "windows")'.dependencies]
 gpui_windows.workspace = true
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "wgsl"], optional = true }
 
 # tests/macros.rs runs `#[parallax::gpui::test]` on GPUI's test platform.
 [dev-dependencies]
@@ -79,6 +92,8 @@ inspector = ["parallax-widgets/inspector"]
 # Upstream GPUI's hot reload (docs/hot-reload.md): run the app under `dx serve --hot-patch` and each saved edit to a
 # function body is patched into the running app; debug desktop and iOS builds only, upstream gates the rest.
 hot-reload = ["gpui/hot-reload"]
+# `parallax::gpu_textures` (docs/gpu-textures.md): frames drawn with wgpu on GPUI's own device, shown without a copy.
+gpu-textures = ["dep:thiserror", "dep:gpui_wgpu", "dep:gpui_metal", "dep:objc2-metal", "dep:wgpu", "dep:wasm-bindgen-futures"]
 # `cargo parallax inspect` sees and drives the running app (docs/cli-inspect.md); `cargo parallax run <target> --inspect`
 # turns it on. Debug builds only: a release build with it does not compile.
 inspect = ["dep:parallax-inspect"]

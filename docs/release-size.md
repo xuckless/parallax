@@ -36,6 +36,12 @@ The Android rows from the second on include packed relocations (below). A clean 
 On the web the size level matters most, after `wasm-opt` (which `--release` runs when it is installed): 4.8 MB zipped
 with Cargo's defaults, 4.1 MB with the lines above and `"s"`. `wasm-opt -Oz` gains under 1 % over its `-O`.
 
+## GPU textures on Apple
+
+There `parallax`'s `gpu-textures` feature ([gpu-textures.md](gpu-textures.md)) brings wgpu along, unless `parallax-3d` did:
+`native-view` grows from 9.2 to 12.4 MB on iOS and from 8.6 to 11.8 MB on macOS, 1.4 MB of it zipped (2026-12-26, at the
+lines above). On Linux, Android and the web GPUI is built on wgpu anyway.
+
 ## What cargo-parallax adds
 
 - **Android:** the app library is linked with packed relocations (`PACKED_RELOCATIONS` in
@@ -72,5 +78,5 @@ not ship it, so `pgo` records with an instrumented build. See
 [rustc's chapter](https://doc.rust-lang.org/rustc/profile-guided-optimization.html).
 
 ---
-*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

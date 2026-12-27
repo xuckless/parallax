@@ -88,6 +88,7 @@ For app developers, start here:
 | [inlay-android-glass.md](inlay-android-glass.md) | Glass over inlays on Android: `PixelCopy` pictures, what they cost, what stays a plain colour |
 | [native-view-android-groups.md](native-view-android-groups.md) | How Android moves a scroll group of native views with GPUI's own frame, and what older versions and TalkBack get |
 | [plugin-3d.md](plugin-3d.md) | `parallax-3d`, the 3D plugin: `Viewport3d` and the `Renderer` trait, a wgpu surface in a native view per target, the frame loop in GPUI's paint, the limits (nothing blends over the 3D) |
+| [plugin-3d-models.md](plugin-3d-models.md) | `parallax-3d`: glTF models, the light and its shadow, the sky, the orbit camera and picking |
 | [plugin-3d-checks.md](plugin-3d-checks.md) | The 3D checks: `3d-checks.sh wayland` and `web`, what each row reads from screenshots and logs, the results per target |
 | [plugin-style.md](plugin-style.md) | `parallax-style`, CSS and Tailwind ideas on GPUI: `.transition(Props, t)` with `@starting-style`, Tailwind variants (`.data`, `.at`, `.dark`, `.motion_reduce`), the web → Parallax tables |
 | [plugin-style-motion.md](plugin-style-motion.md) | `parallax-style` motion: `.layout_id` / `.morph_layout` shared-element morphs (FLIP), stagger, keyframes with repeat modes, scroll and view timelines |
@@ -148,6 +149,7 @@ How the code works:
 | [hdr.md](hdr.md) | Patch 0160: HDR windows and colours brighter than white: `WindowOptions::dynamic_range`, `Background::brightness`, `Window::hdr_headroom`, the Metal float surface, checks |
 | [hdr-images.md](hdr-images.md) | Patch 0162: HDR images: PNG (`cICP`), AVIF and gain map JPEG decoding, tone mapping to the window's headroom (BT.2390 EETF), the `Rgba16Float` atlas tiles, checks |
 | [live-images.md](live-images.md) | Patches 0214-0216: pictures that change without a redraw (video, camera, HDR frames), and glass that refracts native views |
+| [gpu-textures.md](gpu-textures.md) | Patches 0247 and 0248: drawing with wgpu on GPUI's own device, shown as a live image; the maker's rules, what can go wrong, cost |
 | [material.md](material.md) | Patch 0150: backdrop materials (`Styled::backdrop`, `BackdropMaterial`), the tier table, how the scene orders a backdrop |
 | [material-layout.md](material-layout.md) | Patch 0150 for renderer patches: the `PaintBackdrop` instance layout and material rows, the plan to draw, how `CornerShape` packs, the test platform's hooks |
 | [material-groups.md](material-groups.md) | Patch 0158: backdrop groups (smooth-union merge, one batch per group), glow from a press point, morph between two rects, the blur mask; the source's light curves |

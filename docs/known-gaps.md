@@ -1,8 +1,7 @@
 # Known gaps
 
-What is open on purpose: deferred work, upstream behaviour
-Parallax keeps, and checks that need hardware. Fix one, then delete its line in the same change. Checks the owner
-runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
+What is open on purpose: deferred work, upstream behaviour Parallax keeps, and checks that need hardware. Fix one, then
+delete its line in the same change. Checks the owner runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
 
 ## Pointer and touch
 
@@ -50,7 +49,9 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
 
 [live-images.md](live-images.md), patch 0214.
 
-- No GPU-texture form: a wgpu renderer can't hand GPUI a texture, and no plugin can reach GPUI's device (the 0.11 plan).
+- [GPU textures](gpu-textures.md): none on Windows. On macOS and iOS a frame shows only in its own window; an `MTLSharedEvent`
+  would lift that. X11 was not run. A forced device loss recovers on lavapipe; on NVIDIA it crashes in the driver after GPUI's
+  recovery, also without GPU textures (a real loss: unknown). A browser's lost device is not recovered.
 - Android has no zero-copy form: frames from a decoder are copied to memory first.
 - A dmabuf is imported anew each frame, and there is no fence: hand over a frame once its pixels are written. Run on
   NVIDIA only; AMD and Intel are unchecked, and no validation layer has seen its barriers (patch 0236).

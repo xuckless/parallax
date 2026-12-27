@@ -149,6 +149,8 @@ pub struct Options {
     pub graft: bool,
     /// Glass over the views and over live images (glass.rs); `still`: the live images get one frame.
     pub glass: Option<String>,
+    /// No native view: a triangle drawn with wgpu on GPUI's device (gpu.rs).
+    pub gpu: bool,
 }
 
 impl Options {
@@ -166,6 +168,7 @@ impl Options {
             seconds: value("seconds").and_then(|seconds| seconds.parse().ok()),
             graft: flag("graft"),
             glass: value("glass"),
+            gpu: flag("gpu"),
         }
     }
 }

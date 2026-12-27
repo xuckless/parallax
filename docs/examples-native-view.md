@@ -2,8 +2,8 @@
 
 Part of [examples.md](examples.md). [examples/native-view](../examples/native-view/) shows an OS-native view through
 GPUI's hole ([native-view.md](native-view.md)) on every target: the view draws its own frames, a GPUI div covers part
-of it, and GPUI draws nothing while only the view changes. One crate: the GPUI side is written once
-([demo.rs](../examples/native-view/src/demo.rs)); a target adds only data and the ways it makes its views.
+of it, and GPUI draws nothing while only the view changes. The GPUI side is written once
+([demo.rs](../examples/native-view/src/demo.rs)); a target adds data and its views.
 
 ## The shared side
 
@@ -23,8 +23,7 @@ Each target module exports one `Target` ([lib.rs](../examples/native-view/src/li
 | macOS, iOS | [apple.rs](../examples/native-view/src/apple.rs) | `apple` | an `NSView` / `UIView` recoloured on a 60 Hz timer; iOS also a `UITextField` next to hello's field ([native-view-apple.md](native-view-apple.md)) |
 | Android | [android.rs](../examples/native-view/src/android.rs) | `control`, `view`, `hosted` | a `SurfaceControl`, `SurfaceView` or `in_surface` surface filled from its own thread, and a WebView or (`stack`) two tiles ([native-view-android.md](native-view-android.md)) |
 | Web | [web.rs](../examples/native-view/src/web.rs) | `dom` | two iframes, an animated canvas and a form that [index.html](../examples/native-view/index.html) makes ([native-view-web.md](native-view-web.md)) |
-
-To add a target or a variant: a module with its `Target`, or a row in an existing one.
+| a new one | a module with its `Target`, or a row in an existing one | | |
 
 ## Options
 
@@ -39,6 +38,7 @@ The same names everywhere: `--name [value]` on the desktop, intent extras on And
 | `resize` | Wayland: the page switches its buffer size every 45 frames, each switch trailed by two old-size frames |
 | `stack` | Android: two overlapping tiles in place of the WebView (the one attached first is painted last) |
 | `glass` | Wayland: glass over the view and over two live images ([live-images.md](live-images.md)); `glass still`: those get one frame |
+| `gpu` | no native view: a triangle by wgpu on GPUI's device, under glass ([gpu-textures.md](gpu-textures.md)) |
 | `graft` | the first view's accessibility is a grafted page ([below](#accessibility)) |
 | `no-view`, `fps N`, `seconds N` | the window without views (a cost baseline); Wayland's page rate; quit after N seconds |
 
@@ -80,5 +80,5 @@ AT-SPI reads it on Wayland (a11y-checks.sh `native-view-graft`), uiautomator on 
 WebView2's loader and bindings are credited in the example's [README.md](../examples/native-view/README.md).
 
 ---
-*Last updated: 2026-12-14 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

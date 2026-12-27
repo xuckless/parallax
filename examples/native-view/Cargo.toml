@@ -17,7 +17,8 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 log = "0.4"
-parallax = { path = "../../crates/parallax" }
+# `gpu-textures`: `--gpu` (src/gpu.rs).
+parallax = { path = "../../crates/parallax", features = ["gpu-textures"] }
 # The motion's clock, which works in the browser too.
 web-time = "1.1"
 

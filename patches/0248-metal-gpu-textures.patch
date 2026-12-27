@@ -1,0 +1,399 @@
+A window's Metal device and queue for textures made outside GPUI (macOS, iOS).
+
+What:
+- gpui_renderer_metal: `MetalShare` (the renderer's MTLDevice and MTLCommandQueue) and `SharedTexture`, an MTLTexture
+  checked for format, usage and shape. A live image of patch 0247's `GpuTexture` form binds it without a copy.
+- A texture belongs to one queue: Metal orders the work of one queue only, so a frame made with another window's queue draws
+  nothing and logs why once, instead of showing half a picture. A shared event would lift this (docs/known-gaps.md).
+- gpui_platform_macos and gpui_platform_ios answer `PlatformWindow::gpu_share`.
+
+Why a patch: the queue and the live images' textures are the renderer's own.
+
+Verified on a Mac: compiles for macOS and iOS; examples/native-view `--gpu` on the iPhone 17 simulator, by eye.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
+index 582804c..b763761 100644
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
+@@ -1625,6 +1625,10 @@ impl PlatformWindow for IosWindow {
+         false
+     }
+ 
++    fn gpu_share(&self) -> Option<Rc<dyn std::any::Any>> {
++        Some(self.renderer.lock().gpu_share())
++    }
++
+     fn gpu_specs(&self) -> Option<GpuSpecs> {
+         Some(self.renderer.lock().gpu_specs())
+     }
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
+index c7fecb7..895aca4 100644
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
+@@ -2518,6 +2518,10 @@ impl PlatformWindow for MacWindow {
+         self.0.lock().renderer.sprite_atlas().clone()
+     }
+ 
++    fn gpu_share(&self) -> Option<Rc<dyn std::any::Any>> {
++        Some(self.0.lock().renderer.gpu_share())
++    }
++
+     fn gpu_specs(&self) -> Option<gpui::GpuSpecs> {
+         Some(self.0.lock().renderer.gpu_specs())
+     }
+diff --git a/gpui_renderer_metal/src/gpui_renderer_metal.rs b/gpui_renderer_metal/src/gpui_renderer_metal.rs
+index df58674..c6c7dee 100644
+--- a/gpui_renderer_metal/src/gpui_renderer_metal.rs
++++ b/gpui_renderer_metal/src/gpui_renderer_metal.rs
+@@ -2,6 +2,8 @@
+ //! Metal rendering for GPUI on macOS and iOS.
+ 
+ mod metal_atlas;
++mod metal_gpu_share;
+ mod metal_renderer;
+ 
++pub use metal_gpu_share::*;
+ pub use metal_renderer::*;
+diff --git a/gpui_renderer_metal/src/metal_backdrop.rs b/gpui_renderer_metal/src/metal_backdrop.rs
+index 5ea9f64..e53cb1c 100644
+--- a/gpui_renderer_metal/src/metal_backdrop.rs
++++ b/gpui_renderer_metal/src/metal_backdrop.rs
+@@ -457,8 +457,11 @@ impl MetalRenderer {
+                 ..viewport(viewport_size, 0., 1.)
+             });
+             self.live_images.draw_behind(
+-                &self.device,
+-                &self.core_video_texture_cache,
++                (
++                    &self.device,
++                    &self.command_queue,
++                    &self.core_video_texture_cache,
++                ),
+                 pictures,
+                 scene.hdr_headroom().max(1.),
+                 &encoder,
+diff --git a/gpui_renderer_metal/src/metal_gpu_share.rs b/gpui_renderer_metal/src/metal_gpu_share.rs
+new file mode 100644
+index 0000000..1194d3b
+--- /dev/null
++++ b/gpui_renderer_metal/src/metal_gpu_share.rs
+@@ -0,0 +1,103 @@
++//! The device a window draws with, for textures made outside GPUI (patch 0247): what [`gpui::Window::gpu_share`] gives on
++//! Metal, and such a texture as a live image's frame. See Parallax's docs/gpu-textures.md.
++
++use gpui::{DevicePixels, LiveImageError, LiveImageFrame, LiveImageTexels, size};
++use objc2::{Message as _, rc::Retained, runtime::ProtocolObject};
++use objc2_metal::{
++    MTLCommandQueue, MTLDevice, MTLPixelFormat, MTLResource, MTLStorageMode, MTLTexture,
++    MTLTextureType, MTLTextureUsage,
++};
++use std::{fmt, sync::Arc};
++
++/// A window's Metal device and the queue its frames are committed to. Both take work from any thread; the window commits
++/// its own on the thread it draws on. Each window has a queue of its own, and only work of one queue is in order.
++#[derive(Clone)]
++pub struct MetalShare {
++    pub device: Retained<ProtocolObject<dyn MTLDevice>>,
++    pub queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
++}
++
++/// The formats a live image reads: 8-bit ones hold sRGB encoded colour, the float one linear light.
++pub const SHARED_FORMATS: [MTLPixelFormat; 3] = [
++    MTLPixelFormat::RGBA8Unorm,
++    MTLPixelFormat::BGRA8Unorm,
++    MTLPixelFormat::RGBA16Float,
++];
++
++/// Why a texture can't be a live image's frame.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum UnusableTexture {
++    /// It is of another Metal device than the window's.
++    OtherDevice,
++    /// A live image reads no texture of this format ([`SHARED_FORMATS`]).
++    Format(MTLPixelFormat),
++    /// It lacks the `ShaderRead` usage.
++    Usage,
++    /// It has more than one layer or sample, or not two dimensions.
++    Shape,
++    /// A memoryless texture keeps nothing to read.
++    Memoryless,
++}
++
++impl fmt::Display for UnusableTexture {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        write!(f, "no texture for a live image: {self:?}")
++    }
++}
++
++impl std::error::Error for UnusableTexture {}
++
++impl MetalShare {
++    /// `texture` for live images. The commands that draw it are committed to [`MetalShare::queue`].
++    pub fn texture(
++        &self,
++        texture: &ProtocolObject<dyn MTLTexture>,
++    ) -> Result<SharedTexture, UnusableTexture> {
++        if texture.device().registryID() != self.device.registryID() {
++            return Err(UnusableTexture::OtherDevice);
++        }
++        let format = texture.pixelFormat();
++        if !SHARED_FORMATS.contains(&format) {
++            return Err(UnusableTexture::Format(format));
++        }
++        let usage = texture.usage();
++        // No bit at all is "unknown", which Metal lets every use of.
++        if usage != MTLTextureUsage::Unknown && !usage.contains(MTLTextureUsage::ShaderRead) {
++            return Err(UnusableTexture::Usage);
++        }
++        if texture.textureType() != MTLTextureType::Type2D {
++            return Err(UnusableTexture::Shape);
++        }
++        if texture.storageMode() == MTLStorageMode::Memoryless {
++            return Err(UnusableTexture::Memoryless);
++        }
++        Ok(SharedTexture {
++            texture: texture.retain(),
++            queue: self.queue.clone(),
++        })
++    }
++}
++
++/// A texture live images can show in the window whose queue it is drawn on. While a frame of it is shown, or read by the
++/// GPU, somebody other than its maker holds the `Arc`.
++pub struct SharedTexture {
++    pub(crate) texture: Retained<ProtocolObject<dyn MTLTexture>>,
++    pub(crate) queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
++}
++
++// SAFETY: Metal textures and command queues may be used and released on any thread.
++unsafe impl Send for SharedTexture {}
++// SAFETY: as for `Send`; both are only read.
++unsafe impl Sync for SharedTexture {}
++
++impl SharedTexture {
++    /// All of it as a frame. The commands that draw it are committed by now.
++    pub fn frame(
++        self: &Arc<Self>,
++        texels: LiveImageTexels,
++    ) -> Result<LiveImageFrame, LiveImageError> {
++        let side = |length: usize| DevicePixels(i32::try_from(length).unwrap_or(i32::MAX));
++        let size = size(side(self.texture.width()), side(self.texture.height()));
++        LiveImageFrame::from_gpu_texture(size, texels, self.clone())
++    }
++}
+diff --git a/gpui_renderer_metal/src/metal_live_images.rs b/gpui_renderer_metal/src/metal_live_images.rs
+index 2757ae4..fe63a79 100644
+--- a/gpui_renderer_metal/src/metal_live_images.rs
++++ b/gpui_renderer_metal/src/metal_live_images.rs
+@@ -7,10 +7,11 @@
+ //! them, and the frame is held until the GPU has read it.
+ 
+ use super::MetalRenderer;
++use crate::SharedTexture;
+ use anyhow::{Context as _, Result};
+ use gpui::{
+     LiveImage, LiveImageCvPixelBuffer, LiveImageFrame, LiveImageId, LiveImagePixels,
+-    LiveImagePlacement, PaintLiveImage, PaintNativeView, Scene,
++    LiveImagePlacement, LiveImageTexels as GpuTexels, PaintLiveImage, PaintNativeView, Scene,
+ };
+ use objc2::{rc::Retained, runtime::ProtocolObject};
+ use objc2_core_foundation::{CFRetained, CFString};
+@@ -25,11 +26,12 @@ use objc2_core_video::{
+ };
+ use objc2_foundation::NSString;
+ use objc2_metal::{
+-    MTLBlendFactor, MTLDevice, MTLLibrary, MTLOrigin, MTLPixelFormat, MTLPrimitiveType, MTLRegion,
+-    MTLRenderCommandEncoder, MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLSize,
+-    MTLStorageMode, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
++    MTLBlendFactor, MTLCommandQueue, MTLDevice, MTLLibrary, MTLOrigin, MTLPixelFormat,
++    MTLPrimitiveType, MTLRegion, MTLRenderCommandEncoder, MTLRenderPipelineDescriptor,
++    MTLRenderPipelineState, MTLSize, MTLStorageMode, MTLTexture, MTLTextureDescriptor,
++    MTLTextureUsage,
+ };
+-use std::{collections::HashMap, mem, ops::Range, ptr, sync::Arc};
++use std::{any::Any, collections::HashMap, fmt, mem, ops::Range, ptr, sync::Arc};
+ 
+ /// Buffer and texture slots of live_image.metal, after the two global ones (scene.h exports them).
+ #[repr(C)]
+@@ -141,7 +143,7 @@ pub(super) struct FrameOnGpu {
+     /// The picture, or its luma, and the chroma or the picture again.
+     textures: [Retained<ProtocolObject<dyn MTLTexture>>; 2],
+     look: LiveImageLook,
+-    /// What the textures of a Core Video frame belong to, held until the GPU has read them.
++    /// What the textures of a Core Video frame, or of a maker's, belong to, held until the GPU has read them.
+     lent: Option<(Vec<CFRetained<CVMetalTexture>>, Arc<LiveImageFrame>)>,
+ }
+ 
+@@ -161,6 +163,25 @@ struct Shown {
+     before: Vec<Arc<FrameOnGpu>>,
+ }
+ 
++/// What frames are taken with: the device, the queue the window's frames are committed to and Core Video's textures.
++pub(super) type Gpu<'a> = (
++    &'a ProtocolObject<dyn MTLDevice>,
++    &'a ProtocolObject<dyn MTLCommandQueue>,
++    &'a CVMetalTextureCache,
++);
++
++/// Each window has a queue of its own, and Metal orders only the work of one.
++#[derive(Debug)]
++struct OtherQueue;
++
++impl fmt::Display for OtherQueue {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        f.write_str("its texture was made for another window")
++    }
++}
++
++impl std::error::Error for OtherQueue {}
++
+ /// The pictures a renderer draws.
+ pub(super) struct LiveImages {
+     /// Draws a picture over the frame.
+@@ -212,7 +233,7 @@ impl LiveImages {
+     /// Draws `image`'s newest frame at `placement` into the pass `encoder` encodes, whose pipeline and viewport are set.
+     fn draw(
+         &mut self,
+-        (device, core_video): (&ProtocolObject<dyn MTLDevice>, &CVMetalTextureCache),
++        (device, queue, core_video): Gpu<'_>,
+         encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+         image: &LiveImage,
+         placement: &LiveImagePlacement,
+@@ -230,6 +251,10 @@ impl LiveImages {
+                     shown.before.clear();
+                     wrap_core_video(core_video, buffer, &frame)
+                 }
++                LiveImagePixels::GpuTexture { texture, texels } => {
++                    shown.before.clear();
++                    wrap_gpu_texture(queue, texture, *texels, &frame)
++                }
+                 _ => {
+                     // A Core Video frame's textures are Core Video's: nothing of ours to write into again.
+                     (shown.before).extend(before.filter(|before| before.lent.is_none()));
+@@ -239,7 +264,10 @@ impl LiveImages {
+             match made {
+                 Ok(now) => shown.now = Some(Arc::new(now)),
+                 Err(error) => {
+-                    image.refuse(&frame);
++                    // The picture's other windows can draw it.
++                    if !error.is::<OtherQueue>() {
++                        image.refuse(&frame);
++                    }
+                     if !mem::replace(&mut self.told_of_refusal, true) {
+                         log::warn!("a live image can't be drawn: {error:#}");
+                     }
+@@ -303,8 +331,7 @@ impl LiveImages {
+     /// Draws the pictures of native views behind what the pass holds, front view first.
+     pub(super) fn draw_behind<'a>(
+         &mut self,
+-        device: &ProtocolObject<dyn MTLDevice>,
+-        core_video: &CVMetalTextureCache,
++        gpu: Gpu<'_>,
+         views: impl Iterator<Item = (&'a PaintNativeView, &'a LiveImage)>,
+         headroom: f32,
+         encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+@@ -312,7 +339,7 @@ impl LiveImages {
+         encoder.setRenderPipelineState(&self.behind);
+         for (view, picture) in views {
+             let placement = view.picture_placement();
+-            self.draw((device, core_video), encoder, picture, &placement, headroom);
++            self.draw(gpu, encoder, picture, &placement, headroom);
+         }
+     }
+ }
+@@ -331,7 +358,11 @@ impl MetalRenderer {
+         } in &scene.live_images()[images]
+         {
+             self.live_images.draw(
+-                (&self.device, &self.core_video_texture_cache),
++                (
++                    &self.device,
++                    &self.command_queue,
++                    &self.core_video_texture_cache,
++                ),
+                 encoder,
+                 image,
+                 placement,
+@@ -471,6 +502,35 @@ fn wrap_core_video(
+     })
+ }
+ 
++/// `texture` of a maker on this window's queue (patch 0247), without a copy.
++fn wrap_gpu_texture(
++    queue: &ProtocolObject<dyn MTLCommandQueue>,
++    texture: &Arc<dyn Any + Send + Sync>,
++    texels: GpuTexels,
++    frame: &Arc<LiveImageFrame>,
++) -> Result<FrameOnGpu> {
++    let shared = texture
++        .downcast_ref::<SharedTexture>()
++        .context("the texture is not Metal's")?;
++    if !ptr::eq(&*shared.queue, queue) {
++        return Err(OtherQueue.into());
++    }
++    let (texels, peak) = match texels {
++        GpuTexels::Encoded => (LiveImageTexels::Encoded, 1.),
++        GpuTexels::Linear { peak } => (LiveImageTexels::Linear, peak.max(1.)),
++    };
++    Ok(FrameOnGpu {
++        textures: [shared.texture.clone(), shared.texture.clone()],
++        look: LiveImageLook {
++            ycbcr_to_rgb: Default::default(),
++            texels,
++            peak,
++            headroom: 1.,
++        },
++        lent: Some((Vec::new(), frame.clone())),
++    })
++}
++
+ /// What `buffer` says of itself under `key`, where that is a string.
+ fn attachment(buffer: &CVBuffer, key: &CFString) -> Option<CFRetained<CFString>> {
+     // SAFETY: the mode may be null when it isn't wanted.
+diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
+index 024ee1b..c98239e 100644
+--- a/gpui_renderer_metal/src/metal_renderer.rs
++++ b/gpui_renderer_metal/src/metal_renderer.rs
+@@ -1,4 +1,4 @@
+-use crate::metal_atlas::MetalAtlas;
++use crate::{MetalShare, metal_atlas::MetalAtlas};
+ use anyhow::{Context as _, Result};
+ use block2::RcBlock;
+ #[cfg(any(test, debug_assertions, feature = "headless-renderer"))]
+@@ -143,6 +143,8 @@ pub struct MetalRenderer {
+     /// ([`set_native_view_hole_inset`](Self::set_native_view_hole_inset)).
+     native_view_hole_inset: ScaledPixels,
+     command_queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
++    /// What makers of textures get (patch 0247).
++    share: Rc<MetalShare>,
+     path_tiles_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+     shadows_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+     quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+@@ -449,8 +451,13 @@ impl MetalRenderer {
+         // SAFETY: The successful create call transfers ownership of this non-null cache.
+         let core_video_texture_cache = unsafe { CFRetained::from_raw(cache) };
+ 
++        let share = Rc::new(MetalShare {
++            device: device.clone(),
++            queue: command_queue.clone(),
++        });
+         Ok(Self {
+             device,
++            share,
+             layer,
+             presents_with_transaction: false,
+             is_apple_gpu,
+@@ -513,6 +520,11 @@ impl MetalRenderer {
+         }
+     }
+ 
++    /// The device and queue, for textures made outside GPUI: the same `Rc` for as long as the window lives.
++    pub fn gpu_share(&self) -> Rc<MetalShare> {
++        self.share.clone()
++    }
++
+     pub fn presents_with_transaction(&self) -> bool {
+         self.presents_with_transaction
+     }

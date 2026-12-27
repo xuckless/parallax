@@ -3,24 +3,41 @@
 //! it, and any wgpu renderer plugs in: the built-in [`LitCube`], the app's own, or an engine (Bevy) the app drives
 //! with the device it is given.
 //!
+//! [`Scene`] is one that draws a [`Model`] from a glTF file, with a light, its shadows and a [`Sky`]; an [`OrbitCamera`] turns
+//! it under the pointer, and [`Viewport3d::pick`] tells what lies under a point.
+//!
 //! The targets, what the 3D draws into on each (X11 has none), and the limits (nothing GPUI draws shows over the 3D
 //! but opaque elements; one surface per viewport): docs/plugin-3d.md in the Parallax repository.
 
+mod camera;
 mod cube;
 mod frame;
+mod gesture;
 mod gpu;
 mod host;
+mod model;
+mod orbit;
+mod pick;
+mod scene;
+mod sky;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use parallax::gpui::{
     App, AppContext, Bounds, Context, Entity, Hsla, IntoElement, NativeView, ParentElement, Pixels,
-    Render, SharedString, Styled, Task, Window, canvas, div,
+    Point, Render, SharedString, Styled, Task, Window, canvas, div,
 };
+use web_time::Instant;
 
+pub use camera::{Camera, Lens};
 pub use cube::LitCube;
 pub use frame::{FrameTime, SurfaceSize};
+pub use model::{Model, ModelError, ModelLimits};
+pub use orbit::{OrbitCamera, OrbitTuning};
+pub use pick::Hit;
+pub use scene::{Light, Scene};
+pub use sky::{Sky, SkyCube};
 /// The wgpu this crate draws with, GPUI's own: a renderer uses these types.
 pub use wgpu;
 
@@ -38,6 +55,12 @@ pub trait Renderer: 'static {
     fn resize(&mut self, size: SurfaceSize);
     /// Draw one frame into `view`, which is presented when this returns.
     fn render(&mut self, view: &wgpu::TextureView, time: FrameTime) -> Next;
+    /// The viewport's orbit camera, before each frame if it has one ([`Viewport3d::set_orbit_camera`]).
+    fn set_camera(&mut self, _: &Camera) {}
+    /// What the last frame shows at `at`, from -1 to 1 from left to right and from bottom to top ([`Viewport3d::pick`]).
+    fn pick(&self, _: [f32; 2]) -> Option<Hit> {
+        None
+    }
 }
 
 /// Whether the renderer wants another frame.
@@ -91,6 +114,12 @@ pub struct Viewport3d {
     /// What the app set on the view, applied again to a view made again (Windows, a new composition device).
     look: Look,
     paint: Paint,
+    orbit: Option<OrbitCamera>,
+    /// Stopped while the orbit camera is still.
+    orbit_clock: FrameClock,
+    held: gesture::Held,
+    /// Where it was painted last, in the window.
+    bounds: Bounds<Pixels>,
     /// Where hosts and the device send [`Event`]s; `_listen` reads them.
     events: async_channel::Sender<Event>,
     _listen: Task<()>,
@@ -161,6 +190,10 @@ impl Viewport3d {
                 frames: 0,
                 look,
                 paint: Paint::Open,
+                orbit: None,
+                orbit_clock: FrameClock::START,
+                held: gesture::Held::Free,
+                bounds: Bounds::default(),
                 events,
                 _listen: listen,
             }
@@ -207,6 +240,38 @@ impl Viewport3d {
             shown.view.set_accessibility_label(label.clone());
         }
         self.look.label = Some(label);
+    }
+
+    /// Lets the pointer turn the 3D: a drag orbits, with shift, the right button or two fingers it pans, and the wheel, a
+    /// trackpad and a pinch zoom. The viewport then takes a finger's drag from what scrolls around it. The renderer gets
+    /// the camera before each frame ([`Renderer::set_camera`]); [`Scene`] draws with it, [`LitCube`] has its own.
+    pub fn set_orbit_camera(
+        &mut self,
+        camera: impl Into<Option<OrbitCamera>>,
+        cx: &mut Context<Self>,
+    ) {
+        self.orbit = camera.into();
+        self.held = gesture::Held::Free;
+        cx.notify();
+    }
+
+    /// The orbit camera as it is now. To move it from code, change a clone and set it.
+    pub fn orbit_camera(&self) -> Option<&OrbitCamera> {
+        self.orbit.as_ref()
+    }
+
+    /// What the 3D shows at `point`, in the window's pixels as an event's position is; `None` beside the viewport, where
+    /// nothing is, and for a renderer that can't tell.
+    pub fn pick(&self, point: Point<Pixels>) -> Option<Hit> {
+        if !self.bounds.contains(&point) {
+            return None;
+        }
+        let along = |at: Pixels, start: Pixels, length: Pixels| (at - start) / length * 2. - 1.;
+        let Bounds { origin, size } = self.bounds;
+        self.renderer.pick([
+            along(point.x, origin.x, size.width),
+            -along(point.y, origin.y, size.height),
+        ])
     }
 
     /// The platform view attached as a `NativeView` with `look`, and its device on the way.
@@ -326,6 +391,7 @@ impl Viewport3d {
 
     /// One GPUI frame paints the viewport at `bounds`: draw the 3D into the view's surface, in step.
     fn frame(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.bounds = bounds;
         let (Paint::Open, View::Attached { stage, slot, shown }) = (self.paint, &mut self.view)
         else {
             return;
@@ -346,6 +412,16 @@ impl Viewport3d {
         window.on_next_frame(move |_, cx| {
             this.update(cx, |this, _| this.paint = Paint::Open).ok();
         });
+        let moving = match &mut self.orbit {
+            Some(camera) => {
+                let (time, clock) = self.orbit_clock.tick(Instant::now());
+                let moving = camera.step(time.delta);
+                self.orbit_clock = if moving { clock } else { clock.stop() };
+                self.renderer.set_camera(&camera.camera());
+                moving
+            }
+            None => false,
+        };
         let drawn = gpu.draw(
             &mut slot.borrow_mut(),
             &mut shown.host,
@@ -362,6 +438,9 @@ impl Viewport3d {
             Drawn::Presented(Next::Idle) => {
                 self.frames += 1;
                 self.clock = self.clock.stop();
+                if moving {
+                    window.request_animation_frame();
+                }
             }
             Drawn::Waiting => {}
             Drawn::Again => window.request_animation_frame(),
@@ -382,9 +461,18 @@ impl Viewport3d {
 impl Render for Viewport3d {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let this = cx.entity();
+        let orbits = self.orbit.is_some();
+        let frame = div().relative().size_full();
+        let frame = match orbits {
+            true => gesture::listen(frame, &this),
+            false => frame,
+        };
         let paint = canvas(
-            |_, _, _| {},
-            move |bounds, (), window, cx| {
+            move |bounds, window, _| orbits.then(|| gesture::hitbox(bounds, window)),
+            move |bounds, hitbox, window, cx| {
+                if let Some(hitbox) = hitbox {
+                    gesture::follow(&this, hitbox, window);
+                }
                 this.update(cx, |this, cx| this.frame(bounds, window, cx))
             },
         )
@@ -398,6 +486,6 @@ impl Render for Viewport3d {
             View::Attached { shown, .. } => Some(shown.view.clone()),
             View::NoView(_) => None,
         };
-        div().relative().size_full().children(shown).child(paint)
+        frame.children(shown).child(paint)
     }
 }

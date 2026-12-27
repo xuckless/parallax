@@ -18,6 +18,8 @@ gpui = { package = "parallax-gpui", version = "=0.3.1-parallax.0.gpui.20261226.1
 # `font-kit` is off by default upstream too; without it macOS uses GPUI's NoopTextSystem and draws no text.
 gpui_platform = { package = "parallax-gpui-platform", version = "=0.3.1-parallax.0.gpui.20261226.1.gdae5f99", default-features = false, features = ["font-kit", "wayland", "x11"] }
 gpui_wgpu = { package = "parallax-gpui-wgpu", version = "=0.3.1-parallax.0.gpui.20261226.1.gdae5f99" }
+# macOS and iOS only: the Metal device a window shares (the facade's `gpu-textures` feature).
+gpui_metal = { package = "parallax-gpui-metal", version = "=0.3.1-parallax.0.gpui.20261226.1.gdae5f99" }
 # The web backend itself: parallax-web's semantics tree plugs into its accessibility host (patch 0077).
 gpui_web = { package = "parallax-gpui-web", version = "=0.3.1-parallax.0.gpui.20261226.1.gdae5f99" }
 # iOS only: the backend itself, whose accessibility host parallax-ios fills (patch 0082).
