@@ -557,7 +557,8 @@ where
         let dots = self
             .y
             .iter()
-            .filter_map(|y_fn| Some(point(px(x_tick), px(y.tick(&y_fn(d))?))))
+            .filter_map(|y_fn| y.tick(&y_fn(d)).filter(|tick| tick.is_finite()))
+            .map(|tick| point(px(x_tick), px(tick)))
             .collect();
 
         Some(TooltipState::new(

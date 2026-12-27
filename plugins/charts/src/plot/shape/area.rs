@@ -222,7 +222,11 @@ fn project_area<T>(
 ) -> (Vec<Point<Pixels>>, Option<(Pixels, Pixels)>) {
     let mut points = Vec::new();
     for value in data {
-        if let (Some(x), Some(y)) = (x(value), y(value)) {
+        // GPUI drops a whole path for one non-finite point.
+        if let (Some(x), Some(y)) = (x(value), y(value))
+            && x.is_finite()
+            && y.is_finite()
+        {
             points.push(origin_point(px(x), px(y), origin));
         }
     }

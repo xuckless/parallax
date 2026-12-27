@@ -184,6 +184,11 @@ impl<T> RadialLine<T> {
                 let angle = (self.angle)(v, i)? - HALF_PI;
                 let radius = (self.radius)(v, i)?;
 
+                // GPUI drops a whole path for one non-finite point.
+                if !radius.is_finite() {
+                    return None;
+                }
+
                 Some(point(
                     px(center_x + radius * angle.cos()),
                     px(center_y + radius * angle.sin()),

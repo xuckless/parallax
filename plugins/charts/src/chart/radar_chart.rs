@@ -411,7 +411,7 @@ where
     /// The domain includes zero so non-negative data starts at the center.
     /// Shared by `paint` and `tooltip_state` so the two stay in sync.
     fn scale(&self, outer_radius: f32) -> ScaleLinear<Y> {
-        let domain = if let Some(max_value) = self.max_value {
+        let mut domain = if let Some(max_value) = self.max_value {
             vec![Y::zero(), max_value]
         } else {
             self.data
@@ -420,6 +420,8 @@ where
                 .chain(Some(Y::zero()))
                 .collect()
         };
+        // One NaN or infinity would otherwise take the scale's min/max with it.
+        domain.retain(|v| v.to_f64().is_some_and(f64::is_finite));
 
         ScaleLinear::new(domain, [0., outer_radius])
     }
@@ -652,7 +654,7 @@ where
             .values
             .iter()
             .filter_map(|value_fn| {
-                let radius = scale.tick(&value_fn(d))?;
+                let radius = scale.tick(&value_fn(d)).filter(|r| r.is_finite())?;
                 Some(point(
                     px(center_x + radius * angle.cos()),
                     px(center_y + radius * angle.sin()),
