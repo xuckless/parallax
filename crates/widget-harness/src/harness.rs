@@ -1652,7 +1652,7 @@ impl Render for Harness {
         let rulers = self.rulers(lay, &ink_now, cx);
         let side = self.side_panel(&ink_now, window.scale_factor(), cx);
         let bottom = self.timeline_panel(&ink_now, window, cx);
-        let loupe = self.loupe(&ink_now);
+        let loupe = self.loupe(&ink_now, window.scale_factor());
 
         div()
             .id("harness")
@@ -2353,7 +2353,7 @@ impl Harness {
             }))
     }
 
-    fn loupe(&self, ink: &Ink) -> Option<impl IntoElement + use<>> {
+    fn loupe(&self, ink: &Ink, scale: f32) -> Option<impl IntoElement + use<>> {
         if !self.d.show.loupe {
             return None;
         }
@@ -2361,7 +2361,11 @@ impl Harness {
         let (image, stale) = self.pixels.as_ref()?;
         const N: i32 = 11;
         const Z: f32 = 12.;
-        let (cx0, cy0) = (f32::from(p.x).floor() as i32, f32::from(p.y).floor() as i32);
+        // The frame is in device pixels, the cursor in logical ones.
+        let (cx0, cy0) = (
+            (f32::from(p.x) * scale).floor() as i32,
+            (f32::from(p.y) * scale).floor() as i32,
+        );
         let pixel = |x: i32, y: i32| -> Hsla {
             if x < 0 || y < 0 || x as u32 >= image.width() || y as u32 >= image.height() {
                 return hsla(0., 0., 0., 1.);
