@@ -304,7 +304,7 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
 
     private inner class Client : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            val external = request.url.scheme?.lowercase() in props.urlSchemesSentToApp
+            val external = props.urlSchemesSentToApp.any { it.equals(request.url.scheme, ignoreCase = true) }
             if (external) sendLinkSentToAppEvent(request.url.toString())
             return external
         }
