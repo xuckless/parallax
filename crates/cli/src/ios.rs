@@ -178,11 +178,11 @@ fn parse_run(args: &[String]) -> Result<IosArgs, CliError> {
     let mut chosen: Option<(&'static Destination, Option<String>)> = None;
     let mut rest = args.iter().peekable();
     while let Some(arg) = rest.next() {
+        if let Some(picked) = profile.with_flag(arg) {
+            profile = picked?;
+            continue;
+        }
         let named = match arg.as_str() {
-            "--release" => {
-                profile = Profile::Release;
-                None
-            }
             "--simulator" => {
                 let name = rest
                     .next()

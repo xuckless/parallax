@@ -17,6 +17,11 @@ exclude = ["java-tests/"]
 [lints]
 workspace = true
 
+[features]
+# `cargo parallax inspect` (docs/cli-inspect.md): GPUI builds the tree from the start, not once a service asks. The
+# facade's `inspect` turns it on.
+inspect = []
+
 # Off Android the crate is only the `android_main!` macro (it expands to nothing there), so apps build for every target.
 [target.'cfg(target_os = "android")'.dependencies]
 # AccessKit's schema and tree consumer, which the ported Android adapter (src/a11y/) reads GPUI's tree through. The

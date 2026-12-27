@@ -8,19 +8,20 @@ them as the usage text; change both together.
 
 | Command | What it does | Doc |
 |---|---|---|
-| `run android [--release] [--device <serial>]` | NDK build, generated Gradle project, `adb install`, launch | [cli-android.md](cli-android.md) |
-| `build android [--release] [--apk\|--aab\|--native-islands-package]` | The same, no install; `--release`: a signed App Bundle; `--native-islands-package`: the app's islands as an AAR for another app | [cli-android-release.md](cli-android-release.md), [native-islands-android.md](native-islands-android.md) |
-| `run ios [--release] [--simulator <name\|udid> \| --device [<name\|udid>]]` | cargo build, generated Xcode project, simulator or device run with its log | [cli-ios.md](cli-ios.md) |
-| `build ios [--release] [--native-islands-package]` | Device build, signed when `ios.team` is set; `--native-islands-package`: the app's islands as a Swift package for another app | [cli-ios.md](cli-ios.md), [native-islands-ios.md](native-islands-ios.md) |
-| `run web [--release] [--port <n>] [--host <address>] [--open]` | wasm32 build, wasm-bindgen, host page, local server | [cli-web.md](cli-web.md) |
-| `build web [--release]` | The deployable site only; `--release` runs wasm-opt when installed | [cli-web.md](cli-web.md) |
-| `run\|build macos [--release]` | A real `.app` (Info.plist, icon, ad-hoc or Developer ID signature), run from inside the bundle | [cli-desktop.md](cli-desktop.md) |
+| `run android [--release \| --inspect] [--device <serial>]` | NDK build, generated Gradle project, `adb install`, launch | [cli-android.md](cli-android.md) |
+| `build android [--release \| --inspect] [--apk\|--aab\|--native-islands-package]` | The same, no install; `--release`: a signed App Bundle; `--native-islands-package`: the app's islands as an AAR for another app | [cli-android-release.md](cli-android-release.md), [native-islands-android.md](native-islands-android.md) |
+| `run ios [--release \| --inspect] [--simulator <name\|udid> \| --device [<name\|udid>]]` | cargo build, generated Xcode project, simulator or device run with its log | [cli-ios.md](cli-ios.md) |
+| `build ios [--release \| --inspect] [--native-islands-package]` | Device build, signed when `ios.team` is set; `--native-islands-package`: the app's islands as a Swift package for another app | [cli-ios.md](cli-ios.md), [native-islands-ios.md](native-islands-ios.md) |
+| `run web [--release \| --inspect] [--port <n>] [--host <address>] [--open]` | wasm32 build, wasm-bindgen, host page, local server | [cli-web.md](cli-web.md) |
+| `build web [--release \| --inspect]` | The deployable site only; `--release` runs wasm-opt when installed | [cli-web.md](cli-web.md) |
+| `run\|build macos [--release \| --inspect]` | A real `.app` (Info.plist, icon, ad-hoc or Developer ID signature), run from inside the bundle | [cli-desktop.md](cli-desktop.md) |
 | `build macos … [--notarize <keychain profile>] [--dry-run]` | Notarize, staple and check the Developer ID bundle (and dmg); `--dry-run` prints the steps | [cli-macos-signing.md](cli-macos-signing.md) |
-| `run\|build linux\|windows [--release]` | `cargo run` / `cargo build` of the app crate | [cli-desktop.md](cli-desktop.md) |
-| `run\|build [--release]` | No target: this machine's desktop | [cli-desktop.md](cli-desktop.md) |
+| `run\|build linux\|windows [--release \| --inspect]` | `cargo run` / `cargo build` of the app crate | [cli-desktop.md](cli-desktop.md) |
+| `run\|build [--release \| --inspect]` | No target: this machine's desktop | [cli-desktop.md](cli-desktop.md) |
 | `package windows\|linux\|macos [--format <name>]…`, `publish play\|app-store\|microsoft-store\|flathub [--file <package>] [--track <name>] [--url <https url>] [--public] [--dry-run]` | Installers from the release build (NSIS, MSI, deb, AppImage, pacman through cargo-packager 0.11, and MSIX; the Mac's dmg is `build macos`'s own); a built `.aab`, `.ipa` or `.msix` checked and sent to the store's test track, `--public` for a production one | [publishing.md](publishing.md) |
 | `pgo record [-- <app args>]`, `pgo build\|run\|package …` | Profile-guided optimisation of this machine's desktop app: run it instrumented and record, then that command with the recorded profile | [release-size.md](release-size.md#profile-guided-optimisation) |
 | `upgrade [--dry-run]` | Every parallax requirement raised to the CLI's release line, the lock moved, the migration rows printed | [cli-upgrade.md](cli-upgrade.md) |
+| `run <target> --inspect`, `inspect [--on <target>] [--json] [--mcp \| <command> …]` | A debug build that can be seen and driven from outside; the prompt, one-shot commands or MCP server that does it | [cli-inspect.md](cli-inspect.md) |
 | `doctor --json`, `build … --json` | One JSON object on standard output, everything else on standard error | [cli-json.md](cli-json.md) |
 | `doctor` | Every tool the targets need as one table: how it is found, the version wanted, the command that fixes it; `run` and `build` check the same rows | [cli-doctor.md](cli-doctor.md) |
 | `new <name>`, `new --plugin <name>` | An app crate in `./<name>` (the five files of new-app.md); a plugin crate: lib on the facade, Java and Swift, example app, CI | [new-app.md](new-app.md), [plugins.md](plugins.md) |

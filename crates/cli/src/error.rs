@@ -400,6 +400,8 @@ pub enum CliError {
         width: u32,
         height: u32,
     },
+    #[error("cargo parallax inspect: {0}")]
+    Inspect(String),
     #[error("{path}: {source}")]
     Io {
         path: PathBuf,

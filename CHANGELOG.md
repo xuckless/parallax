@@ -9,6 +9,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `cargo parallax run <target> --inspect` and `cargo parallax inspect`: see and drive a running debug build from a prompt, a
+  script (`--json`) or an agent (`--mcp`, an MCP server): its semantics tree, layout, log and frame times, taps, typing,
+  scrolling, drags and keys. New crate `parallax-inspect`, behind `parallax`'s `inspect` feature
+  ([cli-inspect.md](docs/cli-inspect.md)).
+- `parallax::set_logger(logger, level)`: installs the app's logger; with `inspect` its last lines are kept for
+  `cargo parallax inspect logs`.
 - `parallax::widgets::inspector::measure_stacks`: the boxes, gaps and overflows of a window's stacks as data.
 - `cargo parallax upgrade [--dry-run]`: raises every parallax requirement in the app's manifests to the CLI's release
   line, updates the lock and prints what the app may have to change ([cli-upgrade.md](docs/cli-upgrade.md)). It raises only

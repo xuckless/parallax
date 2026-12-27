@@ -17,10 +17,11 @@ workspace = true
 
 [dependencies]
 gpui.workspace = true
-log = "0.4"
+log = { version = "0.4", features = ["std"] }
 parallax-android.workspace = true
 parallax-ext.workspace = true
 parallax-icons.workspace = true
+parallax-inspect = { workspace = true, features = ["app"], optional = true }
 parallax-motion.workspace = true
 parallax-platform.workspace = true
 parallax-widgets.workspace = true
@@ -75,3 +76,6 @@ inspector = ["parallax-widgets/inspector"]
 # Upstream GPUI's hot reload (docs/hot-reload.md): run the app under `dx serve --hot-patch` and each saved edit to a
 # function body is patched into the running app; debug desktop and iOS builds only, upstream gates the rest.
 hot-reload = ["gpui/hot-reload"]
+# `cargo parallax inspect` sees and drives the running app (docs/cli-inspect.md); `cargo parallax run <target> --inspect`
+# turns it on. Debug builds only: a release build with it does not compile.
+inspect = ["dep:parallax-inspect", "parallax-platform/inspect"]

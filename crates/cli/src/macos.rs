@@ -104,8 +104,11 @@ fn parse_flags(verb: Verb, args: &[String]) -> Result<Flags, CliError> {
     };
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
+        if let Some(picked) = flags.profile.with_flag(arg) {
+            flags.profile = picked?;
+            continue;
+        }
         match (verb, arg.as_str()) {
-            (_, "--release") => flags.profile = Profile::Release,
             (Verb::Build, "--notarize") => {
                 let profile = rest.next().filter(|p| !p.starts_with("--"));
                 flags.notarize = Some(profile.ok_or(CliError::NoKeychainProfile)?.clone());

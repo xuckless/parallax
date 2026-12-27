@@ -12,6 +12,7 @@ mod file_types;
 mod home_screen_widgets;
 mod icon;
 mod inlays;
+mod inspect;
 mod ios;
 mod ios_extensions;
 mod json;
@@ -98,8 +99,8 @@ const COMMANDS: [Command; 6] = [
         kind: Kind::Mobile { host: None },
         handler: android::command,
         flags: [
-            "[--release] [--device <serial>]",
-            "[--release] [--apk|--aab|--native-islands-package]",
+            "[--release | --inspect] [--device <serial>]",
+            "[--release | --inspect] [--apk|--aab|--native-islands-package]",
         ],
     },
     Command {
@@ -109,8 +110,8 @@ const COMMANDS: [Command; 6] = [
         },
         handler: ios::command,
         flags: [
-            "[--release] [--simulator <name|udid> | --device [<name|udid>]]",
-            "[--release] [--native-islands-package]",
+            "[--release | --inspect] [--simulator <name|udid> | --device [<name|udid>]]",
+            "[--release | --inspect] [--native-islands-package]",
         ],
     },
     Command {
@@ -118,8 +119,8 @@ const COMMANDS: [Command; 6] = [
         kind: Kind::Mobile { host: None },
         handler: web::command,
         flags: [
-            "[--release] [--port <n>] [--host <address>] [--open]",
-            "[--release]",
+            "[--release | --inspect] [--port <n>] [--host <address>] [--open]",
+            "[--release | --inspect]",
         ],
     },
     Command {
@@ -127,26 +128,26 @@ const COMMANDS: [Command; 6] = [
         kind: Kind::Desktop { host: "macos" },
         handler: macos::command,
         flags: [
-            "[--release]",
-            "[--release] [--notarize <keychain profile>] [--dry-run]",
+            "[--release | --inspect]",
+            "[--release | --inspect] [--notarize <keychain profile>] [--dry-run]",
         ],
     },
     Command {
         name: "linux",
         kind: Kind::Desktop { host: "linux" },
         handler: desktop::command,
-        flags: ["[--release]", "[--release]"],
+        flags: ["[--release | --inspect]", "[--release | --inspect]"],
     },
     Command {
         name: "windows",
         kind: Kind::Desktop { host: "windows" },
         handler: desktop::command,
-        flags: ["[--release]", "[--release]"],
+        flags: ["[--release | --inspect]", "[--release | --inspect]"],
     },
 ];
 
 /// Usage lines that are no single command.
-const USAGE_NOTES: [&str; 14] = [
+const USAGE_NOTES: [&str; 15] = [
     "  cargo parallax publish play|app-store|microsoft-store|flathub [--file <package>] [--track <name>] [--url <https url>] [--public] [--dry-run] …   (the stores' test tracks, docs/publishing.md)",
     "  cargo parallax package windows|linux|macos [--format nsis|wix|msix|deb|appimage|pacman|dmg]…   (the installers, docs/cli.md)",
     "  cargo parallax run|build [--release]   (no target: this machine's desktop)",
@@ -155,6 +156,7 @@ const USAGE_NOTES: [&str; 14] = [
     "  cargo parallax pgo build|run|package …   (that command, optimised for what was recorded)",
     "  cargo parallax upgrade [--dry-run]   (every parallax requirement raised to this CLI's line, docs/cli-upgrade.md)",
     "  cargo parallax doctor --json, cargo parallax build … --json   (one JSON object on stdout, docs/cli-json.md)",
+    "  cargo parallax inspect [--on <target>] [--device <serial>] [--pid <n>] [--window <id>] [--json] [--mcp | <command> …]   (sees and drives an app run with --inspect, docs/cli-inspect.md)",
     "  cargo parallax doctor   (every tool the targets need, how each is found and the command that fixes it, docs/cli-doctor.md)",
     "  cargo parallax new <name>            (an app crate in ./<name>, docs/new-app.md)",
     "  cargo parallax new --plugin <name>   (a plugin crate in ./<name>, docs/plugins.md)",
@@ -184,6 +186,11 @@ fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if wants_help(&args) {
         println!("usage:\n{}", usage());
+        return Ok(());
+    }
+    // Before `json`: its `--json` is its own.
+    if let Some(invocation) = inspect::parse(&args) {
+        inspect::command(&std::env::current_dir()?, invocation?)?;
         return Ok(());
     }
     let mut found = Map::new();
@@ -568,7 +575,7 @@ mod tests {
         for command in &COMMANDS {
             for verb in VERBS {
                 let line = format!(
-                    "  cargo parallax {} {} [--release]",
+                    "  cargo parallax {} {} [--release | --inspect]",
                     verb.name(),
                     command.name
                 );

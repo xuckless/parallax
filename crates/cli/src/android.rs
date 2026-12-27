@@ -196,11 +196,11 @@ fn parse_args(verb: Verb, flags: &[String]) -> Result<Args, CliError> {
     let mut device = None;
     let mut rest = flags.iter();
     while let Some(flag) = rest.next() {
+        if let Some(picked) = profile.with_flag(flag) {
+            profile = picked?;
+            continue;
+        }
         let picked = match (verb, flag.as_str()) {
-            (_, "--release") => {
-                profile = Profile::Release;
-                None
-            }
             (Verb::Run, "--device") => {
                 let serial = rest
                     .next()
@@ -225,7 +225,7 @@ fn parse_args(verb: Verb, flags: &[String]) -> Result<Args, CliError> {
     // `run` installs an APK. `build` makes what Google Play takes for a release, an App Bundle, and an APK for debug.
     let package = package.unwrap_or(match (verb, profile) {
         (Verb::Build, Profile::Release) => Package::Aab,
-        (Verb::Build, Profile::Debug) | (Verb::Run, _) => Package::Apk,
+        (Verb::Build, Profile::Debug | Profile::Inspect) | (Verb::Run, _) => Package::Apk,
     });
     Ok(Args {
         profile,
@@ -320,7 +320,7 @@ fn signing(
     host: &Host,
 ) -> Result<Signing, CliError> {
     let key = match profile {
-        Profile::Debug => return Ok(Signing::Debug),
+        Profile::Debug | Profile::Inspect => return Ok(Signing::Debug),
         Profile::Release => config
             .android
             .release
@@ -485,6 +485,31 @@ impl Sdk {
     }
 }
 
+/// adb and the serial of the online device: `requested`, else the only one.
+fn device(sdk: &Sdk, requested: Option<&str>) -> Result<(PathBuf, String), CliError> {
+    let adb = existing(
+        sdk.dir
+            .join("platform-tools")
+            .join(format!("adb{}", sdk.host.exe_suffix)),
+        "adb",
+        ADB_FIX,
+    )?;
+    let devices = capture(Command::new(&adb).arg("devices"), "adb devices", ADB_FIX)?;
+    let online = online_devices(&String::from_utf8_lossy(&devices));
+    let serial = pick_device(&online, requested)?;
+    Ok((adb, serial))
+}
+
+/// `adb -s <serial>` for the device `requested`, else the only one online (inspect/find.rs).
+pub fn adb(requested: Option<&str>) -> Result<impl Fn() -> Command, CliError> {
+    let (adb, serial) = device(&Sdk::find()?, requested)?;
+    Ok(move || {
+        let mut command = Command::new(&adb);
+        command.args(["-s", &serial]);
+        command
+    })
+}
+
 /// `run android` builds, installs and launches; `build android` builds and says where the package is.
 pub fn command(
     verb: Verb,
@@ -499,21 +524,7 @@ pub fn command(
     // Fail on a missing device before the long build.
     let device = match verb {
         Verb::Build => None,
-        Verb::Run => {
-            let adb = existing(
-                sdk.dir
-                    .join("platform-tools")
-                    .join(format!("adb{}", sdk.host.exe_suffix)),
-                "adb",
-                ADB_FIX,
-            )?;
-            let devices = capture(Command::new(&adb).arg("devices"), "adb devices", ADB_FIX)?;
-            let serial = pick_device(
-                &online_devices(&String::from_utf8_lossy(&devices)),
-                args.device.as_deref(),
-            )?;
-            Some((adb, serial))
-        }
+        Verb::Run => Some(device(&sdk, args.device.as_deref())?),
     };
     let apk = package(app_dir, config, &args, &sdk)?;
     let Some((adb, serial)) = device else {
@@ -598,6 +609,12 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
         &config.id,
     )?;
     app.native.application += &control_services;
+    if args.profile == Profile::Inspect {
+        // Android gives a socket, also a loopback one, only to an app that may use the network.
+        app.native
+            .permissions
+            .insert("android.permission.INTERNET".into());
+    }
     let widget_files: Vec<_> = widget_files.into_iter().chain(control_files).collect();
     let (directory, own_files) = match args.package {
         Package::Apk | Package::Aab => ("android", &[][..]),

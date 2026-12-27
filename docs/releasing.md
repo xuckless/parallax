@@ -35,7 +35,7 @@ Checks and verdicts: [api-checks.md](api-checks.md).
    first fork revision went out without that and never compiled on Windows ([gpui-fork-versions.md](gpui-fork-versions.md)).
    A published version never changes: a broken one is fixed by `fork-version.sh bump` and a new publish.
 5. **Parallax crates**, in dependency order: `parallax-web`, `parallax-ios`, `parallax-android`, `parallax-motion`,
-   `parallax-platform`, `parallax-ext`, `parallax-icons`, `parallax-widgets`, `parallax`, the plugins (`parallax-system`,
+   `parallax-platform`, `parallax-ext`, `parallax-icons`, `parallax-widgets`, `parallax-inspect`, `parallax`, the plugins (`parallax-system`,
    `parallax-looks`, `parallax-3d`, `parallax-style`, `parallax-animated-svg`, `parallax-passkeys`, `parallax-inlay`, then the `parallax-inlay-*`
    kinds), the old names `parallax-native-ui` and `parallax-presets`, `parallax-inlay-code-generator`, then
    `cargo-parallax`. crates.io takes about five new names at once, then one every 10 minutes: wait and go on

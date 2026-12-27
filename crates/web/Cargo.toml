@@ -13,6 +13,10 @@ categories = ["gui", "accessibility", "wasm"]
 [lints]
 workspace = true
 
+[features]
+# `cargo parallax inspect` (docs/cli-inspect.md): keeps each window's last trees. The facade's `inspect` turns it on.
+inspect = []
+
 [dependencies]
 # GPUI's AccessKit types (gpui re-exports accesskit 0.25) and the consumer that tracks the tree and its changes.
 gpui.workspace = true

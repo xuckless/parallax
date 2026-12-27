@@ -34,6 +34,18 @@ colour and size comes from `cx.theme()`; a surface is a fill, glass or your WGSL
 **Done when** it works with a mouse, a finger, the keyboard and a screen reader; in light and dark; with reduce motion
 on; with a long label; and it draws no frames at rest.
 
+## See what you made
+
+Don't guess what the app shows: run it, look, act, check ([all of it](../../docs/cli-inspect.md)).
+
+1. **Run**: `cargo parallax run <target> --inspect`, a debug build, in the background. For a phone add `--on android` or `--on ios` below.
+2. **Inspect**: `cargo parallax inspect tree`: every role, label, value, id and box. `layout` for gaps and overflow.
+3. **Act**: `cargo parallax inspect tap 'role:button[Save]'`; also `type`, `key`, `scroll`, `drag`, `long-press`, `back`.
+   Places: `id:`, `label:`, `text:`, `role:name[Label]`, `a >> b`, `nth=0`, a point `120,48`.
+4. **Check**: `inspect wait 'text:Saved'`, `tree` again, `logs`, `frames`. `--json` for a script.
+
+As MCP tools: `cargo parallax inspect --mcp`. What can't be told on a target is an error that names the other way.
+
 ## Rules for every app
 
 1. **Depend on `parallax = "0.10"` only**, plus `parallax-looks` and the plugins you use. Never `gpui`, `parallax-gpui*`,

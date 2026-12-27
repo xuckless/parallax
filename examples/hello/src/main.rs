@@ -7,8 +7,13 @@ fn main() -> Result<(), parallax::platform::Error> {
     // stderr logger: warnings from every crate, `info` from hello, unless RUST_LOG says otherwise.
     // Android and the web install theirs in lib.rs.
     #[cfg(not(any(target_os = "android", target_family = "wasm")))]
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,hello=info"))
-        .init();
+    {
+        let filter = env_logger::Env::default().default_filter_or("warn,hello=info");
+        let logger = env_logger::Builder::from_env(filter).build();
+        let level = logger.filter();
+        // The only logger there is, so this can't fail.
+        let _ = parallax::set_logger(Box::new(logger), level);
+    }
     parallax::run(|cx| {
         hello::launch(cx);
         hello::open_window(cx);

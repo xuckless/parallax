@@ -56,6 +56,19 @@ impl Semantics {
         self.0.mode.get()
     }
 
+    /// The last trees of the window `id` (`WindowId::as_u64`): its own and those of the views grafted into it.
+    #[cfg(feature = "inspect")]
+    pub fn last_trees(&self, id: u64) -> Vec<TreeUpdate> {
+        self.0
+            .windows
+            .borrow()
+            .iter()
+            .filter_map(Weak::upgrade)
+            .find(|window| gpui_web::window_id_of(&window.window.canvas) == Some(id))
+            .map(|window| window.last.borrow().values().cloned().collect())
+            .unwrap_or_default()
+    }
+
     /// Sets the mode for every window, open and to come.
     pub fn set_mode(&self, mode: SemanticsMode) {
         self.0.mode.set(mode);
@@ -188,6 +201,9 @@ pub struct WindowSemantics {
     shared: Weak<Shared>,
     state: RefCell<HostState>,
     this: Weak<WindowSemantics>,
+    /// The last tree update of the window and of each view grafted into it, for `cargo parallax inspect`.
+    #[cfg(feature = "inspect")]
+    last: RefCell<HashMap<TreeId, TreeUpdate>>,
     _resize_observer: Option<CanvasObserver>,
 }
 
@@ -211,6 +227,8 @@ impl WindowSemantics {
                 shared,
                 state: RefCell::new(HostState::Uninitialized),
                 this: this.clone(),
+                #[cfg(feature = "inspect")]
+                last: RefCell::default(),
                 _resize_observer: resize_observer,
             }
         })
@@ -367,6 +385,10 @@ impl WindowSemantics {
         if current_ratio != enabled.device_pixel_ratio {
             enabled.follow_canvas(&self.window.canvas);
         }
+        #[cfg(feature = "inspect")]
+        self.last
+            .borrow_mut()
+            .insert(update.tree_id, update.clone());
         enabled.tree.update(update);
     }
 

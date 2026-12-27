@@ -13,6 +13,10 @@ categories = ["gui"]
 [lints]
 workspace = true
 
+[features]
+# `cargo parallax inspect` (docs/cli-inspect.md): what each target's accessibility does for it.
+inspect = ["parallax-android/inspect", "parallax-ios/inspect", "parallax-web/inspect"]
+
 [dependencies]
 gpui.workspace = true
 # The page transition rows hold parallax-motion's `PageTransitions`.

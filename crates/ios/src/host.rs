@@ -23,6 +23,10 @@ pub fn host_factory() -> A11yHostFactory {
             text_input_view,
             callbacks,
         } = window;
+        // `cargo parallax inspect` reads the tree with no VoiceOver running (docs/cli-inspect.md): GPUI builds it from the
+        // first frame. The answer, a bare root, is for an adapter that has asked; this one has not.
+        #[cfg(feature = "inspect")]
+        let _ = (callbacks.activation)();
         // SAFETY: `view` is GPUI's live view, which outlives its window's host (the window owns both).
         let adapter = unsafe {
             Adapter::new(

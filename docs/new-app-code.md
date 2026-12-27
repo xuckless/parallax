@@ -9,7 +9,13 @@ feel before your code). `parallax::prelude` holds GPUI's prelude and core types 
 ```rust
 fn main() -> Result<(), parallax::Error> {
     #[cfg(not(any(target_os = "android", target_family = "wasm")))]
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    {
+        let filter = env_logger::Env::default().default_filter_or("info");
+        let logger = env_logger::Builder::from_env(filter).build();
+        let level = logger.filter();
+        // The only logger there is, so this can't fail.
+        let _ = parallax::set_logger(Box::new(logger), level);
+    }
     parallax::run(|cx| {
         myapp::launch(cx);
         myapp::open_window(cx);
