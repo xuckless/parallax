@@ -662,31 +662,29 @@ impl SemanticRole {
         else {
             return;
         };
-        let set_label = |element: &web_sys::HtmlElement| {
-            if !node.label.is_empty() {
-                set_attribute(element, "aria-label", &node.label);
-            }
+        let set_label = |element: &web_sys::HtmlElement| match node.label.is_empty() {
+            true => remove_attribute(element, "aria-label"),
+            false => set_attribute(element, "aria-label", &node.label),
         };
         if node.is_visual_only() && node.has_children() {
             if auxiliary_image_element.is_none()
                 && let Some(auxiliary) = create(cx.document, "px-semantics-img")
             {
-                // Absolute positioning and sizing of the auxiliary element on top of the image's children: the
+                // Absolute positioning of the auxiliary element on top of the image's children: the
                 // image's own element is a container, which screen readers read through, not as an image.
-                for (property, value) in [
-                    ("position", "absolute"),
-                    ("top", "0"),
-                    ("left", "0"),
-                    ("width", &format!("{}px", node.rect.width())),
-                    ("height", &format!("{}px", node.rect.height())),
-                ] {
+                for (property, value) in [("position", "absolute"), ("top", "0"), ("left", "0")] {
                     set_style(&auxiliary, property, value);
                 }
                 set_style(&auxiliary, "font-size", "6px");
                 append(&self.element, &auxiliary);
                 *auxiliary_image_element = Some(auxiliary);
             }
+            // A leaf that gained children handed the image role to the auxiliary element.
+            remove_attribute(&self.element, "role");
+            remove_attribute(&self.element, "aria-label");
             if let Some(auxiliary) = auxiliary_image_element {
+                set_style(auxiliary, "width", &format!("{}px", node.rect.width()));
+                set_style(auxiliary, "height", &format!("{}px", node.rect.height()));
                 set_attribute(auxiliary, "role", "img");
                 set_label(auxiliary);
             }
@@ -700,6 +698,7 @@ impl SemanticRole {
             if let Some(auxiliary) = auxiliary_image_element.take() {
                 auxiliary.remove();
             }
+            remove_attribute(&self.element, "role");
             remove_attribute(&self.element, "aria-label");
         }
     }
