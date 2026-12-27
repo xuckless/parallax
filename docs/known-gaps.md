@@ -6,8 +6,7 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
 
 ## Pointer and touch
 
-- Web pens read as `Mouse`: `gpui_platform_web` sends pens down the mouse path; a fix needs a device field on mouse events
-  (~95 struct literals across backends, [core-patches.md](core-patches.md)).
+- Desktop Linux and macOS drawing tablets are not read as pens: no pressure or tilt ([pen-input.md](pen-input.md)).
 - `PointerDevice` still defaults to `Touch` (`#[default]`, patch 0003); dropping it needs `TouchEvent` without `Default`.
 - Chorded mouse: a div's `on_click` fires on the first mouse-up after a Left down, whichever button (upstream desktop
   behaviour, [upstream-notes.md](upstream-notes.md)).
@@ -79,5 +78,5 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
 - **Dock skin on phones**: `parallax-dock-panels` is desktop first: tabs drag with a pointer, and the tab bar and dock toggles are not checked against the touch target or on a phone.
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

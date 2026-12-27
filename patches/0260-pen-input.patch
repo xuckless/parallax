@@ -1,0 +1,1430 @@
+gpui, gpui_platform_{ios,web,windows}: pen angles on `TouchEvent`, pen hover, and web pens as touches.
+
+What: `TouchEvent` gains `altitude`, `azimuth` and `twist`; a new `PenHoverEvent` (`PlatformInput::PenHover`) reports a pen
+in range and not touching; `pen_angles_from_tilt` is the W3C tilt conversion. iOS reads the Pencil's angles (per
+coalesced sample) and hovers it with `UIHoverGestureRecognizer`; Windows reads `POINTER_PEN_INFO`'s tilt and rotation;
+the web's pens leave the mouse path for touches with pressure and angles, their barrel button excepted.
+
+Why: a drawing app needs tilt and hover, and a web pen read as a mouse. No sample list was added: 0021, 0233 and the
+Android processor already deliver every sample as its own event. The new fields and event are additive; a mouse event
+has no device field to tell a web pen by (0003). Retire when upstream carries pen data.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
+index d620a08..9c273c6 100644
+--- a/gpui/src/elements/interactivity.rs
++++ b/gpui/src/elements/interactivity.rs
+@@ -5705,6 +5705,9 @@ mod tests {
+                         timestamp: None,
+                         device: PointerDevice::Touch,
+                         also_given_to_native_view: None,
++                        altitude: None,
++                        azimuth: None,
++                        twist: None,
+                     }
+                     .to_platform_input(),
+                     cx,
+@@ -5733,6 +5736,9 @@ mod tests {
+                         timestamp: None,
+                         device: PointerDevice::Touch,
+                         also_given_to_native_view: None,
++                        altitude: None,
++                        azimuth: None,
++                        twist: None,
+                     }
+                     .to_platform_input(),
+                     cx,
+@@ -5757,6 +5763,9 @@ mod tests {
+                         timestamp: None,
+                         device: PointerDevice::Touch,
+                         also_given_to_native_view: None,
++                        altitude: None,
++                        azimuth: None,
++                        twist: None,
+                     }
+                     .to_platform_input(),
+                     cx,
+@@ -6143,6 +6152,9 @@ mod tests {
+                     predicted_position: None,
+                     timestamp: None,
+                     also_given_to_native_view: None,
++                    altitude: None,
++                    azimuth: None,
++                    twist: None,
+                 };
+                 window.dispatch_event(started.clone().to_platform_input(), cx);
+                 assert_eq!(*mouse_down_out_count.borrow(), 0);
+@@ -6204,6 +6216,9 @@ mod tests {
+                             timestamp: None,
+                             device: PointerDevice::Touch,
+                             also_given_to_native_view: None,
++                            altitude: None,
++                            azimuth: None,
++                            twist: None,
+                         }
+                         .to_platform_input(),
+                         cx,
+@@ -7517,6 +7532,9 @@ mod tests {
+                 device: PointerDevice::Touch,
+                 also_given_to_native_view: None,
+                 timestamp: None,
++                altitude: None,
++                azimuth: None,
++                twist: None,
+             }
+             .to_platform_input()
+         };
+diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
+index 4f72679..fc32446 100644
+--- a/gpui/src/elements/list.rs
++++ b/gpui/src/elements/list.rs
+@@ -2583,6 +2583,9 @@ mod test {
+                 device: PointerDevice::Touch,
+                 timestamp: None,
+                 also_given_to_native_view: None,
++                altitude: None,
++                azimuth: None,
++                twist: None,
+             });
+         }
+         assert!(won.get(), "the row's horizontal drag should win in a list");
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
+index 94b3f67..026a696 100644
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
+@@ -3085,6 +3085,9 @@ mod tests {
+             timestamp: None,
+             device: PointerDevice::Touch,
+             also_given_to_native_view: None,
++            altitude: None,
++            azimuth: None,
++            twist: None,
+         }
+     }
+ }
+diff --git a/gpui/src/gestures/recognizer_tests.rs b/gpui/src/gestures/recognizer_tests.rs
+index 89d490e..3a180ed 100644
+--- a/gpui/src/gestures/recognizer_tests.rs
++++ b/gpui/src/gestures/recognizer_tests.rs
+@@ -237,6 +237,9 @@ impl TraceEvent {
+             device: PointerDevice::Touch,
+             also_given_to_native_view: None,
+             timestamp: None,
++            altitude: None,
++            azimuth: None,
++            twist: None,
+         }
+     }
+ 
+diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
+index 8efd5c0..4bde4d2 100644
+--- a/gpui/src/gpui.rs
++++ b/gpui/src/gpui.rs
+@@ -69,6 +69,7 @@ mod material;
+ pub mod material_goldens;
+ mod material_shader;
+ mod path;
++mod pen;
+ mod platform;
+ mod platform_scheduler;
+ mod rounded_mask;
+@@ -238,6 +239,7 @@ pub use status_bar::StatusBarTapEvent;
+ pub use image_format::{ClipboardImagePreferences, ImageFormat, ImageFormatIter};
+ pub use input::{ElementInputHandler, EntityInputHandler};
+ pub use input_time::InputTime;
++pub use pen::{PenHoverEvent, pen_angles_from_tilt};
+ pub use inspector::InspectorElementId;
+ #[cfg(any(feature = "inspector", debug_assertions))]
+ pub use inspector::{Inspector, InspectorElementPath, InspectorRenderer, inspector_reflection};
+diff --git a/gpui/src/input.rs b/gpui/src/input.rs
+index eb42da8..b213786 100644
+--- a/gpui/src/input.rs
++++ b/gpui/src/input.rs
+@@ -608,6 +608,9 @@ mod tests {
+                                 device: PointerDevice::Touch,
+                                 also_given_to_native_view: None,
+                                 timestamp: None,
++                                altitude: None,
++                                azimuth: None,
++                                twist: None,
+                             };
+                             window.dispatch_event(touch.to_platform_input(), cx);
+                         }
+diff --git a/gpui/src/interactive.rs b/gpui/src/interactive.rs
+index 6d7f953..e245caf 100644
+--- a/gpui/src/interactive.rs
++++ b/gpui/src/interactive.rs
+@@ -477,6 +477,15 @@ pub struct TouchEvent {
+     /// the view's touch and goes on reporting it here. Read as the touch
+     /// starts; later events may leave it out.
+     pub also_given_to_native_view: Option<crate::NativeViewId>,
++    /// A pen's angle up from the surface, in radians: π/2 is upright, 0 is flat (the web's `altitudeAngle`).
++    /// `None` for a finger, and where the platform does not say.
++    pub altitude: Option<f32>,
++    /// The direction a pen's far end leans, in radians from +x clockwise (+y is down), in `0..2π` (the web's
++    /// `azimuthAngle`). `None` for a finger, and where the platform does not say.
++    pub azimuth: Option<f32>,
++    /// A pen's clockwise rotation about its own axis, in radians in `0..2π` (the web's `twist`). `None` for a
++    /// finger, and where the platform does not say.
++    pub twist: Option<f32>,
+ }
+ 
+ impl TouchEvent {
+@@ -517,6 +526,24 @@ impl TouchEvent {
+         self
+     }
+ 
++    /// Sets [`Self::altitude`].
++    pub fn with_altitude(mut self, altitude: Option<f32>) -> Self {
++        self.altitude = altitude;
++        self
++    }
++
++    /// Sets [`Self::azimuth`].
++    pub fn with_azimuth(mut self, azimuth: Option<f32>) -> Self {
++        self.azimuth = azimuth;
++        self
++    }
++
++    /// Sets [`Self::twist`].
++    pub fn with_twist(mut self, twist: Option<f32>) -> Self {
++        self.twist = twist;
++        self
++    }
++
+     /// Sets [`Self::timestamp`].
+     pub fn with_timestamp(mut self, timestamp: Option<Instant>) -> Self {
+         self.timestamp = timestamp;
+@@ -1310,6 +1337,8 @@ pub enum PlatformInput {
+     FileDrop(FileDropEvent),
+     /// A raw touch event on a touch screen.
+     Touch(TouchEvent),
++    /// A pen near the surface and not touching it.
++    PenHover(crate::PenHoverEvent),
+     /// The status bar was tapped (iOS): scroll the main content to the top.
+     StatusBarTap(crate::StatusBarTapEvent),
+ }
+@@ -1332,6 +1361,7 @@ impl PlatformInput {
+             PlatformInput::BackGesture(event) => Some(event),
+             PlatformInput::FileDrop(event) => Some(event),
+             PlatformInput::Touch(_) => None,
++            PlatformInput::PenHover(event) => Some(event),
+             PlatformInput::StatusBarTap(event) => Some(event),
+         }
+     }
+@@ -1353,6 +1383,7 @@ impl PlatformInput {
+             PlatformInput::BackGesture(_) => None,
+             PlatformInput::FileDrop(_) => None,
+             PlatformInput::Touch(_) => None,
++            PlatformInput::PenHover(_) => None,
+             PlatformInput::StatusBarTap(_) => None,
+         }
+     }
+@@ -1376,6 +1407,7 @@ impl PlatformInput {
+             PlatformInput::BackGesture(_) => "back_gesture",
+             PlatformInput::FileDrop(_) => "file_drop",
+             PlatformInput::Touch(_) => "touch",
++            PlatformInput::PenHover(_) => "pen_hover",
+             PlatformInput::StatusBarTap(_) => "status_bar_tap",
+         }
+     }
+@@ -1398,6 +1430,7 @@ impl PlatformInput {
+             | PlatformInput::TouchDrag(_)
+             | PlatformInput::BackGesture(_)
+             | PlatformInput::FileDrop(_)
++            | PlatformInput::PenHover(_)
+             | PlatformInput::StatusBarTap(_) => None,
+         }
+     }
+diff --git a/gpui/src/pen.rs b/gpui/src/pen.rs
+new file mode 100644
+index 0000000..7a8d04e
+--- /dev/null
++++ b/gpui/src/pen.rs
+@@ -0,0 +1,90 @@
++//! What a pen says beyond a touch: its angles, and its hover above the surface.
++//!
++//! Angles are radians, as the web's `PointerEvent` and Apple define them. `altitude` is measured up from the
++//! surface: π/2 is upright, 0 is flat. `azimuth` is the direction the pen's far end (not its tip) leans, from the
++//! +x axis clockwise (+y is down), in `0..2π`. `twist` is the pen's clockwise rotation about its own axis, in `0..2π`.
++
++use std::f32::consts::TAU;
++
++use crate::{InputEvent, MouseEvent, Pixels, PlatformInput, Point, TouchPhase, seal::Sealed};
++
++/// A pen near the surface and not touching it, delivered to listeners registered with
++/// [`Window::on_mouse_event`](crate::Window::on_mouse_event). It presses nothing and moves no hover styles.
++///
++/// Its phase is [`TouchPhase::Started`] as the pen comes into range, [`TouchPhase::Moved`] while it moves and
++/// [`TouchPhase::Ended`] when it leaves or touches down.
++///
++/// Other crates build one with [`PenHoverEvent::new`] and the `with_*` methods: the struct is
++/// `#[non_exhaustive]`, so a new field is not a breaking change.
++#[derive(Clone, Debug, Default)]
++#[non_exhaustive]
++pub struct PenHoverEvent {
++    /// Where the pen is in the hover.
++    pub phase: TouchPhase,
++    /// The point under the pen, in window coordinates.
++    pub position: Point<Pixels>,
++    /// How far the pen is above the surface: 0 at the surface, 1 as far as it is sensed. `None` where the platform
++    /// does not say (Windows, the web).
++    pub height: Option<f32>,
++    /// The angle up from the surface; see the module docs.
++    pub altitude: Option<f32>,
++    /// The direction the pen leans; see the module docs.
++    pub azimuth: Option<f32>,
++    /// The rotation about the pen's axis; see the module docs.
++    pub twist: Option<f32>,
++}
++
++impl PenHoverEvent {
++    /// A hover at `position` with no height or angles.
++    pub fn new(phase: TouchPhase, position: Point<Pixels>) -> Self {
++        Self {
++            phase,
++            position,
++            ..Self::default()
++        }
++    }
++
++    /// Sets [`Self::height`].
++    pub fn with_height(mut self, height: Option<f32>) -> Self {
++        self.height = height;
++        self
++    }
++
++    /// Sets [`Self::altitude`].
++    pub fn with_altitude(mut self, altitude: Option<f32>) -> Self {
++        self.altitude = altitude;
++        self
++    }
++
++    /// Sets [`Self::azimuth`].
++    pub fn with_azimuth(mut self, azimuth: Option<f32>) -> Self {
++        self.azimuth = azimuth;
++        self
++    }
++
++    /// Sets [`Self::twist`].
++    pub fn with_twist(mut self, twist: Option<f32>) -> Self {
++        self.twist = twist;
++        self
++    }
++}
++
++impl Sealed for PenHoverEvent {}
++impl InputEvent for PenHoverEvent {
++    fn to_platform_input(self) -> PlatformInput {
++        PlatformInput::PenHover(self)
++    }
++}
++impl MouseEvent for PenHoverEvent {}
++
++/// `(altitude, azimuth)` of a pen from its tilt in degrees, as Windows and older browsers give it: `tilt_x` positive
++/// toward +x, `tilt_y` toward +y. The W3C Pointer Events conversion (`tilt2spherical`,
++/// <https://www.w3.org/TR/pointerevents3/#converting-between-tiltx-tilty-and-altitudeangle-azimuthangle>).
++pub fn pen_angles_from_tilt(tilt_x: f32, tilt_y: f32) -> (f32, f32) {
++    // At ±90° the pen lies flat and the spec gives no direction.
++    if tilt_x.abs() >= 90. || tilt_y.abs() >= 90. {
++        return (0., 0.);
++    }
++    let (x, y) = (tilt_x.to_radians().tan(), tilt_y.to_radians().tan());
++    (1f32.atan2(x.hypot(y)), y.atan2(x).rem_euclid(TAU))
++}
+diff --git a/gpui/src/platform/test/window/simulation.rs b/gpui/src/platform/test/window/simulation.rs
+index ae72e32..a50a490 100644
+--- a/gpui/src/platform/test/window/simulation.rs
++++ b/gpui/src/platform/test/window/simulation.rs
+@@ -40,6 +40,7 @@ impl TestWindowState {
+             | PlatformInput::TouchDrag(_)
+             | PlatformInput::BackGesture(_)
+             | PlatformInput::StatusBarTap(_)
++            | PlatformInput::PenHover(_)
+             | PlatformInput::Touch(_) => return,
+         };
+         self.mouse_position = position;
+@@ -275,6 +276,7 @@ impl TestWindow {
+             | PlatformInput::LongPress(_)
+             | PlatformInput::TouchDrag(_)
+             | PlatformInput::BackGesture(_)
++            | PlatformInput::PenHover(_)
+             | PlatformInput::StatusBarTap(_) => {}
+         }
+         let mut lock = self.0.lock();
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index ef37d5e..efdae1d 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -1968,6 +1968,7 @@ fn pointer_source(event: &PlatformInput) -> Option<PointerSource> {
+         | PlatformInput::Pinch(_)
+         | PlatformInput::FileDrop(_) => (PointerDevice::Mouse, false),
+         PlatformInput::Touch(touch) => (touch.device, false),
++        PlatformInput::PenHover(_) => (PointerDevice::Pen, false),
+         // The platform recognized these from touches it does not name.
+         PlatformInput::LongPress(_) | PlatformInput::TouchDrag(_) => (PointerDevice::Touch, true),
+         PlatformInput::BackGesture(back) => match back.source {
+@@ -7474,6 +7475,7 @@ impl Window {
+             | PlatformInput::TouchDrag(_)
+             | PlatformInput::BackGesture(_)
+             | PlatformInput::StatusBarTap(_)
++            | PlatformInput::PenHover(_)
+             | PlatformInput::FileDrop(FileDropEvent::Exited | FileDropEvent::Ended) => {
+                 self.last_input_modality
+             }
+@@ -7600,6 +7602,11 @@ impl Window {
+                 self.mouse_position = back.start_position;
+                 PlatformInput::BackGesture(back)
+             }
++            // Listeners' hitboxes are tested at the mouse position.
++            PlatformInput::PenHover(hover) => {
++                self.mouse_position = hover.position;
++                PlatformInput::PenHover(hover)
++            }
+             PlatformInput::MousePressure(_)
+             | PlatformInput::Touch(_)
+             | PlatformInput::StatusBarTap(_)
+@@ -7622,6 +7629,7 @@ impl Window {
+             | PlatformInput::KeyDown(_) => true,
+             PlatformInput::MouseExited(_)
+             | PlatformInput::FileDrop(_)
++            | PlatformInput::PenHover(_)
+             | PlatformInput::KeyUp(_)
+             | PlatformInput::ModifiersChanged(_) => false,
+         };
+@@ -12439,6 +12447,9 @@ mod tests {
+             device: PointerDevice::Touch,
+             also_given_to_native_view: None,
+             timestamp: None,
++            altitude: None,
++            azimuth: None,
++            twist: None,
+         }
+         .to_platform_input();
+         let rows = [
+@@ -12582,6 +12593,9 @@ mod tests {
+                 device,
+                 also_given_to_native_view: None,
+                 timestamp: None,
++                altitude: None,
++                azimuth: None,
++                twist: None,
+             }
+             .to_platform_input()
+         };
+@@ -13896,6 +13910,9 @@ mod tests {
+                         timestamp: None,
+                         device: PointerDevice::Touch,
+                         also_given_to_native_view: None,
++                        altitude: None,
++                        azimuth: None,
++                        twist: None,
+                     }
+                     .to_platform_input(),
+                     cx,
+diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
+index e77fb7d..04c785b 100644
+--- a/gpui_platform_ios/Cargo.toml
++++ b/gpui_platform_ios/Cargo.toml
+@@ -167,6 +167,7 @@ features = [
+     "UIGeometry",
+     "UIImage",
+     "UIGestureRecognizer",
++    "UIHoverGestureRecognizer",
+     "UIPanGestureRecognizer",
+     "UIScreenEdgePanGestureRecognizer",
+     "UIInteraction",
+diff --git a/gpui_platform_ios/src/ios/events.rs b/gpui_platform_ios/src/ios/events.rs
+index 9a9cf82..4012b23 100644
+--- a/gpui_platform_ios/src/ios/events.rs
++++ b/gpui_platform_ios/src/ios/events.rs
+@@ -3,15 +3,17 @@
+ use std::time::Duration;
+ 
+ use gpui::{
+-    BackGestureEvent, BackGesturePhase, BackGestureSource, Instant, Modifiers, Pixels, Point,
+-    PointerDevice, ScrollDelta, ScrollEvent, ScrollSource, TouchId, TouchPhase, px,
++    BackGestureEvent, BackGesturePhase, BackGestureSource, Instant, Modifiers, PenHoverEvent,
++    Pixels, Point, PointerDevice, ScrollDelta, ScrollEvent, ScrollSource, TouchId, TouchPhase, px,
+ };
++use objc2::sel;
+ use objc2_core_foundation::CGPoint;
+-use objc2_foundation::NSProcessInfo;
++use objc2_foundation::{NSObjectProtocol, NSProcessInfo};
+ use objc2_ui_kit::{
+-    UIGestureRecognizerState, UIKeyModifierFlags, UIPanGestureRecognizer, UIRectEdge,
+-    UIScreenEdgePanGestureRecognizer, UITouch, UITouchPhase, UITouchType, UIView,
++    UIGestureRecognizerState, UIHoverGestureRecognizer, UIKeyModifierFlags, UIPanGestureRecognizer,
++    UIRectEdge, UIScreenEdgePanGestureRecognizer, UITouch, UITouchPhase, UITouchType, UIView,
+ };
++use std::f64::consts::TAU;
+ 
+ /// A release faster than this, in points per second toward going back, commits
+ /// a back gesture regardless of how far it travelled.
+@@ -187,6 +189,76 @@ pub(super) fn touch_force(touch: &UITouch) -> Option<f32> {
+     Some((touch.force() / maximum_force).clamp(0.0, 1.0) as f32)
+ }
+ 
++// Ported from flutter/flutter engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewController.mm
++// (`dispatchTouches:`, `altitudeAngle` and `azimuthAngleInView:`) @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
++// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
++/// A Pencil's `(altitude, azimuth, twist)` at `sample`, `None` for any other touch. UIKit's angles are the web's;
++/// its azimuth and roll are signed, ours `0..2π`. `rollAngle` came with iOS 17.5.
++pub(super) fn pen_angles(
++    sample: &UITouch,
++    view: &UIView,
++) -> (Option<f32>, Option<f32>, Option<f32>) {
++    if sample.r#type() != UITouchType::Pencil {
++        return (None, None, None);
++    }
++    let turn = |radians: f64| radians.rem_euclid(TAU) as f32;
++    let twist = sample
++        .respondsToSelector(sel!(rollAngle))
++        .then(|| turn(sample.rollAngle()));
++    (
++        Some(sample.altitudeAngle() as f32),
++        Some(turn(sample.azimuthAngleInView(Some(view)))),
++        twist,
++    )
++}
++
++/// The report of one step of a hover, when it is a Pencil's: `zOffset` (iOS 16.1) is 0 for a trackpad or mouse
++/// pointer, which hovers through the same recognizer. `hovering` says whether a Pencil's hover is open; the angles
++/// came with iOS 16.4 and the roll with 17.5.
++pub(super) fn pen_hover_event(
++    recognizer: &UIHoverGestureRecognizer,
++    view: &UIView,
++    hovering: bool,
++) -> Option<PenHoverEvent> {
++    if !recognizer.respondsToSelector(sel!(zOffset)) {
++        return None;
++    }
++    let height = recognizer.zOffset();
++    let phase = match recognizer.state() {
++        UIGestureRecognizerState::Began | UIGestureRecognizerState::Changed if hovering => {
++            TouchPhase::Moved
++        }
++        UIGestureRecognizerState::Began | UIGestureRecognizerState::Changed if height > 0. => {
++            TouchPhase::Started
++        }
++        UIGestureRecognizerState::Ended
++        | UIGestureRecognizerState::Cancelled
++        | UIGestureRecognizerState::Failed
++            if hovering =>
++        {
++            TouchPhase::Ended
++        }
++        _ => return None,
++    };
++    let location = recognizer.locationInView(Some(view));
++    let turn = |radians: f64| radians.rem_euclid(TAU) as f32;
++    let angles = recognizer.respondsToSelector(sel!(altitudeAngle));
++    Some(
++        PenHoverEvent::new(
++            phase,
++            Point::new(px(location.x as f32), px(location.y as f32)),
++        )
++        .with_height(Some(height.clamp(0., 1.) as f32))
++        .with_altitude(angles.then(|| recognizer.altitudeAngle() as f32))
++        .with_azimuth(angles.then(|| turn(recognizer.azimuthAngleInView(Some(view)))))
++        .with_twist(
++            recognizer
++                .respondsToSelector(sel!(rollAngle))
++                .then(|| turn(recognizer.rollAngle())),
++        ),
++    )
++}
++
+ /// The device behind a touch: Apple Pencil is a pen, and an iPad pointer's
+ /// click arrives as an indirect-pointer touch.
+ pub(crate) fn touch_device(touch: &UITouch) -> PointerDevice {
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
+index 582804c..4e6e0b1 100644
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
+@@ -59,7 +59,7 @@ use objc2_ui_kit::{
+ };
+ use objc2_ui_kit::{
+     UICornerConfiguration, UICornerRadius, UIEvent, UIGestureRecognizer,
+-    UIGestureRecognizerDelegate, UIPanGestureRecognizer, UIPress, UIPressPhase, UIPressesEvent,
++    UIGestureRecognizerDelegate, UIHoverGestureRecognizer, UIPanGestureRecognizer, UIPress, UIPressPhase, UIPressesEvent,
+     UIRectCorner, UIRectEdge, UIScreen, UIScreenEdgePanGestureRecognizer, UIScrollTypeMask,
+     UITouch, UITraitCollection, UITraitEnvironment, UIUserInterfaceLayoutDirection,
+     UIUserInterfaceStyle, UIView, UIViewAutoresizing, UIViewController, UIWindow, UIWindowScene,
+@@ -303,6 +303,12 @@ define_class!(
+                 .with_window(|window| window.handle_scroll(recognizer));
+         }
+ 
++        #[unsafe(method(handleHover:))]
++        fn handle_hover(&self, recognizer: &UIHoverGestureRecognizer) {
++            self.ivars()
++                .with_window(|window| window.handle_hover(recognizer));
++        }
++
+         #[unsafe(method(isAccessibilityElement))]
+         fn is_accessibility_element(&self) -> bool {
+             a11y::is_accessibility_element(self)
+@@ -430,6 +436,8 @@ pub(crate) struct IosWindowState {
+     keyboard_animation_view: Retained<UIView>,
+     /// Current mouse position (from touch)
+     mouse_position: Cell<Point<Pixels>>,
++    /// Whether a Pencil hover was reported and not yet ended.
++    pen_hovering: Cell<bool>,
+     /// Current modifiers
+     modifiers: Cell<Modifiers>,
+     /// The hardware keyboard's keys down and modifier state (keyboard.rs).
+@@ -539,6 +547,18 @@ impl IosWindow {
+         scroll_recognizer.setCancelsTouchesInView(false);
+         view.addGestureRecognizer(&scroll_recognizer);
+ 
++        // A hovering Pencil (iPadOS 16.1) reaches an app only through a hover recognizer.
++        let hover_target: &AnyObject = &view;
++        // SAFETY: `MetalView` implements `handleHover:` and owns the recognizer.
++        let hover_recognizer = unsafe {
++            UIHoverGestureRecognizer::initWithTarget_action(
++                UIHoverGestureRecognizer::alloc(main_thread),
++                Some(hover_target),
++                Some(sel!(handleHover:)),
++            )
++        };
++        view.addGestureRecognizer(&hover_recognizer);
++
+         // The leading-edge swipe is iOS's back gesture. The delegate lets it
+         // begin only when an element claims it; it then cancels the touches it
+         // took over, so GPUI's own recognizer abandons any pan it had started.
+@@ -632,6 +652,7 @@ impl IosWindow {
+             keyboard_inset: RefCell::default(),
+             keyboard_animation_view,
+             mouse_position: Cell::new(Point::default()),
++            pen_hovering: Cell::new(false),
+             modifiers: Cell::new(Modifiers::default()),
+             key_responder: RefCell::default(),
+             key_repeat_timer: RefCell::default(),
+@@ -907,11 +928,15 @@ impl IosWindowState {
+             .track(touch as *const UITouch as usize, phase);
+         let position = touch_location_in_view(sample, &self.view);
+         self.mouse_position.set(position);
++        let (altitude, azimuth, twist) = pen_angles(sample, &self.view);
+         let mut won = false;
+         for (id, phase) in touches {
+             won = self.send_touch(
+                 TouchEvent::new(id, phase, position)
+                     .with_force(touch_force(sample))
++                    .with_altitude(altitude)
++                    .with_azimuth(azimuth)
++                    .with_twist(twist)
+                     .with_device(touch_device(touch))
+                     .with_timestamp(touch_sampled_at(sample))
+                     .with_also_given_to_native_view(native_view),
+@@ -1028,6 +1053,15 @@ impl IosWindowState {
+             .with(|callback| callback(PlatformInput::Scroll(event)));
+     }
+ 
++    fn handle_hover(&self, recognizer: &UIHoverGestureRecognizer) {
++        let Some(event) = pen_hover_event(recognizer, &self.view, self.pen_hovering.get()) else {
++            return;
++        };
++        self.pen_hovering.set(event.phase != TouchPhase::Ended);
++        self.input_callback
++            .with(|callback| callback(PlatformInput::PenHover(event)));
++    }
++
+     /// Whether UIKit may begin `recognizer` on the view. Only the window's back-gesture
+     /// recognizer waits for an element to claim it; every other recognizer attached to the
+     /// view gets UIView's default answer, which is to begin.
+diff --git a/gpui_platform_web/src/event_translation.rs b/gpui_platform_web/src/event_translation.rs
+index 939c861..bdfca04 100644
+--- a/gpui_platform_web/src/event_translation.rs
++++ b/gpui_platform_web/src/event_translation.rs
+@@ -1,10 +1,11 @@
+-use gpui::{Modifiers, Pixels, Point, ScrollDelta, TouchId, point, px};
++use gpui::{Modifiers, Pixels, Point, PointerDevice, ScrollDelta, TouchId, point, px};
+ use gpui_util::collections::FxHashMap;
+ 
+-/// A finger that is down.
++/// A finger or pen that is down.
+ #[derive(Clone, Copy, Debug)]
+ pub(crate) struct ActiveTouch {
+     pub(crate) id: TouchId,
++    device: PointerDevice,
+     start: Point<Pixels>,
+     pub(crate) position: Point<Pixels>,
+     /// Whether it may still resolve into a tap: until it travels beyond touch slop. Virtual keyboard and IME focus may
+@@ -20,7 +21,12 @@ pub(crate) struct TouchIds {
+ }
+ 
+ impl TouchIds {
+-    pub(crate) fn start(&mut self, pointer_id: i32, position: Point<Pixels>) -> Option<TouchId> {
++    pub(crate) fn start(
++        &mut self,
++        pointer_id: i32,
++        position: Point<Pixels>,
++        device: PointerDevice,
++    ) -> Option<TouchId> {
+         let next = self.next.checked_add(1)?;
+         let touch_id = TouchId(self.next);
+         self.next = next;
+@@ -28,6 +34,7 @@ impl TouchIds {
+             pointer_id,
+             ActiveTouch {
+                 id: touch_id,
++                device,
+                 start: position,
+                 position,
+                 may_tap: true,
+@@ -60,10 +67,15 @@ impl TouchIds {
+     }
+ 
+     /// Takes the touches whose end the browser never sent, as `pointer_id` goes down: that one, if it is still here, and
+-    /// all of them if it is the first finger down (a primary pointer: no other touch is active).
++    /// every finger's if it is the first finger down (a primary touch pointer: no other finger is active).
+     pub(crate) fn take_lost(&mut self, pointer_id: i32, first: bool) -> Vec<ActiveTouch> {
+         let ids = match first {
+-            true => self.active.keys().copied().collect(),
++            true => self
++                .active
++                .iter()
++                .filter(|(id, touch)| touch.device == PointerDevice::Touch || **id == pointer_id)
++                .map(|(id, _)| *id)
++                .collect(),
+             false => vec![pointer_id],
+         };
+         (ids.iter())
+@@ -104,15 +116,16 @@ mod tests {
+     #[test]
+     fn browser_pointer_id_reuse_gets_a_new_touch_id() {
+         let mut touch_ids = TouchIds::default();
+-        let first = touch_ids.start(7, Point::default()).expect("first touch id");
+-        let concurrent = touch_ids.start(8, Point::default()).expect("concurrent touch id");
++        let finger = PointerDevice::Touch;
++        let first = touch_ids.start(7, Point::default(), finger).expect("first touch id");
++        let concurrent = (touch_ids.start(8, Point::default(), finger)).expect("concurrent touch id");
+ 
+         assert_ne!(first, concurrent);
+         assert_eq!(touch_ids.active(7), Some(first));
+         assert_eq!(touch_ids.end(7).map(|touch| touch.id), Some(first));
+         assert_eq!(touch_ids.active(7), None);
+ 
+-        let reused = (touch_ids.start(7, Point::default())).expect("reused pointer touch id");
++        let reused = (touch_ids.start(7, Point::default(), finger)).expect("reused pointer touch id");
+         assert_ne!(reused, first);
+         assert_ne!(reused, concurrent);
+     }
+diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
+index 7feaf4f..c56e861 100644
+--- a/gpui_platform_web/src/events.rs
++++ b/gpui_platform_web/src/events.rs
+@@ -4,8 +4,8 @@ use gpui::{
+     Capslock, ClipboardEntry, ClipboardItem, ClipboardString, DispatchEventResult,
+     Image, ImageFormat, Instant, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers,
+     ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
+-    MouseUpEvent, NavigationDirection, Pixels, PlatformInput, Point, ScrollEvent, ScrollSource,
+-    TouchEvent, TouchPhase, point, px,
++    MouseUpEvent, NavigationDirection, PenHoverEvent, Pixels, PlatformInput, Point, PointerDevice,
++    ScrollEvent, ScrollSource, TouchEvent, TouchId, TouchPhase, pen_angles_from_tilt, point, px,
+ };
+ use wasm_bindgen::prelude::*;
+ 
+@@ -258,10 +258,28 @@ impl WebWindowInner {
+         changed
+     }
+ 
++    /// Reports a pen in range and not touching, or the end of that hover.
++    fn pen_hover(&self, event: &web_sys::PointerEvent, position: Point<Pixels>, in_range: bool) {
++        let phase = match (self.pen_hovering.replace(in_range), in_range) {
++            (false, true) => TouchPhase::Started,
++            (true, true) => TouchPhase::Moved,
++            (true, false) => TouchPhase::Ended,
++            (false, false) => return,
++        };
++        let (altitude, azimuth, twist) = pen_angles(event);
++        self.dispatch_input(PlatformInput::PenHover(
++            PenHoverEvent::new(phase, position)
++                .with_altitude(altitude)
++                .with_azimuth(azimuth)
++                .with_twist(twist),
++        ));
++    }
++
+     /// Cancels the touches a new one shows to be over, so none stays pressed or scrolling.
+     pub(crate) fn cancel_lost_touches(&self, started: &web_sys::PointerEvent) {
+-        let lost = (self.touch_ids.borrow_mut())
+-            .take_lost(started.pointer_id(), started.is_primary());
++        // A pen is primary among pens whatever the fingers do: it ends no finger's touch.
++        let first_finger = started.pointer_type() == "touch" && started.is_primary();
++        let lost = (self.touch_ids.borrow_mut()).take_lost(started.pointer_id(), first_finger);
+         for touch in lost {
+             self.dispatch_input(PlatformInput::Touch(
+                 TouchEvent::new(touch.id, TouchPhase::Cancelled, touch.position)
+@@ -287,7 +305,12 @@ impl WebWindowInner {
+             // stuck. The capture is released implicitly on pointerup.
+             this.canvas.set_pointer_capture(event.pointer_id()).ok();
+ 
+-            if pointer_type == "touch" {
++            // A pen's tip or eraser (`button` 0 or 5) is a touch; its barrel button stays a mouse button.
++            let pen_contact = pointer_type == "pen" && matches!(event.button(), 0 | 5);
++            if pen_contact {
++                this.pen_hover(&event, position, false);
++            }
++            if pointer_type == "touch" || pen_contact {
+                 // Android can reopen a manually dismissed keyboard on the
+                 // next touch even without another focus() call. Disarm the
+                 // still-focused mirror before the browser handles that
+@@ -296,16 +319,28 @@ impl WebWindowInner {
+                     this.set_virtual_keyboard_enabled(false);
+                 }
+                 this.cancel_lost_touches(&event);
+-                let started = (this.touch_ids.borrow_mut()).start(event.pointer_id(), position);
++                let device = if pen_contact {
++                    PointerDevice::Pen
++                } else {
++                    PointerDevice::Touch
++                };
++                // A desktop's pen never summons a keyboard by tapping, so its field takes the keys from the press.
++                if pen_contact && !this.touch_input {
++                    this.ime_mirror.focus();
++                }
++                let started =
++                    (this.touch_ids.borrow_mut()).start(event.pointer_id(), position, device);
+                 let Some(touch_id) = started else {
+                     log::error!("exhausted touch identifiers");
+                     return;
+                 };
+                 this.state.borrow_mut().mouse_position = position;
+-                this.dispatch_input(PlatformInput::Touch(
+-                    TouchEvent::new(touch_id, TouchPhase::Started, position)
+-                        .with_timestamp(event_sampled_at(&event)),
+-                ));
++                this.dispatch_input(PlatformInput::Touch(touch_event(
++                    &event,
++                    touch_id,
++                    TouchPhase::Started,
++                    position,
++                )));
+                 this.share_finger(&event);
+                 // Keyboard and IME focus intentionally do not change here:
+                 // whether this touch is a tap or a pan is only known at
+@@ -358,7 +393,8 @@ impl WebWindowInner {
+ 
+             let position = pointer_position_in_element(&event);
+ 
+-            if event.pointer_type() == "touch" {
++            let active = this.touch_ids.borrow().active(event.pointer_id());
++            if event.pointer_type() == "touch" || active.is_some() {
+                 let Some(touch) = this.touch_ids.borrow_mut().end(event.pointer_id()) else {
+                     return;
+                 };
+@@ -366,10 +402,12 @@ impl WebWindowInner {
+                 // A recognized tap is dispatched synchronously inside this
+                 // call, so the text-input check below sees the state the tap
+                 // produced.
+-                let dispatch_result = this.dispatch_input(PlatformInput::Touch(
+-                    TouchEvent::new(touch.id, TouchPhase::Ended, position)
+-                        .with_timestamp(event_sampled_at(&event)),
+-                ));
++                let dispatch_result = this.dispatch_input(PlatformInput::Touch(touch_event(
++                    &event,
++                    touch.id,
++                    TouchPhase::Ended,
++                    position,
++                )));
+ 
+                 // A keyboard opening or closing mid-gesture reflows the
+                 // layout, so the release position no longer refers to the
+@@ -470,18 +508,17 @@ impl WebWindowInner {
+         let this = Rc::clone(self);
+         self.listen("pointercancel", move |event: JsValue| {
+             let event: web_sys::PointerEvent = event.unchecked_into();
+-            if event.pointer_type() == "touch" {
++            let active = this.touch_ids.borrow().active(event.pointer_id());
++            if event.pointer_type() == "touch" || active.is_some() {
+                 let Some(touch) = this.touch_ids.borrow_mut().end(event.pointer_id()) else {
+                     return;
+                 };
+-                this.dispatch_input(PlatformInput::Touch(
+-                    TouchEvent::new(
+-                        touch.id,
+-                        TouchPhase::Cancelled,
+-                        pointer_position_in_element(&event),
+-                    )
+-                    .with_timestamp(event_sampled_at(&event)),
+-                ));
++                this.dispatch_input(PlatformInput::Touch(touch_event(
++                    &event,
++                    touch.id,
++                    TouchPhase::Cancelled,
++                    pointer_position_in_element(&event),
++                )));
+             } else {
+                 this.pressed_button.set(None);
+             }
+@@ -590,17 +627,20 @@ impl WebWindowInner {
+ 
+             let position = pointer_position_in_element(&event);
+ 
+-            if event.pointer_type() == "touch" {
+-                for (position, time) in earlier_samples(&event, position) {
++            let active = this.touch_ids.borrow().active(event.pointer_id());
++            if event.pointer_type() == "touch" || active.is_some() {
++                for (sample, position) in earlier_samples(&event, position) {
+                     let moved = (this.touch_ids.borrow_mut())
+                         .move_to(event.pointer_id(), position, this.touch_slop.get());
+                     let Some(touch_id) = moved else {
+                         return;
+                     };
+-                    this.dispatch_input(PlatformInput::Touch(
+-                        TouchEvent::new(touch_id, TouchPhase::Moved, position)
+-                            .with_timestamp(time),
+-                    ));
++                    this.dispatch_input(PlatformInput::Touch(touch_event(
++                        &sample,
++                        touch_id,
++                        TouchPhase::Moved,
++                        position,
++                    )));
+                 }
+                 let moved = (this.touch_ids.borrow_mut())
+                     .move_to(event.pointer_id(), position, this.touch_slop.get());
+@@ -609,9 +649,8 @@ impl WebWindowInner {
+                 };
+                 this.state.borrow_mut().mouse_position = position;
+                 this.dispatch_input(PlatformInput::Touch(
+-                    TouchEvent::new(touch_id, TouchPhase::Moved, position)
+-                        .with_predicted_position(predicted_pointer_position(&event, position))
+-                        .with_timestamp(event_sampled_at(&event)),
++                    touch_event(&event, touch_id, TouchPhase::Moved, position)
++                        .with_predicted_position(predicted_pointer_position(&event, position)),
+                 ));
+                 return;
+             }
+@@ -625,10 +664,10 @@ impl WebWindowInner {
+                 current_state.modifiers = modifiers;
+             }
+ 
+-            // A drag (a pen's stroke) gets every sample; a hover needs only where the pointer is.
++            // A drag gets every sample; a hover needs only where the pointer is.
+             if current_pressed.is_some() {
+-                for (position, time) in earlier_samples(&event, position) {
+-                    this.input_time.during(time, || {
++                for (sample, position) in earlier_samples(&event, position) {
++                    this.input_time.during(event_sampled_at(&sample), || {
+                         this.dispatch_input(PlatformInput::MouseMove(MouseMoveEvent {
+                             position,
+                             pressed_button: current_pressed,
+@@ -642,6 +681,10 @@ impl WebWindowInner {
+                 pressed_button: current_pressed,
+                 modifiers,
+             }));
++            // Bits 1 and 32 of `buttons` are the tip and the eraser in contact.
++            if event.pointer_type() == "pen" && event.buttons() & (1 | 32) == 0 {
++                this.pen_hover(&event, position, true);
++            }
+         })
+     }
+ 
+@@ -665,6 +708,10 @@ impl WebWindowInner {
+                 current_state.is_hovered = false;
+             }
+ 
++            if event.pointer_type() == "pen" {
++                this.pen_hover(&event, position, false);
++            }
++
+             this.dispatch_input(PlatformInput::MouseExited(MouseExitEvent {
+                 position,
+                 pressed_button: current_pressed,
+@@ -1468,15 +1515,15 @@ pub(crate) fn predicted_pointer_position(
+ }
+ 
+ /// The samples the browser merged into the move `event`, oldest first and
+-/// without `event`'s own, from `getCoalescedEvents()`: where each was in the
+-/// space of `event`'s `position`, and when. Browsers send one move a frame.
++/// without `event`'s own, from `getCoalescedEvents()`, each with where it was in
++/// the space of `event`'s `position`. Browsers send one move a frame.
+ /// Empty when the browser has none, or lacks the method (older Safari, a page
+ /// that is not a secure context), which is why it goes through `Reflect`; the
+ /// positions are found as in [`predicted_pointer_position`].
+ pub(crate) fn earlier_samples(
+     event: &web_sys::PointerEvent,
+     position: Point<Pixels>,
+-) -> Vec<(Point<Pixels>, Option<Instant>)> {
++) -> Vec<(web_sys::PointerEvent, Point<Pixels>)> {
+     let coalesced = js_sys::Reflect::get(event, &JsValue::from_str("getCoalescedEvents"))
+         .ok()
+         .and_then(|method| method.dyn_into::<js_sys::Function>().ok())
+@@ -1493,11 +1540,51 @@ pub(crate) fn earlier_samples(
+                 px((sample.client_x() - event.client_x()) as f32),
+                 px((sample.client_y() - event.client_y()) as f32),
+             );
+-            (position + offset, event_sampled_at(&sample))
++            (sample, position + offset)
+         })
+         .collect()
+ }
+ 
++/// The touch `event` is a sample of: a finger's, or a pen's with its pressure and angles.
++pub(crate) fn touch_event(
++    event: &web_sys::PointerEvent,
++    id: TouchId,
++    phase: TouchPhase,
++    position: Point<Pixels>,
++) -> TouchEvent {
++    let touch = TouchEvent::new(id, phase, position).with_timestamp(event_sampled_at(event));
++    if event.pointer_type() != "pen" {
++        return touch;
++    }
++    let (altitude, azimuth, twist) = pen_angles(event);
++    touch
++        .with_device(PointerDevice::Pen)
++        .with_force(Some(event.pressure().clamp(0., 1.)))
++        .with_altitude(altitude)
++        .with_azimuth(azimuth)
++        .with_twist(twist)
++}
++
++/// A pen's `(altitude, azimuth, twist)`: `altitudeAngle` and `azimuthAngle`, read by `Reflect` as older browsers
++/// lack them and then from `tiltX`/`tiltY`; `twist` is in degrees.
++fn pen_angles(event: &web_sys::PointerEvent) -> (Option<f32>, Option<f32>, Option<f32>) {
++    let angle = |name| {
++        js_sys::Reflect::get(event, &JsValue::from_str(name))
++            .ok()
++            .and_then(|value| value.as_f64())
++            .map(|radians| radians as f32)
++    };
++    let (altitude, azimuth) = match (angle("altitudeAngle"), angle("azimuthAngle")) {
++        (Some(altitude), Some(azimuth)) => (altitude, azimuth),
++        _ => pen_angles_from_tilt(event.tilt_x() as f32, event.tilt_y() as f32),
++    };
++    (
++        Some(altitude),
++        Some(azimuth),
++        Some((event.twist() as f32).to_radians()),
++    )
++}
++
+ /// When the browser sampled `event`, as an [`Instant`].
+ ///
+ /// An event's `timeStamp` and `performance.now()` count from the same time
+diff --git a/gpui_platform_web/src/native_views/shared_input.rs b/gpui_platform_web/src/native_views/shared_input.rs
+index d2a1fd9..1b062e5 100644
+--- a/gpui_platform_web/src/native_views/shared_input.rs
++++ b/gpui_platform_web/src/native_views/shared_input.rs
+@@ -6,13 +6,13 @@
+ //! iframe's document tells its parent nothing: over one, all of it is the iframe's.
+ 
+ use super::{NativeViewId, NativeViewPointerInput, NativeViews, WebWindowInner, send_copy};
+-use crate::events::{earlier_samples, event_sampled_at, predicted_pointer_position};
++use crate::events::{earlier_samples, predicted_pointer_position, touch_event};
+ use crate::native_view_layout::{
+     self, DragOwner, ElementHears, FingerHolder, Over, PointerKind, finger_touch_step,
+ };
+ use gpui::{
+-    Axis, Pixels, PlatformInput, Point, ScrollEvent, ScrollTowards, TouchEvent, TouchId, TouchPhase,
+-    point, px,
++    Axis, Pixels, PlatformInput, Point, PointerDevice, ScrollEvent, ScrollTowards, TouchId,
++    TouchPhase, point, px,
+ };
+ use wasm_bindgen::JsCast;
+ 
+@@ -74,7 +74,8 @@ impl WebWindowInner {
+             return;
+         };
+         let pointer_id = event.pointer_id();
+-        let Some(touch) = self.touch_ids.borrow_mut().start(pointer_id, position) else {
++        let Some(touch) = (self.touch_ids.borrow_mut()).start(pointer_id, position, PointerDevice::Touch)
++        else {
+             log::error!("exhausted touch identifiers");
+             return;
+         };
+@@ -179,13 +180,12 @@ impl WebWindowInner {
+         };
+         earlier
+             .into_iter()
+-            .map(|(position, time)| (position, None, time))
+-            .chain([(position, predicted, event_sampled_at(event))])
+-            .fold(false, |won, (position, predicted, time)| {
++            .map(|(sample, position)| (sample, position, None))
++            .chain([(event.clone(), position, predicted)])
++            .fold(false, |won, (sample, position, predicted)| {
+                 self.dispatch_input(PlatformInput::Touch(
+-                    TouchEvent::new(touch, phase, position)
++                    touch_event(&sample, touch, phase, position)
+                         .with_predicted_position(predicted)
+-                        .with_timestamp(time)
+                         .with_also_given_to_native_view(Some(view)),
+                 ))
+                 .is_some_and(|result| result.default_prevented)
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
+index afab924..dae0ea0 100644
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
+@@ -71,6 +71,8 @@ pub(crate) struct WebWindowInner {
+     pub(crate) click_state: RefCell<ClickState>,
+     pub(crate) touch_ids: RefCell<TouchIds>,
+     pub(crate) pressed_button: Cell<Option<MouseButton>>,
++    /// Whether a pen hover was reported and not yet ended.
++    pub(crate) pen_hovering: Cell<bool>,
+     pub(crate) input_time: InputTime,
+     pub(crate) last_physical_size: Cell<(u32, u32)>,
+     pub(crate) notify_scale: Cell<bool>,
+@@ -263,6 +265,7 @@ impl WebWindow {
+             click_state: RefCell::new(ClickState::default()),
+             touch_ids: RefCell::new(TouchIds::default()),
+             pressed_button: Cell::new(None),
++            pen_hovering: Cell::new(false),
+             input_time: InputTime::default(),
+             last_physical_size: Cell::new((0, 0)),
+             notify_scale: Cell::new(false),
+diff --git a/gpui_platform_windows/src/pointer.rs b/gpui_platform_windows/src/pointer.rs
+index 6c593e8..95f520c 100644
+--- a/gpui_platform_windows/src/pointer.rs
++++ b/gpui_platform_windows/src/pointer.rs
+@@ -16,7 +16,10 @@ use std::{
+     time::{Duration, Instant},
+ };
+ 
+-use gpui::{Pixels, Point, PointerDevice, TouchEvent, TouchId, TouchPhase};
++use gpui::{
++    PenHoverEvent, Pixels, Point, PointerDevice, TouchEvent, TouchId, TouchPhase,
++    pen_angles_from_tilt,
++};
+ 
+ // Values from WinUser.h, written out so this file builds without the `windows` crate; `events.rs` asserts each
+ // against it.
+@@ -27,6 +30,9 @@ pub(crate) const POINTER_FLAG_CANCELED: u32 = 0x8000;
+ pub(crate) const POINTER_FLAG_DOWN: u32 = 0x1_0000;
+ pub(crate) const POINTER_FLAG_UPDATE: u32 = 0x2_0000;
+ pub(crate) const POINTER_FLAG_UP: u32 = 0x4_0000;
++pub(crate) const PEN_MASK_ROTATION: u32 = 0x2;
++pub(crate) const PEN_MASK_TILT_X: u32 = 0x4;
++pub(crate) const PEN_MASK_TILT_Y: u32 = 0x8;
+ pub(crate) const WM_MOUSEMOVE: u32 = 0x0200;
+ pub(crate) const WM_LBUTTONDOWN: u32 = 0x0201;
+ pub(crate) const WM_LBUTTONUP: u32 = 0x0202;
+@@ -101,7 +107,42 @@ fn force(pressure: u32) -> Option<f32> {
+     }
+ }
+ 
+-/// One pointer sample: a `POINTER_INFO` (with its touch or pen pressure), as plain values.
++/// A `POINTER_PEN_INFO`'s angles, as Windows gives them: tilt in degrees, rotation in degrees clockwise; `mask`
++/// says which the pen reports. All zero for a finger.
++#[derive(Clone, Copy, Debug, Default)]
++pub(crate) struct PenAxes {
++    pub mask: u32,
++    pub tilt_x: i32,
++    pub tilt_y: i32,
++    pub rotation: u32,
++}
++
++impl PenAxes {
++    /// GPUI's `(altitude, azimuth, twist)`.
++    fn angles(self) -> (Option<f32>, Option<f32>, Option<f32>) {
++        // An axis the pen lacks reads 0, the web's default for it.
++        let tilt = |bit, degrees: i32| {
++            if self.mask & bit != 0 {
++                degrees as f32
++            } else {
++                0.
++            }
++        };
++        let (altitude, azimuth) = (self.mask & (PEN_MASK_TILT_X | PEN_MASK_TILT_Y) != 0)
++            .then(|| {
++                pen_angles_from_tilt(
++                    tilt(PEN_MASK_TILT_X, self.tilt_x),
++                    tilt(PEN_MASK_TILT_Y, self.tilt_y),
++                )
++            })
++            .unzip();
++        let twist = (self.mask & PEN_MASK_ROTATION != 0)
++            .then(|| ((self.rotation % 360) as f32).to_radians());
++        (altitude, azimuth, twist)
++    }
++}
++
++/// One pointer sample: a `POINTER_INFO` (with its touch or pen pressure and pen angles), as plain values.
+ #[derive(Clone, Copy, Debug)]
+ pub(crate) struct PointerSample {
+     pub pointer_id: u32,
+@@ -110,6 +151,7 @@ pub(crate) struct PointerSample {
+     /// In the window, in logical pixels.
+     pub position: Point<Pixels>,
+     pub pressure: u32,
++    pub pen: PenAxes,
+     pub timestamp: Option<Instant>,
+ }
+ 
+@@ -119,6 +161,8 @@ pub(crate) enum PointerInput {
+     Touch(TouchEvent),
+     /// A pen hovering at the sample's position: a mouse move, as Windows' own promoted move would have been.
+     Hover,
++    /// What that hover, or its end, says about the pen.
++    PenHover(PenHoverEvent),
+ }
+ 
+ /// A pointer in contact with this window, from its down to its up or cancel.
+@@ -136,6 +180,8 @@ struct Contact {
+ pub(crate) struct Contacts {
+     next_touch: u64,
+     down: Vec<Contact>,
++    /// The pen hovering in range: its pointer id and where it last was.
++    hovering_pen: Option<(u32, Point<Pixels>)>,
+ }
+ 
+ impl Contacts {
+@@ -158,11 +204,40 @@ impl Contacts {
+             .iter()
+             .position(|contact| contact.pointer_id == sample.pointer_id);
+         let force = force(sample.pressure);
++        let angles = sample.pen.angles();
+         let touch = |contact: Contact, phase| {
+-            PointerInput::Touch(contact.event(phase, force, sample.timestamp))
++            PointerInput::Touch(contact.event(phase, force, sample.timestamp, angles))
+         };
++        let mut pen_hover = Vec::new();
++        if device == PointerDevice::Pen {
++            let was = self.hovering_pen.map(|(id, _)| id) == Some(sample.pointer_id);
++            let phase = match kind {
++                Sample::Hover => {
++                    self.hovering_pen = Some((sample.pointer_id, sample.position));
++                    Some(if was {
++                        TouchPhase::Moved
++                    } else {
++                        TouchPhase::Started
++                    })
++                }
++                Sample::Contact(TouchPhase::Started) if was => {
++                    self.hovering_pen = None;
++                    Some(TouchPhase::Ended)
++                }
++                Sample::Contact(_) => None,
++            };
++            if let Some(phase) = phase {
++                let (altitude, azimuth, twist) = angles;
++                pen_hover.push(PointerInput::PenHover(
++                    PenHoverEvent::new(phase, sample.position)
++                        .with_altitude(altitude)
++                        .with_azimuth(azimuth)
++                        .with_twist(twist),
++                ));
++            }
++        }
+         // pointer state × sample → next state and input; the only place a contact starts or ends.
+-        match (index, kind) {
++        let inputs = match (index, kind) {
+             (None, Sample::Hover) => vec![PointerInput::Hover],
+             (None, Sample::Contact(TouchPhase::Started)) => {
+                 vec![touch(self.start(&sample, device), TouchPhase::Started)]
+@@ -176,14 +251,24 @@ impl Contacts {
+             (Some(index), Sample::Contact(TouchPhase::Started)) => {
+                 let stale = self.down.remove(index);
+                 vec![
+-                    PointerInput::Touch(stale.event(TouchPhase::Cancelled, None, None)),
++                    PointerInput::Touch(stale.event(
++                        TouchPhase::Cancelled,
++                        None,
++                        None,
++                        Default::default(),
++                    )),
+                     touch(self.start(&sample, device), TouchPhase::Started),
+                 ]
+             }
+             (Some(index), Sample::Hover) => {
+                 let stale = self.down.remove(index);
+                 vec![
+-                    PointerInput::Touch(stale.event(TouchPhase::Cancelled, None, None)),
++                    PointerInput::Touch(stale.event(
++                        TouchPhase::Cancelled,
++                        None,
++                        None,
++                        Default::default(),
++                    )),
+                     PointerInput::Hover,
+                 ]
+             }
+@@ -201,9 +286,23 @@ impl Contacts {
+             (Some(index), Sample::Contact(TouchPhase::Cancelled)) => {
+                 vec![touch(self.down.remove(index), TouchPhase::Cancelled)]
+             }
++        };
++        // A hover's end comes before the stroke that ended it, its report after the mouse move that places it.
++        match kind {
++            Sample::Hover => inputs.into_iter().chain(pen_hover).collect(),
++            Sample::Contact(_) => pen_hover.into_iter().chain(inputs).collect(),
+         }
+     }
+ 
++    /// The end of a hover for a pen that left range (`WM_POINTERLEAVE`); `None` when it was not hovering.
++    pub(crate) fn pen_left(&mut self, pointer_id: u32) -> Option<PenHoverEvent> {
++        let (id, position) = self.hovering_pen?;
++        (id == pointer_id).then(|| {
++            self.hovering_pen = None;
++            PenHoverEvent::new(TouchPhase::Ended, position)
++        })
++    }
++
+     /// A new contact for `sample`'s pointer, with the next touch id.
+     fn start(&mut self, sample: &PointerSample, device: PointerDevice) -> Contact {
+         let contact = Contact {
+@@ -227,7 +326,7 @@ impl Contacts {
+         Some(
+             self.down
+                 .remove(index)
+-                .event(TouchPhase::Cancelled, None, None),
++                .event(TouchPhase::Cancelled, None, None, Default::default()),
+         )
+     }
+ }
+@@ -238,8 +337,12 @@ impl Contact {
+         phase: TouchPhase,
+         force: Option<f32>,
+         timestamp: Option<Instant>,
++        (altitude, azimuth, twist): (Option<f32>, Option<f32>, Option<f32>),
+     ) -> TouchEvent {
+         TouchEvent::new(self.touch, phase, self.position)
++            .with_altitude(altitude)
++            .with_azimuth(azimuth)
++            .with_twist(twist)
+             .with_force(force)
+             .with_device(self.device)
+             .with_timestamp(timestamp)
+@@ -385,6 +488,7 @@ mod tests {
+             pointer_flags,
+             position: point(px(x), px(0.)),
+             pressure: 0,
++            pen: PenAxes::default(),
+             timestamp: None,
+         }
+     }
+@@ -394,6 +498,7 @@ mod tests {
+     enum Out {
+         Touch(u64, TouchPhase, PointerDevice, f32),
+         Hover,
++        PenHover(TouchPhase),
+         Nothing,
+     }
+ 
+@@ -411,6 +516,7 @@ mod tests {
+                     event.position.x.as_f32(),
+                 ),
+                 PointerInput::Hover => Out::Hover,
++                PointerInput::PenHover(event) => Out::PenHover(event.phase),
+             })
+             .collect()
+     }
+@@ -474,9 +580,12 @@ mod tests {
+                 ],
+                 vec![
+                     Out::Hover,
++                    Out::PenHover(Started),
++                    Out::PenHover(Ended),
+                     Out::Touch(0, Started, Pen, 2.),
+                     Out::Touch(0, Ended, Pen, 3.),
+                     Out::Hover,
++                    Out::PenHover(Started),
+                 ],
+             ),
+             (
+@@ -541,6 +650,7 @@ mod tests {
+                     Out::Touch(0, Started, Pen, 1.),
+                     Out::Touch(0, Cancelled, Pen, 1.),
+                     Out::Hover,
++                    Out::PenHover(Started),
+                     Out::Nothing,
+                 ],
+             ),
+diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
+index 88812a9..5fa739a 100644
+--- a/gpui_platform_windows/src/window/events.rs
++++ b/gpui_platform_windows/src/window/events.rs
+@@ -50,6 +50,9 @@ const _: () = {
+     assert!(pointer::POINTER_FLAG_DOWN == POINTER_FLAG_DOWN.0);
+     assert!(pointer::POINTER_FLAG_UPDATE == POINTER_FLAG_UPDATE.0);
+     assert!(pointer::POINTER_FLAG_UP == POINTER_FLAG_UP.0);
++    assert!(pointer::PEN_MASK_ROTATION == PEN_MASK_ROTATION);
++    assert!(pointer::PEN_MASK_TILT_X == PEN_MASK_TILT_X);
++    assert!(pointer::PEN_MASK_TILT_Y == PEN_MASK_TILT_Y);
+     assert!(pointer::WM_MOUSEMOVE == WM_MOUSEMOVE);
+     assert!(pointer::WM_LBUTTONDOWN == WM_LBUTTONDOWN && pointer::WM_LBUTTONUP == WM_LBUTTONUP);
+     assert!(pointer::WM_RBUTTONDOWN == WM_RBUTTONDOWN && pointer::WM_RBUTTONUP == WM_RBUTTONUP);
+@@ -447,14 +450,24 @@ impl WindowsWindowInner {
+                 .map(|entries| {
+                     entries
+                         .iter()
+-                        .map(|entry| (entry.pointerInfo, entry.pressure))
++                        .map(|entry| {
++                            (entry.pointerInfo, entry.pressure, pointer::PenAxes::default())
++                        })
+                         .collect::<Vec<_>>()
+                 }),
+             PointerDevice::Pen => {
+                 read_pointer_history(pointer_id, GetPointerPenInfoHistory).map(|entries| {
+                     entries
+                         .iter()
+-                        .map(|entry| (entry.pointerInfo, entry.pressure))
++                        .map(|entry| {
++                            let axes = pointer::PenAxes {
++                                mask: entry.penMask,
++                                tilt_x: entry.tiltX,
++                                tilt_y: entry.tiltY,
++                                rotation: entry.rotation,
++                            };
++                            (entry.pointerInfo, entry.pressure, axes)
++                        })
+                         .collect()
+                 })
+             }
+@@ -490,7 +503,7 @@ impl WindowsWindowInner {
+         // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getpointerinfohistory
+         // The information retrieved appears in reverse chronological order, with the most
+         // recent entry in the first row of the returned array
+-        for (pointer_info, pressure) in history.iter().rev() {
++        for (pointer_info, pressure, pen) in history.iter().rev() {
+             let mut device_rect = RECT::default();
+             let mut display_rect = RECT::default();
+             // SAFETY: `sourceDevice` comes from Windows' `POINTER_INFO`; both `RECT` out-params outlive the call.
+@@ -524,12 +537,14 @@ impl WindowsWindowInner {
+                 pointer_flags: pointer_info.pointerFlags.0,
+                 position: logical_point(x as f32, y as f32, scale_factor),
+                 pressure: *pressure,
++                pen: *pen,
+                 timestamp: clock.at(pointer_info.PerformanceCount, pointer_info.dwTime),
+             };
+             let inputs = self.state.pointer_contacts.borrow_mut().input(sample);
+             for input in inputs {
+                 match input {
+                     PointerInput::Touch(event) => self.dispatch_touch(event),
++                    PointerInput::PenHover(event) => self.dispatch_pen_hover(event),
+                     PointerInput::Hover => {
+                         // WM_MOUSEMOVE's LPARAM: client x and y, signed, in its low and high words.
+                         let (x, y) = (
+@@ -557,6 +572,14 @@ impl WindowsWindowInner {
+         unsafe { ScreenToClient(handle, &mut cursor) }.ok().ok()?;
+         unsafe { GetClientRect(handle, &mut client) }.ok()?;
+         let cursor_in_client = unsafe { PtInRect(&client, cursor) }.as_bool();
++        let pen_left = self
++            .state
++            .pointer_contacts
++            .borrow_mut()
++            .pen_left(pointer_info.pointerId);
++        if let Some(event) = pen_left {
++            self.dispatch_pen_hover(event);
++        }
+         if pointer::pen_leave_is_mouse_leave(
+             pointer_info.pointerType.0,
+             pointer_info.pointerFlags.0,
+@@ -568,6 +591,14 @@ impl WindowsWindowInner {
+         }
+     }
+ 
++    /// Hands `event` to GPUI; a hover's report is dropped while its callback is busy, as a mouse move is.
++    fn dispatch_pen_hover(&self, event: PenHoverEvent) {
++        if let Some(mut func) = self.state.callbacks.input.take() {
++            func(PlatformInput::PenHover(event));
++            self.state.callbacks.input.set(Some(func));
++        }
++    }
++
+     /// A pointer this window lost while down (another window or the system took it) is cancelled.
+     fn handle_pointer_capture_changed_msg(&self, wparam: WPARAM) -> Option<isize> {
+         let pointer_id = wparam.loword() as u32;

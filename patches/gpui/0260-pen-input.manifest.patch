@@ -1,0 +1,17 @@
+GPUI's manifest change for patches/0260-pen-input.patch, which patch-paths.sh cannot translate: UIKit's
+UIHoverGestureRecognizer for gpui_platform_ios.
+
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui_platform_ios/Cargo.toml b/crates/gpui_platform_ios/Cargo.toml
+--- a/crates/gpui_platform_ios/Cargo.toml
++++ b/crates/gpui_platform_ios/Cargo.toml
+@@ -54,6 +54,7 @@
+     "UIDevice",
+     "UIDocumentPickerViewController",
+     "UIFeedbackGenerator",
++    "UIHoverGestureRecognizer",
+     "UIImage",
+     "UIImpactFeedbackGenerator",
+     "UIInteraction",

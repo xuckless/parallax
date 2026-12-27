@@ -56,7 +56,8 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0246](../patches/0246-restoration-data.patch) | `Window::set_restoration_data` and `restoration_data`: a string the app gets back after the OS ended it; iOS through the scene's `stateRestorationActivity` ([router.md](router.md)) |
 | [0250](../patches/0250-inspector-stop-picking.patch) | `Inspector::stop_picking`, and GPUI's inspector panel at most half the window wide, debug builds ([inspector.md](inspector.md)) |
 | [0251](../patches/0251-android-gl-rgba-atlas.patch) | Android on OpenGL ES: the colour atlas is RGBA, as on WebGL2, so images, colour emoji and live images draw (GL ES refuses BGRA bytes for wgpu's RGBA8 texture) |
+| [0260](../patches/0260-pen-input.patch) | `TouchEvent` `altitude`, `azimuth`, `twist` and `PenHoverEvent`; iOS, Windows and web backends fill them, and web pens are touches ([pen-input.md](pen-input.md)) |
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

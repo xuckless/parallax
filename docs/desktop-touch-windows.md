@@ -13,8 +13,8 @@ as second reference ([PORTED.md](../third_party/flutter/PORTED.md)).
 | Windows input | GPUI input |
 |---|---|
 | Touch (`PT_TOUCH`) down, move, up | `TouchEvent`, `device: Touch`, phases Started, Moved, Ended |
-| Pen (`PT_PEN`) in contact | `TouchEvent`, `device: Pen`, `force` from its pressure |
-| Pen hovering in range | `MouseMove` (Flutter: a hover), through the usual `WM_MOUSEMOVE` handler, so it reads as `Mouse` |
+| Pen (`PT_PEN`) in contact | `TouchEvent`, `device: Pen`, `force` from its pressure, angles from its tilt and rotation |
+| Pen hovering in range | `MouseMove` (Flutter: a hover), through the usual `WM_MOUSEMOVE` handler, so it reads as `Mouse`; and `PenHoverEvent` ([pen-input.md](pen-input.md)) |
 | Hovering pen leaves (`WM_POINTERLEAVE`), real cursor off the client area | a mouse leave (Flutter's `OnPointerLeave`) |
 | `POINTER_FLAG_CANCELED`, or the pointer's capture lost (`WM_POINTERCAPTURECHANGED`) | `TouchEvent` Cancelled, where it last was |
 | Mouse messages Windows makes from touch or pen (`MI_WP_SIGNATURE`) | nothing: the touch already came, so a tap fires once |
@@ -38,8 +38,7 @@ Taps become clicks through GPUI's recognizer (`ClickEvent::Touch`, [core-patches
   pen message that fails to read is still handled (logged), so Windows makes no mouse copy of it.
 - **Busy GPUI:** a touch that arrives while GPUI's input callback runs (a modal loop inside it) waits in
   `TouchQueue` if it ends a touch, else is dropped, so no touch stays open.
-- **Not carried:** pen barrel and eraser buttons, tilt, rotation, the inverted (eraser) end; `TouchEvent` has no
-  field for them.
+- **Not carried:** pen barrel and eraser buttons, the inverted (eraser) end; `TouchEvent` has no field for them.
 
 ## Where the code is
 
@@ -80,5 +79,5 @@ message Windows promotes a row in `PROMOTED_MOUSE_MESSAGES`. When winit's next s
 `WM_POINTER` arms and port the fixes.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

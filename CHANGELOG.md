@@ -9,6 +9,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- Pen input: `TouchEvent` gains a pen's `altitude`, `azimuth` and `twist`, and `PenHoverEvent` reports a hovering pen, on
+  iPad, Android, Windows and the web ([pen-input.md](docs/pen-input.md), fork patch 0260). On the web a pen is now
+  `PointerDevice::Pen`: its contact is a touch, not a mouse, so a drag scrolls as a finger's does.
 - `cargo parallax dev <target>`: runs the app and changes it as its files are saved. Theme tokens, translations and pictures
   show without a compile on every target but an iPhone; code is hot-patched through `dx` 0.7.10 on the desktop and the iOS
   simulator, and built again elsewhere ([cli-dev.md](docs/cli-dev.md)).

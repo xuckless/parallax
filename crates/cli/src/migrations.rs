@@ -71,4 +71,8 @@ pub const MIGRATIONS: &[((u64, u64), &str)] = &[
         (0, 11),
         "`parallax-tray-icon`: `Tray::set_menu` returns a `Result`: handle it, or `.ok()`",
     ),
+    (
+        (0, 11),
+        "Web pens are touches with `PointerDevice::Pen`, not a mouse: a stroke drawn from mouse events listens with `on_touch`; an exhaustive `match` on `PlatformInput` gains `PenHover`",
+    ),
 ];
