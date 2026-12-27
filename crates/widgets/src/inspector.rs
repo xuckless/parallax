@@ -27,7 +27,7 @@ use gpui::{
     AnyElement, App, Axis, Bounds, Context, CursorStyle, DefiniteLength, Div, DivInspectorState,
     Edges, EdgesRefinement, FontWeight, Global, Hsla, InspectorElementId, InteractiveElement,
     IntoElement, KeyBinding, ParentElement, Pixels, Refineable, Size, StatefulInteractiveElement,
-    Styled, Window, WindowId, actions, canvas, div, fill, point, px, rgb, rgba, size,
+    Styled, Window, WindowId, actions, canvas, deferred, div, fill, point, px, rgb, rgba, size,
 };
 
 use crate::Theme;
@@ -61,6 +61,8 @@ const MINIMUM_RATIO_NORMAL_TEXT: f32 = 4.5;
 const MINIMUM_RATIO_LARGE_TEXT: f32 = 3.0;
 const LARGE_TEXT_MINIMUM_SIZE: f32 = 18.;
 const BOLD_TEXT_MINIMUM_SIZE: f32 = 14.;
+/// The side panel's width as GPUI reserves it (`Window::draw_roots`), in rems.
+const PANEL_REMS: f32 = 30.;
 /// The grid unit every inspector length is a multiple of ([`ElasticBase`]).
 const U: f32 = ElasticBase::DEFAULT.u;
 /// Below this overhang (logical px) a child still fits: float noise, as the blueprint's pixel-grid check allows.
@@ -132,6 +134,7 @@ impl InspectorMode {
 }
 
 /// What a stack reported this frame: its box, resolved padding and children's boxes.
+#[derive(Clone)]
 struct StackRecord {
     bounds: Bounds<Pixels>,
     padding: Edges<Pixels>,
@@ -244,6 +247,8 @@ impl OpenWindow {
 /// handle (allowed by AGENTS.md's exception for the inspector).
 struct Inspection {
     open: HashMap<WindowId, OpenWindow>,
+    /// The windows [`measure_stacks`] measures now, with what their stacks reported.
+    measured: HashMap<WindowId, Vec<StackRecord>>,
     tokens: InspectorTokens,
 }
 
@@ -284,6 +289,7 @@ pub(crate) fn init(cx: &mut App) {
     )]);
     cx.set_global(Inspection {
         open: HashMap::new(),
+        measured: HashMap::new(),
         tokens: InspectorTokens::derive(),
     });
     style_edit::bind_keys(cx);
@@ -293,6 +299,7 @@ pub(crate) fn init(cx: &mut App) {
     cx.on_window_closed(|cx, id| {
         if let Some(inspection) = inspection(cx) {
             inspection.open.remove(&id);
+            inspection.measured.remove(&id);
         }
     })
     .detach();
@@ -316,14 +323,63 @@ pub fn toggle(window: &mut Window, cx: &mut App) {
     window.toggle_inspector(cx);
 }
 
+/// A stack's boxes, as the inspector draws them.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct StackBoxes {
+    /// Its own box.
+    pub bounds: Bounds<Pixels>,
+    /// Its padding.
+    pub padding: Edges<Pixels>,
+    /// The room between neighbouring children.
+    pub gaps: Vec<Bounds<Pixels>>,
+    /// Each child's box, and how far it reaches past the stack's edges (0 when it fits).
+    pub children: Vec<(Bounds<Pixels>, Pixels)>,
+}
+
+/// Draws `window` once more and hands `done` the boxes of every stack in it, without opening the inspector (`cargo
+/// parallax inspect layout`, docs/cli-inspect.md). `done` runs at the start of the frame after that draw, so not while
+/// the window draws none; before [`init`] it gets no boxes.
+pub fn measure_stacks(
+    window: &mut Window,
+    cx: &mut App,
+    done: impl FnOnce(Vec<StackBoxes>, &mut App) + 'static,
+) {
+    let id = window.window_handle().window_id();
+    if let Some(inspection) = inspection(cx) {
+        inspection.measured.insert(id, Vec::new());
+    }
+    window.refresh();
+    // The first callback runs before the frame that measures, the second before the one after it.
+    window.on_next_frame(move |window, _| {
+        window.on_next_frame(move |_, cx| {
+            let records = inspection(cx).and_then(|inspection| inspection.measured.remove(&id));
+            let boxes = records.unwrap_or_default().into_iter().map(|r| StackBoxes {
+                gaps: r
+                    .children
+                    .windows(2)
+                    .filter_map(|pair| gap_between(pair[0], pair[1]))
+                    .collect(),
+                children: r
+                    .children
+                    .iter()
+                    .map(|child| (*child, overhang(r.bounds, *child)))
+                    .collect(),
+                bounds: r.bounds,
+                padding: r.padding,
+            });
+            done(boxes.collect(), cx);
+        });
+    });
+}
+
 /// `stack` reporting its box, padding and children while the inspector is open on `window`; unchanged otherwise.
 /// An absolute probe child, as large as the stack, gives the stack's own box among its children's.
 pub(crate) fn probe_stack(stack: Div, window: &Window, cx: &App) -> Div {
     let id = window.window_handle().window_id();
-    if !cx
-        .try_global::<Inspection>()
-        .is_some_and(|inspection| inspection.open.contains_key(&id))
-    {
+    if !cx.try_global::<Inspection>().is_some_and(|inspection| {
+        inspection.open.contains_key(&id) || inspection.measured.contains_key(&id)
+    }) {
         return stack;
     }
     let mut stack = stack;
@@ -341,13 +397,18 @@ pub(crate) fn probe_stack(stack: Div, window: &Window, cx: &App) -> Div {
                 return;
             };
             let padding = padding_px(&padding, bounds.size.width, window.rem_size());
-            if let Some(entry) = inspection(cx).and_then(|inspection| inspection.open.get_mut(&id))
-            {
-                entry.records.push(StackRecord {
+            if let Some(inspection) = inspection(cx) {
+                let record = StackRecord {
                     bounds,
                     padding,
                     children,
-                });
+                };
+                if let Some(measured) = inspection.measured.get_mut(&id) {
+                    measured.push(record.clone());
+                }
+                if let Some(entry) = inspection.open.get_mut(&id) {
+                    entry.records.push(record);
+                }
             }
             watch(id, WatchEvent::Report, window, cx);
         })
@@ -523,6 +584,7 @@ fn panel(
         records.len(),
         culprits.len()
     );
+    // Deferred, as the picked element's: the panel scrolls, so it clips what is painted inside it to itself.
     let overlay = canvas(
         |_, _, _| {},
         move |_, _, window, cx| {
@@ -589,7 +651,7 @@ fn panel(
         .bg(ink.ground)
         .text_color(ink.text)
         .text_size(tokens.text_size)
-        .child(overlay)
+        .child(deferred(overlay))
         .child(title)
         .child(div().text_color(ink.tick).child(hint))
         .children(pick)
@@ -724,7 +786,9 @@ fn picked(
             }
             // Rulers along the window's top and left, numbered from the element's origin.
             let ink = blueprint_ink(cx);
-            let view = window.viewport_size();
+            // Up to the panel, whose title the top ruler would cover.
+            let mut view = window.viewport_size();
+            view.width -= window.rem_size() * PANEL_REMS;
             let cursor = Some(window.mouse_position());
             let top = Bounds::new(point(px(0.), px(0.)), size(view.width, tokens.ruler));
             let left = Bounds::new(point(px(0.), tokens.ruler), size(tokens.ruler, view.height));
@@ -746,7 +810,7 @@ fn picked(
         .flex()
         .flex_col()
         .gap(tokens.space / 4.)
-        .child(overlay)
+        .child(deferred(overlay))
         .children(rows.into_iter().map(|row| div().child(row)))
         .children(flag_rows.into_iter().map(|row| {
             div()

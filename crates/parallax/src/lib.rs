@@ -278,12 +278,40 @@ pub fn run(launch: impl FnOnce(&mut gpui::App) + 'static) -> Result<(), platform
             cx.set_http_client(std::sync::Arc::new(fetch));
         }
         apply_platform_behaviour(cx);
+        start_inspect(cx);
         if let Links::BeforeLaunch(held) = links.replace(Links::Launched(cx.to_async())) {
             links_opened(cx, held);
         }
         launch(cx)
     });
     Ok(())
+}
+
+/// With the `inspect` feature: opens the app to `cargo parallax inspect` (docs/cli-inspect.md). A function in either
+/// case, because `android_main!` expands in the app's crate, which can't see this crate's features.
+#[doc(hidden)]
+pub fn start_inspect(cx: &mut gpui::App) {
+    #[cfg(feature = "inspect")]
+    parallax_inspect::start(cx);
+    #[cfg(not(feature = "inspect"))]
+    let _ = cx;
+}
+
+/// Installs the app's logger and its level, as `log::set_boxed_logger` and `log::set_max_level` do. With the `inspect`
+/// feature its last lines are also kept for `cargo parallax inspect logs` (docs/cli-inspect.md), which is why an app
+/// calls this and not `log`. Call it once, first thing in `main`; Android's and the web's loggers are already there.
+pub fn set_logger(
+    logger: Box<dyn log::Log>,
+    level: log::LevelFilter,
+) -> Result<(), log::SetLoggerError> {
+    cfg_select! {
+        feature = "inspect" => parallax_inspect::keep_logs(logger, level),
+        _ => {{
+            log::set_boxed_logger(logger)?;
+            log::set_max_level(level);
+            Ok(())
+        }}
+    }
 }
 
 /// Where [`run`] sends links that opened the app (`on_open_urls`): held until GPUI launched, since macOS brings a
@@ -358,6 +386,7 @@ macro_rules! android_main {
         $crate::__android::android_main!(
             |cx: &mut $crate::gpui::App| {
                 $crate::apply_platform_behaviour(cx);
+                $crate::start_inspect(cx);
                 ($launch)(cx)
             },
             $open_window,

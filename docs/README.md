@@ -236,6 +236,8 @@ How the code works:
 | [cli.md](cli.md) | cargo-parallax: every command, links to each target's doc |
 | [cli-doctor.md](cli-doctor.md) | `cargo parallax doctor`: the table of tools (Rust targets, Android SDK, NDK, JDK, Xcode, Metal, wasm-bindgen, wasm-opt, Linux packages) that `run` and `build` check too |
 | [cli-source.md](cli-source.md) | cargo-parallax's source: one `Verb` enum and `COMMANDS` table, shared cargo, template, icon and version modules |
+| [cli-upgrade.md](cli-upgrade.md) | `cargo parallax upgrade`: what it raises, what it leaves alone, the migration rows |
+| [cli-json.md](cli-json.md) | `--json` on `doctor` and `build`: the object's fields |
 | [cli-toml.md](cli-toml.md) | `parallax.toml`: the `[app]` keys, `[[widgets]]`, `[[controls]]`, assets, links to each target's table |
 | [cli-android.md](cli-android.md) | `run android` / `build android`: the `[android]` keys, what run android does step by step, the generated Gradle project, SDK/NDK/JDK requirements |
 | [cli-android-release.md](cli-android-release.md) | `build android --release`: the upload key in `[android.release]`, passwords from env or a prompt (never a file), the keytool check, App Bundle vs APK, R8 and the JNI keep rules, error rows, checking a bundle with bundletool |
@@ -322,6 +324,7 @@ How the code works:
 | [widgets-theme.md](widgets-theme.md) | The widget theme as data: token groups (colour roles, type ramp, sizes and the touch target, radius, shadow, motion, material, the theme sheet), the neutral preset, reduce motion, adding a token |
 | [widgets-type-and-material.md](widgets-type-and-material.md) | The type ramp (`TextTokens`: roles, who reads them, the OS text scale) and the material roles (`MaterialTokens`: which widget paints which surface) |
 | [widgets-typography.md](widgets-typography.md) | Semantic text: `Heading::display` / `h1..h3`, `Text::body` / `muted` / `caption` / `mono`, `Prose` (65ch measure); roles, colours, text scale, tabular numerals, wrapping, the monospaced family |
+| [cli-inspect.md](cli-inspect.md) | `cargo parallax inspect`: see and drive a running debug build from a prompt, a script or an agent (MCP); selectors, how the app is found, what is not available, security |
 | [inspector.md](inspector.md) | The in-app layout inspector (debug builds): Ctrl/Cmd+Shift+I (Alt+Shift+I on the web), GPUI's inspector picking, padding / gap / baseline paint, tap target, contrast, overflow and pixel-grid flags, the shared blueprint painters |
 | [inspector-style-edit.md](inspector-style-edit.md) | The inspector's live style editor: spin buttons, colour pickers and choices over the pinned `Div`'s style through GPUI's `DivInspectorState` hook, Reset, Copy as code, limits |
 | [hot-reload.md](hot-reload.md) | Hot reload on desktop: the facade's `hot-reload` feature (upstream GPUI's subsecond hot patching), running under `dx serve --hot-patch`, what can and can't be patched |

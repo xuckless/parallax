@@ -8,12 +8,15 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Condvar, Mutex};
 
+use parallax_inspect::protocol::PAGE_PATH;
+
 use crate::Verb;
 use crate::cargo::{App, Metadata, Profile, step};
 use crate::config::{Config, Icon, Rgb, Web};
 use crate::doctor;
 use crate::error::CliError;
 use crate::icon::{ICON_KEY, Layers};
+use crate::inspect::relay::{Relay, Upgrade};
 use crate::splash::Splash;
 use crate::template::{self, render, write, xml_escape};
 
@@ -31,6 +34,9 @@ const TEMPLATES: [(&str, &str); 2] = [
         include_str!("../templates/web/manifest.json"),
     ),
 ];
+
+/// The page itself.
+const INDEX: &str = "index.html";
 
 /// `app.icon = "icon.svg"`, copied as is: browsers draw SVG favicons and manifest icons.
 const ICON: &str = "favicon.svg";
@@ -134,17 +140,26 @@ pub fn command(
     config: &Config,
     flags: &[String],
     app: &[String],
-) -> Result<(), CliError> {
+) -> Result<Vec<PathBuf>, CliError> {
     let args = parse_args(verb, flags)?;
     match verb {
-        Verb::Build => build_dist(app_dir, config, args.profile).map(|_| ()),
+        Verb::Build => build_dist(app_dir, config, args.profile).map(|dist| vec![dist]),
         Verb::Run => {
             // Bound before the long build, so a port in use fails in a second.
             let addr = args.addr;
             let listener =
                 TcpListener::bind(addr).map_err(|source| CliError::Bind { addr, source })?;
             let dist = build_dist(app_dir, config, args.profile)?;
-            serve(listener, &dist, &page_url(addr, app), args.open)
+            let relay = match args.profile {
+                Profile::Inspect => {
+                    let relay = Relay::open(config.name.clone())
+                        .map_err(|error| CliError::Inspect(error.to_string()))?;
+                    Some(Arc::new(relay))
+                }
+                Profile::Debug | Profile::Release => None,
+            };
+            serve(listener, &dist, &page_url(addr, app), args.open, relay)?;
+            Ok(Vec::new())
         }
     }
 }
@@ -158,12 +173,15 @@ fn parse_args(verb: Verb, args: &[String]) -> Result<WebArgs, CliError> {
     };
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
+        if let Some(picked) = out.profile.with_flag(arg) {
+            out.profile = picked?;
+            continue;
+        }
         let mut value = |what: &str| {
             rest.next()
                 .ok_or_else(|| CliError::Usage(format!("{arg} needs {what}")))
         };
         match (arg.as_str(), verb) {
-            ("--release", _) => out.profile = Profile::Release,
             ("--port", Verb::Run) => {
                 let port = value("a port number")?;
                 out.addr.set_port(port.parse().map_err(|_| {
@@ -181,6 +199,11 @@ fn parse_args(verb: Verb, args: &[String]) -> Result<WebArgs, CliError> {
             ("--open", Verb::Run) => out.open = true,
             (other, _) => return Err(CliError::Usage(format!("unknown argument {other:?}"))),
         }
+    }
+    if out.profile == Profile::Inspect && !out.addr.ip().is_loopback() {
+        return Err(CliError::Usage(
+            "--inspect serves this machine only: not with a --host others reach".into(),
+        ));
     }
     Ok(out)
 }
@@ -442,7 +465,14 @@ fn site_vars(
 
 /// Serves `dist` on `listener` until the process is stopped, at most 32 threads at a time:
 /// a client that connects and stalls holds its slot until the read timeout, never more.
-fn serve(listener: TcpListener, dist: &Path, url: &str, open: bool) -> Result<(), CliError> {
+/// `relay`: with `--inspect`.
+fn serve(
+    listener: TcpListener,
+    dist: &Path,
+    url: &str,
+    open: bool,
+    relay: Option<Arc<Relay>>,
+) -> Result<(), CliError> {
     println!(
         "cargo parallax: serving {} at {url} (Ctrl-C stops)",
         dist.display()
@@ -467,8 +497,9 @@ fn serve(listener: TcpListener, dist: &Path, url: &str, open: bool) -> Result<()
         }
         let dist = dist.to_path_buf();
         let active = active.clone();
+        let relay = relay.clone();
         std::thread::spawn(move || {
-            respond(stream, &dist);
+            respond(stream, &dist, relay.as_deref());
             let (lock, free) = &*active;
             if let Ok(mut count) = lock.lock() {
                 *count = count.saturating_sub(1);
@@ -661,7 +692,8 @@ fn not_modified(if_none_match: &str, etag: &str) -> bool {
 /// writes one response, closes. A client that hangs up early, stalls or sends a huge head only loses its own response.
 /// Files carry an `ETag` and `Cache-Control: no-cache`: the browser asks on every load, so a rebuild shows on reload,
 /// and an unchanged file is a `304` answered from its cache, where Chromium also keeps the compiled `.wasm`.
-fn respond(stream: TcpStream, dist: &Path) {
+/// With `--inspect` the page has its token in it, and its WebSocket goes to `relay`.
+fn respond(stream: TcpStream, dist: &Path, relay: Option<&Relay>) {
     if stream.set_read_timeout(Some(READ_TIMEOUT)).is_err() {
         return;
     }
@@ -675,19 +707,39 @@ fn respond(stream: TcpStream, dist: &Path) {
     let mut header = String::new();
     let mut if_none_match = None;
     let mut range = None;
+    let mut upgrade = Upgrade::default();
     while reader.read_line(&mut header).is_ok_and(|n| n > 2) {
         if let Some((name, value)) = header.split_once(':') {
             let value = Some(value.trim().to_string());
             match name.trim().to_ascii_lowercase().as_str() {
                 "if-none-match" => if_none_match = value,
                 "range" => range = value,
+                "host" => upgrade.host = value,
+                "origin" => upgrade.origin = value,
+                "sec-websocket-key" => upgrade.key = value,
                 _ => {}
             }
         }
         header.clear();
     }
+    if let Some(relay) = relay
+        && upgrade.key.is_some()
+        && request_line.split_whitespace().nth(1) == Some(PAGE_PATH)
+    {
+        // A browser sends nothing before the answer, so the reader holds none of the socket's bytes.
+        drop(reader);
+        // A refused page is only hung up on.
+        let _ = relay.serve_page(stream, &upgrade);
+        return;
+    }
     // `headers`: the response's own header lines (ETag, Content-Range), each ending in CRLF.
     let (status, mime, headers, bytes, body) = match route(&request_line) {
+        // No ETag: another server's token is stale while the file is the same.
+        Reply::File { path, body } if relay.is_some() && path == INDEX => {
+            let page = std::fs::read(dist.join(INDEX)).unwrap_or_default();
+            let page = relay.map_or_else(Vec::new, |relay| relay.with_token(&page));
+            (Status::Ok, mime_type(INDEX), String::new(), page, body)
+        }
         Reply::File { path, body } => {
             let file = dist.join(&path);
             let mime = mime_type(&path);

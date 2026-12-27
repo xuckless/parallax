@@ -2,7 +2,9 @@
 
 Every breaking line ships `docs/migrations/0.N.md`, copied from the block below ([api-stability.md](api-stability.md)).
 Its source is the CHANGELOG's "Migration" subsections of that line; `cargo-semver-checks` (our crates) and the
-fork's verdict at the sync (GPUI) list every break, so none is missed. One section per break, grouped by tier.
+fork's verdict at the sync (GPUI) list every break, so none is missed. One section per break, grouped by tier. The
+guide's rows for an app also go into [migrations.rs](../crates/cli/src/migrations.rs), which
+[`cargo parallax upgrade`](cli-upgrade.md) prints.
 
 ````markdown
 # Migrating to 0.N
@@ -44,5 +46,5 @@ What plugin authors change beyond the above (extension points, native metadata),
 ````
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

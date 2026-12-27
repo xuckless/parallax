@@ -9,6 +9,11 @@ Sync rule: when nsh changes a source path below, diff it between the pinned comm
 
 | nsh path | Commit | Parallax path | Kind (port / oracle / pattern) | Dropped parts |
 |---|---|---|---|---|
+| `crates/nsh-cli/src/nsh_lock.rs` (`registry_packages`, `minor`; `follow_patches`' `cargo update -p`; the rule that an app's requirements become the CLI's series) | `138a434` (v0.10.0) | `crates/cli/src/upgrade.rs` | port (Rust) | the `[patch]` handling and its warning, the tests |
+| `crates/nsh-dev/src/protocol.rs` (tagged messages, the version, the attach before anything else, the frame cap) | `138a434` (v0.10.0) | `crates/inspect/src/protocol.rs` | pattern | its messages; ours are Parallax's own |
+| `crates/nsh-dev/src/attach.rs` (hello with a token, one reply per id, the deadline), `server.rs` (`same_token`) | `138a434` (v0.10.0) | `crates/inspect/src/{client,listener,session}.rs` | port (Rust) | the WebSocket (frames with a length over TCP), the list of hosts |
+| `crates/nsh-testing/src/selector.rs` | `138a434` (v0.10.0) | `crates/inspect/src/app/selector.rs` | port (Rust) | the tests. Changed: it reads `protocol::Node` |
+| `crates/nsh-testing/src/agent.rs` (`QUIET`, `SETTLE`, `POLL`) | `138a434` (v0.10.0) | `crates/inspect/src/app/frames.rs` | port (Rust) | the rest |
 | `crates/nsh-cli/src/publish_windows.rs` (`Transport`, `Store`, `token`, `submit`, `edit`, `state`, `wait`, the tests) | `e7587d98f` | `crates/cli/src/publish/microsoft_store.rs` | port (Rust) | clap's `Args`, `status` and `doctor` (`--dry-run` checks the credentials and the app); `nsh.json` and the store listing (`[windows] store_product_id`, `--notes`); the `zip` crate (Prism's `zip.rs` writes the upload); `NSH_MS_*` → `PARALLAX_MS_*`; the ZIP assertion in one test |
 | `crates/nsh-cli/src/init.rs` (the command's shape: a name, refuse an existing directory, write the files, print the next step) | `e7587d98f` | `crates/cli/src/new.rs` (`Kind`, `create`) | pattern | the TypeScript templates, the template picker, `.nsh/types`. The files are Parallax's own (docs/new-app.md) |
 | `crates/nsh-cli/src/publish_ios.rs` (`Asc`, `id_of`, `link`, `wait_for_build`, `prepare_version`, `submit`, the version states) and `store.rs` (`query_value`) | `e7587d98f` | `crates/cli/src/publish/appstore_review.rs` | port (Rust) | the credentials type (jwt.rs signs), TestFlight groups, export compliance, phased release, the Mac App Store, the status and doctor commands, the tests. Changed: the app is found by its bundle id; iOS only |
@@ -16,5 +21,5 @@ Sync rule: when nsh changes a source path below, diff it between the pinned comm
 | `crates/nsh-cli/src/store.rs` (the folder layout, `valid_locale`, `image_kind`) and `publish_ios.rs` (`write_listing`, `upsert`, `app_info`, `write_screenshots`, `validate_operations`) | `e7587d98f` | `crates/cli/src/publish/listing.rs`, `play.rs` (`publish_listed`) | port (Rust) | `nsh.json` store keys, the Mac and Linux listings, Flathub screenshots, the other image types. Changed: texts are one table; upload headers are Content-Type only. Google Play's listing is Parallax's own, from its API docs |
 
 ---
-*Last updated: 2026-12-15 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

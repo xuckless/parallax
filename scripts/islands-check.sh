@@ -38,7 +38,7 @@ pages=(
 failed=0
 for row in "${pages[@]}"; do
   page="${row%%:*}" mode="${row#*:}"
-  "${CHROMIUM:-chromium-browser}" --headless=new --remote-debugging-port=$debug_port --user-data-dir="$work/profile-${page//\//-}" \
+  "$root/scripts/chrome.sh" --remote-debugging-port=$debug_port --user-data-dir="$work/profile-${page//\//-}" \
     --no-first-run --window-size=1280,900 --force-device-scale-factor=1 about:blank > /dev/null 2>&1 &
   browser=$!
   for _ in $(seq 60); do curl -sf "http://127.0.0.1:$debug_port/json/version" > /dev/null && break; sleep 0.5; done

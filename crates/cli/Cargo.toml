@@ -36,12 +36,20 @@ md5 = "0.7"
 resvg = { version = "0.46.0", default-features = false }
 # `cargo parallax inlays` (docs/cli-inlays.md).
 parallax-inlay-code-generator = { path = "../inlay-code-generator", version = "0.10.1" }
+# `cargo parallax inspect` (docs/cli-inspect.md): the protocol; the MCP server; the dev server's end of the page's socket.
+parallax-inspect = { path = "../inspect", version = "0.10.1", default-features = false }
+rmcp = { version = "=3.15.0", default-features = false, features = ["server", "macros", "transport-io"] }
+tokio = { version = "1", features = ["rt"] }
+tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 # Reads the keystore password from the terminal without echoing it (release builds, docs/cli-android-release.md).
 rpassword = "7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror.workspace = true
 toml = "1"
+# `cargo parallax upgrade`: edits manifests keeping their comments, and reads their requirements.
+toml_edit = "0.25"
+semver = "1"
 
 # `shot` / `record`: PR_SET_PDEATHSIG, so Weston and the app die with cargo parallax (shot.rs).
 [target.'cfg(target_os = "linux")'.dependencies]

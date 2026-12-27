@@ -9,6 +9,18 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `cargo parallax run <target> --inspect` and `cargo parallax inspect`: see and drive a running debug build from a prompt, a
+  script (`--json`) or an agent (`--mcp`, an MCP server): its semantics tree, layout, log and frame times, taps, typing,
+  scrolling, drags and keys. New crate `parallax-inspect`, behind `parallax`'s `inspect` feature
+  ([cli-inspect.md](docs/cli-inspect.md)).
+- `parallax::set_logger(logger, level)`: installs the app's logger; with `inspect` its last lines are kept for
+  `cargo parallax inspect logs`.
+- `parallax::widgets::inspector::measure_stacks`: the boxes, gaps and overflows of a window's stacks as data.
+- `cargo parallax upgrade [--dry-run]`: raises every parallax requirement in the app's manifests to the CLI's release
+  line, updates the lock and prints what the app may have to change ([cli-upgrade.md](docs/cli-upgrade.md)). It raises only
+  the crates Parallax publishes; any other `parallax-*` crate is named and left alone.
+- `--json` on `cargo parallax doctor` and `cargo parallax build`: one JSON object on standard output, the human text on
+  standard error ([cli-json.md](docs/cli-json.md)).
 - `parallax::android::prompt_for_folder_tree_uri(window)`: the system's folder picker, answering a `content://` tree URI
   whose access outlives a restart ([android-dialogs.md](docs/android-dialogs.md); from PR 12 by compilersEllie).
 - `parallax-widgets`: `Sizing`, the few numbers every widget size derives from, `Theme::neutral_sized`, and
@@ -64,6 +76,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   0240). Alt with a letter still does not reach it.
 - Shadows with a spread keep the corner shape CSS gives them, and a held Enter or Space no longer clicks an element
   that got the focus meanwhile (both from GPUI).
+- Layout inspector: its marks (rulers, outline, padding, gaps, baselines, flags) paint over the page again; the panel's scroll
+  clipped them to the panel. The top ruler ends at the panel.
 - `parallax-style`: a `layout_id` / `morph_layout` morph at fractional positions (scale 1.25) no longer stays stuck at an old size: the painted size is compared to the layout's within 0.01 px. A window resize jumps the morphs to their new layout instead of trailing it (Framer's `updateBlockedByResize`).
 - `parallax-style`: nested layout ids no longer move twice: a morph inside another works in the outer morph's space.
 - `cargo parallax shot`: `scripts/build-weston.sh` names each missing build dependency with its Fedora and Debian package (it said only "run build-weston.sh"); a fractional `[shot] scale` or `--scale` is refused with a message that Weston's scale is an integer, and docs/cli-shot.md says shots use the pixman renderer, so materials show their Solid tier.

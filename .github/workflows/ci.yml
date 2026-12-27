@@ -34,7 +34,7 @@ env:
   # parallax-gpui* fork crates on crates.io, without the workspace [patch] (docs/ci.md). Add a row when a crate goes public.
   # Listed in publish order, each after the crates it depends on (`cargo publish` takes them one by one); cargo-parallax
   # is published last.
-  PUBLISHED_LIBS: -p parallax-web -p parallax-ios -p parallax-android -p parallax-motion -p parallax-platform -p parallax-ext -p parallax-icons -p parallax-widgets -p parallax
+  PUBLISHED_LIBS: -p parallax-web -p parallax-ios -p parallax-android -p parallax-motion -p parallax-platform -p parallax-ext -p parallax-icons -p parallax-widgets -p parallax-inspect -p parallax
   # The Android emulator of android-smoke, gate5-android and essentials-android. Each job has two runner steps: the
   # first creates and caches the AVD with a booted snapshot, the second runs the checks. `-gpu auto` picks lavapipe
   # (Vulkan) on the GPU-less runner; on SwiftShader's Vulkan (`swiftshader_indirect`, `swangle_indirect`) the renderer
@@ -632,7 +632,7 @@ jobs:
           chrome() {
             local size=$1; shift
             rm -rf "$RUNNER_TEMP/chrome"
-            google-chrome --headless=new --remote-debugging-port=9222 --user-data-dir="$RUNNER_TEMP/chrome" \
+            CHROMIUM=google-chrome scripts/chrome.sh --remote-debugging-port=9222 --user-data-dir="$RUNNER_TEMP/chrome" \
               --window-size=$size --force-device-scale-factor=1 --touch-events=enabled about:blank > /dev/null 2>&1 &
             local pid=$! status=1
             for _ in $(seq 60); do curl -sf http://127.0.0.1:9222/json/version > /dev/null && break; sleep 0.5; done
@@ -663,7 +663,7 @@ jobs:
           failed=0
           # One profile per scale: the killed Chrome's helpers can still be writing the last one (rm -rf fails).
           for scale in 1 2; do
-            google-chrome --headless=new --remote-debugging-port=9223 --user-data-dir="$RUNNER_TEMP/chrome-a11y-$scale" \
+            CHROMIUM=google-chrome scripts/chrome.sh --remote-debugging-port=9223 --user-data-dir="$RUNNER_TEMP/chrome-a11y-$scale" \
               --window-size=800,900 --force-device-scale-factor=$scale about:blank > /dev/null 2>&1 &
             pid=$!
             for _ in $(seq 60); do curl -sf http://127.0.0.1:9223/json/version > /dev/null && break; sleep 0.5; done
@@ -963,7 +963,7 @@ jobs:
       - run: scripts/motion-idle-check.sh web http://127.0.0.1:8772/ google-chrome
       - if: ${{ !cancelled() }}
         run: |
-          google-chrome --headless=new --remote-debugging-port=9224 --user-data-dir="$RUNNER_TEMP/chrome-back" \
+          CHROMIUM=google-chrome scripts/chrome.sh --remote-debugging-port=9224 --user-data-dir="$RUNNER_TEMP/chrome-back" \
             about:blank > /dev/null 2>&1 &
           pid=$! status=0
           for _ in $(seq 60); do curl -sf http://127.0.0.1:9224/json/version > /dev/null && break; sleep 0.5; done

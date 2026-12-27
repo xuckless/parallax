@@ -440,6 +440,10 @@ impl PlatformWindow for AndroidWindow {
 
     // The view answers assistive services through AccessKit's adapter (docs/android-a11y.md).
     fn a11y_init(&self, callbacks: A11yCallbacks) {
+        // `cargo parallax inspect` reads the tree with no service running (docs/cli-inspect.md): GPUI builds it from the
+        // first frame. The answer is for an adapter that has asked; none has.
+        #[cfg(feature = "inspect")]
+        let _ = (callbacks.activation)();
         self.window.a11y.borrow_mut().bind(callbacks);
     }
 

@@ -146,6 +146,8 @@ pub enum CliError {
         "{0} has a space in it, which rustc's flags cannot hold. Move the app, or set CARGO_TARGET_DIR to a path without one"
     )]
     SpacedProfilePath(PathBuf),
+    #[error("{path} did not parse: {reason}")]
+    Manifest { path: PathBuf, reason: String },
     #[error("cargo metadata output did not parse: {0}")]
     Metadata(String),
     #[error(
@@ -398,6 +400,8 @@ pub enum CliError {
         width: u32,
         height: u32,
     },
+    #[error("cargo parallax inspect: {0}")]
+    Inspect(String),
     #[error("{path}: {source}")]
     Io {
         path: PathBuf,

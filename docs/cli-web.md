@@ -1,6 +1,6 @@
 # cargo parallax: web
 
-`cargo parallax run web [--release] [--port <n>] [--host <address>] [--open]` builds the app crate in the current
+`cargo parallax run web [--release | --inspect] [--port <n>] [--host <address>] [--open]` builds the app crate in the current
 directory for the browser and serves it; `cargo parallax build web [--release]` only writes the site. Source:
 [web.rs](../crates/cli/src/web.rs), the `[web]` table in [config.rs](../crates/cli/src/config.rs),
 [templates/web/](../crates/cli/templates/web/). Shared keys and install: [cli.md](cli.md).

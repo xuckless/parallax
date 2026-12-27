@@ -11,11 +11,13 @@ use crate::error::CliError;
 
 pub const CARGO_FIX: &str = "Install Rust from https://rustup.rs";
 
-/// Cargo profile, picked by `--release`. What each target does with it is its `ProfileRow`.
+/// Cargo profile, picked by `--release` or `--inspect`. What each target does with it is its `ProfileRow`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Profile {
     Debug,
     Release,
+    /// Debug, open to `cargo parallax inspect` (docs/cli-inspect.md).
+    Inspect,
 }
 
 /// One profile as every tool names and treats it.
@@ -51,12 +53,30 @@ const RELEASE: ProfileRow = ProfileRow {
     wasm_opt: true,
     wasm_link_args: &[],
 };
+const INSPECT: ProfileRow = ProfileRow {
+    // A feature of the app's dependency, so the app's manifest needs nothing for it.
+    cargo_args: &["--features", "parallax/inspect"],
+    ..DEBUG
+};
 
 impl Profile {
+    /// The profile once `flag` is read, or `None` for a flag that picks none.
+    pub fn with_flag(self, flag: &str) -> Option<Result<Profile, CliError>> {
+        match (flag, self) {
+            ("--release", Profile::Debug | Profile::Release) => Some(Ok(Profile::Release)),
+            ("--inspect", Profile::Debug | Profile::Inspect) => Some(Ok(Profile::Inspect)),
+            ("--release" | "--inspect", _) => Some(Err(CliError::Usage(
+                "--inspect lets this machine drive the app, so it is for debug builds: not with --release".into(),
+            ))),
+            _ => None,
+        }
+    }
+
     pub fn row(self) -> &'static ProfileRow {
         match self {
             Profile::Debug => &DEBUG,
             Profile::Release => &RELEASE,
+            Profile::Inspect => &INSPECT,
         }
     }
 
@@ -70,14 +90,13 @@ impl Profile {
         Ok((Profile::from_flags(&rest)?, !native_islands.is_empty()))
     }
 
-    /// Flags of a command whose only flag is `--release`.
+    /// Flags of a command whose only flags are the profile's.
     pub fn from_flags(flags: &[String]) -> Result<Profile, CliError> {
-        flags
-            .iter()
-            .try_fold(Profile::Debug, |_, flag| match flag.as_str() {
-                "--release" => Ok(Profile::Release),
-                other => Err(CliError::Usage(format!("unknown argument {other:?}"))),
-            })
+        flags.iter().try_fold(Profile::Debug, |profile, flag| {
+            profile
+                .with_flag(flag)
+                .unwrap_or_else(|| Err(CliError::Usage(format!("unknown argument {flag:?}"))))
+        })
     }
 }
 

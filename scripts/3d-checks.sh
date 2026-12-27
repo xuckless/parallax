@@ -7,7 +7,7 @@
 # host's drivers).
 # Logs and screenshots land in target/3d-checks/<scale>/.
 # web: builds the example with this workspace's cargo-parallax, serves it, and runs scripts/3d-web-check.mjs (the same
-# checks) in a headless Chromium twice: on WebGL2 (Chromium's defaults) and on WebGPU, with SwiftShader as Chromium's
+# checks) in a headless Chromium twice: on WebGL2 (chrome.sh's defaults) and on WebGPU, with SwiftShader as Chromium's
 # Vulkan, which needs no display or GPU (a CI runner; docs/plugin-3d-checks.md). Logs and screenshots land in
 # target/3d-checks/web-<backend>/.
 #
@@ -162,13 +162,13 @@ if [[ ${1:-} == web ]]; then
   trap 'kill $server 2>/dev/null || true' EXIT
   failed=0
   # backend → Chromium flags. To check another backend, add a row.
-  for row in "webgl:" "webgpu:--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader --use-angle=swiftshader --enable-unsafe-swiftshader"; do
+  for row in "webgl:" "webgpu:--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader --use-angle=swiftshader"; do
     backend=${row%%:*} flags=${row#*:}
     work=$out/web-$backend
     rm -rf "$work"
     mkdir -p "$work"
     # shellcheck disable=SC2086 # the flags are words
-    "${CHROMIUM:-chromium-browser}" --headless=new --remote-debugging-port=9290 --user-data-dir="$work/profile" \
+    "$repo/scripts/chrome.sh" --remote-debugging-port=9290 --user-data-dir="$work/profile" \
       --window-size=900,600 --force-device-scale-factor=1 $flags about:blank >"$work/chromium.log" 2>&1 &
     browser=$!
     for _ in $(seq 60); do curl -sf http://127.0.0.1:9290/json/version >/dev/null && break; sleep 0.5; done

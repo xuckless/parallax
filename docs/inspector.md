@@ -53,6 +53,9 @@ Stacks ([stack.rs](../crates/widgets/src/layout/stack.rs)) report themselves whi
 probe child as big as the stack gives its own box, `on_children_prepainted` its children's. The panel takes the
 frame's reports when it renders. The probe counts toward a scrolling stack's content size while open.
 
+`measure_stacks(window, cx, done)` gives the same boxes as data, once, with the inspector closed; [`cargo parallax
+inspect layout`](cli-inspect.md) uses it.
+
 Which windows are open lives in one GPUI global (`Inspection`), kept in step with GPUI, the source of truth: GPUI
 calls the panel only while its inspector is open, so the panel opens an entry GPUI opened another way, and a
 `Watch` (one `state × event` table) closes one whose panel stopped running a frame after a stack reported. A

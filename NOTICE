@@ -307,6 +307,13 @@ parallax-charts ports GPUI Kit's plot primitives and charts (https://github.com/
 crates/component/src/plot and chart), licensed under the Apache License 2.0 (LICENSE-GPUI-KIT in parallax-charts,
 third_party/gpui-kit/LICENSE, third_party/gpui-kit/PORTED.md). Copyright 2024 - 2026 Longbridge.
 
+parallax-inspect includes code ported from Native Shell (https://github.com/longbridge/nsh @ 138a434, v0.10.0: the selectors, the
+attach and its token check, the settle times), licensed under the Apache License 2.0 (LICENSE-NSH in parallax-inspect,
+third_party/nsh/LICENSE-APACHE, third_party/nsh/PORTED.md), Copyright 2026 Longbridge, and GPUI Kit's key and text events
+(https://github.com/longbridge/gpui-kit @ e226cb2, crates/kit/src/test.rs), licensed under the Apache License 2.0
+(LICENSE-GPUI-KIT in parallax-inspect, third_party/gpui-kit/LICENSE, third_party/gpui-kit/PORTED.md), Copyright 2024 - 2026
+Longbridge.
+
 parallax-widgets includes code ported from Native Shell (https://github.com/longbridge/nsh @ e7587d9: the number, date,
 plural, relative time and list formatting and the language data files, in crates/widgets/src/i18n), licensed under the
 Apache License 2.0 (LICENSE-NSH in parallax-widgets, third_party/nsh/LICENSE, third_party/nsh/PORTED.md). Copyright
@@ -669,6 +676,11 @@ parallax-app-icon's iPhone and Android long-press actions port Flutter's package
 
 cargo-parallax's `publish` (crates/cli/src/publish/) ports Prism's crates/prism-cli/src/{jwt,play,appstore,temp_dir}.rs @ d8dad48, licensed under the MIT License or the Apache License 2.0, used under the MIT License
 (LICENSE-MIT in third_party/prism, third_party/prism/PORTED.md), Copyright (c) 2026 Prism contributors.
+cargo-parallax's `upgrade` (crates/cli/src/upgrade.rs) ports the dependency-table walk of cargo-edit's src/manifest.rs
+(https://github.com/killercup/cargo-edit @ 5cf6c0b), licensed under the MIT License or the Apache License 2.0, used under the
+Apache License 2.0 (third_party/cargo-edit), Copyright Individual contributors, and nsh's crates/nsh-cli/src/nsh_lock.rs
+@ 138a434, licensed under the Apache License 2.0 (third_party/nsh), Copyright 2026 Longbridge.
+
 cargo-parallax's MSIX packages port Prism's crates/prism-cli/src/{msix,zip}.rs @ d8dad48 (MIT, LICENSE-MIT in third_party/prism), Copyright (c) 2026 Prism contributors; its `publish microsoft-store` ports nsh's
 crates/nsh-cli/src/publish_windows.rs @ e7587d98f, licensed under the Apache License 2.0 (third_party/nsh/LICENSE-APACHE, third_party/nsh/PORTED.md), Copyright 2026 Longbridge.
 cargo-parallax's privacy manifest (crates/cli/src/privacy.rs) ports Prism's crates/prism-cli/src/privacy.rs and the keys of platform/scripts/apple-privacy.py @ d8dad48 (MIT, LICENSE-MIT in third_party/prism, third_party/prism/PORTED.md), Copyright (c) 2026 Prism contributors.

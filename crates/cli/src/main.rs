@@ -12,10 +12,13 @@ mod file_types;
 mod home_screen_widgets;
 mod icon;
 mod inlays;
+mod inspect;
 mod ios;
 mod ios_extensions;
+mod json;
 mod macos;
 mod macos_sign;
+mod migrations;
 mod new;
 mod package;
 mod pgo;
@@ -25,13 +28,16 @@ mod publish;
 mod shot;
 mod splash;
 mod template;
+mod upgrade;
 mod version;
 mod web;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use config::Config;
 use error::CliError;
+use json::Output;
+use serde_json::{Map, Value};
 
 /// What a command does with its target: `run` builds, installs and launches; `build` stops at the package.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -72,8 +78,9 @@ impl Kind {
 }
 
 /// A command's work: the verb, the app directory, its parsed `parallax.toml`, the flags after `<verb> <target>` and
-/// the app's own arguments (after `--`, `run` only). Each handler parses its own flags.
-type Handler = fn(Verb, &Path, &Config, &[String], &[String]) -> Result<(), CliError>;
+/// the app's own arguments (after `--`, `run` only). Each handler parses its own flags, and returns what a `build`
+/// made (nothing for `run`).
+type Handler = fn(Verb, &Path, &Config, &[String], &[String]) -> Result<Vec<PathBuf>, CliError>;
 
 struct Command {
     /// The target's name on the command line.
@@ -92,8 +99,8 @@ const COMMANDS: [Command; 6] = [
         kind: Kind::Mobile { host: None },
         handler: android::command,
         flags: [
-            "[--release] [--device <serial>]",
-            "[--release] [--apk|--aab|--native-islands-package]",
+            "[--release | --inspect] [--device <serial>]",
+            "[--release | --inspect] [--apk|--aab|--native-islands-package]",
         ],
     },
     Command {
@@ -103,8 +110,8 @@ const COMMANDS: [Command; 6] = [
         },
         handler: ios::command,
         flags: [
-            "[--release] [--simulator <name|udid> | --device [<name|udid>]]",
-            "[--release] [--native-islands-package]",
+            "[--release | --inspect] [--simulator <name|udid> | --device [<name|udid>]]",
+            "[--release | --inspect] [--native-islands-package]",
         ],
     },
     Command {
@@ -112,8 +119,8 @@ const COMMANDS: [Command; 6] = [
         kind: Kind::Mobile { host: None },
         handler: web::command,
         flags: [
-            "[--release] [--port <n>] [--host <address>] [--open]",
-            "[--release]",
+            "[--release | --inspect] [--port <n>] [--host <address>] [--open]",
+            "[--release | --inspect]",
         ],
     },
     Command {
@@ -121,32 +128,35 @@ const COMMANDS: [Command; 6] = [
         kind: Kind::Desktop { host: "macos" },
         handler: macos::command,
         flags: [
-            "[--release]",
-            "[--release] [--notarize <keychain profile>] [--dry-run]",
+            "[--release | --inspect]",
+            "[--release | --inspect] [--notarize <keychain profile>] [--dry-run]",
         ],
     },
     Command {
         name: "linux",
         kind: Kind::Desktop { host: "linux" },
         handler: desktop::command,
-        flags: ["[--release]", "[--release]"],
+        flags: ["[--release | --inspect]", "[--release | --inspect]"],
     },
     Command {
         name: "windows",
         kind: Kind::Desktop { host: "windows" },
         handler: desktop::command,
-        flags: ["[--release]", "[--release]"],
+        flags: ["[--release | --inspect]", "[--release | --inspect]"],
     },
 ];
 
 /// Usage lines that are no single command.
-const USAGE_NOTES: [&str; 12] = [
+const USAGE_NOTES: [&str; 15] = [
     "  cargo parallax publish play|app-store|microsoft-store|flathub [--file <package>] [--track <name>] [--url <https url>] [--public] [--dry-run] …   (the stores' test tracks, docs/publishing.md)",
     "  cargo parallax package windows|linux|macos [--format nsis|wix|msix|deb|appimage|pacman|dmg]…   (the installers, docs/cli.md)",
     "  cargo parallax run|build [--release]   (no target: this machine's desktop)",
     "  cargo parallax run <target> … -- <app args>   (the app's own arguments)",
     "  cargo parallax pgo record [-- <app args>]   (this machine's desktop app, run to record how it is used, docs/release-size.md)",
     "  cargo parallax pgo build|run|package …   (that command, optimised for what was recorded)",
+    "  cargo parallax upgrade [--dry-run]   (every parallax requirement raised to this CLI's line, docs/cli-upgrade.md)",
+    "  cargo parallax doctor --json, cargo parallax build … --json   (one JSON object on stdout, docs/cli-json.md)",
+    "  cargo parallax inspect [--on <target>] [--device <serial>] [--pid <n>] [--window <id>] [--json] [--mcp | <command> …]   (sees and drives an app run with --inspect, docs/cli-inspect.md)",
     "  cargo parallax doctor   (every tool the targets need, how each is found and the command that fixes it, docs/cli-doctor.md)",
     "  cargo parallax new <name>            (an app crate in ./<name>, docs/new-app.md)",
     "  cargo parallax new --plugin <name>   (a plugin crate in ./<name>, docs/plugins.md)",
@@ -178,33 +188,57 @@ fn main() -> anyhow::Result<()> {
         println!("usage:\n{}", usage());
         return Ok(());
     }
+    // Before `json`: its `--json` is its own.
+    if let Some(invocation) = inspect::parse(&args) {
+        inspect::command(&std::env::current_dir()?, invocation?)?;
+        return Ok(());
+    }
+    let mut found = Map::new();
+    match json::output(&args)? {
+        (Output::Text, args) => run(&args, &mut found),
+        (Output::Json, args) => std::process::exit(json::relay(&args)?),
+        (Output::Report(path), args) => {
+            let result = run(&args, &mut found);
+            let error = result.as_ref().err().map(ToString::to_string);
+            json::report(&path, &args, found, error)?;
+            result
+        }
+    }
+}
+
+/// The command `args` name. What `--json` reports of a `doctor` or a `build` goes into `found` as it is known.
+fn run(args: &[String], found: &mut Map<String, Value>) -> anyhow::Result<()> {
     // `new` makes a crate, so it runs before there is a parallax.toml to read.
-    if let Some(made) = new::parse(&args) {
+    if let Some(made) = new::parse(args) {
         let (kind, name) = made?;
         new::create(&std::env::current_dir()?, kind, name)?;
         return Ok(());
     }
     let app_dir = std::env::current_dir()?;
     // `inlays` works on a plugin crate, which has no parallax.toml.
-    if let Some(mode) = inlays::parse(&args) {
+    if let Some(dry_run) = upgrade::parse(args) {
+        upgrade::command(&app_dir, dry_run?)?;
+        return Ok(());
+    }
+    if let Some(mode) = inlays::parse(args) {
         inlays::command(&app_dir, mode?)?;
         return Ok(());
     }
-    if let Some(parsed) = publish::parse(&args) {
+    if let Some(parsed) = publish::parse(args) {
         let (store, flags) = parsed?;
         publish::command(&app_dir, &read_config(&app_dir)?, store, &flags)?;
         return Ok(());
     }
-    if let Some(parsed) = package::parse(&args) {
+    if let Some(parsed) = package::parse(args) {
         let (target, formats) = parsed?;
         package::command(&app_dir, &read_config(&app_dir)?, target, &formats)?;
         return Ok(());
     }
-    if let Some(parsed) = pgo::parse(&args) {
+    if let Some(parsed) = pgo::parse(args) {
         pgo::command(&app_dir, &read_config(&app_dir)?, parsed?)?;
         return Ok(());
     }
-    if let Some(parsed) = shot::parse(&args) {
+    if let Some(parsed) = shot::parse(args) {
         match parsed? {
             shot::Parsed::Help => println!("usage:\n{}", usage()),
             shot::Parsed::Capture(request) => {
@@ -213,10 +247,16 @@ fn main() -> anyhow::Result<()> {
         }
         return Ok(());
     }
-    if args_after_parallax(&args).first().map(String::as_str) == Some("doctor") {
-        return Ok(doctor_command(&app_dir)?);
+    if args_after_parallax(args).first().map(String::as_str) == Some("doctor") {
+        return Ok(doctor_command(&app_dir, found)?);
     }
-    let (command, verb, flags, app_args) = parse(&args, std::env::consts::OS)?;
+    let (command, verb, flags, app_args) = parse(args, std::env::consts::OS)?;
+    let release = flags.iter().any(|f| f == "--release");
+    found.insert("target".into(), command.name.into());
+    found.insert(
+        "profile".into(),
+        if release { "release" } else { "debug" }.into(),
+    );
     let config = read_config(&app_dir)?;
     // The target's tools, before any long build (doctor.rs's table).
     doctor::require(
@@ -227,7 +267,9 @@ fn main() -> anyhow::Result<()> {
             bindgen: None,
         },
     )?;
-    (command.handler)(verb, &app_dir, &config, flags, app_args)?;
+    let made = (command.handler)(verb, &app_dir, &config, flags, app_args)?;
+    let made = made.iter().map(|path| path.display().to_string().into());
+    found.insert("artifacts".into(), made.collect::<Vec<Value>>().into());
     Ok(())
 }
 
@@ -241,8 +283,9 @@ fn args_after_parallax(args: &[String]) -> &[String] {
 
 /// `doctor`: every tool's row. In an app directory the wasm-bindgen row asks for the version its lock file names, and
 /// the Rust targets row for the ABIs and archs its parallax.toml names.
-fn doctor_command(app_dir: &Path) -> Result<(), CliError> {
-    doctor::doctor(
+fn doctor_command(app_dir: &Path, found: &mut Map<String, Value>) -> Result<(), CliError> {
+    let mut tools = Vec::new();
+    let result = doctor::doctor(
         std::env::consts::OS,
         &doctor::Needs {
             triples: doctor::all_triples(
@@ -252,7 +295,11 @@ fn doctor_command(app_dir: &Path) -> Result<(), CliError> {
             ),
             bindgen: web::locked_bindgen_version(app_dir),
         },
-    )
+        &mut tools,
+    );
+    found.insert("host".into(), std::env::consts::OS.into());
+    found.insert("tools".into(), tools.into());
+    result
 }
 
 /// The app directory's `parallax.toml`, parsed and checked.
@@ -528,7 +575,7 @@ mod tests {
         for command in &COMMANDS {
             for verb in VERBS {
                 let line = format!(
-                    "  cargo parallax {} {} [--release]",
+                    "  cargo parallax {} {} [--release | --inspect]",
                     verb.name(),
                     command.name
                 );

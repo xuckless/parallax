@@ -78,7 +78,7 @@ case $target in
   web)
     url=${1:?usage: scripts/motion-idle-check.sh web <url> <chromium>} chromium=${2:?usage: scripts/motion-idle-check.sh web <url> <chromium>}
     profile=$(mktemp -d "$out/chrome-XXXXXX")
-    "$chromium" --headless=new --remote-debugging-port=9230 --user-data-dir="$profile" --window-size=420,720 \
+    CHROMIUM=$chromium "$repo/scripts/chrome.sh" --remote-debugging-port=9230 --user-data-dir="$profile" --window-size=420,720 \
       about:blank >"$out/chrome.log" 2>&1 &
     pid=$!
     for _ in $(seq 60); do curl -sf http://127.0.0.1:9230/json/version >/dev/null && break; sleep 0.5; done
