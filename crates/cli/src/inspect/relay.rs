@@ -62,13 +62,13 @@ impl Relay {
 
     /// `html` with the page's token in its head.
     pub fn with_token(&self, html: &[u8]) -> Vec<u8> {
-        let meta = format!(
-            "<head>\n  <meta name=\"{PAGE_TOKEN_META}\" content=\"{}\">",
+        let page = String::from_utf8_lossy(html);
+        let (before, after) = page.split_at(crate::web::after_head(&page));
+        format!(
+            "{before}\n  <meta name=\"{PAGE_TOKEN_META}\" content=\"{}\">{after}",
             self.page_token.as_str()
-        );
-        String::from_utf8_lossy(html)
-            .replacen("<head>", &meta, 1)
-            .into_bytes()
+        )
+        .into_bytes()
     }
 
     /// Serves a page's WebSocket, whose request head has been read, until it closes or a newer page takes its place.

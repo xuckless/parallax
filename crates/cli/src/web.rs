@@ -431,12 +431,18 @@ fn with_base(page: &[u8], base: &str) -> Vec<u8> {
     if page.contains("<base ") {
         return page.into_owned().into_bytes();
     }
-    let head = page
-        .find("<head")
-        .and_then(|head| Some(head + page[head..].find('>')? + 1))
-        .unwrap_or(0);
-    let (before, after) = page.split_at(head);
+    let (before, after) = page.split_at(after_head(&page));
     format!("{before}\n  <base href=\"{base}\">{after}").into_bytes()
+}
+
+/// Where the head's contents start: after the `<head …>` tag, whatever its attributes (`<header>` is not one); the start of
+/// a page without it.
+pub(crate) fn after_head(page: &str) -> usize {
+    page.match_indices("<head")
+        .map(|(at, tag)| at + tag.len())
+        .find(|&end| page[end..].starts_with(|c: char| c == '>' || c.is_ascii_whitespace()))
+        .and_then(|end| Some(end + page[end..].find('>')? + 1))
+        .unwrap_or(0)
 }
 
 /// `{{key}}` values for the templates (and the app's own `web.index`), escaped for where each lands.
