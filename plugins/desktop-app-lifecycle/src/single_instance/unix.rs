@@ -61,6 +61,9 @@ fn guard(socket: &Path) -> std::io::Result<File> {
         .append(true)
         .mode(0o600)
         .open(socket.with_extension("lock"))?;
+    // Only a file's owner may set its mode. Without a runtime directory this one is in a shared folder, where another
+    // person's file of this name could be held for ever: it is refused, not waited for.
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
     file.lock()?;
     Ok(file)
 }
