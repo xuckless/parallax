@@ -402,6 +402,8 @@ pub enum CliError {
     },
     #[error("cargo parallax inspect: {0}")]
     Inspect(String),
+    #[error("cargo parallax dev: {0}")]
+    Dev(String),
     #[error("{path}: {source}")]
     Io {
         path: PathBuf,

@@ -1149,6 +1149,7 @@ mod tests {
             version: "0.1.0".into(),
             description: None,
             id: format!("{name}-id"),
+            source: None,
             manifest_path: format!("/{name}/Cargo.toml").into(),
             targets: Vec::new(),
             metadata,

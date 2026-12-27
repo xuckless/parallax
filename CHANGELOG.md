@@ -9,6 +9,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `cargo parallax dev <target>`: runs the app and changes it as its files are saved. Theme tokens, translations and pictures
+  show without a compile on every target but an iPhone; code is hot-patched through `dx` 0.7.10 on the desktop and the iOS
+  simulator, and built again elsewhere ([cli-dev.md](docs/cli-dev.md)).
 - `cargo parallax run <target> --inspect` and `cargo parallax inspect`: see and drive a running debug build from a prompt, a
   script (`--json`) or an agent (`--mcp`, an MCP server): its semantics tree, layout, log and frame times, taps, typing,
   scrolling, drags and keys. New crate `parallax-inspect`, behind `parallax`'s `inspect` feature

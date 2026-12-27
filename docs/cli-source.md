@@ -16,6 +16,7 @@ Up: [cli.md](cli.md)
 | [pgo.rs](../crates/cli/src/pgo.rs) | `pgo`: runs cargo-parallax again with rustc's profile flags in its environment, so no target has code for it ([release-size.md](release-size.md)) |
 | [upgrade.rs](../crates/cli/src/upgrade.rs), [migrations.rs](../crates/cli/src/migrations.rs) | `upgrade`: the manifest edit and lock update; the table of migration rows ([cli-upgrade.md](cli-upgrade.md)) |
 | [inspect/](../crates/cli/src/inspect/mod.rs) | `inspect`: the `COMMANDS` table and the prompt, `find.rs` (the running app per target), `mcp.rs` (the MCP server), `relay.rs` (the dev server's end of the page's WebSocket) ([cli-inspect.md](cli-inspect.md)) |
+| [dev/](../crates/cli/src/dev/mod.rs) | `dev`: one loop over events, a row per target; `watch.rs` (which files, what each means), `dx.rs` (finds, runs and reads `dx`), `patchable.rs` (the files a patch reaches), `shape.rs` (changes no patch can take), `process.rs`, `keys.rs` ([cli-dev.md](cli-dev.md)) |
 | [json.rs](../crates/cli/src/json.rs) | `--json` on `doctor` and `build`: runs the command as a child and prints its object ([cli-json.md](cli-json.md)) |
 | [error.rs](../crates/cli/src/error.rs) | Every failure, each naming what to set or install |
 

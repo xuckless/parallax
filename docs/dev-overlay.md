@@ -18,6 +18,7 @@ panel no clicks. Then:
   line of the theme file (`radius.md = 12`). **Undo** is per token and for all. A change lives until the app ends; a theme set
   meanwhile, dark for light say, keeps it. A style edit has its own Copy as code ([inspector-style-edit.md](inspector-style-edit.md)).
 - **An idle window stays idle.** The overlay draws only when the window draws: the bars move when something else does.
+- The panel is 30 rem wide on any window, so on a phone in portrait it covers the app and nothing can be pinned.
 - Dropped frames are not counted on the web: a browser does not tell its refresh rate.
 - The semantics tree on a desktop needs accessibility on in the system, as `inspect tree` does
   ([why](cli-inspect.md#what-is-not-available-and-why)).

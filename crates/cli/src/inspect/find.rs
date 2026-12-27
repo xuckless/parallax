@@ -3,6 +3,7 @@
 
 use std::path::Path;
 use std::process::Command;
+use std::time::SystemTime;
 
 use parallax_inspect::client::Client;
 use parallax_inspect::session::{self, Session};
@@ -154,9 +155,11 @@ fn android(device: Option<&str>, id: &str) -> Result<Connection, CliError> {
         "run-as {id} sh -c 'cat /data/data/{id}/{}/*.json'",
         session::FOLDER
     );
-    let file = capture(adb().args(["shell", &read]), "adb shell run-as", ADB_FIX)
+    let file = adb()
+        .args(["shell", &read])
+        .output()
         .ok()
-        .and_then(|file| serde_json::from_slice::<Session>(&file).ok())
+        .and_then(|out| serde_json::from_slice::<Session>(&out.stdout).ok())
         .ok_or_else(|| failed(format!("{id} does not run on the phone; {START_ONE}")))?;
     let to = format!("tcp:{}", file.port);
     let port = capture(
@@ -177,6 +180,55 @@ fn android(device: Option<&str>, id: &str) -> Result<Connection, CliError> {
         client,
         _forward: Some(forward),
     })
+}
+
+/// The app `cargo parallax dev` started, once it listens. Asked again and again while it is built, so it says nothing of
+/// an app that is not there yet.
+pub struct Started<'a> {
+    pub target: Target,
+    pub device: Option<&'a str>,
+    pub app_dir: &'a Path,
+    /// What its program's name starts with on this machine: `dx` adds to it. The web's is the app's name.
+    pub name: &'a str,
+    /// Its session is no older.
+    pub after: SystemTime,
+}
+
+impl Started<'_> {
+    pub fn connect(&self) -> Option<Connection> {
+        match self.target {
+            Target::Android => android(self.device, &app_id(self.app_dir).ok()?).ok(),
+            Target::Ios => {
+                // dx gives the app an id of its own, so by what is new and not by the id.
+                let home = Command::new("xcrun")
+                    .args(["simctl", "getenv", self.device.unwrap_or("booted"), "HOME"])
+                    .output()
+                    .ok()?;
+                let apps = Path::new(String::from_utf8_lossy(&home.stdout).trim())
+                    .join("Containers/Data/Application");
+                std::fs::read_dir(apps).ok()?.flatten().find_map(|app| {
+                    self.newest(&app.path().join("tmp").join(session::FOLDER), "ios")
+                })
+            }
+            Target::Here(platform) => self.newest(&session::desktop_folder().ok()?, platform),
+        }
+    }
+
+    fn newest(&self, folder: &Path, platform: &str) -> Option<Connection> {
+        Session::read_all(folder)
+            .into_iter()
+            .filter(|(file, session)| {
+                let made = file.metadata().and_then(|file| file.modified());
+                session.app.platform == platform
+                    && session.app.name.starts_with(self.name)
+                    && made.is_ok_and(|made| made >= self.after)
+            })
+            .find_map(|(_, session)| Client::attach(session.port, &session.token).ok())
+            .map(|client| Connection {
+                client,
+                _forward: None,
+            })
+    }
 }
 
 /// The simulator's app shares the Mac's loopback, and its folder is one of the Mac's.
