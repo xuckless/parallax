@@ -1319,8 +1319,19 @@ impl MenuState {
             return None;
         }
         if !item.close_on_select {
-            // Focus stays in the open menu, so an action goes up from there.
-            return item.chosen(None);
+            // Focus stays in the open menu: an action goes to the action context without it, or else up from there.
+            return match (&item.select, self.options.action_context.clone()) {
+                (Some(Select::Action(action)), Some(context)) => {
+                    let action = action.clone();
+                    Some(Rc::new(move |window, cx| {
+                        let (action, context) = (action.boxed_clone(), context.clone());
+                        window.defer(cx, move |window, cx| {
+                            context.dispatch_action(action.as_ref(), window, cx)
+                        });
+                    }))
+                }
+                _ => item.chosen(None),
+            };
         }
         self.close(window, cx);
         item.chosen(self.options.action_context.clone())
