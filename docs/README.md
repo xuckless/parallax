@@ -87,6 +87,7 @@ For app developers, start here:
 | [inlay-android-glass.md](inlay-android-glass.md) | Glass over inlays on Android: `PixelCopy` pictures, what they cost, what stays a plain colour |
 | [native-view-android-groups.md](native-view-android-groups.md) | How Android moves a scroll group of native views with GPUI's own frame, and what older versions and TalkBack get |
 | [plugin-3d.md](plugin-3d.md) | `parallax-3d`, the 3D plugin: `Viewport3d` and the `Renderer` trait, a wgpu surface in a native view per target, the frame loop in GPUI's paint, the limits (nothing blends over the 3D) |
+| [plugin-3d-models.md](plugin-3d-models.md) | `parallax-3d`: glTF models, the light and its shadow, the sky, the orbit camera and picking |
 | [plugin-3d-checks.md](plugin-3d-checks.md) | The 3D checks: `3d-checks.sh wayland` and `web`, what each row reads from screenshots and logs, the results per target |
 | [plugin-style.md](plugin-style.md) | `parallax-style`, CSS and Tailwind ideas on GPUI: `.transition(Props, t)` with `@starting-style`, Tailwind variants (`.data`, `.at`, `.dark`, `.motion_reduce`), the web → Parallax tables |
 | [plugin-style-motion.md](plugin-style-motion.md) | `parallax-style` motion: `.layout_id` / `.morph_layout` shared-element morphs (FLIP), stagger, keyframes with repeat modes, scroll and view timelines |

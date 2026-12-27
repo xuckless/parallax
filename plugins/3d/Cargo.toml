@@ -23,8 +23,13 @@ log = "0.4"
 # The wgpu GPUI's own renderer builds (gpui_wgpu), so an app has one wgpu; re-exported as `parallax_3d::wgpu`.
 wgpu = "31.0.1"
 # The built-in cube's maths and vertex bytes, as wgpu's examples use them.
-glam = "0.33"
+glam = "0.33.1"
 bytemuck = { version = "1.16", features = ["derive"] }
+# A model's file (src/model/gltf.rs): its JSON. Its buffers, images and data URIs are read here, with checks the crate's own
+# importer does not make, so none of its features are on but the names.
+gltf = { version = "1.4.1", default-features = false, features = ["names"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+base64 = "0.22"
 # The animation clock, which works in the browser too (std's Instant panics on wasm32).
 web-time = "1.1"
 raw-window-handle = "0.6"

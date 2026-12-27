@@ -14,6 +14,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   target but Windows ([gpu-textures.md](docs/gpu-textures.md); fork patches 0247 and 0248).
 - `Window::gpu_share` and `Window::on_gpu_share_changed`, `LiveImageFrame::from_gpu_texture` and `LiveImageTexels`: the same for
   code built on GPUI's own renderer crates.
+- `parallax-3d`: `Model` and `Scene` show a glTF file with a light, its shadow and a `Sky`; `OrbitCamera` turns it under a mouse, a
+  finger or a trackpad (`Viewport3d::set_orbit_camera`), and `Viewport3d::pick` tells what is under a point
+  ([plugin-3d-models.md](docs/plugin-3d-models.md)).
 - `parallax::router` (new crate `parallax-router`): an app's pages as one enum with an address each. Links, notifications, the
   browser's address, back and forward all go through one table; `push`, `replace`, `go`, a redirect, an unknown page; the pages and
   a small state of each come back after the OS ended the app ([router.md](docs/router.md)). Optional: `Navigator` is unchanged.

@@ -704,3 +704,9 @@ the MIT License (LICENSE-EXPO, third_party/expo/PORTED.md), Copyright (c) 2015-p
 
 parallax-push-sender ports Prism's crates/prism-push/src @ d8dad48, licensed under the MIT License or the Apache License 2.0, used under the MIT License
 (LICENSE-PRISM in parallax-push-sender, third_party/prism/PORTED.md), Copyright (c) 2026 Prism contributors.
+
+parallax-3d's model scene (src/scene.rs, src/scene.wgsl) includes code ported from wgpu (https://github.com/gfx-rs/wgpu)
+v31.0.1, its shadow and skybox examples, and its orbit camera (src/orbit.rs) code ported from bevy_panorbit_camera
+(https://github.com/Plonq/bevy_panorbit_camera) 0.36.0. Both are licensed under the Apache License 2.0 or the MIT License,
+used under the Apache License 2.0 (third_party/wgpu/PORTED.md, third_party/bevy_panorbit_camera/PORTED.md). Copyright (c)
+2025 The gfx-rs developers. Copyright the bevy_panorbit_camera authors.

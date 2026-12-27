@@ -65,11 +65,36 @@ pub struct Gpu {
 
 /// An instance for `backends`: WebGPU only where the browser really has it (else WebGL2), as gpui_web does.
 pub async fn instance(backends: wgpu::Backends) -> wgpu::Instance {
+    #[cfg(all(target_os = "ios", target_abi = "sim"))]
+    if let Some(instance) = simulator_instance() {
+        return instance;
+    }
     wgpu::util::new_instance_with_webgpu_detection(wgpu::InstanceDescriptor {
         backends,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     })
     .await
+}
+
+/// Metal in the iOS simulator. wgpu 31 tries indirect command buffers on every device it opens, which aborts there; only
+/// this flag skips that, set on wgpu-hal's instance alone: wgpu itself would then refuse the simulator's GPU.
+#[cfg(all(target_os = "ios", target_abi = "sim"))]
+fn simulator_instance() -> Option<wgpu::Instance> {
+    use wgpu::hal::{self, Instance as _, api::Metal};
+    let descriptor = hal::InstanceDescriptor {
+        name: "parallax-3d",
+        flags: wgpu::InstanceFlags::STRICT_WEBGPU_COMPLIANCE,
+        memory_budget_thresholds: Default::default(),
+        backend_options: Default::default(),
+        telemetry: None,
+        display: None,
+    };
+    // SAFETY: a Metal instance holds nothing but its flags, and wgpu owns it from here on.
+    unsafe {
+        hal::metal::Instance::init(&descriptor).map(|made| wgpu::Instance::from_hal::<Metal>(made))
+    }
+    .inspect_err(|error| log::error!("3d: {error}"))
+    .ok()
 }
 
 impl Gpu {
