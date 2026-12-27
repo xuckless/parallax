@@ -265,7 +265,9 @@ public class InputConnectionAdaptor extends BaseInputConnection
   public void closeConnection() {
     super.closeConnection();
     mEditable.removeEditingStateListener(this);
-    for (; batchEditNestDepth > 0; batchEditNestDepth--) {
+    // Parallax: endBatchEdit counts down itself. Flutter's loop counts down again, which leaves half of the nested
+    // batch edits open on the shared editing state.
+    while (batchEditNestDepth > 0) {
       endBatchEdit();
     }
   }

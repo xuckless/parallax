@@ -826,7 +826,8 @@ public class InputConnectionAdaptorTest {
     adaptor.endBatchEdit();
     verify(adaptor, times(1)).endBatchEdit();
     adaptor.closeConnection();
-    verify(adaptor, times(4)).endBatchEdit();
+    // One by hand, one inside super.closeConnection, and one for each of the four still open.
+    verify(adaptor, times(6)).endBatchEdit();
   }
 
   private static final String SAMPLE_TEXT =
