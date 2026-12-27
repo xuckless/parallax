@@ -1603,7 +1603,8 @@ impl DiffState {
             if self.collapsed.contains(file.path()) {
                 continue;
             }
-            if file.pairs().is_empty() {
+            // A conflict of empty parts has no lines but still has rows to resolve it.
+            if file.pairs().is_empty() && file.conflicts().is_empty() {
                 rows.push(DisplayRow::Notice(ix));
             } else if file.status() == DiffFileStatus::Unchanged {
                 rows.extend((0..file.pairs().len()).map(|line| DisplayRow::Code {
@@ -2014,7 +2015,13 @@ fn project_conflicts(
     let conflicts = document.conflicts();
     let mut next = 0;
     let mut ix = 0;
-    while ix < visible.len() {
+    // An empty conflict takes no line, so one may start at the end of the file.
+    let starts_at = |next: usize, ix: usize| {
+        conflicts
+            .get(next)
+            .is_some_and(|conflict| conflict.source_lines().start == ix)
+    };
+    while ix < visible.len() || starts_at(next, ix) {
         if let Some(conflict) = conflicts.get(next)
             && conflict.source_lines().start == ix
         {
@@ -2056,7 +2063,7 @@ fn project_conflicts(
             continue;
         }
         let start = ix;
-        while ix < visible.len() && !visible[ix] {
+        while ix < visible.len() && !visible[ix] && !starts_at(next, ix) {
             ix += 1;
         }
         rows.push(DisplayRow::Fold {
