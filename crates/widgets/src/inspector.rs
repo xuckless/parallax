@@ -27,7 +27,7 @@ use gpui::{
     AnyElement, App, Axis, Bounds, Context, CursorStyle, DefiniteLength, Div, DivInspectorState,
     Edges, EdgesRefinement, FontWeight, Global, Hsla, InspectorElementId, InteractiveElement,
     IntoElement, KeyBinding, ParentElement, Pixels, Refineable, Size, StatefulInteractiveElement,
-    Styled, Window, WindowId, actions, canvas, div, fill, point, px, rgb, rgba, size,
+    Styled, Window, WindowId, actions, canvas, deferred, div, fill, point, px, rgb, rgba, size,
 };
 
 use crate::Theme;
@@ -61,6 +61,8 @@ const MINIMUM_RATIO_NORMAL_TEXT: f32 = 4.5;
 const MINIMUM_RATIO_LARGE_TEXT: f32 = 3.0;
 const LARGE_TEXT_MINIMUM_SIZE: f32 = 18.;
 const BOLD_TEXT_MINIMUM_SIZE: f32 = 14.;
+/// The side panel's width as GPUI reserves it (`Window::draw_roots`), in rems.
+const PANEL_REMS: f32 = 30.;
 /// The grid unit every inspector length is a multiple of ([`ElasticBase`]).
 const U: f32 = ElasticBase::DEFAULT.u;
 /// Below this overhang (logical px) a child still fits: float noise, as the blueprint's pixel-grid check allows.
@@ -523,6 +525,7 @@ fn panel(
         records.len(),
         culprits.len()
     );
+    // Deferred, as the picked element's: the panel scrolls, so it clips what is painted inside it to itself.
     let overlay = canvas(
         |_, _, _| {},
         move |_, _, window, cx| {
@@ -589,7 +592,7 @@ fn panel(
         .bg(ink.ground)
         .text_color(ink.text)
         .text_size(tokens.text_size)
-        .child(overlay)
+        .child(deferred(overlay))
         .child(title)
         .child(div().text_color(ink.tick).child(hint))
         .children(pick)
@@ -724,7 +727,9 @@ fn picked(
             }
             // Rulers along the window's top and left, numbered from the element's origin.
             let ink = blueprint_ink(cx);
-            let view = window.viewport_size();
+            // Up to the panel, whose title the top ruler would cover.
+            let mut view = window.viewport_size();
+            view.width -= window.rem_size() * PANEL_REMS;
             let cursor = Some(window.mouse_position());
             let top = Bounds::new(point(px(0.), px(0.)), size(view.width, tokens.ruler));
             let left = Bounds::new(point(px(0.), tokens.ruler), size(tokens.ruler, view.height));
@@ -746,7 +751,7 @@ fn picked(
         .flex()
         .flex_col()
         .gap(tokens.space / 4.)
-        .child(overlay)
+        .child(deferred(overlay))
         .children(rows.into_iter().map(|row| div().child(row)))
         .children(flag_rows.into_iter().map(|row| {
             div()
