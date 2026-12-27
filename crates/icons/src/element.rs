@@ -173,7 +173,7 @@ pub fn paint_paths_on_grid(
     // The built (tessellated) paths for this drawing at this snapped geometry, reused across frames:
     // a repaint for something else on screen strokes no icon that stayed put. One that moved (a scroll) builds again,
     // as its curves hold window positions.
-    let key = PathKey::for_paint(paths, grid, origin, side, width, style, dpr);
+    let key = PathKey::for_paint(paths, grid, origin, side, width, style);
     let built = PATH_CACHE.with(|cache| {
         if let Some(built) = cache.borrow().get(&key) {
             return built;
@@ -220,14 +220,15 @@ pub fn paint_paths_on_grid(
 }
 
 /// What a built icon path depends on: the drawing's content (a fingerprint, so a freed drawing's address
-/// reused by another cannot hit) and the snapped device-pixel geometry. Colour is not here: it is the
+/// reused by another cannot hit) and the snapped geometry. Colour is not here: it is the
 /// paint call's, not the path's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct PathKey {
     fingerprint: u64,
     grid: u32,
-    origin: [i32; 2],
-    side: i32,
+    /// Logical, as the built path is: the same device square at another scale factor is another path.
+    origin: [u32; 2],
+    side: u32,
     width: u32,
     cap: u8,
     join: u8,
@@ -241,7 +242,6 @@ impl PathKey {
         side: f32,
         width: f32,
         style: &IconStyle,
-        dpr: f32,
     ) -> Self {
         // One arm per variant the key can hold; a new cap/join adds its arm here.
         fn cap_tag(cap: LineCap) -> u8 {
@@ -262,11 +262,8 @@ impl PathKey {
         Self {
             fingerprint: fingerprint(paths),
             grid: grid.to_bits(),
-            origin: [
-                (origin[0] * dpr).round() as i32,
-                (origin[1] * dpr).round() as i32,
-            ],
-            side: (side * dpr).round() as i32,
+            origin: origin.map(f32::to_bits),
+            side: side.to_bits(),
             width: width.to_bits(),
             cap: cap_tag(style.cap),
             join: join_tag(style.join),
@@ -352,8 +349,8 @@ mod tests {
         PathKey {
             fingerprint,
             grid: crate::style::GRID.to_bits(),
-            origin: [3, 4],
-            side: 48,
+            origin: [3.0_f32.to_bits(), 4.0_f32.to_bits()],
+            side: 48.0_f32.to_bits(),
             width: 2.0_f32.to_bits(),
             cap: 1,
             join: 1,
