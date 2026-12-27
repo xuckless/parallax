@@ -163,7 +163,8 @@ How the code works:
 | [material-directx.md](material-directx.md) | Patch 0153: backdrop materials on Direct3D 11: capture of the reach rect, the mip pyramid, the material shader, the reuse key, the opaque pass cut, GPU tier, acrylic as a row, tests |
 | [material-cache.md](material-cache.md) | Patch 0156: the capture plan every renderer draws (regions per far-apart pane, a later batch reading an earlier capture), the pyramid cache by key (LRU, 32 MiB bound), the frame-time governor, measured numbers |
 | [core-patches.md](core-patches.md) | Core patches 0003–0005, 0008, 0010 and 0014: pointer source, on_touch opt-out, TextInputConfiguration keyboard fields, composition ended on focus loss, the app's gesture tuning |
-| [pointer-source.md](pointer-source.md) | Patch 0003: `Window::pointer_source()`, how core and each backend set the device and synthesized flag, the web pen limit |
+| [pen-input.md](pen-input.md) | Patch 0260: a stylus's pressure, altitude, azimuth and twist on `TouchEvent`, `PenHoverEvent`, and where each platform gets them |
+| [pointer-source.md](pointer-source.md) | Patch 0003: `Window::pointer_source()`, how core and each backend set the device and synthesized flag, the desktop tablet limit |
 | [gesture-tuning.md](gesture-tuning.md) | Patches 0014 and 0019: `App::set_gesture_tuning` for new windows, `Window::set_gesture_tuning` retunes an open one (Android's device touch slop), their tests |
 | [velocity-tracking.md](velocity-tracking.md) | Patch 0011: Flutter's velocity trackers and least-squares solver ported into GPUI, the kinds, which platform gets which, the ported tests |
 | [native-view.md](native-view.md) | Native views on every target: one `NativeView` API, the renderer's hole (Metal, wgpu patch 0047), the alpha mode, who gets input (`NativeViewPointerInput`, patch 0180), placement in step |

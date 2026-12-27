@@ -25,8 +25,8 @@ into scroll events, and the only clue it leaves is the window-wide `last_input_w
   - iOS maps `UITouch.type` (`touch_device`, added to `gpui_platform_ios`'s `events.rs`): Pencil is `Pen`, an iPad pointer
     is `Mouse`. Its edge swipe is `EdgeSwipe`; Android's Back key is `Key` ([android-keys.md](android-back-key.md)).
   - macOS 27 direct touches (a touchscreen Mac, a Sidecar iPad) are `Touch` ([desktop-touch-macos.md](desktop-touch-macos.md)).
-  - Web, Wayland and X11 touches are `Touch` ([desktop-touch-linux.md](desktop-touch-linux.md)); X11 pens send
-    pointer events, so they read as `Mouse`, like web pens.
+  - Web, Wayland and X11 touches are `Touch` ([desktop-touch-linux.md](desktop-touch-linux.md)); a web pen in contact
+    is a `Pen` touch ([pen-input.md](pen-input.md)); X11 pens send pointer events, so they read as `Mouse`.
   - Android maps Flutter's device kind through the `DEVICE_KINDS` table in
     [pointer.rs](../crates/android/src/pointer.rs) ([android-touch.md](android-touch.md)): stylus and inverted stylus
     are `Pen`; a mouse and trackpad send real mouse events instead ([android-mouse.md](android-mouse.md)).
@@ -34,9 +34,8 @@ into scroll events, and the only clue it leaves is the window-wide `last_input_w
     `Touch`, `PT_PEN` is `Pen`; mouse and touchpad stay on the mouse path ([desktop-touch-windows.md](desktop-touch-windows.md)).
     A hovering pen (in range, not touching) is sent as mouse moves, so it reads as `Mouse` until it touches.
   - Later patches that build a `TouchEvent` or `BackGestureEvent` literal set the new field (0008 does in 0006's test).
-- **Limit:** web pens arrive on the mouse path ([events.rs](../upstream/gpui_platform_web/src/events.rs) treats only
-  `pointerType == "touch"` as a touch), so they read as `Mouse`. Fixing that needs a device field on mouse events,
-  which means ~95 struct literals across every backend. That is why 0003 is a per-dispatch query, not a field.
+- **Why a query:** a device field on mouse events would mean ~95 struct literals across every backend, so a hovering
+  pen's mouse move and a barrel button's click read as `Mouse`.
 
 ## Which finger (patch 0213)
 
@@ -50,5 +49,5 @@ widget holding its offer asks. The click or fling a finger's end makes already f
 ([0213-gestures-for-every-finger.patch](../patches/0213-gestures-for-every-finger.patch)).
 
 ---
-*Last updated: 2026-12-14 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

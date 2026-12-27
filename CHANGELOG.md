@@ -17,6 +17,9 @@ breaking changes ([migration guide](docs/migrations/0.11.md)).
 - Speed numbers: `scripts/speed-numbers.sh <linux|web|android|ios|macos>` measures launch to first frame, frame times over a
   50,000-row list, memory and app size on a release build of the widgets example, and CI warns when one slips
   ([speed.md](docs/speed.md)).
+- Pen input: `TouchEvent` gains a pen's `altitude`, `azimuth` and `twist`, and `PenHoverEvent` reports a hovering pen, on
+  iPad, Android, Windows and the web ([pen-input.md](docs/pen-input.md), fork patch 0260). On the web a pen is now
+  `PointerDevice::Pen`: its contact is a touch, not a mouse, so a drag scrolls as a finger's does.
 - `cargo parallax dev <target>`: runs the app and changes it as its files are saved. Theme tokens, translations and pictures
   show without a compile on every target but an iPhone; code is hot-patched through `dx` 0.7.10 on the desktop and the iOS
   simulator, and built again elsewhere ([cli-dev.md](docs/cli-dev.md)).

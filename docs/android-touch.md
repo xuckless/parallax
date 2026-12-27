@@ -29,7 +29,8 @@ around it: [android.md](android.md). Why the Java is Flutter's: [porting rules](
    `Pointers` maps Flutter's `device` (Android pointer id and tool type) to a fresh upstream `TouchId` per touch,
    since GPUI ids must never be reused and Android's are; a start of one still down lost its end, so that one is
    cancelled first. A palm the system takes back (`FLAG_CANCELED`) is a cancel of that finger. The touch column of `CHANGES` says what each change becomes:
-   down → `Started`, move → `Moved`, up → `Ended`, cancel → `Cancelled`; add, remove and a pen's hover send nothing.
+   down → `Started`, move → `Moved`, up → `Ended`, cancel → `Cancelled`; add and remove send nothing, and a
+   pen's hover is a `PenHoverEvent` ([pen-input.md](pen-input.md)).
    Positions are divided by the display density (logical pixels); pressure becomes `force` when the device reports a
    range; the record's `time_stamp` (`getEventTime`) becomes `TouchEvent::time_stamp` by its age against
    `CLOCK_MONOTONIC` ([touch-time-stamps.md](touch-time-stamps.md)). A move or up for a pointer that never went down
@@ -58,5 +59,5 @@ around it: [android.md](android.md). Why the Java is Flutter's: [porting rules](
   `scripts/java-test.sh` (Flutter's `AndroidTouchProcessorTest` on Robolectric, [android-tests.md](android-tests.md)).
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

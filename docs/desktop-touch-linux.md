@@ -56,7 +56,7 @@ The spec is [XI2proto](https://gitlab.freedesktop.org/xorg/proto/xorgproto/-/blo
   touch only once it owns it, and an owned touch ends only with `XI_TouchEnd`. Selecting ownership would deliver
   touches early, then a `TouchEnd` when another client takes them; a row mapping that to `Cancelled` adds it.
 - **Pen.** X11 tablets send pointer events with pressure valuators, not touches, and GPUI's mouse events carry no
-  device ([pointer-source.md](pointer-source.md)), so a pen reads as `Mouse`, like web pens. Deferred.
+  device ([pointer-source.md](pointer-source.md)), so a pen reads as `Mouse`. Deferred.
 
 ## Tests
 
@@ -78,5 +78,5 @@ that a tap clicks once and that ids, phases and logical px hold at scales 1 and 
 Xwayland rounds touch positions to whole px.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
