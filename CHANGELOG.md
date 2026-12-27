@@ -101,6 +101,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 ### Fixed
 
 - Android: system colours and the system's contrast are read; its classes were not found, so an app always got the defaults.
+- Android: text in the theme's default font is the system's. The theme did not find that font listed and took the first
+  installed family by name, Carrois Gothic SC on API 35 and 36, in small capitals.
 - A toast with an action times out while `cargo parallax inspect` is attached.
 - The layout inspector no longer panics on the web, where the app's own fonts are the only ones.
 - Windows: a window's native menu bar opens again for Alt with its letter, when the app leaves that key alone, and for what

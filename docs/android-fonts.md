@@ -32,7 +32,7 @@ stay on the main thread.
 
 | Need | Where | Rule |
 |---|---|---|
-| `.SystemUIFont` | `plan.default` | First family's first font (`sans-serif`, Roboto) |
+| `.SystemUIFont` | `plan.default` | First family's first font (`sans-serif`, Roboto); `all_font_names` lists it, else a theme falls back to any installed family |
 | `sans-serif`, `monospace`, `serif`, `arial`, `sans-serif-medium`… | `plan.generics` | Named families and `<alias>`es → the family name inside the file, plus the alias's weight |
 | Han, kana, Hangul | `by_locale(plan.tagged, locales)` | `lang`-tagged families (not `und-`), the app's locales first (`LIKELY_SCRIPTS`: `zh-TW`/`HK`/`MO` → Hant, other `zh` → Hans), then XML order |
 | Emoji | `plan.emoji` | Families tagged `und-Zsye` (`EMOJI_SCRIPT`), flags font included; Android draws their glyphs ([android-emoji.md](android-emoji.md)) |
@@ -80,5 +80,5 @@ locale.
 - cosmic-text's `FontSystem` keeps the launch locale (it cannot change one); harmless while its table is empty.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

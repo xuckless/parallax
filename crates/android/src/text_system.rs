@@ -44,6 +44,9 @@ const FONT_DIR: &str = "/system/fonts";
 /// `new_without_system_fonts` uses, so behaviour matches upstream's default.
 const FALLBACK_LOCALE: &str = "en-US";
 
+/// GPUI's name for the system's UI font: Android's default face ([`FontPlan::default`]).
+const SYSTEM_UI_FONT: &str = ".SystemUIFont";
+
 /// Parallax's Java helper that draws emoji (`java/io/github/xuckless/parallax/EmojiRasterizer.java`).
 const EMOJI_CLASS: &str = "io/github/xuckless/parallax/EmojiRasterizer";
 
@@ -472,8 +475,12 @@ impl PlatformTextSystem for AndroidTextSystem {
         self.cosmic.set_missing_glyph_sink(sink)
     }
 
+    /// The families in the files, and GPUI's name for the system's UI font: it always resolves here, to the
+    /// default face, so what looks a theme's family up in this list finds it.
     fn all_font_names(&self) -> Vec<String> {
-        self.cosmic.all_font_names()
+        let mut names = self.cosmic.all_font_names();
+        names.push(SYSTEM_UI_FONT.into());
+        names
     }
 
     fn prewarm_fonts(&self, font_ids: &[FontId]) {
