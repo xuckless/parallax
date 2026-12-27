@@ -591,11 +591,25 @@ pub fn place(
             && r.origin.x + r.size.width <= window.width - m.margin
             && r.origin.y + r.size.height <= window.height - m.margin
     };
+    // What a side has left over after the tip, px: the largest wins, the earlier of `ORDER` on a tie.
+    let spare = |p: Placement| match p {
+        Placement::Top => anchor.origin.y - h,
+        Placement::Bottom => window.height - anchor.origin.y - anchor.size.height - h,
+        Placement::Right => window.width - anchor.origin.x - anchor.size.width - w,
+        Placement::Left => anchor.origin.x - w,
+    };
     ORDER
         .into_iter()
         .find(|p| {
             let r = tip_at(*p, anchor, w, h, m.gap);
             inside(&r) && !r.intersects(&anchor) && pointer.is_none_or(|q| !r.contains(&q))
+        })
+        .or_else(|| {
+            // Reversed, as `max_by` keeps the last of equals.
+            ORDER
+                .into_iter()
+                .rev()
+                .max_by(|a, b| spare(*a).total_cmp(&spare(*b)))
         })
         .unwrap_or(Placement::Top)
 }
