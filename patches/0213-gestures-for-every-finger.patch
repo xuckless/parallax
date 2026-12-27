@@ -300,7 +300,7 @@ index b382cae..162a3d9 100644
 +use touch_gesture::{Landing, TouchGesture};
  mod vertical_drag_use;
  pub use vertical_drag_use::VerticalDragsContentUses;
- pub(crate) use vertical_drag_use::note_vertical_scroll_room;
+ pub use vertical_drag_use::note_vertical_scroll_room;
  pub use pinch::TouchPinch;
 -pub(crate) use pinch::{PinchArena, PinchChange};
  
@@ -4175,10 +4175,10 @@ index d0e1b79..45edb05 100644
      /// tracker given the current information available to the tracker, in
      /// pixels per second. `now` is the clock the samples were added with.
 diff --git a/gpui/src/gestures/vertical_drag_use.rs b/gpui/src/gestures/vertical_drag_use.rs
-index ee5e5cd..fcce010 100644
+index 12bbfe5..38884bd 100644
 --- a/gpui/src/gestures/vertical_drag_use.rs
 +++ b/gpui/src/gestures/vertical_drag_use.rs
-@@ -49,26 +49,23 @@ impl TouchGestureRecognizer {
+@@ -49,37 +49,32 @@ impl TouchGestureRecognizer {
      /// [`TouchDragKind::Pan`](crate::TouchDragKind::Pan) is not among them: it waits longer than a scroll does, so it
      /// loses to a scroll view around it, and to the page around the window alike.
      fn vertical_drags_used(&self, touch: TouchId) -> VerticalDragsContentUses {
@@ -4219,7 +4219,20 @@ index ee5e5cd..fcce010 100644
 +            | None => VerticalDragsContentUses::NEITHER,
          }
      }
- }
+ 
+     /// Whether the view that competes is the innermost to compete with a vertical drag of `touch`.
+     fn compete_for_vertical_scroll(&mut self, touch: TouchId) -> bool {
+-        if let TouchGestureState::Pending {
+-            touch: held,
++        if let Some(TouchGestureState::Pending {
+             touch_drag: TouchDragOffer::Offered(arena),
+             ..
+-        } = &mut self.state
+-            && held.id == touch
++        }) = self.gesture_mut(touch).map(|gesture| &mut gesture.state)
+         {
+             arena.compete_for_vertical_scroll()
+         } else {
 diff --git a/gpui/src/interactive.rs b/gpui/src/interactive.rs
 index 9aed59d..7f7700e 100644
 --- a/gpui/src/interactive.rs

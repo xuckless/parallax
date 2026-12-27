@@ -73,6 +73,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `Loadable`, `Loader` and `LoadableView` in `parallax::widgets`: something the app loads. It is waiting, failed or ready; the
   old value stays while it loads again, a newer load drops the older one, and `set` shows a change ahead of the answer.
   The widget morphs between a spinner, a failure with a retry, and the content ([loadable.md](docs/loadable.md)).
+- `Window::compete_for_vertical_scroll` and `gpui::note_vertical_scroll_room` (patch 0205): a view that scrolls by
+  touch drags or `ScrollEvent`s of its own says where it can still move.
 
 ### Changed
 
@@ -170,6 +172,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   the identity of parallax.toml. An app that calls `set_app_identity` keeps its own ([cli-desktop.md](docs/cli-desktop.md)).
 - Windows: `print_pdf`'s dialog runs on a thread of its own, so the app goes on drawing behind it and logs no
   `RefCell already borrowed`.
+- Web islands: `ElasticVirtualList`, `ElasticScroll`, `ElasticRefresh` and the elastic app bars claimed every vertical
+  drag, or none. They now take the ones they can use, and a swipe past their end scrolls the page.
 
 ## [0.10.1] - 2026-12-16
 

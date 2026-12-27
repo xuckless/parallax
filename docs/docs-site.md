@@ -54,8 +54,8 @@ demo's height is reserved in the HTML (`DEMO_HEIGHTS` in markdown.rs, 160 px oth
 the page. Every demo but the looks page's (`DEMOS_IN_OS_LOOKS`) carries `data-theme="site"`, so its widgets draw in the docs' own palette, type and square corners
 (the homepage's theme, [site_theme.rs](../guide/demos/src/site_theme.rs): the docs CSS uses the same tokens). Semantics are on, so each demo is in the accessibility tree where it stands. A wheel or a vertical
 swipe over a demo scrolls the page, unless something in the demo scrolls that way
-([web-islands-input.md](web-islands-input.md)); taps and sideways drags reach the demo, and demos that scroll inside
-(`DEMOS_THAT_SCROLL` in markdown.rs) get `touch="demo"` and keep the finger. Without WebGPU or WebGL2
+([web-islands-input.md](web-islands-input.md)); taps and sideways drags reach the demo, and the two that zoom by a pinch
+(`DEMOS_THAT_PINCH` in markdown.rs) get `touch="demo"` and keep the finger. Without WebGPU or WebGL2
 a demo says so in its box. CI's `docs site` job builds the site and runs [islands-check.sh](../scripts/islands-check.sh).
 
 The shell speaks the site's motion language ([site.md](site.md)), quieter: the title strikes once, sections and code

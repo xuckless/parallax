@@ -371,6 +371,20 @@ pub fn on_touch_pointer<S: 'static>(
     hit: impl Fn(&S, &TouchDragEvent, &Window) -> bool + 'static,
     feed: impl Fn(&mut S, TouchPointer, &mut Window, &mut Context<S>) + 'static,
 ) {
+    let compete = move |_: &S, window: &mut Window| window.compete_for_touch_drag(kind);
+    on_touch_pointer_with(window, state, kind, compete, hold, hit, feed);
+}
+
+/// [`on_touch_pointer`] for a widget that says itself how it competes for a drag of `kind`.
+pub(crate) fn on_touch_pointer_with<S: 'static>(
+    window: &mut Window,
+    state: &Entity<S>,
+    kind: TouchDragKind,
+    compete: impl Fn(&S, &mut Window) + 'static,
+    hold: fn(&mut S) -> &mut TouchHold,
+    hit: impl Fn(&S, &TouchDragEvent, &Window) -> bool + 'static,
+    feed: impl Fn(&mut S, TouchPointer, &mut Window, &mut Context<S>) + 'static,
+) {
     let state = state.clone();
     window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
         if !phase.bubble() {
@@ -383,7 +397,7 @@ pub fn on_touch_pointer<S: 'static>(
             // Step → next hold and the pointer steps it makes. A step this hold did not start is ignored.
             let (next, pointer) = match held.touch_step(event, hit, window) {
                 TouchStep::Offer => {
-                    window.compete_for_touch_drag(kind);
+                    compete(s, window);
                     (Hold::TouchOffered { by, kind }, None)
                 }
                 TouchStep::Win => (

@@ -8,7 +8,8 @@
 
 use gpui::{
     App, Bounds, Context, Entity, FocusHandle, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, ScrollEvent, TouchDragKind, Window, point, px, size,
+    MouseUpEvent, Pixels, ScrollEvent, TouchDragKind, VerticalDragsContentUses, Window, point, px,
+    size,
 };
 pub use parallax_motion::touch_physics::{SpringState, band_clamp, spring_step};
 
@@ -19,7 +20,7 @@ pub use crate::slider::elastic::{
     spring_for,
 };
 pub(crate) use crate::slider::elastic::{dev, even, even_const, rect, rule};
-use crate::{TouchHold, TouchPointer, on_touch_pointer};
+use crate::{TouchHold, TouchPointer, toggle_control::on_touch_pointer_with};
 
 /// The base numbers every container widget derives from: change one and every size and timing hanging off it follows.
 /// The structural rules (whole pixels, even sizes, concentric radii) hold for any values.
@@ -118,6 +119,15 @@ pub trait Motion: Clone + 'static {
     /// The finger drag the widget competes for, along the axis it follows (none: a finger's pan scrolls what holds
     /// it). A widget that follows the finger sets it and puts a [`touch_layer`] under its content.
     const TOUCH_DRAG: Option<TouchDragKind> = None;
+    /// The vertical drags that do something now, of a widget whose [`TOUCH_DRAG`](Self::TOUCH_DRAG) is `Vertical`: a
+    /// scroll view's room. It lets any other be the page's around a web island (docs/web-islands-input.md), and with
+    /// none it does not compete.
+    fn vertical_drag_room(&self) -> VerticalDragsContentUses {
+        VerticalDragsContentUses {
+            up: true,
+            down: true,
+        }
+    }
     /// The clock time reached, s.
     fn time(&self) -> f64;
     /// Sets the clock time.
@@ -442,12 +452,24 @@ pub fn touch_layer<M: Motion>(state: &Entity<ContainerState<M>>) -> impl gpui::I
                     f32::from(p.y - bounds.origin.y),
                 )
             };
-            on_touch_pointer(
+            on_touch_pointer_with(
                 window,
                 &state,
                 kind,
+                move |s: &ContainerState<M>, window| match kind {
+                    TouchDragKind::Vertical => {
+                        window.compete_for_vertical_scroll(s.model.vertical_drag_room());
+                    }
+                    TouchDragKind::Horizontal | TouchDragKind::Pan => {
+                        window.compete_for_touch_drag(kind);
+                    }
+                },
                 |s| &mut s.touch,
-                move |s, _, window| hitbox.is_hovered(window) && !s.disabled,
+                move |s, _, window| {
+                    let room = s.model.vertical_drag_room();
+                    let room = kind != TouchDragKind::Vertical || room.up || room.down;
+                    hitbox.is_hovered(window) && !s.disabled && room
+                },
                 move |s, pointer, window, cx| match pointer {
                     TouchPointer::Down(at) => {
                         window.focus(&s.focus, cx);

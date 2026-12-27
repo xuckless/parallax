@@ -309,6 +309,12 @@ impl Motion for RefreshModel {
     type Own = RefreshIn;
     // The indicator follows the pull down.
     const TOUCH_DRAG: Option<gpui::TouchDragKind> = Some(gpui::TouchDragKind::Vertical);
+    fn vertical_drag_room(&self) -> gpui::VerticalDragsContentUses {
+        gpui::VerticalDragsContentUses {
+            up: self.axis.moving(),
+            down: true,
+        }
+    }
     fn time(&self) -> f64 {
         self.time
     }

@@ -18,7 +18,7 @@ use gpui::{
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, RenderOnce, Role, ScrollEvent,
     SharedString, StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, Window, canvas,
-    div, point, px, size,
+    div, note_vertical_scroll_room, point, px, size,
 };
 use parallax_motion::touch_physics::{SpringState, band, spring_step};
 
@@ -1159,6 +1159,22 @@ impl OverlayModel {
         each!(&self.body, m => m.moving(now))
     }
 
+    /// How far a bar's content scrolls until the bar has done all it does, px; `None` for what follows no scroll.
+    pub fn scroll_range(&self) -> Option<f32> {
+        match &self.body {
+            Body::AppBar(m) => Some(m.metrics.range()),
+            // Room to pass the slop and to turn back past it.
+            Body::BottomAppBar(m) => Some(2. * m.metrics.slop),
+            Body::Popover(_)
+            | Body::Menu(_)
+            | Body::Dialog(_)
+            | Body::Tabs(_)
+            | Body::TabBar(_)
+            | Body::Drawer(_)
+            | Body::FloatingToolbar(_) => None,
+        }
+    }
+
     /// Whether it is open.
     pub fn open(&self) -> bool {
         each!(&self.body, m => m.open())
@@ -2080,20 +2096,25 @@ impl RenderOnce for ElasticOverlay {
                                 });
                             }
                         });
+                        let Some(range) = model.scroll_range() else {
+                            return;
+                        };
+                        let at = paint_state.read(cx).scroll_at;
+                        note_vertical_scroll_room(&hitbox, move || (px(-at), px(range)), window);
                         let scroll = paint_state.clone();
                         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-                            if phase.bubble()
-                                && hitbox.is_hovered(window)
-                                && matches!(kind, OverlayKind::AppBar | OverlayKind::BottomAppBar)
-                            {
+                            if phase.bubble() && hitbox.is_hovered(window) {
                                 let dy = f32::from(
                                     event.delta.pixel_delta(px(16.), hitbox.bounds.size).y,
                                 );
                                 scroll.update(cx, |s, cx| {
-                                    let at = s.scroll_at;
-                                    s.scroll_at = (at - dy).max(0.);
-                                    let to = s.scroll_at;
-                                    s.input(Input::Scroll(to), cx);
+                                    let to = (s.scroll_at - dy).clamp(0., range);
+                                    // At its end the scroll is for what holds the bar.
+                                    if to != s.scroll_at {
+                                        s.scroll_at = to;
+                                        s.input(Input::Scroll(to), cx);
+                                        cx.stop_propagation();
+                                    }
                                 });
                             }
                         });

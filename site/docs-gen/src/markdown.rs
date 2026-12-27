@@ -42,15 +42,9 @@ const DEMO_HEIGHTS: [(&str, u32); 23] = [
 /// Every other demo's height.
 const DEMO_HEIGHT: u32 = 160;
 
-/// Demos that keep every touch (`touch="demo"`); over any other, a vertical swipe the demo doesn't use scrolls the
-/// page. Add a demo's id when it scrolls.
-const DEMOS_THAT_SCROLL: [&str; 5] = [
-    "virtual_list",
-    "app_bar",
-    "flexible_title",
-    "zoom",
-    "zoom_in_scroll",
-];
+/// Demos that keep every touch (`touch="demo"`), since two fingers zoom the page unless the demo has the first one
+/// already; over any other, a vertical swipe the demo doesn't use scrolls the page. Add a demo's id when it pinches.
+const DEMOS_THAT_PINCH: [&str; 2] = ["zoom", "zoom_in_scroll"];
 
 /// Demos that show the OS looks themselves, so they skip the docs theme (`data-theme="site"`); add a demo whose
 /// page is about the looks.
@@ -154,7 +148,7 @@ fn code_block(code: &str, info: &str, syntaxes: &SyntaxSet) -> Result<String> {
             .iter()
             .find(|(tall, _)| *tall == id)
             .map_or(DEMO_HEIGHT, |(_, px)| *px);
-        let touch = match DEMOS_THAT_SCROLL.contains(&id) {
+        let touch = match DEMOS_THAT_PINCH.contains(&id) {
             true => " touch=\"demo\"",
             false => "",
         };
@@ -458,9 +452,9 @@ mod tests {
                 Some(&["style=\"height:380px\""]),
             ),
             (
-                "a demo that scrolls keeps the finger",
-                "# Hi\n\n```rust demo=virtual_list\nlet x = 1;\n```\n",
-                Some(&["demo=\"virtual_list\" data-theme=\"site\" touch=\"demo\" style="]),
+                "a demo that pinches keeps the finger",
+                "# Hi\n\n```rust demo=zoom\nlet x = 1;\n```\n",
+                Some(&["demo=\"zoom\" data-theme=\"site\" touch=\"demo\" style="]),
             ),
             (
                 "inlined svg, its alt dropped",
