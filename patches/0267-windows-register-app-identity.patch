@@ -1,0 +1,60 @@
+gpui_platform_windows: `set_app_identity` registers the app's display name.
+
+What: `register_app_user_model_id` moves from the first toast to `set_app_identity`. A packaged app returns before it.
+
+Why: a toast scheduled by an unpackaged app that had not yet shown one had no registered AppUserModelID, so Windows
+did not show it. Retire when upstream registers at startup.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_windows/src/platform.rs b/gpui_platform_windows/src/platform.rs
+index 373956d..d5d042a 100644
+--- a/gpui_platform_windows/src/platform.rs
++++ b/gpui_platform_windows/src/platform.rs
+@@ -49,7 +49,7 @@ use crate::messages::{
+     WM_GPUI_KEYBOARD_LAYOUT_CHANGED, WM_GPUI_REFRESH_CURSOR,
+     WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD,
+ };
+-use crate::system_notifications::SystemNotificationState;
++use crate::system_notifications::{SystemNotificationState, register_app_user_model_id};
+ use crate::util::{get_window_long, load_cursor, set_window_long, system_appearance};
+ use crate::vsync::VSyncProvider;
+ use crate::vsync_worker::VsyncWorker;
+@@ -960,6 +960,8 @@ impl Platform for WindowsPlatform {
+         } {
+             log::warn!("failed to set the process AppUserModelID: {error}");
+         }
++        // Before any toast: one scheduled for later shows only when its AppUserModelID is already registered.
++        register_app_user_model_id(identifier, name);
+         *self.app_identity.borrow_mut() = Some((identifier.to_string(), name.to_string()));
+     }
+ 
+diff --git a/gpui_platform_windows/src/system_notifications.rs b/gpui_platform_windows/src/system_notifications.rs
+index 605bf6b..35b55c8 100644
+--- a/gpui_platform_windows/src/system_notifications.rs
++++ b/gpui_platform_windows/src/system_notifications.rs
+@@ -249,14 +249,13 @@ impl Toasts {
+         let notifier = if has_package_identity {
+             ToastNotificationManager::CreateToastNotifier()?
+         } else {
+-            let Some((app_identifier, app_name)) = app_identity else {
++            let Some((app_identifier, _)) = app_identity else {
+                 log::warn!(
+                     "cannot show a system notification without an app identity; \
+                      call `App::set_app_identity` during startup"
+                 );
+                 return Ok(None);
+             };
+-            register_app_user_model_id(app_identifier, app_name);
+             ToastNotificationManager::CreateToastNotifierWithId(&app_identifier.into())?
+         };
+ 
+@@ -299,7 +298,7 @@ fn toast_document(notification: &SystemNotification) -> windows::core::Result<Xm
+ }
+ 
+ /// Registers the app's AUMID so toasts display correctly for an unpackaged app without a Start Menu shortcut.
+-fn register_app_user_model_id(app_identifier: &str, app_name: &str) {
++pub(crate) fn register_app_user_model_id(app_identifier: &str, app_name: &str) {
+     let result = windows_registry::CURRENT_USER
+         .create(format!(r"Software\Classes\AppUserModelId\{app_identifier}"))
+         .and_then(|key| key.set_string("DisplayName", app_name));
