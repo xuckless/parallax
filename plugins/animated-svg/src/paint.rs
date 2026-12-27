@@ -39,6 +39,7 @@ pub(crate) fn part(
     }
     window.with_element_opacity((opacity < 1.).then_some(opacity as f32), |window| {
         match &part.content {
+            _ if !part.visible => {}
             Content::Group => {}
             Content::Path { path, dash_scale } => {
                 let shape = Shape {

@@ -280,6 +280,8 @@ pub(crate) struct Pen {
 #[derive(Debug)]
 pub(crate) struct Part {
     pub(crate) content: Content,
+    /// Whether `content` is painted (CSS's `visibility`); a child may be while its parent is not.
+    pub(crate) visible: bool,
     pub(crate) pen: Pen,
     look: Look,
     /// The `transform` attribute.
@@ -865,7 +867,7 @@ impl<'a> Reader<'a> {
         {
             self.skip(format!("transform: {}", get("transform").unwrap_or("")));
         }
-        let shown = own.visible && get("display") != Some("none");
+        let shown = get("display") != Some("none");
         let mut look = Look([
             Value::Transform(transform.clone().unwrap_or_default()),
             Value::Number(match shown {
@@ -897,6 +899,7 @@ impl<'a> Reader<'a> {
             false => Vec::new(),
         };
         Ok(Part {
+            visible: own.visible,
             placed: match transform {
                 // CSS's transform takes the attribute's place.
                 Some(_) => Affine::IDENTITY,
