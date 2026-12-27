@@ -271,14 +271,18 @@ mod shell {
         rows: Vec<Row>,
         answer: impl FnOnce(Option<usize>) -> Outcome + 'static,
     ) -> Result<(), Error> {
-        let hwnd = hwnd(window)?;
+        let handle = Window::window_handle(window);
         // `at` is logical pixels; Win32 wants physical ones.
         let scale = window.scale_factor();
         let mut point = POINT {
             x: (f32::from(at.x) * scale).round() as i32,
             y: (f32::from(at.y) * scale).round() as i32,
         };
-        cx.spawn(async move |_| {
+        cx.spawn(async move |cx| {
+            // The window may have closed since this task was planned (as `menu_bar`).
+            let Ok(Ok(hwnd)) = handle.update(cx, |_, window, _| hwnd(window)) else {
+                return pending::finish(token, Outcome::Cancelled);
+            };
             // SAFETY: Win32 menu calls on a live window of this (the main) thread; the menu is destroyed before
             // the block ends.
             let chosen = unsafe {
@@ -513,7 +517,7 @@ mod shell {
         share: Share,
     ) -> Result<(), Error> {
         const MAX_EXECUTION_TIME: Duration = Duration::from_secs(30);
-        let hwnd = hwnd(window)?;
+        let handle = Window::window_handle(window);
         let content = Content {
             text: share.text.as_ref().map(|text| text.to_string()),
             url: share.url.as_ref().map(|url| url.to_string()),
@@ -567,6 +571,10 @@ mod shell {
                     Ok(())
                 },
             );
+            // The window may have closed since this task was planned (as `menu_bar`).
+            let Ok(Ok(hwnd)) = handle.update(cx, |_, window, _| hwnd(window)) else {
+                return pending::finish(token, Outcome::Cancelled);
+            };
             let shown = (|| -> windows::core::Result<(DataTransferManager, i64, i64)> {
                 let interop: IDataTransferManagerInterop =
                     windows::core::factory::<DataTransferManager, IUnknown>()?.cast()?;
