@@ -1,0 +1,243 @@
+gpui: HDR and AVIF decoding keeps to the caller's ImageDecodeLimits.
+
+What: `decode_hdr` takes `max_image_bytes` and checks it instead of the default limit; rav1d gets a frame size limit
+from it.
+
+Why: `ImageDecoder::decode` promises to enforce the limits before allocating, and the HDR path ignored them. An
+AVIF's declared size need not match its bitstream, so the decoder allocated any size before the check. Retire with
+0162.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/assets/image_adapter.rs b/gpui/src/assets/image_adapter.rs
+index f86d341..5071219 100644
+--- a/gpui/src/assets/image_adapter.rs
++++ b/gpui/src/assets/image_adapter.rs
+@@ -145,7 +145,7 @@ impl ImageDecoder for DefaultImageDecoder {
+     ) -> Result<Option<RenderImage>> {
+         // HDR files (and AVIF, which only the HDR decoder reads) are found by their bytes, whatever format they were
+         // given as (Parallax patch 0162).
+-        if let Some(image) = crate::hdr_image::decode_hdr(bytes)? {
++        if let Some(image) = crate::hdr_image::decode_hdr(bytes, limits.max_image_bytes)? {
+             return Ok(Some(image));
+         }
+         let format = match format.map(ImageFormat::mime_type) {
+diff --git a/gpui/src/hdr_image/decode.rs b/gpui/src/hdr_image/decode.rs
+index 7765b2a..4a527e5 100644
+--- a/gpui/src/hdr_image/decode.rs
++++ b/gpui/src/hdr_image/decode.rs
+@@ -20,11 +20,10 @@ use smallvec::SmallVec;
+ /// Bytes per pixel of the decoded forms an HDR image goes through (`[f32; 4]` texels).
+ const HDR_BYTES_PER_PIXEL: u64 = 16;
+ 
+-/// Fails when an image of `width` x `height` pixels would need more than upstream's limit for a decoded still image
+-/// ([`crate::ImageDecodeLimits::max_image_bytes`]) at 16 bytes per pixel. Runs on the size a file declares, before anything is
+-/// allocated for it.
+-fn check_hdr_size(width: u32, height: u32) -> Result<()> {
+-    let limit = crate::ImageDecodeLimits::default().max_image_bytes;
++/// Fails when an image of `width` x `height` pixels would need more than `limit` bytes (the caller's
++/// [`crate::ImageDecodeLimits::max_image_bytes`]) at 16 bytes per pixel. Runs on the size a file declares, before
++/// anything is allocated for it.
++fn check_hdr_size(width: u32, height: u32, limit: u64) -> Result<()> {
+     match u64::from(width)
+         .checked_mul(u64::from(height))
+         .and_then(|pixels| pixels.checked_mul(HDR_BYTES_PER_PIXEL))
+@@ -41,17 +40,19 @@ fn check_hdr_size(width: u32, height: u32) -> Result<()> {
+ fn gated_decoder(
+     bytes: &[u8],
+     format: ImageFormat,
++    limit: u64,
+ ) -> Result<impl image::ImageDecoder + use<'_>> {
+     let decoder = image::ImageReader::with_format(std::io::Cursor::new(bytes), format)
+         .into_decoder()
+         .context("creating image decoder")?;
+     let (width, height) = image::ImageDecoder::dimensions(&decoder);
+-    check_hdr_size(width, height)?;
++    check_hdr_size(width, height, limit)?;
+     Ok(decoder)
+ }
+ 
+-/// Decodes `bytes` when they hold an HDR image (or an AVIF); `None` leaves them to the 8-bit decoders.
+-pub(crate) fn decode_hdr(bytes: &[u8]) -> Result<Option<RenderImage>> {
++/// Decodes `bytes` when they hold an HDR image (or an AVIF); `None` leaves them to the 8-bit decoders. `limit` is
++/// the most bytes the decoded picture may need.
++pub(crate) fn decode_hdr(bytes: &[u8], limit: u64) -> Result<Option<RenderImage>> {
+     match image::guess_format(bytes) {
+         // rav1d decodes on the calling thread, deeper than GPUI's background threads allow in debug builds (about
+         // 1.5 MiB; release about 400 KiB; Apple's GCD workers have 512 KiB, Windows' pool threads 1 MiB): an AVIF
+@@ -61,18 +62,18 @@ pub(crate) fn decode_hdr(bytes: &[u8]) -> Result<Option<RenderImage>> {
+             let decoder = std::thread::Builder::new()
+                 .name("gpui-avif-decode".into())
+                 .stack_size(8 << 20)
+-                .spawn_scoped(scope, || decode_avif(bytes))?;
++                .spawn_scoped(scope, || decode_avif(bytes, limit))?;
+             decoder
+                 .join()
+                 .map_err(|_| anyhow!("the AVIF decoder panicked"))?
+         })
+         .map(Some),
+         #[cfg(target_arch = "wasm32")]
+-        Ok(ImageFormat::Avif) => decode_avif(bytes).map(Some),
+-        Ok(ImageFormat::Png) => decode_png(bytes),
+-        Ok(ImageFormat::Jpeg) => Ok(decode_gain_map_jpeg(bytes)),
++        Ok(ImageFormat::Avif) => decode_avif(bytes, limit).map(Some),
++        Ok(ImageFormat::Png) => decode_png(bytes, limit),
++        Ok(ImageFormat::Jpeg) => Ok(decode_gain_map_jpeg(bytes, limit)),
+         Ok(format @ (ImageFormat::OpenExr | ImageFormat::Hdr)) => {
+-            decode_float(bytes, format).map(Some)
++            decode_float(bytes, format, limit).map(Some)
+         }
+         _ => Ok(None),
+     }
+@@ -159,8 +160,9 @@ fn render_image(
+     )?))
+ }
+ 
+-fn decode_float(bytes: &[u8], format: ImageFormat) -> Result<RenderImage> {
+-    let image = image::DynamicImage::from_decoder(gated_decoder(bytes, format)?)?.into_rgba32f();
++fn decode_float(bytes: &[u8], format: ImageFormat, limit: u64) -> Result<RenderImage> {
++    let image =
++        image::DynamicImage::from_decoder(gated_decoder(bytes, format, limit)?)?.into_rgba32f();
+     let pixels: Vec<[f32; 4]> = image.pixels().map(|p| p.0).collect();
+     Ok(RenderImage::from_hdr(HdrImage::from_linear(
+         image.width(),
+@@ -188,14 +190,14 @@ fn png_cicp(bytes: &[u8]) -> Option<(u16, u16)> {
+     None
+ }
+ 
+-fn decode_png(bytes: &[u8]) -> Result<Option<RenderImage>> {
++fn decode_png(bytes: &[u8], limit: u64) -> Result<Option<RenderImage>> {
+     let Some((primaries, transfer)) =
+         png_cicp(bytes).filter(|(_, transfer)| hdr_transfer(*transfer).is_some())
+     else {
+         return Ok(None);
+     };
+-    let image = image::DynamicImage::from_decoder(gated_decoder(bytes, ImageFormat::Png)?)?
+-        .into_rgba32f();
++    let decoder = gated_decoder(bytes, ImageFormat::Png, limit)?;
++    let image = image::DynamicImage::from_decoder(decoder)?.into_rgba32f();
+     let pixels = image.pixels().map(|p| p.0).collect();
+     render_image(image.width(), image.height(), pixels, transfer, primaries).map(Some)
+ }
+@@ -226,8 +228,12 @@ fn nclx(
+         }))
+ }
+ 
+-fn decode_av1(data: &[u8]) -> Result<rav1d::Picture> {
++fn decode_av1(data: &[u8], limit: u64) -> Result<rav1d::Picture> {
+     let mut settings = rav1d::Settings::new();
++    // The container's declared size is not the bitstream's: rav1d refuses a larger frame before allocating it.
++    // 0 would mean no limit.
++    let pixels = (limit / HDR_BYTES_PER_PIXEL).clamp(1, u32::MAX.into());
++    settings.set_frame_size_limit(pixels as u32);
+     // One still image: no frame threads, and the picture as soon as it is decoded.
+     settings.set_n_threads(1);
+     settings.set_max_frame_delay(1);
+@@ -328,7 +334,7 @@ fn av1_rgb(picture: &rav1d::Picture, matrix: u16, full_range: bool) -> Vec<Color
+     pixels
+ }
+ 
+-fn decode_avif(bytes: &[u8]) -> Result<RenderImage> {
++fn decode_avif(bytes: &[u8], limit: u64) -> Result<RenderImage> {
+     let file = heifer_isobmff::HeifFile::parse(bytes)?;
+     let primary = file.primary_item()?;
+     if &primary.item_type.0 != b"av01" {
+@@ -339,10 +345,10 @@ fn decode_avif(bytes: &[u8]) -> Result<RenderImage> {
+     }
+     // The declared size first: decoding allocates the whole picture.
+     if let Some((width, height)) = file.image_size(primary.id)? {
+-        check_hdr_size(width, height)?;
++        check_hdr_size(width, height, limit)?;
+     }
+-    let picture = decode_av1(&file.item_data(primary.id)?)?;
+-    check_hdr_size(picture.width(), picture.height())?;
++    let picture = decode_av1(&file.item_data(primary.id)?, limit)?;
++    check_hdr_size(picture.width(), picture.height(), limit)?;
+     let (primaries, transfer, matrix, full_range) = nclx(&file, primary.id)?.unwrap_or_else(|| {
+         (
+             picture.color_primaries() as u16,
+@@ -351,7 +357,7 @@ fn decode_avif(bytes: &[u8]) -> Result<RenderImage> {
+             picture.color_range() == rav1d::pixel::YUVRange::Full,
+         )
+     });
+-    let alpha = avif_alpha(&file, primary.id, &picture)?;
++    let alpha = avif_alpha(&file, primary.id, &picture, limit)?;
+     let pixels = av1_rgb(&picture, matrix, full_range)
+         .into_iter()
+         .enumerate()
+@@ -371,6 +377,7 @@ fn avif_alpha(
+     file: &heifer_isobmff::HeifFile,
+     primary: heifer_isobmff::ItemId,
+     image: &rav1d::Picture,
++    limit: u64,
+ ) -> Result<Option<Vec<f32>>> {
+     use heifer_isobmff::boxes::Property;
+     for id in file.auxiliary_items(primary) {
+@@ -381,9 +388,9 @@ fn avif_alpha(
+             continue;
+         }
+         if let Some((width, height)) = file.image_size(id)? {
+-            check_hdr_size(width, height)?;
++            check_hdr_size(width, height, limit)?;
+         }
+-        let picture = decode_av1(&file.item_data(id)?)?;
++        let picture = decode_av1(&file.item_data(id)?, limit)?;
+         if (picture.width(), picture.height()) != (image.width(), image.height()) {
+             bail!(
+                 "AVIF alpha is {}x{}, the image {}x{}",
+@@ -496,15 +503,18 @@ fn gain_map_metadata(xmp: &str) -> Result<GainMapMetadata> {
+ }
+ 
+ /// A JPEG as stored, and the EXIF orientation it asks for.
+-fn decode_jpeg(bytes: &[u8]) -> Result<(image::DynamicImage, image::metadata::Orientation)> {
++fn decode_jpeg(
++    bytes: &[u8],
++    limit: u64,
++) -> Result<(image::DynamicImage, image::metadata::Orientation)> {
+     let mut decoder = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(bytes))?;
+     let (width, height) = image::ImageDecoder::dimensions(&decoder);
+-    check_hdr_size(width, height)?;
++    check_hdr_size(width, height, limit)?;
+     let orientation = image::ImageDecoder::orientation(&mut decoder)?;
+     Ok((image::DynamicImage::from_decoder(decoder)?, orientation))
+ }
+ 
+-fn gain_map_jpeg(bytes: &[u8]) -> Result<Option<HdrImage>> {
++fn gain_map_jpeg(bytes: &[u8], limit: u64) -> Result<Option<HdrImage>> {
+     let Some(primary_xmp) = jpeg_xmp(bytes) else {
+         return Ok(None);
+     };
+@@ -521,8 +531,8 @@ fn gain_map_jpeg(bytes: &[u8]) -> Result<Option<HdrImage>> {
+     let metadata = gain_map_metadata(jpeg_xmp(map_bytes).context("the gain map has no XMP")?)?;
+     // The primary image's orientation turns the gain map too (the map has none of its own), as libultrahdr
+     // orients the image it recovers.
+-    let (mut base, orientation) = decode_jpeg(&bytes[..end])?;
+-    let (mut map, _) = decode_jpeg(map_bytes)?;
++    let (mut base, orientation) = decode_jpeg(&bytes[..end], limit)?;
++    let (mut map, _) = decode_jpeg(map_bytes, limit)?;
+     base.apply_orientation(orientation);
+     map.apply_orientation(orientation);
+     Ok(Some(HdrImage::from_gain_map(
+@@ -534,8 +544,8 @@ fn gain_map_jpeg(bytes: &[u8]) -> Result<Option<HdrImage>> {
+ 
+ /// A JPEG with a usable gain map, as an HDR image; any other JPEG (or a gain map that fails) is left to the 8-bit
+ /// decoder, which shows the base image.
+-fn decode_gain_map_jpeg(bytes: &[u8]) -> Option<RenderImage> {
+-    match gain_map_jpeg(bytes) {
++fn decode_gain_map_jpeg(bytes: &[u8], limit: u64) -> Option<RenderImage> {
++    match gain_map_jpeg(bytes, limit) {
+         Ok(image) => image.map(RenderImage::from_hdr),
+         Err(error) => {
+             log::warn!("showing the SDR base of a JPEG whose gain map failed: {error:#}");
+@@ -581,8 +591,9 @@ mod tests {
+             ),
+         ];
+         for (name, file, is_hdr, left, right) in rows {
+-            let image =
+-                decode_hdr(&fixture(file)).unwrap_or_else(|error| panic!("{name}: {error:#}"));
++            let limit = crate::ImageDecodeLimits::default().max_image_bytes;
++            let image = decode_hdr(&fixture(file), limit)
++                .unwrap_or_else(|error| panic!("{name}: {error:#}"));
+             let Some(image) = image else {
+                 assert!(!is_hdr, "{name}: not decoded as HDR");
+                 continue;
