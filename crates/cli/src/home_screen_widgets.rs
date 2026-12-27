@@ -101,7 +101,8 @@ impl HomeScreenWidgetToml {
             let Some((_, size)) = row else {
                 return Err(bad(format!("ios_families: no family `{name}`")));
             };
-            android = android.or(*size);
+            // Each family is at least as wide and tall as those before it in `FAMILIES`, so the least is the smallest.
+            android = android.into_iter().chain(*size).min();
         }
         let [width, height, cells_x, cells_y] = android.unwrap_or([110, 110, 2, 2]);
         let resize = self.android_resize.as_deref().unwrap_or("both");
