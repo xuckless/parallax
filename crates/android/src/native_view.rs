@@ -17,13 +17,14 @@ use gpui::{
 };
 use jni::{
     JNIEnv,
-    objects::{GlobalRef, JClass, JIntArray, JObject, JValue},
+    objects::{GlobalRef, JIntArray, JObject, JValue},
 };
 
 use crate::{
     Error,
     a11y::Stitched,
     activity_window::ActivityWindow,
+    jni_helpers::load_class,
     native_view_placement::{self, GroupPlacement, Placement, placements},
 };
 
@@ -511,26 +512,9 @@ pub fn in_surface<'local>(
     env: &mut JNIEnv<'local>,
     view: &JObject,
 ) -> Result<JObject<'local>, Error> {
-    // By the app's class loader: by its name alone, with no Java of the app's on the stack (a GPUI callback), JNI asks
-    // Android's, which has no class of an app.
     let context = env
         .call_method(view, "getContext", "()Landroid/content/Context;", &[])?
         .l()?;
-    let loader = env
-        .call_method(context, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?
-        .l()?;
-    let name = env.new_string("io.github.xuckless.parallax.InSurface")?;
-    let class = env
-        .call_method(
-            &loader,
-            "loadClass",
-            "(Ljava/lang/String;)Ljava/lang/Class;",
-            &[JValue::Object(&name)],
-        )?
-        .l()?;
-    Ok(env.new_object(
-        JClass::from(class),
-        "(Landroid/view/View;)V",
-        &[JValue::Object(view)],
-    )?)
+    let class = load_class(env, &context, "io.github.xuckless.parallax.InSurface")?;
+    Ok(env.new_object(class, "(Landroid/view/View;)V", &[JValue::Object(view)])?)
 }

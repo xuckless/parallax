@@ -424,8 +424,8 @@ impl RenderOnce for ElasticSwipe {
         let tokens = cx.theme().parts.containers.swipe;
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
-        state.update(cx, |s, _| {
-            let now = s.clock.now();
+        state.update(cx, |s, cx| {
+            let now = s.clock.now(cx);
             s.model.advance_to(now);
             s.model.tuning = tuning;
         });

@@ -20,11 +20,11 @@ struct Inner<K: InlayObjectKind> {
     id: InlayId,
     engine: Rc<Engine>,
     /// What the OS object has: what was last sent, then what its events say it changed to.
-    props: Rc<RefCell<K>>,
-    heard: Listeners<K>,
+    props: RefCell<K>,
+    listeners: RefCell<Vec<Listener<K>>>,
 }
 
-type Listeners<K> = Rc<RefCell<Vec<Rc<dyn Fn(&<K as InlayKind>::Event, &mut App)>>>>;
+type Listener<K> = Rc<dyn Fn(&NativeObject<K>, &<K as InlayKind>::Event, &mut App)>;
 
 impl<K: InlayObjectKind> NativeObject<K> {
     /// # Errors
@@ -37,16 +37,20 @@ impl<K: InlayObjectKind> NativeObject<K> {
         }
         let id = engine.next_id();
         engine.host.create(&K::KIND_SPEC, id, 0, window, cx)?;
-        let heard: Listeners<K> = Rc::default();
-        let listeners = heard.clone();
         engine
             .batch
             .borrow_mut()
             .props(id, u64::MAX, |mask, out| props.write_props(mask, out));
-        let props = Rc::new(RefCell::new(props));
-        // Weak: props may hold handles of other objects, which must go with this one and not with its route.
-        let has = Rc::downgrade(&props);
-        engine.route(
+        engine.flush_after(cx);
+        let object = Self(Rc::new(Inner {
+            id,
+            engine,
+            props: RefCell::new(props),
+            listeners: RefCell::default(),
+        }));
+        // Weak: the engine keeps the route until the object goes.
+        let this = object.downgrade();
+        object.0.engine.route(
             id,
             Rc::new(move |index, bytes, cx| {
                 let Some(event) = K::read_event(index, &mut WireReader::new(bytes)) else {
@@ -55,25 +59,20 @@ impl<K: InlayObjectKind> NativeObject<K> {
                         K::KIND_SPEC.name
                     );
                 };
+                let Some(object) = this.upgrade() else {
+                    return;
+                };
                 // So the next `set_props` compares with what the OS made of it: a player it paused is told to play
                 // again.
-                if let Some(has) = has.upgrade() {
-                    has.borrow_mut().apply_event(&event);
-                }
-                // Cloned out: a listener may add one, or drop the object.
-                let listeners = listeners.borrow().clone();
+                object.0.props.borrow_mut().apply_event(&event);
+                // Cloned out: a listener may add one.
+                let listeners = object.0.listeners.borrow().clone();
                 for listener in listeners {
-                    listener(&event, cx);
+                    listener(&object, &event, cx);
                 }
             }),
         );
-        engine.flush_after(cx);
-        Ok(Self(Rc::new(Inner {
-            id,
-            engine,
-            props,
-            heard,
-        })))
+        Ok(object)
     }
 
     /// Sends the props that differ from what the OS object has.
@@ -115,13 +114,13 @@ impl<K: InlayObjectKind> NativeObject<K> {
         engine.flush_after(cx);
     }
 
-    /// Hears every event from now on, for the object's life. The object keeps `listener`, so a listener that needs the
-    /// object holds a [`downgrade`](Self::downgrade) of it: a clone would keep the object, and its OS object, for good.
-    pub fn on_event(&self, listener: impl Fn(&K::Event, &mut App) + 'static) {
-        self.0.heard.borrow_mut().push(Rc::new(listener));
+    /// Hears every event from now on, for the object's life. `listener` is handed the object: use that one, and capture
+    /// none, since a captured clone would keep the object, and its OS object, for good.
+    pub fn on_event(&self, listener: impl Fn(&Self, &K::Event, &mut App) + 'static) {
+        self.0.listeners.borrow_mut().push(Rc::new(listener));
     }
 
-    /// The same object, without keeping it: what a listener of its own events holds.
+    /// The same object, without keeping it.
     pub fn downgrade(&self) -> WeakNativeObject<K> {
         WeakNativeObject(Rc::downgrade(&self.0))
     }

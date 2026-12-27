@@ -63,4 +63,12 @@ pub const MIGRATIONS: &[((u64, u64), &str)] = &[
         (0, 10),
         "`android.target_sdk` defaults to 36; `CliError::WasmBindgen` is `ToolsMissing`",
     ),
+    (
+        (0, 11),
+        "`parallax-inlay`: a `NativeObject::on_event` listener takes its object first, `|object, event, cx|`: capture nothing, use the argument",
+    ),
+    (
+        (0, 11),
+        "`parallax-tray-icon`: `Tray::set_menu` returns a `Result`: handle it, or `.ok()`",
+    ),
 ];

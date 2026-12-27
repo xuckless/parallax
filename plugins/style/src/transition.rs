@@ -269,7 +269,7 @@ impl Run<'_> {
     /// Advances `motion` to this frame.
     fn tick<T: MotionValue>(&mut self, motion: &mut Motion<T>) -> bool {
         let moving = motion.tick(
-            self.cx.background_executor().now(),
+            parallax::motion::animation_now(self.cx),
             parallax::motion::AppReduceMotion::resolve(self.cx),
         );
         self.moving |= moving;

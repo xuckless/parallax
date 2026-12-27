@@ -58,7 +58,7 @@ around it that a full app needs:
 
 ```sh
 cargo install cargo-parallax --version "^0.10"
-cargo new --lib myapp && cd myapp   # then: parallax = "0.10" in Cargo.toml, a parallax.toml
+cargo parallax new myapp && cd myapp
 cargo parallax run                  # this desktop; add android, ios or web
 ```
 

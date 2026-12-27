@@ -112,11 +112,16 @@ use std::{cell::RefCell, rc::Rc};
 use platform::behaviour::{TuningSource, current_behaviour};
 
 mod app;
+#[cfg(windows)]
+mod app_identity;
 mod app_opened;
+mod asset;
 pub mod native_island;
 pub mod router;
 #[doc(hidden)]
 pub mod visibility_lifecycle;
+#[cfg(target_family = "wasm")]
+pub use app::load_web_fallback_font;
 pub use app::{AppBody, app, app_fixed};
 #[doc(hidden)]
 pub use app::{app_launch, open_app_window, open_app_window_as};
@@ -125,6 +130,7 @@ pub use app_opened::links_opened;
 pub use app_opened::{
     AppAction, AppOpened, OpenedBy, deliver_app_opened, on_app_opened, set_payload_reader,
 };
+pub use asset::{asset_address, asset_image};
 
 /// Who set the app's gesture tuning last: a GPUI global, so it lives in the app's own state. Unset until the
 /// platform row or the app sets the tuning.
@@ -281,6 +287,8 @@ pub fn run(launch: impl FnOnce(&mut gpui::App) + 'static) -> Result<(), platform
             let fetch = gpui_web::FetchHttpClient::new(cx.foreground_executor().to_send());
             cx.set_http_client(std::sync::Arc::new(fetch));
         }
+        #[cfg(windows)]
+        app_identity::set_from_file(cx);
         apply_platform_behaviour(cx);
         start_inspect(cx);
         if let Links::BeforeLaunch(held) = links.replace(Links::Launched(cx.to_async())) {

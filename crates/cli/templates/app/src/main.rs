@@ -1,6 +1,8 @@
 // A release build on Windows is a GUI program: no console window beside it (a debug build keeps stderr).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod app;
+
 fn main() -> Result<(), parallax::Error> {
     #[cfg(not(any(target_os = "android", target_family = "wasm")))]
     {
@@ -11,7 +13,7 @@ fn main() -> Result<(), parallax::Error> {
         let _ = parallax::set_logger(Box::new(logger), level);
     }
     parallax::run(|cx| {
-        {{crate}}::launch(cx);
-        {{crate}}::open_window(cx);
+        app::launch(cx);
+        app::open_window(cx);
     })
 }

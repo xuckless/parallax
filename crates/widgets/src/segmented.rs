@@ -515,7 +515,7 @@ impl RenderOnce for SegmentedControl {
         let light = glow::track(SharedString::from(format!("{}-glow", self.id)), window, cx);
         let thumb_material = match (thumb_material, thumb) {
             (Material::Backdrop(thumb_glass), Some(bounds)) if glass.glow => {
-                let now = cx.background_executor().now();
+                let now = parallax_motion::animation_now(cx);
                 light.update(cx, |light, _| {
                     let origin = track.bounds().origin;
                     light.place(Bounds::new(

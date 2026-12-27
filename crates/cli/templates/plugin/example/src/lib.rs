@@ -47,13 +47,14 @@ pub fn open_window(cx: &mut App) {
 
 parallax::android_main!(launch, open_window);
 
-/// The web's entry point. A browser gives GPUI no system fonts: embed one with `cx.text_system().add_fonts` before
-/// drawing text (Parallax's examples/hello shows how).
+/// The web's entry point. A browser gives GPUI no system fonts, so Parallax's own is loaded; embed yours with
+/// `cx.text_system().add_fonts` before that line.
 #[cfg(target_family = "wasm")]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
     parallax::platform::web_init();
     if let Err(error) = parallax::run(|cx| {
+        parallax::load_web_fallback_font(cx);
         launch(cx);
         open_window(cx);
     }) {

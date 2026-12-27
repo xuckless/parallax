@@ -4,7 +4,10 @@ What (gpui core): new file `gestures/vertical_drag_use.rs` with `VerticalDragsCo
 new `PlatformWindow::set_vertical_drags_content_uses` (a no-op by default) once a touch's `Started` was dispatched.
 A drag is the content's where a scroll view under the finger (a `Div`, a `List`) can still move that way, where an
 element competes for vertical drags (patches 0044 and 0170) and where the touch was taken at once (`on_touch`, a claim,
-a caught fling). `TouchDragKind::Pan` doesn't count: it loses to a scroll around it.
+a caught fling). `TouchDragKind::Pan` doesn't count: it loses to a scroll around it. A view that scrolls by touch
+drags itself, not by GPUI's scroll events, competes with the new `Window::compete_for_vertical_scroll(room)`: the
+vertical drag as before, but it counts in the directions of `room` only. `note_vertical_scroll_room` is public for elements that handle
+`ScrollEvent`s themselves.
 
 Why: a window that sits in something that scrolls too (patch 0206: a canvas in a web page) shares its drags with it,
 and the platform must choose on the finger's first move, before GPUI's own slop is passed. Core alone knows what is
@@ -56,7 +59,7 @@ index f0dfe81..739092f 100644
              if phase == DispatchPhase::Bubble && hitbox_id.should_handle_scroll(window) {
                  let moved = list_state.0.borrow_mut().scroll(
 diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
-index 558e46b..c249036 100644
+index 558e46b..e3ff612 100644
 --- a/gpui/src/gestures.rs
 +++ b/gpui/src/gestures.rs
 @@ -41,6 +41,9 @@ mod native_view;
@@ -65,21 +68,42 @@ index 558e46b..c249036 100644
  pub mod scale;
 +mod vertical_drag_use;
 +pub use vertical_drag_use::VerticalDragsContentUses;
-+pub(crate) use vertical_drag_use::note_vertical_scroll_room;
++pub use vertical_drag_use::note_vertical_scroll_room;
  pub use pinch::TouchPinch;
  pub(crate) use pinch::{PinchArena, PinchChange};
  
 diff --git a/gpui/src/gestures/drag_arena.rs b/gpui/src/gestures/drag_arena.rs
-index 21cb03a..7c3f81f 100644
+index 21cb03a..b5b3a0f 100644
 --- a/gpui/src/gestures/drag_arena.rs
 +++ b/gpui/src/gestures/drag_arena.rs
-@@ -67,6 +67,11 @@ impl DragArena {
+@@ -23,6 +23,8 @@ use crate::{Axis, Pixels, Point};
+ pub(crate) struct DragArena {
+     horizontal: Option<f32>,
+     vertical: Option<f32>,
++    /// The vertical drag scrolls (`Window::compete_for_vertical_scroll`).
++    vertical_scrolls: bool,
+     pan: Option<f32>,
+ }
+ 
+@@ -67,6 +69,23 @@ impl DragArena {
          self != &DragArena::default()
      }
  
-+    /// Whether an element competes with a vertical drag.
++    /// A view that scrolls vertically by touch drags competes with a vertical
++    /// one: whether it is the innermost element to do so.
++    pub(crate) fn compete_for_vertical_scroll(&mut self) -> bool {
++        let innermost = self.vertical.is_none();
++        if innermost {
++            self.vertical = Some(0.);
++            self.vertical_scrolls = true;
++        }
++        innermost
++    }
++
++    /// Whether an element competes with a vertical drag that is not a scroll,
++    /// so one that uses both directions.
 +    pub(crate) fn has_vertical(&self) -> bool {
-+        self.vertical.is_some()
++        self.vertical.is_some() && !self.vertical_scrolls
 +    }
 +
      /// One move of the touch by `delta`, `accumulated` from where it went
@@ -87,10 +111,10 @@ index 21cb03a..7c3f81f 100644
      /// that wins the touch with it, if any accepts.
 diff --git a/gpui/src/gestures/vertical_drag_use.rs b/gpui/src/gestures/vertical_drag_use.rs
 new file mode 100644
-index 0000000..ee5e5cd
+index 0000000..aa3cc7a
 --- /dev/null
 +++ b/gpui/src/gestures/vertical_drag_use.rs
-@@ -0,0 +1,230 @@
+@@ -0,0 +1,259 @@
 +//! Which vertical drags of a finger the window's content uses, told to the platform as the finger goes down
 +//! (`PlatformWindow::set_vertical_drags_content_uses`). Where the window sits in something that scrolls too, as a
 +//! canvas in a web page does, the platform chooses between the two, and has to before GPUI's own slop is passed.
@@ -164,11 +188,28 @@ index 0000000..ee5e5cd
 +            | TouchGestureState::TouchDragging { .. } => VerticalDragsContentUses::NEITHER,
 +        }
 +    }
++
++    /// Whether the view that competes is the innermost to compete with a vertical drag of `touch`.
++    fn compete_for_vertical_scroll(&mut self, touch: TouchId) -> bool {
++        if let TouchGestureState::Pending {
++            touch: held,
++            touch_drag: TouchDragOffer::Offered(arena),
++            ..
++        } = &mut self.state
++            && held.id == touch
++        {
++            arena.compete_for_vertical_scroll()
++        } else {
++            false
++        }
++    }
 +}
 +
 +/// Registers the listener of a view that scrolls vertically: as a touch starts on it, it notes which way the view can
-+/// still move. `scrolled` gives its offset (zero or negative) and how far it can go.
-+pub(crate) fn note_vertical_scroll_room(
++/// still move. `scrolled` gives its offset (zero or negative) and how far it can go. `overflow_scroll` and
++/// [`list`](crate::list) call it; an element that handles [`ScrollEvent`](crate::ScrollEvent)s itself does as it
++/// paints, or a platform that shares the finger (a web page) takes it from the element.
++pub fn note_vertical_scroll_room(
 +    hitbox: &Hitbox,
 +    scrolled: impl Fn() -> (Pixels, Pixels) + 'static,
 +    window: &mut Window,
@@ -190,6 +231,18 @@ index 0000000..ee5e5cd
 +}
 +
 +impl Window {
++    /// [`Window::compete_for_touch_drag`] with [`TouchDragKind::Vertical`](crate::TouchDragKind::Vertical), for a view
++    /// that scrolls by touch drags: `room` is where it can still move. The drag is won as any other. Only, a platform
++    /// that shares the finger with what the window sits in (a web page) is told `room` and not both directions, so a
++    /// view at its end leaves the drag past it to the page.
++    pub fn compete_for_vertical_scroll(&mut self, room: VerticalDragsContentUses) {
++        if let Some(touch) = self.current_touch_id()
++            && self.touch_gestures.compete_for_vertical_scroll(touch)
++        {
++            self.vertical_scroll_room = self.vertical_scroll_room.or(room);
++        }
++    }
++
 +    /// Tells the platform, once a touch's start was dispatched, which vertical drags of it the content uses.
 +    pub(crate) fn tell_platform_vertical_drag_use(&mut self, event: &TouchEvent) {
 +        if event.phase != TouchPhase::Started {

@@ -63,7 +63,7 @@ let headroom = window.hdr_headroom();
 - Core rows: `scripts/patch-test.sh hdr` (`brightness_rows`, `headroom_rows`, `a_window_reports_its_headroom`).
 - Metal rows on a Mac, from `build/parallax-gpui/`, with `build/goldens` linked to `../goldens` as in
   [material-metal.md](material-metal.md):
-  `cargo test -p parallax-gpui-apple --features test-support,objc2-core-video/CVBase --lib -- metal_hdr backdrop custom_material`.
+  `cargo test -p parallax-gpui-metal` with the features of [material-metal.md](material-metal.md#running-the-checks).
   `metal_hdr::tests::brightness_rows` reads fills back from a float target (`render_scene_to_rgba_f32`) and from an
   SDR one: brightness 2 reads 1.353 (the sRGB curve's encoding of 2) on the float target and 1.0 on SDR. `golden_rows` and
   `custom_materials_read_the_backdrop` run on both surfaces.
@@ -78,5 +78,5 @@ let headroom = window.hdr_headroom();
   and SDR content looks the same in both.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

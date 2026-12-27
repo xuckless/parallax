@@ -17,11 +17,16 @@ and redone every run, so a file removed from the directory leaves the build too.
 
 Linux and Windows share that directory between the apps of one target directory: the last run's assets are there.
 
-With inlays, `parallax_inlay::bundled_asset_address("video/x.mp4")` ([asset.rs](../plugins/inlay/src/asset.rs)) is that
-address on every target, as a player's, a PDF view's and a web session's props take it; a plain `cargo run`, which
-copies nothing, finds the crate's own `assets/`. On Android it is `asset:///video/x.mp4`, which those three read and
-`std::fs` and GPUI's `img` don't: open such files with the `AssetManager`, as
-[examples/demo](../examples/demo/src/art.rs)'s pictures are.
+## Opening one
+
+- A picture: `img(parallax::asset_image("photos/hill.webp"))` on every target ([asset.rs](../crates/parallax/src/asset.rs)). It is
+  read and decoded off the main thread when first drawn (on Android through the `AssetManager`, [apk.rs](../crates/parallax/src/asset/apk.rs)),
+  and changes in the running app when its file is saved under [`cargo parallax dev`](cli-dev.md).
+- Any other file: `parallax::asset_address("video/x.mp4")`, its path on the desktop and iOS and its URL on the web. On Android
+  it is `asset:///video/x.mp4`, which inlays and Media3 read and `std::fs` does not: open it with the `AssetManager`.
+  `parallax_inlay::bundled_asset_address` is the same function.
+
+A plain `cargo run`, which copies nothing, finds the crate's own `assets/`.
 
 ## Serving media on the web
 
@@ -42,5 +47,5 @@ assets = "assets"
 [examples/demo](../examples/demo/parallax.toml) ships its video ladder and poster this way.
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

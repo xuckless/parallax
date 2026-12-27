@@ -1028,7 +1028,7 @@ index 0000000..b9af2c4
 +use super::*;
 +use gpui::{BackdropMaterial, ContentMask, CornerShape, Corners, Hsla, MaterialTier, hsla};
 +use gpui::{PrimitiveBatch, material_goldens};
-+use image::RgbaImage;
++use gpui::material_goldens::RgbaImage;
 +use objc2_quartz_core::CAMetalDrawable;
 +
 +fn px(x: f32, y: f32, w: f32, h: f32) -> Bounds<ScaledPixels> {
@@ -1303,7 +1303,7 @@ index 0000000..b9af2c4
 +        let kept = renderer.backdrops.batches[0]
 +            .as_ref()
 +            .map(|batch| batch.capture);
-+        (at(&image, 80, 80), kept)
++        (at(&material_goldens::rgba(&image), 80, 80), kept)
 +    };
 +    let (grey, red) = (hsla(0., 0., 0.5, 1.), hsla(0., 0.8, 0.5, 1.));
 +    let (first, first_kept) = draw(&frame(grey, 0.));
@@ -1362,7 +1362,7 @@ index 0000000..b9af2c4
 +    let image = renderer
 +        .render_scene_to_image(&scene, size(DevicePixels(SIZE), DevicePixels(SIZE)))
 +        .expect("rendered");
-+    image
++    material_goldens::rgba(&image)
 +}
 +
 +fn pane(order: u32, tier: MaterialTier, material: BackdropMaterial) -> PaintBackdrop {
@@ -1420,8 +1420,8 @@ index 0000000..b9af2c4
 +        let image = renderer
 +            .render_scene_to_image(&scene, material_goldens::GOLDEN_SIZE)
 +            .expect("rendered");
-+        keep(&format!("golden-{name}"), &image);
-+        match material_goldens::check_golden(&goldens, name, &image) {
++        keep(&format!("golden-{name}"), &material_goldens::rgba(&image));
++        match material_goldens::check_golden(&goldens, name, &material_goldens::rgba(&image)) {
 +            Ok(diff) => println!("golden {name}: {diff:?}"),
 +            Err(failure) => failed.push(failure),
 +        }
@@ -1492,7 +1492,7 @@ index 0000000..b9af2c4
 +                MaterialTier::Full,
 +                clear.shine(0.).edge(1.),
 +            ),
-+            Box::new(|image| luma(at(image, 33, 80)) < luma(at(image, 80, 80)) - 0.1),
++            Box::new(|image| luma(at(image, 32, 80)) < luma(at(image, 80, 80)) - 0.1),
 +        ),
 +        (
 +            "grain sands the frost",
@@ -1580,7 +1580,7 @@ index 0000000..b9af2c4
 +}
 +
 +// GPU time per frame, measured on demand (it needs a GPU and prints numbers rather than checking them):
-+// cargo test -p parallax-gpui-apple --features test-support,objc2-core-video/CVBase,objc2-metal/objc2-core-foundation
++// cargo test -p parallax-gpui-metal --features test-support,gpui/image,objc2-core-video/CVBase,objc2-metal/objc2-core-foundation
 +//   --lib gpu_time -- --ignored --nocapture
 +// A phone-sized frame of stripes under 0, 1 and 10 house-glass panes (at scale 3), the stripes moving every frame
 +// (capture and blur each frame) or still (the kept pyramid), drawn to a CAMetalLayer drawable two ways:

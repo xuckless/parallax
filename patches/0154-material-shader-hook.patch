@@ -3150,7 +3150,7 @@ index 0000000..a1cb42e
 +            scene.finish();
 +            let image =
 +                renderer.render_scene_to_image(&scene, size(DevicePixels(64), DevicePixels(32)))?;
-+            let actual = image.get_pixel(x, y).0;
++            let actual = gpui::material_goldens::rgba(&image).get_pixel(x, y).0;
 +            assert!(
 +                actual.iter().zip(expected).all(|(a, e)| a.abs_diff(e) <= 3),
 +                "{name}: pixel ({x}, {y}) was {actual:?}, expected {expected:?}"
@@ -3230,7 +3230,7 @@ index 0000000..a1cb42e
 +            scene.finish();
 +            let image =
 +                renderer.render_scene_to_image(&scene, size(DevicePixels(64), DevicePixels(32)))?;
-+            let actual = image.get_pixel(x, y).0;
++            let actual = gpui::material_goldens::rgba(&image).get_pixel(x, y).0;
 +            assert!(
 +                actual.iter().zip(expected).all(|(a, e)| a.abs_diff(e) <= 3),
 +                "{name}: pixel ({x}, {y}) was {actual:?}, expected {expected:?}"

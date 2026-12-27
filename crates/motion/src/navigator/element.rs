@@ -212,7 +212,7 @@ impl Navigator {
         self.history
             .set_reduce_motion(crate::AppReduceMotion::resolve(cx));
         if self.history.is_animating() {
-            self.history.tick(cx.background_executor().now());
+            self.history.tick(crate::animation_now(cx));
         }
         // A pending hero transition is resolved on the next frame, from what this one measures.
         if self.history.is_animating() || self.heroes.is_pending() {

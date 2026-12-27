@@ -37,6 +37,8 @@ smallvec = { version = "1", optional = true }
 gpui_web = { workspace = true, default-features = false }
 parallax-web.workspace = true
 wasm-bindgen-futures = { version = "0.4", optional = true }
+# `parallax::asset_address`: the page's own address.
+web-sys = { version = "0.3", features = ["Location", "Window"] }
 
 # `parallax::gpu_textures`: GPUI's own wgpu where it draws with wgpu. On Apple platforms GPUI draws with Metal, so wgpu is
 # added there, at the version the fork's renderer uses elsewhere; on Windows only its types, as nothing is shared yet.

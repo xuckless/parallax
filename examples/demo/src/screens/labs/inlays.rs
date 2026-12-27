@@ -13,7 +13,7 @@ use parallax::gpui::{
 use parallax::icons::icon;
 use parallax::widgets::{Button, HStack, Space, Spacer, Text, VStack};
 use parallax_inlay::{
-    Error, Inlay, InlayIcon, InlayScrollGroup, NativeObject, bundled_asset_address,
+    Error, Inlay, InlayIcon, InlayObjectKind, InlayScrollGroup, NativeObject, bundled_asset_address,
 };
 use parallax_inlay_app_bars::{
     self as chrome, FloatingActionButtonInlayExt as _, ToolbarInlayExt as _,
@@ -138,11 +138,11 @@ fn frame(view: impl IntoElement) -> impl IntoElement {
 }
 
 /// An object's event, for the card that holds it.
-fn hear<E: 'static>(
+fn hear<K: InlayObjectKind>(
     labs: WeakEntity<Labs>,
-    on: impl Fn(&mut State, &E) + 'static,
-) -> impl Fn(&E, &mut App) + 'static {
-    move |event, cx| {
+    on: impl Fn(&mut State, &K::Event) + 'static,
+) -> impl Fn(&NativeObject<K>, &K::Event, &mut App) + 'static {
+    move |_, event, cx| {
         // Labs may have closed since: then nobody is left to tell.
         labs.update(cx, |labs, cx| {
             on(&mut labs.inlays, event);

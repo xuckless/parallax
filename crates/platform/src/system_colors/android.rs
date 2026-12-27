@@ -10,11 +10,12 @@ use gpui::{App, Hsla, Window};
 use parallax_android::jni::JNIEnv;
 use parallax_android::jni::errors::Result as JniResult;
 use parallax_android::jni::objects::{JObject, JValue};
+use parallax_android::jni_helpers::{framed, load_class};
 
 use super::{Contrast, Signal, convert, roles};
 
-const CONVERTER: &str = "io/github/xuckless/parallax/ColorPropConverter";
-const SYSTEM_COLORS: &str = "io/github/xuckless/parallax/SystemColors";
+const CONVERTER: &str = "io.github.xuckless.parallax.ColorPropConverter";
+const SYSTEM_COLORS: &str = "io.github.xuckless.parallax.SystemColors";
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct State;
@@ -29,12 +30,7 @@ fn call<R>(
     f: impl FnOnce(&mut JNIEnv, &JObject) -> JniResult<R>,
 ) -> Option<R> {
     let result = parallax_android::with_activity(window, |env, activity| {
-        let result = env.with_local_frame(8, |env| f(env, activity));
-        if result.is_err() && env.exception_check().unwrap_or(false) {
-            let _ = env.exception_describe();
-            let _ = env.exception_clear();
-        }
-        result
+        framed(env, |env| f(env, activity))
     });
     match result {
         Ok(Ok(value)) => Some(value),
@@ -51,10 +47,11 @@ fn call<R>(
 
 pub(super) fn read(window: &Window, _: &State, name: &str) -> Option<Hsla> {
     let argb = call(window, name, |env, activity| {
+        let converter = load_class(env, activity, CONVERTER)?;
         let path = JObject::from(env.new_string(name)?);
         let color = env
             .call_static_method(
-                CONVERTER,
+                &converter,
                 "resolveResourcePath",
                 "(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/Integer;",
                 &[JValue::Object(activity), JValue::Object(&path)],
@@ -70,8 +67,9 @@ pub(super) fn read(window: &Window, _: &State, name: &str) -> Option<Hsla> {
 
 pub(super) fn contrast(window: &Window, _: &State) -> Contrast {
     let level = call(window, "the contrast level", |env, activity| {
+        let system_colors = load_class(env, activity, SYSTEM_COLORS)?;
         env.call_static_method(
-            SYSTEM_COLORS,
+            &system_colors,
             "contrast",
             "(Landroid/content/Context;)F",
             &[JValue::Object(activity)],

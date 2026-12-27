@@ -15,11 +15,15 @@
 //! too, until the app or the platform (Android's own report) sets it.
 
 mod format;
+mod reloaded;
 mod text;
 
 use std::cell::RefCell;
 
 use gpui::{App, Global};
+pub use reloaded::ReloadedStrings;
+#[cfg(debug_assertions)]
+pub(crate) use reloaded::set as set_reloaded;
 pub use rust_i18n;
 pub use text::Text;
 

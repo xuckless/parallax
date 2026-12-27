@@ -63,20 +63,21 @@ otherwise). Linux system packages: [examples-run.md](examples-run.md). App argum
 on macOS to the bundle's executable (`cargo parallax run windows -- --view webview2`). A new app's `main.rs` marks a Windows
 release build a GUI program (`windows_subsystem`), so an installed app opens no console window; a debug build keeps stderr.
 
+**On Windows** `run`, `build` and `package` also write `<bin>.app-identity` beside the executable: `app.id` and `app.name`, a line
+each. `parallax::run` reads it and calls `App::set_app_identity` ([app_identity.rs](../crates/parallax/src/app_identity.rs)),
+without which Windows shows none of the app's notifications. An app that calls it itself keeps its own; one installed from
+an MSIX has the package's. `cargo parallax dev` through `dx` writes none: `dx` empties the folder it builds into.
+
 ## Checks
 
 - `cargo test -p cargo-parallax`: main.rs `command_table` (verbs, targets, host picks, `WrongHost`), `cargo::bin_table`,
   `config::parse_table` (`[macos]` rows), `info_plist_table`, `version::versions_table`, Flutter's
   `CFBundleVersion for iOS` and `CFBundleShortVersionString for iOS` (`build_info_test.dart`), and
   `icon::icns_has_every_iconset_size`.
-- macOS (pixl-mac, macOS 27.3): `build macos` for `hello` and `native-view` passes `plutil -lint` and
-  `codesign --verify --strict`; `iconutil -c iconset` unpacks all ten sizes; `archs = ["arm64", "x86_64"]` gives a
-  universal binary. Over ssh there is no window server, so `run macos` was seen to start and stay up, not to open a
-  window; CI's `gate5-macos` runs it on a runner with one ([ci-gate5.md](ci-gate5.md)).
-- Linux: `cargo parallax run linux` for `hello` in a private headless GNOME Shell logs `window open`.
-- Windows: `cargo clippy -p cargo-parallax --target x86_64-pc-windows-gnu` compiles; a `gate5-*` CI job runs it on
-  the Windows runner.
+- macOS (pixl-mac, macOS 27.3): `build macos` passes `plutil -lint` and `codesign --verify --strict`, its icon has all ten
+  sizes, two archs give a universal binary; CI's `gate5-macos` runs it and opens the window ([ci-gate5.md](ci-gate5.md)).
+- Linux: a headless Weston ([cli-shot.md](cli-shot.md)). Windows: a `gate5-*` CI job on the Windows runner.
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

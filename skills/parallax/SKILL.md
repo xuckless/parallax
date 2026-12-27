@@ -38,7 +38,7 @@ on; with a long label; and it draws no frames at rest.
 
 Don't guess what the app shows: run it, look, act, check ([all of it](../../docs/cli-inspect.md)).
 
-1. **Run**: `cargo parallax run <target> --inspect`, a debug build, in the background. For a phone add `--on android` or `--on ios` below.
+1. **Run**: `cargo parallax dev <target>` in the background: it [applies each save](../../docs/cli-dev.md) and prints how, or the error. Once only: `run <target> --inspect`. For a phone add `--on android` or `--on ios` below.
 2. **Inspect**: `cargo parallax inspect tree`: every role, label, value, id and box; `layout`: gaps; `screenshot`: look at it.
 3. **Act**: `cargo parallax inspect tap 'role:button[Save]'`; also `type`, `key`, `scroll`, `drag`, `long-press`, `back`.
    Places: `id:`, `label:`, `text:`, `role:name[Label]`, `a >> b`, `nth=0`, a point `120,48`.

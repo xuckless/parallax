@@ -14,7 +14,7 @@ goes over the network but Labs's web page and map.
 | [commands.rs](../examples/demo/src/commands.rs) | The actions, the `SHORTCUTS` table (also the `?` sheet; Escape is back), the desktop menus (`set_app_menus`) and their handlers |
 | [theme.rs](../examples/demo/src/theme.rs) | The brand as data: `BRANDS` per appearance, the type `RAMP`, `Palette` (the only place colours live), `ThemeChoice` (look, mode, accent, text scale, reduce motion), `ACCENTS` |
 | [data.rs](../examples/demo/src/data.rs) | The world: people, posts, threads, trends, chats, money, spaces; tables read by `Store::new` with a seeded generator |
-| [art.rs](../examples/demo/src/art.rs) | `Picture`: a photo's renditions (asset files loaded at run time; [apk.rs](../examples/demo/src/art/apk.rs) reads Android's), alt text and BlurHash placeholder, picked for its drawn size and faded in; the SVG marks; looping motion (canvas) |
+| [art.rs](../examples/demo/src/art.rs) | `Picture`: a photo's renditions (asset files loaded at run time; [apk.rs](../crates/parallax/src/asset/apk.rs) reads Android's), alt text and BlurHash placeholder, picked for its drawn size and faded in; the SVG marks; looping motion (canvas) |
 | [state.rs](../examples/demo/src/state.rs) | `Paraphrase`, the one app-state entity: the place, the page stacks, reactions, follows, the theme, the person's posts, messages, profile and settings (`post_new`, `reply`, `send_message`, `update_profile`, `set_text_scale`, …) |
 | [nav.rs](../examples/demo/src/nav.rs) | `Place` and `PLACES`, the one `Route` enum, `push`/`back`/`open`, and the shell per window width |
 | [post.rs](../examples/demo/src/post.rs) | The post row and its detail form: rich text, media grid, quote, poll, link card, action row |
@@ -72,5 +72,5 @@ Home's feed never ends, so it is a [`VirtualList`](widgets-lists.md): a frame co
 - **Data**: a lane adds its block of tables to data.rs under a `// <lane>:` comment, and one line in `Store::new`.
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

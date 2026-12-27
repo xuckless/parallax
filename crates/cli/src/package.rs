@@ -12,7 +12,7 @@ use crate::Verb;
 use crate::cargo::{self, App, Profile};
 use crate::config::{self, Config};
 use crate::error::CliError;
-use crate::{icon, macos, publish, template, version};
+use crate::{desktop, icon, macos, publish, template, version};
 
 /// Target → (host OS it runs on, formats it takes, the ones made without `--format`). cargo-packager's names; a
 /// format its OS cannot build is left out by cargo-packager itself. To add a target or format: a row.
@@ -109,10 +109,14 @@ pub fn command(
         }
     }
     let description = app.package.description.clone().unwrap_or_default();
-    let resources = match config.assets {
-        Some(_) => json!([{ "src": "assets", "target": "assets" }]),
-        None => json!([]),
+    let mut resources = match config.assets {
+        Some(_) => vec![json!({ "src": "assets", "target": "assets" })],
+        None => Vec::new(),
     };
+    if cfg!(windows) {
+        let identity = desktop::write_app_identity(config, &release, &bin)?;
+        resources.push(json!({ "src": release.join(&identity), "target": identity }));
+    }
     let (ours, formats): (Vec<&String>, Vec<&String>) = formats.iter().partition(|f| *f == "msix");
     if !ours.is_empty() {
         let msix = msix_package(app_dir, config, &app, &bin, &release)?;

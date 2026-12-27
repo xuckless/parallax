@@ -1202,10 +1202,20 @@ pub enum Clock {
 }
 
 impl Clock {
-    /// The time now, seconds.
-    pub fn now(&self) -> f64 {
+    /// A live clock starting now.
+    pub fn live(cx: &App) -> Self {
+        Clock::Live(parallax_motion::animation_time(
+            web_time::Instant::now(),
+            cx,
+        ))
+    }
+
+    /// The time now, seconds: the animations' time, which the dev overlay can slow down.
+    pub fn now(&self, cx: &App) -> f64 {
         match self {
-            Clock::Live(epoch) => epoch.elapsed().as_secs_f64(),
+            Clock::Live(epoch) => parallax_motion::animation_time(web_time::Instant::now(), cx)
+                .saturating_duration_since(*epoch)
+                .as_secs_f64(),
             Clock::Virtual(t) => *t,
         }
     }
@@ -1222,14 +1232,14 @@ impl ElasticSliderState {
     /// `min..=max` in steps of `step` (none for `0`), at `value`, on the live clock. A range with no width
     /// (`max <= min`) becomes `min..=min + 1`, so the knob's fraction stays defined.
     pub fn with_range(min: f32, max: f32, step: f32, value: f32, cx: &mut Context<Self>) -> Self {
-        let clock = Clock::Live(web_time::Instant::now());
+        let clock = Clock::live(cx);
         let max = if max > min { max } else { min + 1. };
         let value = value.clamp(min, max);
         Self {
             min,
             max,
             step,
-            model: ElasticModel::new((value - min) / (max - min), clock.now()),
+            model: ElasticModel::new((value - min) / (max - min), clock.now(cx)),
             clock,
             journal: None,
             focus: cx.focus_handle(),
@@ -1252,7 +1262,7 @@ impl ElasticSliderState {
     /// Applies `input` now: records it, advances the model, emits the value events.
     pub fn input(&mut self, input: Input, cx: &mut Context<Self>) {
         let timed = Timed {
-            t: self.clock.now(),
+            t: self.clock.now(cx),
             input,
         };
         if let Some(journal) = &mut self.journal {
@@ -1436,8 +1446,8 @@ impl RenderOnce for ElasticSlider {
         };
         let state = self.state.clone();
         // The clock advances the model before anything is measured, so every part reads the same instant.
-        state.update(cx, |s, _| {
-            let now = s.clock.now();
+        state.update(cx, |s, cx| {
+            let now = s.clock.now(cx);
             s.model.advance_to(now);
             s.model.tuning = tuning;
         });

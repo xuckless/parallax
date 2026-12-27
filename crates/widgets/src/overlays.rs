@@ -18,7 +18,7 @@ use gpui::{
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, RenderOnce, Role, ScrollEvent,
     SharedString, StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, Window, canvas,
-    div, point, px, size,
+    div, note_vertical_scroll_room, point, px, size,
 };
 use parallax_motion::touch_physics::{SpringState, band, spring_step};
 
@@ -1159,6 +1159,22 @@ impl OverlayModel {
         each!(&self.body, m => m.moving(now))
     }
 
+    /// How far a bar's content scrolls until the bar has done all it does, px; `None` for what follows no scroll.
+    pub fn scroll_range(&self) -> Option<f32> {
+        match &self.body {
+            Body::AppBar(m) => Some(m.metrics.range()),
+            // Room to pass the slop and to turn back past it.
+            Body::BottomAppBar(m) => Some(2. * m.metrics.slop),
+            Body::Popover(_)
+            | Body::Menu(_)
+            | Body::Dialog(_)
+            | Body::Tabs(_)
+            | Body::TabBar(_)
+            | Body::Drawer(_)
+            | Body::FloatingToolbar(_) => None,
+        }
+    }
+
     /// Whether it is open.
     pub fn open(&self) -> bool {
         each!(&self.body, m => m.open())
@@ -1638,13 +1654,13 @@ impl EventEmitter<OverlayEvent> for OverlayState {}
 impl OverlayState {
     /// A widget of `kind` at rest, closed (a bar: shown), on the live clock.
     pub fn new(kind: OverlayKind, cx: &mut Context<Self>) -> Self {
-        let clock = Clock::Live(web_time::Instant::now());
+        let clock = Clock::live(cx);
         let shown = kind == OverlayKind::BottomAppBar;
-        let mut model = OverlayModel::new(kind, shown, clock.now());
+        let mut model = OverlayModel::new(kind, shown, clock.now(cx));
         // Popover and menu open once on page load, so the widget is plainly there (owner: no proper visible widget).
         if matches!(kind, OverlayKind::Popover | OverlayKind::Menu) {
             model.apply(Timed {
-                t: clock.now(),
+                t: clock.now(cx),
                 input: Input::Open(true),
             });
         }
@@ -1676,7 +1692,7 @@ impl OverlayState {
             !self.disabled && self.model.kind() == OverlayKind::Menu && !self.model.open() && {
                 let mut next = self.model.clone();
                 next.apply(Timed {
-                    t: self.clock.now(),
+                    t: self.clock.now(cx),
                     input,
                 });
                 next.open()
@@ -1719,12 +1735,12 @@ impl OverlayState {
             None,
             move |_, cx| {
                 let chosen = state.read(cx).model.chosen();
-                list.update(cx, |list, _| {
+                list.update(cx, |list, cx| {
                     let target = ListTarget {
                         selected: Some(chosen),
                         ..list.target()
                     };
-                    list.show(target)
+                    list.show(target, cx)
                 });
                 let (pick, hover) = (state.clone(), list.clone());
                 let act = move |input, window: &mut Window, cx: &mut App| match input {
@@ -1742,7 +1758,7 @@ impl OverlayState {
                             active: Some(i),
                             ..list.target()
                         };
-                        list.show(target);
+                        list.show(target, cx);
                         cx.notify();
                     }),
                     ListInput::Open(_)
@@ -1793,7 +1809,7 @@ impl OverlayState {
             return;
         }
         let timed = Timed {
-            t: self.clock.now(),
+            t: self.clock.now(cx),
             input,
         };
         if let Some(journal) = &mut self.journal {
@@ -1884,9 +1900,9 @@ impl RenderOnce for ElasticOverlay {
         let tokens = cx.theme().parts.clone();
         let state = self.state.clone();
         let (metrics, tuning, presentation) = (self.metrics, self.tuning, self.presentation);
-        state.update(cx, |s, _| {
+        state.update(cx, |s, cx| {
             s.presentation = presentation;
-            let now = s.clock.now();
+            let now = s.clock.now(cx);
             s.model.advance_to(now);
             s.model.adopt(&tokens);
             if let Some(m) = metrics {
@@ -2080,20 +2096,25 @@ impl RenderOnce for ElasticOverlay {
                                 });
                             }
                         });
+                        let Some(range) = model.scroll_range() else {
+                            return;
+                        };
+                        let at = paint_state.read(cx).scroll_at;
+                        note_vertical_scroll_room(&hitbox, move || (px(-at), px(range)), window);
                         let scroll = paint_state.clone();
                         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-                            if phase.bubble()
-                                && hitbox.is_hovered(window)
-                                && matches!(kind, OverlayKind::AppBar | OverlayKind::BottomAppBar)
-                            {
+                            if phase.bubble() && hitbox.is_hovered(window) {
                                 let dy = f32::from(
                                     event.delta.pixel_delta(px(16.), hitbox.bounds.size).y,
                                 );
                                 scroll.update(cx, |s, cx| {
-                                    let at = s.scroll_at;
-                                    s.scroll_at = (at - dy).max(0.);
-                                    let to = s.scroll_at;
-                                    s.input(Input::Scroll(to), cx);
+                                    let to = (s.scroll_at - dy).clamp(0., range);
+                                    // At its end the scroll is for what holds the bar.
+                                    if to != s.scroll_at {
+                                        s.scroll_at = to;
+                                        s.input(Input::Scroll(to), cx);
+                                        cx.stop_propagation();
+                                    }
                                 });
                             }
                         });

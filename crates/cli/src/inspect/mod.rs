@@ -2,7 +2,7 @@
 //! command and out, a prompt (no command), or an MCP server for an agent (`--mcp`). What the app can be asked is
 //! `parallax_inspect::protocol`; [`find`] finds the app, [`COMMANDS`] is what people type, [`mcp`] what agents call.
 
-mod find;
+pub mod find;
 mod mcp;
 pub mod relay;
 
@@ -100,7 +100,7 @@ const COMMANDS: [Command; 16] = [
     Command {
         name: "screenshot",
         args: "[<file.png>]",
-        about: "the window's pixels, into a file",
+        about: "the window's pixels, into a file; on Android the whole screen's",
         parse: |args| {
             at_most(args, 1)?;
             let file = args.first().map_or(DEFAULT_SCREENSHOT, String::as_str);
@@ -461,7 +461,6 @@ fn run(
 ) -> Result<Result<(), Failure>, CliError> {
     let Asked { request, file } = asked;
     let outcome = connection
-        .client
         .request(window, request.clone())
         .map_err(|error| CliError::Inspect(error.to_string()))?;
     let mut value = match outcome {
@@ -479,7 +478,9 @@ fn run(
             .decode(&shot.png_base64)
             .map_err(|error| CliError::Inspect(format!("the screenshot: {error}")))?;
         crate::template::write(&file, &png)?;
-        value = json!({ "file": file, "width": shot.width, "height": shot.height });
+        value = json!({
+            "file": file, "width": shot.width, "height": shot.height, "shows": connection.screenshot_shows(),
+        });
     }
     println!(
         "{}",
@@ -560,12 +561,15 @@ fn text(request: &Request, value: Value) -> Result<String, CliError> {
             })
             .collect(),
         Request::Screenshot => vec![format!(
-            "{} ({}×{})",
+            "{} ({}×{}, {})",
             value["file"].as_str().unwrap_or_default(),
             value["width"],
-            value["height"]
+            value["height"],
+            value["shows"].as_str().unwrap_or_default()
         )],
-        Request::WaitFor { .. } | Request::WaitUntilIdle { .. } => vec!["done".into()],
+        Request::WaitFor { .. } | Request::WaitUntilIdle { .. } | Request::Change { .. } => {
+            vec!["done".into()]
+        }
         Request::Tap { .. }
         | Request::LongPress { .. }
         | Request::Type { .. }

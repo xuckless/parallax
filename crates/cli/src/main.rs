@@ -6,6 +6,7 @@ mod apple_library;
 mod cargo;
 mod config;
 mod desktop;
+mod dev;
 mod doctor;
 mod error;
 mod file_types;
@@ -147,7 +148,8 @@ const COMMANDS: [Command; 6] = [
 ];
 
 /// Usage lines that are no single command.
-const USAGE_NOTES: [&str; 15] = [
+const USAGE_NOTES: [&str; 16] = [
+    "  cargo parallax dev [<target>] [--install-dx] [run's flags] [-- <app args>]   (runs the app and changes it as its files are saved, docs/cli-dev.md)",
     "  cargo parallax publish play|app-store|microsoft-store|flathub [--file <package>] [--track <name>] [--url <https url>] [--public] [--dry-run] …   (the stores' test tracks, docs/publishing.md)",
     "  cargo parallax package windows|linux|macos [--format nsis|wix|msix|deb|appimage|pacman|dmg]…   (the installers, docs/cli.md)",
     "  cargo parallax run|build [--release]   (no target: this machine's desktop)",
@@ -250,7 +252,9 @@ fn run(args: &[String], found: &mut Map<String, Value>) -> anyhow::Result<()> {
     if args_after_parallax(args).first().map(String::as_str) == Some("doctor") {
         return Ok(doctor_command(&app_dir, found)?);
     }
-    let (command, verb, flags, app_args) = parse(args, std::env::consts::OS)?;
+    let as_run = dev::parse(args);
+    let (command, verb, flags, app_args) =
+        parse(as_run.as_deref().unwrap_or(args), std::env::consts::OS)?;
     let release = flags.iter().any(|f| f == "--release");
     found.insert("target".into(), command.name.into());
     found.insert(
@@ -267,6 +271,15 @@ fn run(args: &[String], found: &mut Map<String, Value>) -> anyhow::Result<()> {
             bindgen: None,
         },
     )?;
+    if as_run.is_some() {
+        return Ok(dev::command(
+            &app_dir,
+            &config,
+            command.name,
+            flags,
+            app_args,
+        )?);
+    }
     let made = (command.handler)(verb, &app_dir, &config, flags, app_args)?;
     let made = made.iter().map(|path| path.display().to_string().into());
     found.insert("artifacts".into(), made.collect::<Vec<Value>>().into());

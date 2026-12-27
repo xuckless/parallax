@@ -817,7 +817,7 @@ index 0000000..2757ae4
 +        .with_context(|| format!("creating {label} render pipeline"))
 +}
 diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
-index cd36693..9fd9305 100644
+index cd36693..d9b5487 100644
 --- a/gpui_renderer_metal/src/metal_renderer.rs
 +++ b/gpui_renderer_metal/src/metal_renderer.rs
 @@ -14,8 +14,7 @@ use objc2_core_foundation::{CFRetained, CGSize};
@@ -938,3 +938,14 @@ index cd36693..9fd9305 100644
              };
              let y_texture = plane_texture(0, MTLPixelFormat::R8Unorm)?;
              let cb_cr_texture = plane_texture(1, MTLPixelFormat::RG8Unorm)?;
+@@ -2016,8 +2015,8 @@ mod tests {
+     use objc2_core_foundation::{CFBoolean, CFDictionary, CFType};
+     use objc2_core_video::{
+         CVPixelBufferCreate, CVPixelBufferGetBaseAddressOfPlane,
+-        CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags,
+-        CVPixelBufferUnlockBaseAddress, kCVPixelBufferIOSurfacePropertiesKey,
++        CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferGetHeightOfPlane,
++        CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress, kCVPixelBufferIOSurfacePropertiesKey,
+         kCVPixelBufferMetalCompatibilityKey,
+     };
+ 

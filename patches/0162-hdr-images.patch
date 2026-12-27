@@ -2333,7 +2333,7 @@ index 2ac8733..f537c7e 100644
 +                let image = renderer
 +                    .render_scene_to_image(&scene, frame)
 +                    .expect("rendered");
-+                image.get_pixel(SIZE as u32 / 2, SIZE as u32 / 2).0[0] as f32 / 255.
++                gpui::material_goldens::rgba(&image).get_pixel(SIZE as u32 / 2, SIZE as u32 / 2).0[0] as f32 / 255.
 +            }
 +            DynamicRange::High => {
 +                let centre = (SIZE / 2 * SIZE + SIZE / 2) as usize;

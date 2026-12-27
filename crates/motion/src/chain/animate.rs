@@ -219,7 +219,7 @@ impl State {
         if controls.delay.is_zero() {
             state.play(controls, window, cx);
         } else {
-            let until = cx.background_executor().now() + controls.delay;
+            let until = crate::animation_now(cx) + controls.delay;
             state.stage = Stage::Delayed {
                 until,
                 _wake: wake(until, window, cx),
@@ -275,7 +275,7 @@ impl State {
     /// One frame: start after the delay, tick (reduced motion is the controller's `kind` row), call `onComplete`, and
     /// ask for the next frame only while the chain runs.
     fn frame(&mut self, controls: &Controls, window: &mut Window, cx: &mut App) {
-        let now = cx.background_executor().now();
+        let now = crate::animation_now(cx);
         if let Stage::Delayed { until, .. } = self.stage
             && now >= until
         {
@@ -329,7 +329,9 @@ fn wake(at: Instant, window: &Window, cx: &App) -> Task<()> {
     window.spawn(cx, async move |cx| {
         // A timer can fire early, and a render before `at` would still wait.
         loop {
-            let delay = at.saturating_duration_since(cx.background_executor().now());
+            // Slowed animations reach `at` later than this timer: the loop waits out the rest.
+            let delay = cx.update(|_, cx| at.saturating_duration_since(crate::animation_now(cx)));
+            let Ok(delay) = delay else { return };
             if delay.is_zero() {
                 break;
             }

@@ -66,11 +66,11 @@ maps over an HDR base, gain map metadata only in ISO 21496-1 binary form (no XMP
 - Float read-back rows: `scripts/patch-test.sh hdr_image` also runs wgpu's
   `hdr_image_reads_past_white_on_float_targets` (8-bit target 1.0, extended sRGB 1.612, scRGB 3.0 for a 3× white
   pixel at headroom 4). Metal's `hdr_tile_rows` runs on a Mac from `build/parallax-gpui/`:
-  `cargo test -p parallax-gpui-apple --features test-support,objc2-core-video/CVBase --lib -- hdr`. Direct3D 11
+  `cargo test -p parallax-gpui-metal` with the features of [material-metal.md](material-metal.md#running-the-checks), `-- hdr`. Direct3D 11
   shares the atlas code path (cross-compiled with clippy; run on Windows at the end phase).
 - By eye (owner, EDR Mac or iPad): an Ultra HDR photo in a `High` window shows brighter highlights than in a
   `Standard` one, and both look natural.
 
 ---
-*Last updated: 2026-12-14 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

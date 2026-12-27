@@ -50,7 +50,15 @@ toml = "1"
 # `cargo parallax upgrade`: edits manifests keeping their comments, and reads their requirements.
 toml_edit = "0.25"
 semver = "1"
+# `cargo parallax dev` (docs/cli-dev.md): file events, Ctrl-C, the app's translations read as `i18n!` reads them, and the
+# types of a saved Rust file.
+notify = "8"
+ctrlc = { version = "3", features = ["termination"] }
+rust-i18n-support = { version = "4.2.4", features = ["codegen"] }
+syn = { version = "2", default-features = false, features = ["full", "parsing", "printing"] }
+quote = { version = "1", default-features = false }
 
 # `shot` / `record`: PR_SET_PDEATHSIG, so Weston and the app die with cargo parallax (shot.rs).
-[target.'cfg(target_os = "linux")'.dependencies]
+# `dev`: a program's process group, and the terminal's keys as they are pressed.
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"

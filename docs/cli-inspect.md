@@ -14,7 +14,7 @@ claude mcp add parallax -- cargo parallax inspect --mcp    # any MCP client: tha
 ```
 
 The first question about the tree has GPUI build it from then on, whether or not a screen reader runs
-(`Window::keep_a11y_tree`, patch 0241); `is_a11y_active` is then true, so a toast with an action stays, as for a screen reader.
+(`Window::keep_a11y_tree`, patch 0241); `is_a11y_requested` still says whether one asks, so toasts time out as for anyone.
 
 Commands: `tree`, `layout`, `screenshot`, `tap`, `long-press`, `type`, `scroll`, `drag`, `key`, `back`, `wait`, `idle`,
 `logs`, `frames`, `windows` (`COMMANDS` in [inspect/mod.rs](../crates/cli/src/inspect/mod.rs)). The MCP tools are the same
@@ -46,9 +46,10 @@ their `--pid`; several windows: `--window`, from `windows`.
 Such an answer is a `not_available` error that says what to do instead.
 
 - **What the OS draws** is not in a screenshot: a native view, a native title bar, a status bar, the on-screen keyboard. The
-  picture is GPUI's last frame, drawn again off screen (`Window::capture_frame`, patch 0243). For all of it: `adb exec-out
-  screencap -p`, `xcrun simctl io booted screenshot`, the browser. That is the way on the Android emulator too, whose OpenGL
-  gives no pixels back, and for a high dynamic range window, except Apple's.
+  picture is GPUI's last frame, drawn again off screen (`Window::capture_frame`, patch 0243). For all of it, and for
+  a high dynamic range window except Apple's: `xcrun simctl io booted screenshot`, the browser. **On Android** `screenshot` is
+  adb's (`adb exec-out screencap -p`), as an emulator's OpenGL gives an app no pixels back: the whole screen, status bar
+  and all, not cropped to the window, whatever app is in front. The answer says which of the two it `shows`.
 - **The keyboard's cover** is not told: a tap under it reaches the app, where a finger would hit a key.
 - **Text without a role** is in no tree: a `Text` that is no heading, a plain `div`'s words. Tap it by its point, from a
   screenshot. The nodes of a native view show where the app gives GPUI its tree (`NativeView::set_accessibility_tree`).
@@ -73,7 +74,8 @@ data.
 [crates/inspect](../crates/inspect/src/lib.rs): `protocol` (JSON messages of at most 64 MiB, a version, one answer per request
 id), `listener` and `client` (frames with a length in front), `session` (token and file), `app/` (the answers). A new
 request is a variant of `Request`, its arm in [answer.rs](../crates/inspect/src/app/answer.rs), a row of `COMMANDS` and a
-tool. Shape, selectors and settling are ported from Native Shell ([ledger](../third_party/nsh/PORTED.md)).
+tool; `Request::Change` is [`cargo parallax dev`](cli-dev.md)'s alone. Shape, selectors and settling are ported from Native
+Shell ([ledger](../third_party/nsh/PORTED.md)).
 
 ---
 *Last updated: 2026-12-26 · Audited for Parallax 0.10.x*

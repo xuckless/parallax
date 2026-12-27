@@ -107,7 +107,7 @@ impl Stage {
         });
         self.reels.borrow_mut().insert(clip.post, reel.downgrade());
         let (stage, me) = (self.clone(), reel.downgrade());
-        player.on_event(move |event, cx| stage.hear(&me, event, cx));
+        player.on_event(move |_, event, cx| stage.hear(&me, event, cx));
         Some(reel)
     }
 

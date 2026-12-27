@@ -119,6 +119,9 @@ pub struct MetaPackage {
     /// Cargo's package id, what `resolve` names packages by.
     #[serde(default)]
     pub id: String,
+    /// The registry or repository it came from; `None`: a folder here.
+    #[serde(default)]
+    pub source: Option<String>,
     pub manifest_path: PathBuf,
     pub targets: Vec<MetaTarget>,
     /// `[package.metadata]` as JSON (`null` when absent); plugin.rs reads its `parallax` table.
@@ -157,6 +160,9 @@ pub struct DepKind {
 pub struct MetaTarget {
     pub name: String,
     pub crate_types: Vec<String>,
+    /// Its root file.
+    #[serde(default)]
+    pub src_path: PathBuf,
 }
 
 /// The cargo that runs us (`CARGO`, set by `cargo parallax`), else `cargo` on PATH.
@@ -253,6 +259,37 @@ impl App {
         )
     }
 
+    /// The crates in a folder here, not from a registry, that the app is built with; not the app's own.
+    pub fn local_dependencies(&self) -> Vec<&MetaPackage> {
+        let nodes = self
+            .metadata
+            .resolve
+            .iter()
+            .flat_map(|resolve| &resolve.nodes);
+        let nodes: std::collections::HashMap<&str, &ResolveNode> =
+            nodes.map(|node| (node.id.as_str(), node)).collect();
+        let mut reached = std::collections::HashSet::from([self.package.id.as_str()]);
+        let mut open = vec![self.package.id.as_str()];
+        while let Some(node) = open.pop().and_then(|id| nodes.get(id)) {
+            // A normal dependency: not one of tests or build scripts alone.
+            let normal = |dep: &&NodeDep| dep.dep_kinds.iter().any(|kind| kind.kind.is_none());
+            for dep in node.deps.iter().filter(normal) {
+                if reached.insert(&dep.pkg) {
+                    open.push(&dep.pkg);
+                }
+            }
+        }
+        self.metadata
+            .packages
+            .iter()
+            .filter(|package| {
+                package.source.is_none()
+                    && package.id != self.package.id
+                    && reached.contains(package.id.as_str())
+            })
+            .collect()
+    }
+
     /// A file `build` made: `<target dir>/<triple>/<profile>/<name>`.
     pub fn artifact(&self, triple: &str, profile: Profile, name: &str) -> PathBuf {
         self.metadata
@@ -281,6 +318,16 @@ impl App {
             .map(|dir| dir.join(path))
             .filter(|path| path.exists())
             .ok_or_else(|| CliError::NoIslands(self.package.name.clone()))
+    }
+}
+
+impl MetaTarget {
+    /// A library in any form.
+    pub fn is_lib(&self) -> bool {
+        const LIBS: [&str; 5] = ["lib", "rlib", "dylib", "cdylib", "staticlib"];
+        self.crate_types
+            .iter()
+            .any(|kind| LIBS.contains(&kind.as_str()))
     }
 }
 
@@ -383,6 +430,7 @@ mod tests {
         let target = |name: &str, kind: &str| MetaTarget {
             name: name.into(),
             crate_types: vec![kind.into()],
+            src_path: PathBuf::new(),
         };
         // (row name, targets, expected bin or the error variant)
         type Case = (
@@ -415,6 +463,7 @@ mod tests {
                 version: "0.1.0".into(),
                 description: None,
                 id: String::new(),
+                source: None,
                 manifest_path: "/app/Cargo.toml".into(),
                 targets,
                 metadata: serde_json::Value::Null,

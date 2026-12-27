@@ -13,6 +13,7 @@ mod gallery;
 mod grid;
 mod layout;
 mod lists;
+mod loadable;
 mod material;
 mod materials;
 mod options;

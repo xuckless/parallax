@@ -1431,7 +1431,7 @@ impl Render for Harness {
                 let o = lay.widget;
                 let recording = matches!(data.mode, Mode::Recording { .. });
                 let parts = overlay_target.update(cx, |h, cx| {
-                    let now = h.live_clock(cx).now();
+                    let now = h.live_clock(cx).now(cx);
                     if let Mode::Recording { frames, .. } = &mut h.d.mode {
                         frames.push(now);
                     }

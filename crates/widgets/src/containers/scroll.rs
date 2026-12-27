@@ -345,6 +345,15 @@ impl Motion for ScrollModel {
     type Own = ScrollIn;
     // The content follows the finger up and down.
     const TOUCH_DRAG: Option<gpui::TouchDragKind> = Some(gpui::TouchDragKind::Vertical);
+    fn vertical_drag_room(&self) -> gpui::VerticalDragsContentUses {
+        // A finger catches what still moves, whichever way it then goes.
+        let (at, moving) = (self.axis.pos.x, self.axis.moving());
+        // Less than a pixel is none: a settle from past the end can rest that far inside it.
+        gpui::VerticalDragsContentUses {
+            up: moving || at - self.axis.lo >= 1.,
+            down: moving || self.axis.hi - at >= 1.,
+        }
+    }
     fn time(&self) -> f64 {
         self.time
     }
@@ -585,8 +594,8 @@ impl RenderOnce for ElasticScroll {
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         let (width, scrollbars) = (self.width, self.scrollbars);
-        state.update(cx, |s, _| {
-            let now = s.clock.now();
+        state.update(cx, |s, cx| {
+            let now = s.clock.now(cx);
             s.model.advance_to(now);
             s.model.tuning = tuning;
             s.model.width = width;

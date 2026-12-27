@@ -69,6 +69,7 @@ use parallax_inlay_web_view::{WebSession, WebSessionCommand, WebView};
 
 let page = NativeObject::new(WebSession::new("https://example.com"), window, cx)?;   // once; keep it in your view
 page.send_command(WebSessionCommand::Reload, cx);                                    // tell it to do something
+page.on_event(|page, event, cx| { /* hear it: `page` is this one, so capture no clone of it */ });
 
 Inlay::new("page", WebView::new(page.clone())).placeholder(loading()).size_full()    // wherever it shows
 ```

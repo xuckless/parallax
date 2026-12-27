@@ -17,10 +17,11 @@ workspace = true
 # The app's side (src/app/), which the facade's `inspect` turns on: debug builds only, a release build does not compile.
 # Without it the crate is the protocol and the listener, what the CLI uses, and knows no GPUI.
 # `gpui/profiler`: the frame times.
-app = ["dep:async-channel", "dep:base64", "dep:gpui", "gpui/profiler", "dep:log", "dep:image", "dep:parallax-widgets", "dep:regex", "dep:wasm-bindgen", "dep:web-sys"]
+app = ["dep:async-channel", "dep:base64", "dep:gpui", "gpui/profiler", "dep:log", "dep:image", "dep:parallax-widgets", "dep:regex", "dep:wasm-bindgen", "dep:web-sys", "dep:web-time"]
 
 [dependencies]
 async-channel = { version = "2", optional = true }
+# Pictures and screenshots inside JSON.
 base64 = { version = "0.22", optional = true }
 gpui = { workspace = true, optional = true }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
@@ -30,6 +31,8 @@ regex = { version = "1", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror.workspace = true
+# The Instant GPUI's clock returns.
+web-time = { version = "1.1", optional = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 getrandom = "0.4"

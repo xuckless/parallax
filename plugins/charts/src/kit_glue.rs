@@ -98,7 +98,7 @@ fn follow(
         motion: Motion::new(target),
         target,
     });
-    let now = cx.background_executor().now();
+    let now = parallax::motion::animation_now(cx);
     let reduce = parallax::motion::AppReduceMotion::resolve(cx);
     let value = state.update(cx, |keyed, _| {
         if keyed.target != target {

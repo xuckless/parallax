@@ -282,6 +282,12 @@ impl Root {
             .find_map(|entry| entry.view.clone().downcast::<V>().ok())
     }
 
+    /// The family this window's text is set in, for what is drawn outside the root; `None`: GPUI's.
+    #[cfg(any(debug_assertions, feature = "inspector"))]
+    pub(crate) fn family(&self) -> Option<&SharedString> {
+        self.font.as_ref()?.1.family.as_ref()
+    }
+
     /// The monospaced family this window's text system has ([`TextTokens::mono_families`]), `None` before the first
     /// frame or when it has none: [`Text::mono`](crate::Text::mono) then keeps the window's family.
     pub(crate) fn mono_family(&self) -> Option<&SharedString> {
@@ -392,6 +398,8 @@ impl Render for Root {
         let content = content.on_action(|_: &crate::inspector::ToggleInspector, window, cx| {
             crate::inspector::toggle(window, cx)
         });
+        #[cfg(debug_assertions)]
+        let content = content.children(crate::dev::notice(cx));
         let mut content = content;
         for plugin in &self.plugins {
             (plugin.style)(&mut content, window, cx);

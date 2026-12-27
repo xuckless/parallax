@@ -20,7 +20,10 @@ A canvas in a page that scrolls has to share with it. Who gets a wheel or a drag
 - **Used**, for a wheel: the dispatch was stopped or its default prevented. Scroll views stop a scroll that moved them
   (patch 0111); an `on_scroll` of your own that acts on a wheel must call `cx.stop_propagation()`.
 - **Used**, for a finger: `VerticalDragsContentUses { up, down }`, told as the finger goes down. A scroll view counts in
-  the directions it can still move; a vertical slider, an `on_touch` and a caught fling count in both. A
+  the directions it can still move; a vertical slider, an `on_touch` and a caught fling count in both. So do the elastic
+  containers (`ElasticScroll`, `ElasticVirtualList`; the refresh control only downwards), which scroll by touch drags
+  and say their room with `Window::compete_for_vertical_scroll`. An element of your own that handles `ScrollEvent`s
+  says its room with `gpui::note_vertical_scroll_room` as it paints. A
   `TouchDragKind::Pan` doesn't: it waits longer than a scroll, so it loses to one, as in a GPUI page.
 - One owner per gesture. The wheel's is held through its momentum by `WheelScrollDecision` (Chromium's handler: 500 ms
   of rest, 10 px of travel or a modifier change end it). At a list's end nothing changes hands; the page has the next one.
@@ -56,5 +59,5 @@ Read from the specs and the browsers' sources (2026-12-11), not yet checked by h
 [AsyncPanZoom](https://source.firefox.dev/docs/gfx/AsyncPanZoom.html), `InputBlockState.cpp`.
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

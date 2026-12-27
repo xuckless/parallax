@@ -212,9 +212,10 @@ impl RenderOnce for Checkbox {
             // The fill and its mark fade in and out together on the check motion.
             .when(shown > 0., |this| {
                 this.child(
+                    // Over the border too: a fill inside it with the box's own radius leaves light pixels in the corners.
                     div()
                         .absolute()
-                        .inset_0()
+                        .inset(-border)
                         .flex()
                         .items_center()
                         .justify_center()

@@ -29,6 +29,7 @@ delete its line in the same change. Checks the owner runs by hand are listed in 
   sends no down or up, and `set_cursor_style` sets no pointer icon ([android-mouse.md](android-mouse.md)).
 - Emoji picker stall on API 28: 100 new emoji cost a median 92 ms once; the off-thread design is in
   [android-emoji.md](android-emoji.md#cost), built only if a real device shows it matters.
+- No hot patches: GPUI's `hot_reload` is gated to desktop and iOS, so [`cargo parallax dev`](cli-dev.md) builds again.
 - Emulator GL renders RGB 565 (wgpu-hal `choose_config` without sRGB), so dark colours band on emulators only.
 - Rust unit tests still missing for the key-code table, surface state machine, editing-state bridge and fonts.xml parser.
 - With the soft keyboard up inside a sheet, the main thread stalls 20 to 25 s on an emulator without a GPU (CI's); fine

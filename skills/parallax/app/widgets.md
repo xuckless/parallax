@@ -11,6 +11,7 @@ Each page has snippets.
 | Buttons | [widgets-buttons](../../../guide/widgets-buttons.md) |
 | Switch, Checkbox, Radio | [widgets-toggles](../../../guide/widgets-toggles.md) |
 | Slider, ProgressBar, Spinner | [widgets-sliders](../../../guide/widgets-sliders.md) |
+| Something that loads, fails, retries (`Loader`, `LoadableView`) | [loadable](../../../docs/loadable.md) |
 | TextField | [widgets-text](../../../guide/widgets-text.md) |
 | Select, Combobox, DropdownMenu | [widgets-select](../../../guide/widgets-select.md) |
 | ContextMenu long-press preview (`.preview_on(PreviewOn::…)`, `.preview(…)`, `.preview_tokens(…)`) | [widgets-menu-preview](../../../docs/widgets-menu-preview.md) |

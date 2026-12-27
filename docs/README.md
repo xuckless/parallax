@@ -24,7 +24,7 @@ For app developers, start here:
 | Doc | Covers |
 |---|---|
 | [getting-started.md](getting-started.md) | Rust toolchain, installing cargo-parallax, the app crate's entry points, parallax.toml, running hello; links to each target |
-| [new-app.md](new-app.md) | Your own app from nothing on crates.io's `parallax`: toolchain, Cargo.toml, parallax.toml, build; there is no app generator |
+| [new-app.md](new-app.md) | Your own app from nothing on crates.io's `parallax`: `cargo parallax new` and what it writes |
 | [new-app-code.md](new-app-code.md) | The first app's `main.rs` and `lib.rs`: `launch`, `open_window`, a button, the theme, Android's and the web's entry points, web fonts |
 | [getting-started-android.md](getting-started-android.md) | Android: SDK, NDK, Java, an emulator, `run android`, release signing in short, common errors |
 | [getting-started-ios.md](getting-started-ios.md) | iOS: Xcode, the simulator, running on your own device with only the team id, common errors |
@@ -54,6 +54,7 @@ For app developers, start here:
 | [animated-svg.md](animated-svg.md) | `parallax-animated-svg`: SVG drawings styled and animated by CSS, what of SVG and CSS it reads, how drawings change state, its limits |
 | [tree.md](tree.md) | The tree view: `TreeState`, `UnstyledTree`, the themed `Tree` on `ListRow`, `Scrollbar` and `ContextMenu`, what is left out of GPUI Kit's |
 | [test-kit.md](test-kit.md) | `parallax::test` (feature `test-support`): render a view headless and click, type, scroll, drag and query it; ported from GPUI Kit |
+| [theme-file.md](theme-file.md) | `theme.toml`: the theme's tokens as text, which names it takes, `ThemeFile`, light and dark |
 | [i18n.md](i18n.md) | Languages: the app's language as one global following the OS, `rust-i18n` for the app's text, the widgets' own text per language, numbers, dates and units ported from Native Shell, the `language-xx` features |
 | [widgets-generic.md](widgets-generic.md) | The generic widgets as value-in, closure-out builders (`widgets::generic::{Switch, Slider, Button, …}`): Flutter's controlled pattern, the keyed state, text and the IME, what is not covered |
 | [widgets-choice.md](widgets-choice.md) | The generic checkbox, radio group, segmented control, button group, split button and spin button: shared kit, harness subjects |
@@ -307,7 +308,7 @@ How the code works:
 | [android-multi-window.md](android-multi-window.md) | Android multi-window: one GPUI window per Activity, routing by Activity id, `launch` once per process and `open_window` per Activity, an app-closed window finishing its Activity at once |
 | [android-multi-window-check.md](android-multi-window-check.md) | Checking Android multi-window on an emulator: split screen, rotation, Back |
 | [known-gaps.md](known-gaps.md) | What the finished phases left open on purpose: deferred pointer, Android, desktop and web work, upstream behaviour kept, hardware-bound checks |
-| [known-gaps-windows.md](known-gaps-windows.md) | What the first Windows pass by hand (a VM without a GPU) left open or unchecked: real hardware, notifications without an app identity, the print dialog's log noise, ZoomView's spill |
+| [known-gaps-windows.md](known-gaps-windows.md) | What the first Windows pass by hand (a VM without a GPU) left open or unchecked: real hardware, ZoomView's spill |
 | [known-flaky.md](known-flaky.md) | CI jobs that failed on runner, emulator or timing trouble, with runs and follow-ups; known product issues a check row found |
 | [traces-desktop.md](traces-desktop.md) | Desktop trace fixtures: the folders the replay reads, what a Windows, Wayland, X11 or macOS harness must write, the device column, the Weston headless harness for Wayland and X11, checking a harness |
 | [traces.md](traces.md) | Touch traces: hello's trace pad recorder, record-traces.sh on the Android emulator, headless Chromium (CDP) and the iOS simulator (idb), the replay test and its tolerance |
@@ -328,8 +329,10 @@ How the code works:
 | [widgets-theme.md](widgets-theme.md) | The widget theme as data: token groups (colour roles, type ramp, sizes and the touch target, radius, shadow, motion, material, the theme sheet), the neutral preset, reduce motion, adding a token |
 | [widgets-type-and-material.md](widgets-type-and-material.md) | The type ramp (`TextTokens`: roles, who reads them, the OS text scale) and the material roles (`MaterialTokens`: which widget paints which surface) |
 | [widgets-typography.md](widgets-typography.md) | Semantic text: `Heading::display` / `h1..h3`, `Text::body` / `muted` / `caption` / `mono`, `Prose` (65ch measure); roles, colours, text scale, tabular numerals, wrapping, the monospaced family |
+| [cli-dev.md](cli-dev.md) | `cargo parallax dev <target>`: change the app while it runs; what is patched, sent or rebuilt per target, the files it follows, measured times |
 | [cli-inspect.md](cli-inspect.md) | `cargo parallax inspect`: see and drive a running debug build from a prompt, a script or an agent (MCP); selectors, how the app is found, what is not available, security |
 | [inspector.md](inspector.md) | The in-app layout inspector (debug builds): Ctrl/Cmd+Shift+I (Alt+Shift+I on the web), GPUI's inspector picking, padding / gap / baseline paint, tap target, contrast, overflow and pixel-grid flags, the shared blueprint painters |
+| [dev-overlay.md](dev-overlay.md) | The inspector's panel for `cargo parallax dev`: frame times as bars, the semantics tree over the app, the theme's tokens to edit and copy, animations at a quarter speed and what they leave alone |
 | [inspector-style-edit.md](inspector-style-edit.md) | The inspector's live style editor: spin buttons, colour pickers and choices over the pinned `Div`'s style through GPUI's `DivInspectorState` hook, Reset, Copy as code, limits |
 | [hot-reload.md](hot-reload.md) | Hot reload on desktop: the facade's `hot-reload` feature (upstream GPUI's subsecond hot patching), running under `dx serve --hot-patch`, what can and can't be patched |
 | [widgets-layout.md](widgets-layout.md) | Container-owned spacing: `VStack` / `HStack` / `Cluster` (Braid Stack / Inline, Flutter `Wrap`), `fill` and the Taffy min-size trap, `Section` gaps as data, `Spacer`, the one-device-pixel `Divider`, `Split` (gpui-kit `Resizable`), `.animated_layout` on stacks |
@@ -372,6 +375,7 @@ How the code works:
 | [widgets-scrollbar.md](widgets-scrollbar.md) | `Scrollbar`: track and thumb from gpui-kit, show mode by pointer type, on scroll views, lists, menus and text areas |
 | [widgets-card-avatar.md](widgets-card-avatar.md) | `Card` (slots, pressable as one button) and `Avatar` / `AvatarGroup` (image, initials, status, "+N") |
 | [widgets-toast.md](widgets-toast.md) | `Toasts` and `Toast`: queue, stack or spread out, update by id, promise, pauses, swipe (Flutter's `Dismissible`), placement with insets, F6 and Escape, live regions |
+| [loadable.md](loadable.md) | `Loadable`, `Loader` and `LoadableView`: what an app loads, keeps while it reloads, retries, and shows morphing from spinner to failure to content |
 | [widgets-feedback.md](widgets-feedback.md) | `ProgressBar`, `LevelBar`, `Spinner` (circular, spokes and morph), `Skeleton`, `Badge`, `Banner`: behaviour, screen readers, endless animations without idle frames, parts and motion, parity |
 | [widgets-loading.md](widgets-loading.md) | The spinner's morph look and contained variant: androidx's graphics-shapes (rounded polygons, morphs) and Material 3 Expressive's loading indicator timing, size and colours |
 | [widgets-expander-carousel.md](widgets-expander-carousel.md) | `Expander` (AdwExpanderRow: disclosure table, enable switch, slide-down reveal) and `Carousel` with `CarouselDots` (AdwCarousel: paged swipe with snap, keys, dots) |
@@ -380,5 +384,5 @@ How the code works:
 | [motion-reduce.md](motion-reduce.md) | Reduce motion: `ReduceMotion` against the OS setting, the `MotionKind` → `Reduced` table (jump or faster) per kind of animation |
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

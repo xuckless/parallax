@@ -18,14 +18,14 @@ pub(crate) fn listen<E: InteractiveElement, T: 'static>(
 ) -> E {
     let (on_down, on_up, on_up_out) = (state.clone(), state.clone(), state.clone());
     let end = move |state: &Entity<T>, cx: &mut App| {
-        let now = cx.background_executor().now();
+        let now = parallax_motion::animation_now(cx);
         state.update(cx, |t, _| up(t, now));
     };
     element
         .on_mouse_down(
             MouseButton::Left,
             move |event: &MouseDownEvent, window, cx| {
-                let now = cx.background_executor().now();
+                let now = parallax_motion::animation_now(cx);
                 on_down.update(cx, |t, _| down(t, event.position, now));
                 window.refresh();
             },

@@ -47,6 +47,8 @@ sys-locale = "0.3"
 # The language data (src/i18n/data/*.json), read when a language is first used. MIT OR Apache-2.0.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Theme files (src/theme_file.rs). MIT OR Apache-2.0.
+toml = { version = "1", default-features = false, features = ["display", "parse", "serde", "std"] }
 # The Instant GPUI's clock returns (gpui_scheduler's `web_time::Instant`): select type-ahead, sheet drags.
 web-time = "1.1"
 

@@ -1038,11 +1038,11 @@ impl EventEmitter<super::SelectEvent> for ElasticSelectState {}
 impl ElasticSelectState {
     /// Over `select`, on the live clock, its model at rest on the select's own state.
     pub fn new(select: Entity<SelectState>, cx: &mut Context<Self>) -> Self {
-        let clock = Clock::Live(web_time::Instant::now());
+        let clock = Clock::live(cx);
         let (field, list) = Self::targets(&select, false, false, cx);
         Self {
             select,
-            model: SelectModel::new(field, list, clock.now()),
+            model: SelectModel::new(field, list, clock.now(cx)),
             clock,
             journal: None,
             disabled: false,
@@ -1100,9 +1100,9 @@ impl ElasticSelectState {
         cx.notify();
     }
 
-    fn record(&mut self, input: SelectInput) {
+    fn record(&mut self, input: SelectInput, cx: &App) {
         let timed = Timed {
-            t: self.clock.now(),
+            t: self.clock.now(cx),
             input,
         };
         if let Some(journal) = &mut self.journal {
@@ -1277,17 +1277,17 @@ impl RenderOnce for ElasticSelect {
             value_id,
             ..field_target
         };
-        state.update(cx, |s, _| {
-            let now = s.clock.now();
+        state.update(cx, |s, cx| {
+            let now = s.clock.now(cx);
             s.model.advance_to(now);
             s.model.list.metrics = metrics;
             s.model.list.tuning = list_tuning;
             s.model.field.tuning = field_tokens.tuning;
             if s.model.field.target != field_target {
-                s.record(SelectInput::Field(FieldInput::Show(field_target)));
+                s.record(SelectInput::Field(FieldInput::Show(field_target)), cx);
             }
             if s.model.list.target != list_target {
-                s.record(SelectInput::List(ListIn::Show(list_target)));
+                s.record(SelectInput::List(ListIn::Show(list_target)), cx);
             }
         });
         let fm = field_tokens.metrics.for_label(!self.label.is_empty());
@@ -1561,7 +1561,7 @@ impl RenderOnce for ElasticSelect {
                                     event.delta.pixel_delta(px(20.), panel_bounds.size).y,
                                 );
                                 state.update(cx, |s, cx| {
-                                    let t = s.clock.now();
+                                    let t = s.clock.now(cx);
                                     s.model.apply(Timed {
                                         t,
                                         input: SelectInput::List(ListIn::Wheel(dy)),
@@ -1754,9 +1754,9 @@ pub(crate) struct SheetList {
 impl SheetList {
     /// At rest showing `target`, on the theme's numbers.
     pub(crate) fn new(target: ListTarget, cx: &App) -> Self {
-        let clock = Clock::Live(web_time::Instant::now());
+        let clock = Clock::live(cx);
         let ElasticSelectTokens { metrics, tuning } = cx.theme().parts.elastic_select;
-        let mut model = ListModel::new(metrics, target, clock.now());
+        let mut model = ListModel::new(metrics, target, clock.now(cx));
         model.tuning = tuning;
         Self { model, clock }
     }
@@ -1767,8 +1767,8 @@ impl SheetList {
     }
 
     /// Moves toward `target` from where it is, at the clock's now.
-    pub(crate) fn show(&mut self, target: ListTarget) {
-        let t = self.clock.now();
+    pub(crate) fn show(&mut self, target: ListTarget, cx: &App) {
+        let t = self.clock.now(cx);
         self.model.advance_to(t);
         if self.model.target != target {
             self.model.apply(Timed {
@@ -1793,12 +1793,12 @@ impl SheetList {
             read: Rc::new(move |cx| {
                 let list = read.read(cx);
                 let mut model = list.model.clone();
-                model.advance_to(list.clock.now());
+                model.advance_to(list.clock.now(cx));
                 (model, true)
             }),
             wheel: Rc::new(move |dy, cx| {
                 wheel.update(cx, |list, cx| {
-                    let t = list.clock.now();
+                    let t = list.clock.now(cx);
                     list.model.apply(Timed {
                         t,
                         input: ListIn::Wheel(dy),
@@ -1851,7 +1851,7 @@ fn select_sheet(
         let list = cx.new(|cx| SheetList::new(first, cx));
         Box::new(move |_, cx| {
             let target = sheet_target(select.read(cx));
-            list.update(cx, |list, _| list.show(target));
+            list.update(cx, |list, cx| list.show(target, cx));
             let (rows, focus) = {
                 let s = select.read(cx);
                 (ElasticSelectState::rows(s), s.list_focus.clone())

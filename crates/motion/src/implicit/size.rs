@@ -134,7 +134,7 @@ impl Element for AnimatedSize {
         let max_content = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
         let child = self.child.layout_as_root(max_content, window, cx);
         let (now, reduce) = (
-            cx.background_executor().now(),
+            crate::animation_now(cx),
             crate::AppReduceMotion::resolve(cx),
         );
         let transition = &self.transition;

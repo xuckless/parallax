@@ -7,10 +7,12 @@
 //!
 //! Every length and place is in logical pixels from the window's top left corner.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// The version of these messages; raise it on any change an older end can't read.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// The longest message either end takes: a screenshot travels inside one.
 pub const MAX_FRAME: usize = 64 << 20;
@@ -173,6 +175,45 @@ pub enum Request {
         /// At most this long, [`MAX_WAIT_MS`] at the longest.
         timeout_ms: u64,
     },
+    /// Puts a saved file's content into the running app, all windows: a [`Shown`].
+    Change {
+        /// What.
+        change: Change,
+    },
+}
+
+/// What `cargo parallax dev` changes in the running app without a compile (docs/cli-dev.md).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "of", rename_all = "snake_case")]
+pub enum Change {
+    /// The theme file.
+    Theme {
+        /// Its path as the person knows it, for the error the app shows.
+        file: String,
+        /// Its text.
+        text: String,
+    },
+    /// The app's translations, all of them.
+    Strings {
+        /// Language → key → text.
+        strings: BTreeMap<String, BTreeMap<String, String>>,
+    },
+    /// One picture among the app's assets.
+    Picture {
+        /// Its path inside the assets.
+        path: String,
+        /// The file, as base64.
+        base64: String,
+    },
+    /// What is wrong with a file the sender reads itself, for the app to show; `None`: nothing any more.
+    Problem {
+        /// Its path as the person knows it.
+        file: String,
+        /// The error.
+        problem: Option<String>,
+    },
+    /// The page loads again, with its new build. The web only.
+    ReloadPage,
 }
 
 /// A place in the window.
@@ -284,6 +325,12 @@ pub enum Failure {
         /// Why.
         message: String,
     },
+    /// A changed file does not parse; the app keeps the last good one and shows this too.
+    #[error("{message}")]
+    BadFile {
+        /// Why.
+        message: String,
+    },
     /// Nothing has the focus to take text.
     #[error("no text field has the focus; tap one first, or name it with `into`")]
     NoFocus,
@@ -302,6 +349,15 @@ pub struct Acted {
     pub handled: bool,
     /// Whether the window stood still afterwards; `false`: something still moves (a spinner, a video).
     pub settled: bool,
+}
+
+/// A change that shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Shown {
+    /// From the request's arrival to the end of the first frame drawn with it; `None`: no window drew one within a second
+    /// (hidden, or none is open).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_ms: Option<f32>,
 }
 
 /// An open window.

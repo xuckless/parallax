@@ -309,6 +309,12 @@ impl Motion for RefreshModel {
     type Own = RefreshIn;
     // The indicator follows the pull down.
     const TOUCH_DRAG: Option<gpui::TouchDragKind> = Some(gpui::TouchDragKind::Vertical);
+    fn vertical_drag_room(&self) -> gpui::VerticalDragsContentUses {
+        gpui::VerticalDragsContentUses {
+            up: self.axis.moving(),
+            down: true,
+        }
+    }
     fn time(&self) -> f64 {
         self.time
     }
@@ -464,8 +470,8 @@ impl RenderOnce for ElasticRefresh {
         let tokens = cx.theme().parts.containers.refresh;
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
-        state.update(cx, |s, _| {
-            let now = s.clock.now();
+        state.update(cx, |s, cx| {
+            let now = s.clock.now(cx);
             s.model.advance_to(now);
             s.model.tuning = tuning;
         });

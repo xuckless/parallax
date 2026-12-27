@@ -330,9 +330,9 @@ third_party/nsh/LICENSE-APACHE, third_party/nsh/PORTED.md), Copyright 2026 Longb
 Longbridge.
 
 parallax-widgets includes code ported from Native Shell (https://github.com/longbridge/nsh @ e7587d9: the number, date,
-plural, relative time and list formatting and the language data files, in crates/widgets/src/i18n), licensed under the
-Apache License 2.0 (LICENSE-NSH in parallax-widgets, third_party/nsh/LICENSE, third_party/nsh/PORTED.md). Copyright
-2024 - 2026 Longbridge.
+plural, relative time and list formatting and the language data files, in crates/widgets/src/i18n; and @ 6a5c80aa: how a
+resource loads, in crates/widgets/src/loadable.rs), licensed under the Apache License 2.0 (LICENSE-NSH in
+parallax-widgets, third_party/nsh/LICENSE, third_party/nsh/PORTED.md). Copyright 2024 - 2026 Longbridge.
 
 parallax-widgets includes code ported from material-color-utilities
 (https://github.com/material-foundation/material-color-utilities @ fac5217: the L* conversions, the contrast tone

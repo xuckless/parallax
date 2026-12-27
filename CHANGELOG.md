@@ -17,6 +17,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-3d`: `Model` and `Scene` show a glTF file with a light, its shadow and a `Sky`; `OrbitCamera` turns it under a mouse, a
   finger or a trackpad (`Viewport3d::set_orbit_camera`), and `Viewport3d::pick` tells what is under a point
   ([plugin-3d-models.md](docs/plugin-3d-models.md)).
+- `cargo parallax dev <target>`: runs the app and changes it as its files are saved. Theme tokens, translations and pictures
+  show without a compile on every target but an iPhone; code is hot-patched through `dx` 0.7.10 on the desktop and the iOS
+  simulator, and built again elsewhere ([cli-dev.md](docs/cli-dev.md)).
 - `parallax::router` (new crate `parallax-router`): an app's pages as one enum with an address each. Links, notifications, the
   browser's address, back and forward all go through one table; `push`, `replace`, `go`, a redirect, an unknown page; the pages and
   a small state of each come back after the OS ended the app ([router.md](docs/router.md)). Optional: `Navigator` is unchanged.
@@ -26,7 +29,6 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `Window::set_restoration_data` and `restoration_data`: a string the app gets back after Android or iOS ended it (fork patch 0246).
 - `NavigatorEvent::TransitionStarted` (with `closing`), `TransitionEnded` and `GestureCancelled`
   ([motion-navigator.md](docs/motion-navigator.md)).
-
 - `cargo parallax run <target> --inspect` and `cargo parallax inspect`: see and drive a running debug build from a prompt, a
   script (`--json`) or an agent (`--mcp`, an MCP server): its semantics tree, layout, log and frame times, taps, typing,
   scrolling, drags and keys, screenshots. It needs no screen reader running. New crate `parallax-inspect`, behind
@@ -37,6 +39,15 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   ([rounded-clipping.md](docs/rounded-clipping.md)).
 - `parallax::set_logger(logger, level)`: installs the app's logger; with `inspect` its last lines are kept for
   `cargo parallax inspect logs`.
+- Theme files: `ThemeFile::parse` and `Theme::apply_file` lay a `theme.toml`'s tokens over a theme
+  ([theme-file.md](docs/theme-file.md)).
+- The layout inspector's panel shows the last frames' times against the budget, the semantics tree over the app, and the
+  theme's tokens, editable live and copied as code or for `theme.toml`; animations can play at a quarter speed
+  ([dev-overlay.md](docs/dev-overlay.md)).
+- `parallax::asset_image("photos/hill.webp")`: a picture among the app's assets as an image source on every target, Android's
+  APK included, and `parallax::asset_address` ([cli-assets.md](docs/cli-assets.md)).
+- `parallax::widgets::i18n::ReloadedStrings`: the `rust-i18n` backend that takes translations saved while the app runs
+  ([i18n.md](docs/i18n.md)).
 - `parallax::widgets::inspector::measure_stacks`: the boxes, gaps and overflows of a window's stacks as data.
 - `cargo parallax upgrade [--dry-run]`: raises every parallax requirement in the app's manifests to the CLI's release
   line, updates the lock and prints what the app may have to change ([cli-upgrade.md](docs/cli-upgrade.md)). It raises only
@@ -62,9 +73,25 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `@keyframes`, `offset-path`, lines that draw themselves), painted by GPUI ([animated-svg.md](docs/animated-svg.md)).
 - `cargo parallax pgo record` and `pgo build|run|package …`: profile-guided optimisation of a desktop app, from a recording
   of it being used; up to 23 % faster redraws in GPUI's benchmarks ([release-size.md](docs/release-size.md)).
+- `Window::is_a11y_requested()`: whether the system asks for the accessibility tree, a kept tree aside (fork patch 0241).
+- `Inspector::stop_picking()`: ends the pick of GPUI's inspector from code (fork patch 0250).
+- `parallax::load_web_fallback_font(cx)`: the font `parallax::app` gives a web app that has none, for one that calls `run`.
+- `parallax::android::jni_helpers::load_class`: a class of the app or its plugins by name, where `FindClass` only
+  sees the system's.
+- `Loadable`, `Loader` and `LoadableView` in `parallax::widgets`: something the app loads. It is waiting, failed or ready; the
+  old value stays while it loads again, a newer load drops the older one, and `set` shows a change ahead of the answer.
+  The widget morphs between a spinner, a failure with a retry, and the content ([loadable.md](docs/loadable.md)).
+- `Window::compete_for_vertical_scroll` and `gpui::note_vertical_scroll_room` (patch 0205): a view that scrolls by
+  touch drags or `ScrollEvent`s of its own says where it can still move.
 
 ### Changed
 
+- `cargo parallax new`: an app's code is in `src/app.rs`, a module of its binary, so `cargo parallax dev` hot-patches it; the
+  library is a `cdylib` for Android and the web alone. What an older app changes: [cli-dev.md](docs/cli-dev.md).
+- The layout inspector opens with the app live and its tabs usable, and picks once **Pick an element** is pressed; its panel
+  takes at most half the window, so it works on a phone. `InspectorMode` has `Open` ([inspector.md](docs/inspector.md)).
+- Animations read one clock, `parallax::motion::animation_now(cx)`, which a debug build can slow down. So
+  `slider::elastic::Clock::now`, `ElasticFieldState::show` and `ElasticListState::show` take `cx`.
 - An element with rounded corners and hidden overflow clips its children to its rounded shape, as CSS does; before, to its
   square box. To let a child reach past the corners, drop `overflow_hidden` or move the child out (fork patch 0244, ported
   from Quill; [rounded-clipping.md](docs/rounded-clipping.md)).
@@ -95,9 +122,24 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - A touch scroll no longer jumps by the touch slop when it starts: the content trails the finger by it (18 px; on
   Android the device's, often 8 dp), as in Flutter and Android ([upstream-notes-2.md](docs/upstream-notes-2.md)).
 - iOS and the web: closing the last window no longer asks the app to quit, which neither can do.
+- **Breaking**: `parallax-inlay`: `NativeObject::on_event` hands the listener its object,
+  `|object, event, cx|`. Capture none and use the argument: a captured clone kept the object, and its OS object, for good
+  ([inlay.md](docs/inlay.md)).
+- **Breaking**: `parallax-tray-icon`: `Tray::set_menu` returns `Result<(), Error>`; a refused menu was only logged. The old
+  menu stays then.
 
 ### Fixed
 
+- Android: system colours and the system's contrast are read; its classes were not found, so an app always got the defaults.
+- Android: text in the theme's default font is the system's. The theme did not find that font listed and took the first
+  installed family by name, Carrois Gothic SC on API 35 and 36, in small capitals.
+- Android on OpenGL ES: images and colour emoji draw; nothing did on the emulator without a GPU (fork patch 0251).
+- `parallax-widgets`: a checked `Checkbox` has no light pixels in its corners.
+- A toast with an action times out while `cargo parallax inspect` is attached.
+- `cargo parallax inspect screenshot` on Android is adb's picture of the whole screen; an emulator gave none.
+- `cargo parallax new`: the web build of an app and of a plugin's example loads a font; it panicked at the first text.
+- `cargo parallax new`: an app sets its background and text colour; its text was black on black on Android.
+- The layout inspector no longer panics on the web, where the app's own fonts are the only ones.
 - Windows: a window's native menu bar opens again for Alt with its letter, when the app leaves that key alone, and for what
   asks by `SC_KEYMENU`, as a screen reader does (fork patch 0240).
 - `Heading` and `Text` headings tell screen readers their text; the node had no name.
@@ -134,6 +176,15 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   from a report in Nohac/rasterra).
 - `parallax-motion`, `parallax-widgets`: the navigator's back swipe, `ZoomView`'s pan and a toast's swipe measure their
   release speed from when the pointer moved, not from when a slow frame let the events through.
+- Windows: an app that is not installed from an MSIX shows its notifications: `cargo parallax run`, `build` and `package` give it
+  the identity of parallax.toml. An app that calls `set_app_identity` keeps its own ([cli-desktop.md](docs/cli-desktop.md)).
+- Windows: `print_pdf`'s dialog runs on a thread of its own, so the app goes on drawing behind it and logs no
+  `RefCell already borrowed`.
+- Web islands: `ElasticVirtualList`, `ElasticScroll`, `ElasticRefresh` and the elastic app bars claimed every vertical
+  drag, or none. They now take the ones they can use, and a swipe past their end scrolls the page.
+- `ElasticScroll` and `ElasticVirtualList` thousands of pixels long never came to rest after a pull past their end, and
+  went on drawing: the settle's last steps were lost in rounding.
+- `cargo parallax new`: the page's text sat under a phone's status bar; it keeps to `window.insets().safe_area`.
 
 ## [0.10.1] - 2026-12-16
 

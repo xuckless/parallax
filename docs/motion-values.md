@@ -67,12 +67,12 @@ after a start from rest (a retarget mid-flight begins at the last frame's time, 
 A window GPUI reports hidden (`Window::is_visible`) gets no frames, so its motions do no work. When frames return the
 clock is the wall clock, as in Flutter, Core Animation and the web: a timed motion, decay or controller is where its
 time says (finished if it ran out, a repeat in phase); a spring steps at most 64 ms a frame (Reanimated), so it
-resumes where it stopped. Tests drive GPUI's fake clock (`advance_clock`, `run_next_frame_callbacks`); no `timeDilation`.
+resumes where it stopped. Tests drive GPUI's fake clock (`advance_clock`, `run_next_frame_callbacks`); no `timeDilation` there (the [dev overlay](dev-overlay.md) has one).
 
 ## Reduce motion
 
 What each kind of animation does when the OS asks to reduce motion: [motion-reduce.md](motion-reduce.md).
 
 ---
-*Last updated: 2026-12-10 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

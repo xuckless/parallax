@@ -4,7 +4,8 @@
 use std::collections::HashMap;
 
 use gpui::accesskit::{self, Affine, NodeId, Toggled, TreeId, TreeUpdate};
-use gpui::{AnyWindowHandle, AsyncApp, Window};
+use gpui::{AnyWindowHandle, AsyncApp, Bounds, Window, point, px, size};
+use parallax_widgets::dev::SemanticsRow;
 
 use super::answer::with_window;
 use super::frames::{POLL, SETTLE};
@@ -61,6 +62,45 @@ fn last_tree(window: &Window) -> Option<Node> {
         height: size.height.into(),
     };
     reader.read(TreeId::ROOT, root, Affine::IDENTITY, Some(shown))
+}
+
+/// The window's tree as the dev overlay lists it (`dev::Reads`). Called while a frame is drawn, it reads the frame before.
+pub(super) fn rows(window: &mut Window) -> Result<Vec<SemanticsRow>, String> {
+    let Some(root) = last_tree(window) else {
+        match window.is_a11y_active() {
+            // This frame builds the first one: once more to show it.
+            true => window.on_next_frame(|window, _| window.refresh()),
+            false => window.keep_a11y_tree(true),
+        }
+        return Err("The semantics tree comes with the next frame".into());
+    };
+    let mut rows = Vec::new();
+    push_rows(&root, 0, &mut rows);
+    Ok(rows)
+}
+
+fn push_rows(node: &Node, depth: usize, rows: &mut Vec<SemanticsRow>) {
+    let said = node.label.as_ref().or(node.value.as_ref());
+    let state = (!node.state.is_empty()).then(|| node.state.join(", "));
+    rows.push(SemanticsRow {
+        depth,
+        text: [
+            Some(node.role.clone()),
+            said.map(|text| format!("\"{text}\"")),
+            node.id.as_ref().map(|id| format!("#{id}")),
+            state,
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" "),
+        bounds: node
+            .visible
+            .map(|r| Bounds::new(point(px(r.x), px(r.y)), size(px(r.width), px(r.height)))),
+    });
+    for child in &node.children {
+        push_rows(child, depth + 1, rows);
+    }
 }
 
 /// Each node's element id, which AccessKit's nodes do not have; debug builds keep it with the tree.

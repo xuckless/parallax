@@ -4339,7 +4339,7 @@ index 8add41e..8175807 100644
 +use gpui::{
 +    Bounds, PaintCustomMaterial, PrimitiveBatch, ScaledPixels, material_goldens, point, size,
 +};
- use image::RgbaImage;
+ use gpui::material_goldens::RgbaImage;
  use objc2_quartz_core::CAMetalDrawable;
  
 @@ -73,109 +75,6 @@ fn opaque_prepass_segments_end_at_each_backdrop() {
@@ -4546,14 +4546,14 @@ index 8add41e..8175807 100644
 -        let kept = renderer.backdrops.batches[0]
 -            .as_ref()
 -            .map(|batch| batch.capture);
--        (at(&image, 80, 80), kept)
+-        (at(&material_goldens::rgba(&image), 80, 80), kept)
 +        let actions: Vec<Action> = renderer
 +            .backdrops
 +            .regions
 +            .iter()
 +            .map(|r| r.action)
 +            .collect();
-+        (at(&image, 80, 80), actions)
++        (at(&material_goldens::rgba(&image), 80, 80), actions)
      };
      let (grey, red) = (hsla(0., 0., 0.5, 1.), hsla(0., 0.8, 0.5, 1.));
 -    let (first, first_kept) = draw(&frame(grey, 0.));
@@ -4698,7 +4698,7 @@ index 8add41e..8175807 100644
 +            .expect("a Metal device")
 +            .render_scene_to_image(&scene, frame)
 +            .expect("rendered");
-+        let diff = material_goldens::golden_diff(&image, &fresh);
++        let diff = material_goldens::golden_diff(&material_goldens::rgba(&image), &material_goldens::rgba(&fresh));
 +        if actions != expected || diff.max_delta_e >= 0.5 {
 +            failed.push(format!("{name}: {actions:?}, {diff:?}"));
 +        }
