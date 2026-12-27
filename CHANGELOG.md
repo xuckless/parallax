@@ -112,6 +112,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - **Breaking**: `parallax-inlay`: `NativeObject::on_event` hands the listener its object,
   `|object, event, cx|`. Capture none and use the argument: a captured clone kept the object, and its OS object, for good
   ([inlay.md](docs/inlay.md)).
+- **Breaking**: `parallax-tray-icon`: `Tray::set_menu` returns `Result<(), Error>`; a refused menu was only logged. The old
+  menu stays then.
 
 ### Fixed
 
