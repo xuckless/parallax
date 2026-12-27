@@ -244,11 +244,18 @@ impl<T: Lerp + Clone + 'static> Keyframes<T> {
                 items.push(TweenSequenceItem::new(tween, t1 - t0));
             }
         }
-        if let Some((time, value)) = self.frames.last()
-            && (*time < 1.0 || items.is_empty())
-        {
-            let weight = if *time < 1.0 { 1.0 - time } else { 1.0 };
-            items.push(TweenSequenceItem::new(ConstantTween(value.clone()), weight));
+        if let [rest @ .., (time, value)] = self.frames.as_slice() {
+            // Frames after the last segment: a hold to the end, or a jump at it (two frames at time 1), which takes
+            // the least share a sequence can give.
+            let weight = match rest.last() {
+                _ if *time < 1.0 => Some(1.0 - time),
+                _ if items.is_empty() => Some(1.0),
+                Some((before, _)) if before == time => Some(f32::EPSILON),
+                _ => None,
+            };
+            if let Some(weight) = weight {
+                items.push(TweenSequenceItem::new(ConstantTween(value.clone()), weight));
+            }
         }
         TweenSequence::new(items)
     }
