@@ -6,6 +6,8 @@
 # Usage: scripts/linux-run-check.sh [--x11] <example> <pattern>… [-- <app args>…]
 #   Runs examples/<example> with `cargo parallax run linux [-- <app args>]` through run-check.sh: passes when every
 #   <pattern> (a fixed string) shows in its log within run-check.sh's time, then stops it.
+#        scripts/linux-run-check.sh [--x11] --exec <command…>
+#   Runs <command…> inside that Shell instead, its output untouched (scripts/speed-numbers.sh); its status is the exit.
 # Needs: cargo-parallax on PATH (`cargo install --path crates/cli`), gnome-shell (with --headless), dbus-run-session;
 # --x11: Xwayland.
 # The log and the Shell's log go to target/linux-run-check/<example>/ (<example>-x11/ with --x11).
@@ -15,7 +17,7 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 if [[ ${1:-} == --session ]]; then
   shift
   work=$1 shell_x11=$2 xwayland=$3 example=$4; shift 4
-  patterns=() app=()
+  command=("$@") patterns=() app=()
   while (($#)); do
     [[ $1 == -- ]] && { shift; app=("$@"); break; }
     patterns+=("$1"); shift
@@ -36,8 +38,12 @@ if [[ ${1:-} == --session ]]; then
     unset WAYLAND_DISPLAY
   fi
   sleep 2
-  "$repo/scripts/run-check.sh" --log "$work/app.log" "$repo/examples/$example" "${patterns[@]}" -- \
-    cargo parallax run linux ${app[@]+-- "${app[@]}"}
+  if [[ $example == --exec ]]; then
+    "${command[@]}"
+  else
+    "$repo/scripts/run-check.sh" --log "$work/app.log" "$repo/examples/$example" "${patterns[@]}" -- \
+      cargo parallax run linux ${app[@]+-- "${app[@]}"}
+  fi
   status=$?
   kill $shell
   wait $shell 2>/dev/null
@@ -62,7 +68,7 @@ esac
 for tool in cargo-parallax gnome-shell dbus-run-session; do
   command -v "$tool" >/dev/null || { echo "linux-run-check: $tool not found" >&2; exit 2; }
 done
-work=$repo/target/linux-run-check/$1$suffix
+work=$repo/target/linux-run-check/${1#--}$suffix
 mkdir -p "$work"
 # A private runtime directory and settings, so the Shell never touches the user's session.
 run=$(mktemp -d /tmp/linux-run-check-XXXXXX); chmod 700 "$run"

@@ -20,7 +20,7 @@ log = "0.4"
 parallax = { path = "../../crates/parallax" }
 # The `--look` names and their themes (src/options.rs).
 parallax-looks = { path = "../../plugins/looks" }
-# The Materials screen's ripple clock (std's Instant panics in the browser).
+# The Materials screen's ripple clock and the speed screen's clocks (std's Instant panics in the browser).
 web-time = "1.1"
 
 # The #[wasm_bindgen(start)] attribute that starts the app in the browser.

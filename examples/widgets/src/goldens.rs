@@ -48,6 +48,7 @@ fn render(look: usize, appearance: Appearance) -> Image {
         look,
         appearance,
         page: None,
+        speed: None,
     };
     cx.update(|cx| {
         launch(cx);

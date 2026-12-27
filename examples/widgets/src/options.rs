@@ -1,6 +1,6 @@
 //! The demo's launch options (docs/examples-widgets.md): `--look <name>` and `--appearance <light|dark>`, so Gate 10's
 //! checks (docs/looks-checks.md) open it in a given theme, and `--page <name>` for one catalogue page
-//! (catalogue.rs) in place of the tabs. Desktop and iOS read the command line
+//! (catalogue.rs) in place of the tabs, or `--speed <rows>` for the speed screen (speed.rs, docs/speed.md). Desktop and iOS read the command line
 //! (`xcrun simctl launch … --look neutral`); the web reads the page's query (`?look=neutral&appearance=dark&page=toggles`,
 //! the same names); Android reads the Activity's `look` and `appearance` intent extras (`am start --es look neutral`),
 //! not `page`: the catalogue is measured on Linux.
@@ -15,12 +15,14 @@ pub use parallax_looks::LOOKS;
 pub const APPEARANCES: [(&str, Appearance); 2] =
     [("light", Appearance::Light), ("dark", Appearance::Dark)];
 
-/// What the demo opens in: a `LOOKS` row, an appearance, and a catalogue page (a `catalogue::PAGES` row) or the tabs.
+/// What the demo opens in: a `LOOKS` row, an appearance, and a catalogue page (a `catalogue::PAGES` row) or the tabs;
+/// or the speed screen's list of `speed` rows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Options {
     pub look: usize,
     pub appearance: Appearance,
     pub page: Option<usize>,
+    pub speed: Option<usize>,
 }
 
 impl Options {
@@ -37,6 +39,7 @@ pub fn parse<S: AsRef<str>>(args: &[S]) -> Result<Options, String> {
         look: 0,
         appearance: APPEARANCES[0].1,
         page: None,
+        speed: None,
     };
     for pair in args.chunks(2) {
         let [flag, value] = pair else {
@@ -52,9 +55,16 @@ pub fn parse<S: AsRef<str>>(args: &[S]) -> Result<Options, String> {
                 let pages = crate::catalogue::PAGES.map(|p| (p.name, ()));
                 options.page = Some(row(&pages, value.as_ref(), "--page")?);
             }
+            "--speed" => {
+                let rows = value.as_ref();
+                options.speed = Some(
+                    rows.parse()
+                        .map_err(|_| format!("--speed {rows}: not a row count"))?,
+                );
+            }
             other => {
                 return Err(format!(
-                    "unknown option {other} (--look, --appearance, --page)"
+                    "unknown option {other} (--look, --appearance, --page, --speed)"
                 ));
             }
         }

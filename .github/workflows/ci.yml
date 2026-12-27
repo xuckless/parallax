@@ -819,6 +819,12 @@ jobs:
           scripts/widgets-checks.sh x11 || status=1
           exit $status
         timeout-minutes: 50
+      # Speed numbers against scripts/speed-baseline.json (docs/speed.md): a slip past its margin is a warning, and the
+      # step never fails the job.
+      - if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: scripts/speed-numbers.sh linux --machine ci
+        timeout-minutes: 25
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -827,6 +833,7 @@ jobs:
             target/linux-run-check/
             target/widgets-checks/
             target/looks-checks/
+            target/speed-numbers/
 
   essentials-windows:
     name: essentials windows

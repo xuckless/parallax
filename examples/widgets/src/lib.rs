@@ -20,6 +20,7 @@ mod options;
 mod scaffold;
 mod screens;
 mod shell;
+mod speed;
 mod surface;
 mod type_space;
 
@@ -30,8 +31,8 @@ mod goldens;
 
 use options::Options;
 use parallax::gpui::{
-    App, Bounds, Context, Div, KeyBinding, Role, SharedString, Stateful, Window, WindowBounds,
-    WindowOptions, div, prelude::*, px, size,
+    AnyView, App, Bounds, Context, Div, KeyBinding, Role, SharedString, Stateful, Window,
+    WindowBounds, WindowOptions, div, prelude::*, px, size,
 };
 use parallax::platform::behaviour::{Behaviour, device_behaviour};
 use parallax::widgets::{self, ActiveTheme, Appearance, Root, Switch};
@@ -229,8 +230,13 @@ pub fn open_window(cx: &mut App) {
         ..Default::default()
     };
     let opened = cx.open_window(window_options, move |window, cx| {
-        let demo = cx.new(|cx| Demo::new(behaviour, options, window, cx));
-        cx.new(|cx| Root::new(demo, window, cx))
+        let view: AnyView = match options.speed {
+            None => cx
+                .new(|cx| Demo::new(behaviour, options, window, cx))
+                .into(),
+            Some(rows) => cx.new(|cx| speed::Speed::new(rows, window, cx)).into(),
+        };
+        cx.new(|cx| Root::new(view, window, cx))
     });
     // The window opens asynchronously; the detached task keeps the request alive.
     cx.spawn(async move |_| match opened.await {
