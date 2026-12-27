@@ -54,13 +54,13 @@ impl Drop for PendingGuard {
     }
 }
 
-/// Hands a link of the app to the sign-in that waits for it. `true` when it was that one's (a link that starts with
-/// the scheme it was started with): the app does nothing more with it.
+/// Hands a link of the app to the sign-in that waits for it. `true` when it was that one's (its redirect address,
+/// `<scheme>:/oauth`, with or without parameters): the app does nothing more with it. Other links stay the app's.
 pub fn finish_with_link(link: &str) -> bool {
     PENDING.with(|pending| {
         let mut pending = pending.borrow_mut();
         match pending.take() {
-            Some((_, scheme, send)) if link.starts_with(&format!("{scheme}:")) => {
+            Some((_, scheme, send)) if is_redirect(link, &scheme) => {
                 send.send(link.to_owned()).ok();
                 true
             }
@@ -70,6 +70,14 @@ pub fn finish_with_link(link: &str) -> bool {
             }
         }
     })
+}
+
+/// Whether `link` is `scheme`'s redirect address; schemes compare without case (RFC 3986 section 3.1).
+fn is_redirect(link: &str, scheme: &str) -> bool {
+    link.split_at_checked(scheme.len())
+        .filter(|(start, _)| start.eq_ignore_ascii_case(scheme))
+        .and_then(|(_, rest)| rest.strip_prefix(":/oauth"))
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['?', '#']))
 }
 
 pub(crate) fn open(
