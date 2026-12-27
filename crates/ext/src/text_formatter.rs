@@ -48,8 +48,8 @@ pub fn truncate(value: TextEditingValue, max_length: usize) -> TextEditingValue 
     TextEditingValue {
         text: truncated.to_string(),
         selection: Selection {
-            base: value.selection.start().min(truncated.len()),
-            extent: value.selection.end().min(truncated.len()),
+            base: value.selection.base.min(truncated.len()),
+            extent: value.selection.extent.min(truncated.len()),
         },
         composing,
     }
