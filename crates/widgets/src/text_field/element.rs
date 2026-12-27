@@ -582,7 +582,7 @@ impl Element for TextElement {
         let caret_width = parts.caret_width;
         // Keep the caret in view: the scroll view around the text reveals it, then the ones around the field
         // (patch 0111). On focus, an edit or the keyboard's inset changing, the field is shown with Flutter's
-        // `scrollPadding` and above the on-screen keyboard (`showOnScreen`).
+        // `scrollPadding` (`showOnScreen`); the scroll views keep it above the on-screen keyboard (patch 0268).
         let ime = window.insets().ime.bottom;
         // Focus just came: no caret was painted for the IME last frame.
         let focus_came = focused && field.ime_caret.is_none();
@@ -595,12 +595,10 @@ impl Element for TextElement {
         match (focused, on_screen, field.reveal) {
             (true, true, _) => {
                 let padded = caret_rect.dilate(SCROLL_PADDING);
-                let clear_bottom = window.viewport_size().height - ime;
-                let covered = (padded.bottom() - clear_bottom).max(px(0.));
                 // The padding above and below only: sideways the text's own scroll view shows just the caret.
                 window.request_autoscroll(Bounds::from_corners(
                     point(caret_rect.left(), padded.top()),
-                    point(caret_rect.right(), padded.bottom() + covered),
+                    point(caret_rect.right(), padded.bottom()),
                 ));
             }
             (true, false, Reveal::Caret | Reveal::OnScreen) => {

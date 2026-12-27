@@ -66,6 +66,7 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0265](../patches/0265-backdrop-drawn-shape.patch) | Glass in a group or morphing from outside its element captures all it draws, and later glass sees it change (needs 0156, 0158, 0169) |
 | [0266](../patches/0266-web-clipboard-write-insecure.patch) | Copying on a page served over plain HTTP logs a warning instead of aborting |
 | [0267](../patches/0267-windows-register-app-identity.patch) | An unpackaged app registers its AppUserModelID in `set_app_identity`, so scheduled toasts show |
+| [0268](../patches/0268-reveal-above-keyboard.patch) | Scroll views and lists reaching under the on-screen keyboard reveal above it (needs 0111) |
 
 ---
 *Last updated: 2026-12-27 · Audited for Parallax 0.11.x*

@@ -1,0 +1,72 @@
+gpui: a revealed field is scrolled clear of the on-screen keyboard.
+
+What: scroll containers (`take_reveal`) and `List` reveal into their bounds above `insets().ime.bottom`, when the
+target fits there.
+
+Why: a view reaching under the keyboard counted the covered part as visible, so a focused field behind it stayed
+hidden. A view that already ends above the keyboard is unchanged. Retire with 0111.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
+index fc32446..008f6b1 100644
+--- a/gpui/src/elements/list.rs
++++ b/gpui/src/elements/list.rs
+@@ -1446,6 +1446,8 @@ impl StateInner {
+                     if let Some(autoscroll_bounds) = window.take_autoscroll()
+                         && autoscroll
+                     {
++                        let visible =
++                            super::reveal::above_keyboard(bounds, autoscroll_bounds, window);
+                         if autoscroll_bounds.top() < bounds.top() {
+                             let mut item_ix = item.index;
+                             let mut offset_in_item = autoscroll_bounds.top() - placed_at.y;
+@@ -1478,10 +1480,10 @@ impl StateInner {
+                                 item_ix,
+                                 offset_in_item,
+                             });
+-                        } else if autoscroll_bounds.bottom() > bounds.bottom() {
++                        } else if autoscroll_bounds.bottom() > visible.bottom() {
+                             let mut cursor = items.cursor::<Count>(());
+                             cursor.seek(&Count(item.index), Bias::Right);
+-                            let mut height = bounds.size.height - padding.top - padding.bottom;
++                            let mut height = visible.size.height - padding.top - padding.bottom;
+ 
+                             // Account for the height of the element down until the autoscroll bottom.
+                             height -= autoscroll_bounds.bottom() - placed_at.y;
+diff --git a/gpui/src/elements/reveal.rs b/gpui/src/elements/reveal.rs
+index 6797370..8fd4fe1 100644
+--- a/gpui/src/elements/reveal.rs
++++ b/gpui/src/elements/reveal.rs
+@@ -92,6 +92,22 @@ pub(crate) fn reveal_offset(
+     moved.clamp(&-max, &Point::default())
+ }
+ 
++/// `bounds` without what the on-screen keyboard covers, so that `target` is revealed where it can be seen. `bounds`
++/// itself with no keyboard, or when `target` does not fit in what is left (a view behind the keyboard: the views
++/// around it bring it up).
++pub(crate) fn above_keyboard(
++    bounds: Bounds<Pixels>,
++    target: Bounds<Pixels>,
++    window: &Window,
++) -> Bounds<Pixels> {
++    let keyboard = window.insets().ime.bottom;
++    let height = bounds.bottom().min(window.viewport_size().height - keyboard) - bounds.top();
++    match keyboard > px(0.) && height >= target.size.height {
++        true => Bounds::new(bounds.origin, size(bounds.size.width, height)),
++        false => bounds,
++    }
++}
++
+ /// Takes what a scroll container's children asked to reveal while they prepainted, and returns the offset that
+ /// shows it, `offset` when nothing asked or it already shows. A changed offset applies on the next frame (the
+ /// children are prepainted once per frame), which this asks for; the bounds go on, moved by the scroll, to the
+@@ -105,7 +121,7 @@ pub(crate) fn take_reveal(
+     let Some(target) = window.take_autoscroll() else {
+         return offset;
+     };
+-    let moved = reveal_offset(bounds, target, offset, max);
++    let moved = reveal_offset(above_keyboard(bounds, target, window), target, offset, max);
+     if moved != offset {
+         window.request_animation_frame();
+     }
