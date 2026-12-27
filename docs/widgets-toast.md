@@ -23,7 +23,7 @@ a toast never reaches a native view or app content under it. Showing an id that 
 
 | Input or event | Result |
 |---|---|
-| Time | Goes after `feedback.toast.duration` (4 s, Flutter and Sonner) or `.timeout(…)`; a toast with an action stays while a screen reader runs (Flutter's `accessibleNavigation`) |
+| Time | Goes after `feedback.toast.duration` (4 s, Flutter and Sonner) or `.timeout(…)`; without `.timeout`, a toast with an action stays while a screen reader runs (Flutter's `accessibleNavigation`) |
 | Pointer over the toasts, focus in one, a finger or button held on one, the window hidden | Every countdown holds (Sonner); hover and focus also spread a stack out |
 | Swipe by touch or mouse | Past the pan slop it follows the pointer the configured way (default: toward its edge); let go past 40 % of its size or flung (700 px/s), it goes, else springs back (Flutter's `Dismissible`) |
 | F6 (`.hotkey(…)`) | Focuses the newest toast; Tab reaches its buttons. Escape closes the focused toast; focus moves to the next toast or back where it was |

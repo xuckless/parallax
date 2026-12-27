@@ -328,7 +328,7 @@ impl Toast {
         }
     }
 
-    /// The countdown: the theme's unless set; none for a toast with an action while a screen reader runs.
+    /// The countdown: the set one, else the theme's, which a toast with an action has none of while a screen reader runs.
     fn countdown(&self, theme: Duration, screen_reader: bool) -> Option<Duration> {
         match (self.timeout, self.action.is_some() && screen_reader) {
             (ToastTimeout::Never, _) | (ToastTimeout::Theme, true) => None,
@@ -520,7 +520,7 @@ pub struct Toasts {
     config: ToastConfig,
     next_id: u64,
     region: FocusHandle,
-    /// Where focus was before the hotkey moved it to a toast; it goes back there when the toasts are gone.
+    /// Where focus last was outside the toasts; it goes back there when the focused toast goes.
     before: Option<FocusHandle>,
     height: Tracked<Pixels>,
     timer: Option<Task<()>>,
@@ -823,9 +823,6 @@ impl Toasts {
             hotkey.key == keystroke.key && hotkey.modifiers == keystroke.modifiers
         });
         if hotkey && let Some(newest) = newest {
-            if !self.region.contains_focused(window, cx) {
-                self.before = window.focused(cx);
-            }
             window.focus(&newest, cx);
             return true;
         }
@@ -1055,6 +1052,10 @@ impl Render for Toasts {
         self.remove_finished(window, cx);
         if self.manager.is_empty() {
             return div().into_any_element();
+        }
+        // The last place focus was outside the toasts: it goes back there, however it came in.
+        if !self.region.contains_focused(window, cx) {
+            self.before = window.focused(cx);
         }
 
         let theme = cx.theme().clone();
