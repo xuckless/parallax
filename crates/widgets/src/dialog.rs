@@ -2016,7 +2016,6 @@ impl LayerView {
                 id,
                 (detent, snaps.len()),
                 dialog.accessibility_id.clone(),
-                mouse_dragging && draggable,
                 &style(DialogPart::Grabber),
                 cx,
             )
@@ -2074,6 +2073,7 @@ impl LayerView {
             .flex_col()
             .gap(body_metrics.gap)
             .children(handle)
+            .children((mouse_dragging && draggable).then(|| mouse_follow(modals, id)))
             .children(title_row)
             .when_some(dialog.description.clone(), |this, text| {
                 this.child(
@@ -2451,7 +2451,6 @@ fn drag_handle(
     id: usize,
     (detent, detents): (usize, usize),
     dialog_id: Option<SharedString>,
-    mouse_dragging: bool,
     style: &StyleRefinement,
     cx: &mut App,
 ) -> AnyElement {
@@ -2494,35 +2493,35 @@ fn drag_handle(
             modals.update(cx, |modals, cx| modals.snap_layer(id, to, cx));
         })
     });
-    handle
-        .when(mouse_dragging, |this| {
-            let modals = modals.clone();
-            this.child(
-                canvas(
-                    |_, _, _| {},
-                    move |_, _, window, _| {
-                        let (moving, ending) = (modals.clone(), modals.clone());
-                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                            if phase.bubble() && event.pressed_button == Some(MouseButton::Left) {
-                                let now = cx.background_executor().now();
-                                moving.update(cx, |modals, cx| {
-                                    modals.drag_move(id, event.position.y, now, cx)
-                                });
-                            }
-                        });
-                        window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
-                            if phase.bubble() {
-                                let now = cx.background_executor().now();
-                                Modals::drag_end(&ending, id, now, window, cx);
-                            }
-                        });
-                    },
-                )
-                .absolute()
-                .size_0(),
-            )
-        })
-        .into_any_element()
+    handle.into_any_element()
+}
+
+/// Follows a mouse drag of sheet `id` anywhere in the window, until the button is let go. Apart from the grabber: a
+/// drag starts on the header and padding too, so it ends on a sheet without one.
+fn mouse_follow(modals: &Entity<Modals>, id: usize) -> impl IntoElement {
+    let modals = modals.clone();
+    canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            let (moving, ending) = (modals.clone(), modals.clone());
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                if phase.bubble() && event.pressed_button == Some(MouseButton::Left) {
+                    let now = cx.background_executor().now();
+                    moving.update(cx, |modals, cx| {
+                        modals.drag_move(id, event.position.y, now, cx)
+                    });
+                }
+            });
+            window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
+                if phase.bubble() {
+                    let now = cx.background_executor().now();
+                    Modals::drag_end(&ending, id, now, window, cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
 }
 
 #[cfg(test)]
