@@ -172,14 +172,20 @@ impl FoldMap {
         candidates.dedup_by_key(|r| r.start_line);
         self.candidates = candidates;
 
-        // Remove any folded ranges that are no longer in candidates
-        let folded = self.folded.len();
-        self.folded.retain(|fold| {
-            self.candidates
-                .iter()
-                .any(|c| c.start_line == fold.start_line)
-        });
-        if self.folded.len() != folded {
+        // A fold takes its candidate's extent, and goes when the candidate does
+        let folded: Vec<FoldRange> = self
+            .folded
+            .iter()
+            .filter_map(|fold| {
+                let ix = self
+                    .candidates
+                    .binary_search_by_key(&fold.start_line, |c| c.start_line);
+                ix.ok().map(|ix| self.candidates[ix])
+            })
+            .collect();
+        if folded != self.folded {
+            self.folded = folded;
+            self.needs_rebuild = true;
             self.version = self.version.wrapping_add(1);
         }
     }
