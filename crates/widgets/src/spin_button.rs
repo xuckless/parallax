@@ -231,7 +231,7 @@ impl SpinButtonState {
             TextFieldEvent::Submit | TextFieldEvent::Blur => this.commit_text(window, cx),
             TextFieldEvent::Select(_) | TextFieldEvent::Focus => {}
         });
-        let mut this = Self {
+        Self {
             value,
             range: Range {
                 min: 0.,
@@ -245,24 +245,20 @@ impl SpinButtonState {
             accepted: String::new(),
             shown: String::new(),
             _subscription: events,
-        };
-        this.value = this.range.snap(value);
-        this
+        }
     }
 
-    /// The range; the value is snapped into it.
+    /// The range; [`value`](Self::value) is snapped into it.
     pub fn range(mut self, min: f64, max: f64) -> Self {
         self.range.min = min;
         self.range.max = max;
-        self.value = self.range.snap(self.value);
         self
     }
 
-    /// The step (arrows, steppers) and page (Page Up, Page Down) sizes; the value is snapped to the step.
+    /// The step (arrows, steppers) and page (Page Up, Page Down) sizes; [`value`](Self::value) is snapped to the step.
     pub fn steps(mut self, step: f64, page: f64) -> Self {
         self.range.step = step;
         self.range.page = page;
-        self.value = self.range.snap(self.value);
         self
     }
 
@@ -278,9 +274,9 @@ impl SpinButtonState {
         self
     }
 
-    /// The value.
+    /// The value, inside the range and on its step. Snapped on read, so the builders work in any order.
     pub fn value(&self) -> f64 {
-        self.value
+        self.range.snap(self.value)
     }
 
     /// Sets the value from code, snapped into the range: no [`SpinButtonEvent`].
@@ -294,13 +290,13 @@ impl SpinButtonState {
     /// parses, committed or not (React Aria's `increment`: type 7, press Up, get 8).
     pub(crate) fn spin(&mut self, spin: Spin, window: &mut Window, cx: &mut Context<Self>) {
         let typed = self.field.read(cx).text().trim().parse::<f64>().ok();
-        let from = typed.filter(|v| v.is_finite()).unwrap_or(self.value);
+        let from = typed.filter(|v| v.is_finite()).unwrap_or(self.value());
         let next = self.range.spin(from, spin);
         self.settle(next, window, cx);
     }
 
     fn settle(&mut self, next: f64, window: &mut Window, cx: &mut Context<Self>) {
-        let changed = next != self.value;
+        let changed = next != self.value();
         self.value = next;
         self.show(window, cx);
         if changed {
@@ -311,7 +307,7 @@ impl SpinButtonState {
 
     /// Puts the value's text in the entry.
     fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let text = format(self.value, self.digits);
+        let text = format(self.value(), self.digits);
         self.shown = text.clone();
         self.accepted = text.clone();
         self.field
@@ -353,7 +349,7 @@ impl SpinButtonState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.shown != format(self.value, self.digits) {
+        if self.shown != format(self.value(), self.digits) {
             self.show(window, cx);
         }
         let editing = match disabled {
@@ -364,7 +360,7 @@ impl SpinButtonState {
             self.field
                 .update(cx, |field, cx| field.set_editing(editing, window, cx));
         }
-        let (value, range, text) = (self.value, self.range, self.shown.clone());
+        let (value, range, text) = (self.value(), self.range, self.shown.clone());
         let state = cx.weak_entity();
         self.field.update(cx, |field, _| {
             field.set_a11y_override(Some(Rc::new(move |node| {
@@ -461,7 +457,7 @@ impl RenderOnce for SpinButton {
             state.prepare(disabled, self.label, window, cx)
         });
         let s = state.read(cx);
-        let (value, range, field) = (s.value, s.range, s.field.clone());
+        let (value, range, field) = (s.value(), s.range, s.field.clone());
         let states: Vec<State> = disabled.then_some(State::Disabled).into_iter().collect();
         let resolve = |part| parts.resolve(part, &states);
         let stepper_parts = parts.forward(SpinButtonPart::Stepper, ButtonPart::Surface);
