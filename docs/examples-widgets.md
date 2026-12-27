@@ -51,6 +51,8 @@ take them on the command line (`cargo run -p widgets -- --appearance dark`, `xcr
 neutral`), the web as the page's query (`?look=neutral&appearance=dark`), Android as intent extras (`am start --es
 look neutral --es appearance dark`). A wrong option logs an error and opens no window.
 
+`--speed <rows>` opens one long list that scrolls itself and prints its numbers ([speed.md](speed.md)).
+
 `--page <name>` opens one page of [catalogue.rs](../examples/widgets/src/catalogue.rs) in place of the tabs: the
 twin of the GTK reference app's page of the same name, under its ids, so a look is measured against the OS's own
 widgets ([looks-donux.md](looks-donux.md)). Overlay pages (alert, sheet, toast) open theirs with the window.
@@ -71,5 +73,5 @@ run [linux|macos|windows|web|android|ios]`. Logs (`widgets: window open`, `widge
 desktop and iOS, logcat tag `parallax` on Android, the console on the web.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
