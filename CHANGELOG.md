@@ -9,6 +9,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `parallax::widgets::inspector::measure_stacks`: the boxes, gaps and overflows of a window's stacks as data.
 - `cargo parallax upgrade [--dry-run]`: raises every parallax requirement in the app's manifests to the CLI's release
   line, updates the lock and prints what the app may have to change ([cli-upgrade.md](docs/cli-upgrade.md)). It raises only
   the crates Parallax publishes; any other `parallax-*` crate is named and left alone.
