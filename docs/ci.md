@@ -55,7 +55,7 @@ single-threaded on stable (AGENTS.md "Web threading"): the workspace takes `gpui
 ## Published crates
 
 Linux runs `scripts/publish-fork.sh --dry-run` (the fork crates package), and rows with a `package_target` package
-`PUBLISHED_LIBS` once their fork version is on crates.io; `cargo-parallax` is packaged on Linux every run. What
+`PUBLISHED_LIBS` once their fork version is on crates.io; `cargo-parallax` too, on Linux, as it needs `parallax-inspect`. What
 each check proves and the publish-first order: [gpui-fork-crates.md](gpui-fork-crates.md#ci).
 
 ## Weekly drift report
