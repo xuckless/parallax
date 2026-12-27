@@ -366,6 +366,14 @@ impl CalendarState {
     }
     fn apply_bounds(&mut self, bounds: DateBounds) {
         self.bounds = bounds;
+        // Bounds that leave every shown day out move the view to the nearest month inside them.
+        if let Some(first) = month_start(self.current_year, self.current_month as u32) {
+            let near = bounds.clamp(first);
+            if !self.is_visible(&near) {
+                self.current_year = near.year().into();
+                self.current_month = near.month() as u8;
+            }
+        }
         self.apply_year_range(self.year_range);
     }
     /// Whether `date` can be picked: inside the bounds and not matched by the disabled matcher.
