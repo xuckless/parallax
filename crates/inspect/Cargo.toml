@@ -17,10 +17,13 @@ workspace = true
 # The app's side (src/app/), which the facade's `inspect` turns on: debug builds only, a release build does not compile.
 # Without it the crate is the protocol and the listener, what the CLI uses, and knows no GPUI.
 # `gpui/profiler`: the frame times.
-app = ["dep:async-channel", "dep:base64", "dep:gpui", "gpui/profiler", "dep:log", "dep:image", "dep:parallax-web", "dep:parallax-widgets", "dep:regex", "dep:wasm-bindgen", "dep:web-sys"]
+app = ["dep:async-channel", "dep:base64", "dep:gpui", "gpui/profiler", "dep:log", "dep:image", "dep:parallax-widgets", "dep:regex", "dep:wasm-bindgen", "dep:web-sys"]
 
 [dependencies]
 async-channel = { version = "2", optional = true }
+base64 = { version = "0.22", optional = true }
+gpui = { workspace = true, optional = true }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 log = { version = "0.4", features = ["std"], optional = true }
 parallax-widgets = { workspace = true, optional = true }
 regex = { version = "1", optional = true }
@@ -30,17 +33,7 @@ thiserror.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 getrandom = "0.4"
-# `test-support`: the last accessibility tree with its bounds, and a window's pixels on macOS and Windows; GPUI has no
-# other public way to either (docs/cli-inspect.md). Not on the web, where it does not build.
-gpui = { workspace = true, features = ["test-support"], optional = true }
-
-# A window's pixels, where GPUI reads them back.
-[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
-base64 = { version = "0.22", optional = true }
-image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
-gpui = { workspace = true, optional = true }
-parallax-web = { workspace = true, features = ["inspect"], optional = true }
 wasm-bindgen = { version = "0.2.120", optional = true }
 web-sys = { version = "0.3", features = ["Document", "Element", "Location", "MessageEvent", "WebSocket", "Window"], optional = true }

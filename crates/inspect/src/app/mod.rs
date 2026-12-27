@@ -41,8 +41,6 @@ pub fn start(cx: &mut App) {
         }
         Err(error) => return log::error!("cargo parallax inspect: {error}"),
     }
-    #[cfg(target_family = "wasm")]
-    turn_semantics_on(cx);
     let frames = Rc::new(RefCell::new(frames::Frames::record()));
     cx.spawn(async move |cx| {
         while let Ok(job) = taken.recv().await {
@@ -59,12 +57,6 @@ pub fn start(cx: &mut App) {
         }
     })
     .detach();
-}
-
-/// The web builds its semantics tree once a screen reader asks; here the client does.
-#[cfg(target_family = "wasm")]
-fn turn_semantics_on(cx: &mut App) {
-    parallax_web::set_semantics_mode(cx, parallax_web::SemanticsMode::On);
 }
 
 #[cfg(not(target_family = "wasm"))]

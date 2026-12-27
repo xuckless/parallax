@@ -174,10 +174,34 @@ impl Selector {
                 selector,
                 on_screen: on_screen(root),
             }),
-            ref matches => Err(Failure::Ambiguous {
-                selector,
-                matches: matches.iter().map(|node| describe(node)).collect(),
-            }),
+            ref matches => {
+                let mut named: Vec<String> = matches
+                    .iter()
+                    .take(NAMED_ON_SCREEN)
+                    .enumerate()
+                    .map(|(n, node)| {
+                        let holder = match holder(root, node) {
+                            Some(holder) => format!(" in `{}`", selector_of(holder)),
+                            None => String::new(),
+                        };
+                        let view = match node.visible {
+                            Some(_) => "",
+                            None => ", out of view",
+                        };
+                        format!(
+                            "`{selector} >> nth={n}` is {}{holder}{view}",
+                            describe(node)
+                        )
+                    })
+                    .collect();
+                if matches.len() > named.len() {
+                    named.push(format!("{} more", matches.len() - named.len()));
+                }
+                Err(Failure::Ambiguous {
+                    selector,
+                    matches: named,
+                })
+            }
         }
     }
 }
@@ -208,14 +232,48 @@ fn on_screen(root: &Node) -> Vec<String> {
         .collect()
 }
 
-/// A node as the selector that names it, and where it is.
-fn describe(node: &Node) -> String {
+/// The way down from `at` to `node`, both in it; empty when it is not there.
+fn way<'a>(at: &'a Node, node: &Node) -> Vec<&'a Node> {
+    if std::ptr::eq(at, node) {
+        return vec![at];
+    }
+    let mut way = at
+        .children
+        .iter()
+        .map(|child| way(child, node))
+        .find(|way| !way.is_empty())
+        .unwrap_or_default();
+    if !way.is_empty() {
+        way.insert(0, at);
+    }
+    way
+}
+
+/// The nearest thing around `node` that has a name, the window aside.
+fn holder<'a>(root: &'a Node, node: &Node) -> Option<&'a Node> {
+    let way = way(root, node);
+    let (_, around) = way.split_last()?;
+    let (_, around) = around.split_first()?;
+    around
+        .iter()
+        .rev()
+        .find(|node| node.label.is_some() || node.id.is_some())
+        .copied()
+}
+
+/// The selector that names a node, though maybe others too.
+fn selector_of(node: &Node) -> String {
     let role = node.role.to_lowercase();
-    let named = match (&node.label, &node.id) {
+    match (&node.label, &node.id) {
         (Some(label), _) => format!("role:{role}[{label}]"),
         (None, Some(id)) => format!("id:{id}"),
         (None, None) => format!("role:{role}"),
-    };
+    }
+}
+
+/// A node as the selector that names it, and where it is.
+fn describe(node: &Node) -> String {
+    let named = selector_of(node);
     match node.bounds {
         Some(at) => format!("`{named}` at {:.0},{:.0}", at.x, at.y),
         None => format!("`{named}`"),

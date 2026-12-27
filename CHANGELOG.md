@@ -11,8 +11,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 - `cargo parallax run <target> --inspect` and `cargo parallax inspect`: see and drive a running debug build from a prompt, a
   script (`--json`) or an agent (`--mcp`, an MCP server): its semantics tree, layout, log and frame times, taps, typing,
-  scrolling, drags and keys. New crate `parallax-inspect`, behind `parallax`'s `inspect` feature
-  ([cli-inspect.md](docs/cli-inspect.md)).
+  scrolling, drags and keys, screenshots. It needs no screen reader running. New crate `parallax-inspect`, behind
+  `parallax`'s `inspect` feature ([cli-inspect.md](docs/cli-inspect.md)).
 - GPUI, debug builds: `Window::keep_a11y_tree`, `Window::a11y_tree_updates` and `Window::capture_frame`, for a tool that reads
   an open window: its accessibility tree with no assistive technology asking, and its picture (fork patches 0241 to 0243).
 - `parallax::set_logger(logger, level)`: installs the app's logger; with `inspect` its last lines are kept for

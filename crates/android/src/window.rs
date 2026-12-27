@@ -380,6 +380,15 @@ impl PlatformWindow for AndroidWindow {
         self.atlas.clone()
     }
 
+    // The gate is the renderer's: `cargo parallax inspect` takes its screenshots with it, in debug builds only.
+    #[cfg(debug_assertions)]
+    fn render_to_image(&self, scene: &Scene) -> anyhow::Result<gpui::BgraImage> {
+        let background = self.background_appearance();
+        self.window
+            .with_renderer(|renderer| renderer.render_to_image(scene, background))
+            .unwrap_or_else(|| Err(anyhow::anyhow!("the window has no surface")))
+    }
+
     fn is_subpixel_rendering_supported(&self) -> bool {
         false // grayscale text: Android panels have no fixed subpixel order (rotation)
     }
@@ -440,10 +449,6 @@ impl PlatformWindow for AndroidWindow {
 
     // The view answers assistive services through AccessKit's adapter (docs/android-a11y.md).
     fn a11y_init(&self, callbacks: A11yCallbacks) {
-        // `cargo parallax inspect` reads the tree with no service running (docs/cli-inspect.md): GPUI builds it from the
-        // first frame. The answer is for an adapter that has asked; none has.
-        #[cfg(feature = "inspect")]
-        let _ = (callbacks.activation)();
         self.window.a11y.borrow_mut().bind(callbacks);
     }
 

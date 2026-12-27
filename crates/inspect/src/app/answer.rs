@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::time::Duration;
 
+use base64::Engine as _;
 use gpui::{AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Pixels, Window, point, px};
 use parallax_widgets::inspector::{StackBoxes, measure_stacks};
 use serde_json::{Value, json};
@@ -11,7 +12,8 @@ use super::frames::{Frames, POLL, SETTLE, still};
 use super::selector::Selector;
 use super::{input, logs, tree};
 use crate::protocol::{
-    Acted, Failure, LayoutBox, LayoutChild, MAX_WAIT_MS, Point, Rect, Request, Target, WindowInfo,
+    Acted, Failure, LayoutBox, LayoutChild, MAX_WAIT_MS, Point, Rect, Request, Screenshot, Target,
+    WindowInfo,
 };
 
 /// Does what `request` asks in the window `id`.
@@ -32,7 +34,7 @@ pub(super) async fn answer(
         Request::Windows | Request::Logs { .. } => return Ok(Value::Null),
         Request::Tree { selector } => {
             let selector = selector.as_deref().map(Selector::parse).transpose()?;
-            let root = with_window(window, cx, |window, cx| tree::window_tree(window, cx))??;
+            let root = tree::window_tree(window, cx).await?;
             return Ok(match selector {
                 Some(selector) => json!(selector.find_one(&root)?),
                 None => json!(root),
@@ -40,9 +42,7 @@ pub(super) async fn answer(
         }
         Request::Layout => return Ok(json!(layout(window, cx).await?)),
         Request::Screenshot => {
-            return Ok(json!(with_window(window, cx, |window, _| screenshot(
-                window
-            ))??));
+            return Ok(json!(screenshot(window, cx).await?));
         }
         Request::FrameTimes => {
             return Ok(json!(frames.borrow_mut().times(window.window_id())));
@@ -67,17 +67,20 @@ pub(super) async fn answer(
             };
         }
         Request::Tap { at } => {
-            let at = place(&at, window, cx)?;
+            let at = place(&at, window, cx).await?;
             input::tap(pixels(at), window, cx).await?;
             (Some(at), true)
         }
         Request::LongPress { at } => {
-            let at = place(&at, window, cx)?;
+            let at = place(&at, window, cx).await?;
             input::long_press(pixels(at), window, cx).await?;
             (Some(at), true)
         }
         Request::Type { text, into } => {
-            let at = into.map(|into| place(&into, window, cx)).transpose()?;
+            let at = match into {
+                Some(into) => Some(place(&into, window, cx).await?),
+                None => None,
+            };
             if let Some(at) = at {
                 input::tap(pixels(at), window, cx).await?;
                 still(window.window_id(), SETTLE, frames, cx).await;
@@ -87,7 +90,7 @@ pub(super) async fn answer(
         }
         Request::Scroll { at, right, down } => {
             let at = match at {
-                Some(at) => place(&at, window, cx)?,
+                Some(at) => place(&at, window, cx).await?,
                 None => with_window(window, cx, |window, _| {
                     let size = window.viewport_size();
                     Point {
@@ -102,7 +105,8 @@ pub(super) async fn answer(
             (Some(at), true)
         }
         Request::Drag { from, to } => {
-            let (from, to) = (place(&from, window, cx)?, place(&to, window, cx)?);
+            let from = place(&from, window, cx).await?;
+            let to = place(&to, window, cx).await?;
             input::drag(pixels(from), pixels(to), window, cx).await?;
             (Some(to), true)
         }
@@ -193,13 +197,17 @@ fn rect(bounds: Bounds<Pixels>) -> Rect {
 }
 
 /// The point `target` means now.
-fn place(target: &Target, window: AnyWindowHandle, cx: &mut AsyncApp) -> Result<Point, Failure> {
+async fn place(
+    target: &Target,
+    window: AnyWindowHandle,
+    cx: &mut AsyncApp,
+) -> Result<Point, Failure> {
     let selector = match target {
         Target::Point(at) => return Ok(*at),
         Target::Selector(selector) => selector,
     };
     let parsed = Selector::parse(selector)?;
-    let root = with_window(window, cx, |window, cx| tree::window_tree(window, cx))??;
+    let root = tree::window_tree(window, cx).await?;
     let node = parsed.find_one(&root)?;
     node.visible
         .map(Rect::center)
@@ -221,7 +229,7 @@ async fn wait_for(
     let clock = cx.background_executor().clone();
     let start = clock.now();
     loop {
-        let root = with_window(window, cx, |window, cx| tree::window_tree(window, cx))??;
+        let root = tree::window_tree(window, cx).await?;
         let shows = parsed.find_all(&root).iter().any(|n| n.visible.is_some());
         if shows != gone {
             return Ok(());
@@ -300,20 +308,14 @@ const PICTURE_ELSEWHERE: &str = cfg_select! {
     _ => "the system's own screenshot",
 };
 
-fn no_screenshot(reason: &str) -> Failure {
-    Failure::NotAvailable {
+/// The last frame's pixels, drawn again off screen by the window's renderer.
+async fn screenshot(window: AnyWindowHandle, cx: &mut AsyncApp) -> Result<Screenshot, Failure> {
+    let failed = |error: String| Failure::NotAvailable {
         what: "a screenshot".into(),
-        reason: format!("{reason}; use {PICTURE_ELSEWHERE}"),
-    }
-}
-
-/// The last frame's pixels, read back from the renderer: macOS and Windows, the two GPUI has it for in an open window.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-fn screenshot(window: &Window) -> Result<crate::protocol::Screenshot, Failure> {
-    use base64::Engine as _;
-    let failed = |error: String| no_screenshot(&error);
-    let pixels = window
-        .render_to_image()
+        reason: format!("{error}; use {PICTURE_ELSEWHERE}"),
+    };
+    let pixels = with_window(window, cx, |window, _| window.capture_frame())?
+        .await
         .map_err(|error| failed(format!("{error:#}")))?;
     let size = pixels.size();
     let (width, height) = (size.width.0 as u32, size.height.0 as u32);
@@ -330,17 +332,9 @@ fn screenshot(window: &Window) -> Result<crate::protocol::Screenshot, Failure> {
         image::ExtendedColorType::Rgba8,
     )
     .map_err(|error| failed(error.to_string()))?;
-    Ok(crate::protocol::Screenshot {
+    Ok(Screenshot {
         width,
         height,
         png_base64: base64::engine::general_purpose::STANDARD.encode(png),
     })
-}
-
-/// GPUI's wgpu windows, and its iOS ones, have no way to read a frame back.
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-fn screenshot(_window: &Window) -> Result<Value, Failure> {
-    Err(no_screenshot(
-        "GPUI can't read an open window's frame back on this target",
-    ))
 }

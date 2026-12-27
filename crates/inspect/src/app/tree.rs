@@ -4,20 +4,46 @@
 use std::collections::HashMap;
 
 use gpui::accesskit::{self, Affine, NodeId, Toggled, TreeId, TreeUpdate};
-use gpui::{App, Window};
+use gpui::{AnyWindowHandle, AsyncApp, Window};
 
+use super::answer::with_window;
+use super::frames::{POLL, SETTLE};
 use crate::protocol::{Failure, Node, Rect};
 
-/// The window's tree.
-pub(super) fn window_tree(window: &Window, cx: &App) -> Result<Node, Failure> {
-    let trees = trees(window, cx)?;
-    let root = trees
-        .iter()
-        .find(|tree| tree.tree_id == TreeId::ROOT)
-        .and_then(|tree| Some((tree, tree.tree.as_ref()?.root)));
-    let Some((tree, root)) = root else {
-        return Err(not_available("the window has drawn no frame yet"));
-    };
+/// The window's tree. The first call has GPUI build it, in this frame and all after it, whether or not a screen reader runs.
+pub(super) async fn window_tree(
+    window: AnyWindowHandle,
+    cx: &mut AsyncApp,
+) -> Result<Node, Failure> {
+    let clock = cx.background_executor().clone();
+    let start = clock.now();
+    loop {
+        let tree = with_window(window, cx, |window, _| {
+            if !window.is_a11y_active() {
+                window.keep_a11y_tree(true);
+            }
+            last_tree(window)
+        })?;
+        match tree {
+            Some(tree) => return Ok(tree),
+            None if clock.now().saturating_duration_since(start) < SETTLE => {
+                clock.timer(POLL).await;
+            }
+            None => {
+                return Err(Failure::NotAvailable {
+                    what: "the semantics tree".into(),
+                    reason: "the window draws no frames: it is hidden or covered".into(),
+                });
+            }
+        }
+    }
+}
+
+/// The last frame's tree, with those of native views in it; `None` until a frame was drawn that built one.
+fn last_tree(window: &Window) -> Option<Node> {
+    let trees = window.a11y_tree_updates();
+    let tree = trees.iter().find(|tree| tree.tree_id == TreeId::ROOT)?;
+    let root = tree.tree.as_ref()?.root;
     let size = window.viewport_size();
     let reader = Reader {
         trees: trees
@@ -34,47 +60,7 @@ pub(super) fn window_tree(window: &Window, cx: &App) -> Result<Node, Failure> {
         width: size.width.into(),
         height: size.height.into(),
     };
-    reader
-        .read(TreeId::ROOT, root, Affine::IDENTITY, Some(shown))
-        .ok_or_else(|| not_available("the window has drawn no frame yet"))
-}
-
-fn not_available(reason: &str) -> Failure {
-    Failure::NotAvailable {
-        what: "the semantics tree".into(),
-        reason: reason.into(),
-    }
-}
-
-/// The last trees GPUI built: the window's own, and on the web those its native views graft in.
-#[cfg(target_family = "wasm")]
-fn trees(window: &Window, cx: &App) -> Result<Vec<TreeUpdate>, Failure> {
-    let id = window.window_handle().window_id().as_u64();
-    let trees = cx
-        .try_global::<parallax_web::Semantics>()
-        .map(|semantics| semantics.last_trees(id))
-        .unwrap_or_default();
-    match trees.is_empty() {
-        true => Err(not_available("the window has drawn no frame yet")),
-        false => Ok(trees),
-    }
-}
-
-/// The last tree GPUI built: the window's own. It builds one only while assistive technology reads it, and GPUI has no
-/// public way to ask for it: parallax-ios and parallax-android ask as the window opens (their `inspect` features), a
-/// desktop needs a screen reader or the like (docs/cli-inspect.md#desktop).
-#[cfg(not(target_family = "wasm"))]
-fn trees(window: &Window, _cx: &App) -> Result<Vec<TreeUpdate>, Failure> {
-    if !window.is_a11y_active() {
-        return Err(not_available(
-            "GPUI builds it only while accessibility is on in the system: start a screen reader, or on Linux set \
-             org.a11y.Status IsEnabled; a point (`120,48`) works without",
-        ));
-    }
-    window
-        .last_a11y_tree_update()
-        .map(|tree| vec![tree.clone()])
-        .ok_or_else(|| not_available("the window has drawn no frame yet"))
+    reader.read(TreeId::ROOT, root, Affine::IDENTITY, Some(shown))
 }
 
 /// Each node's element id, which AccessKit's nodes do not have; debug builds keep it with the tree.
@@ -89,9 +75,11 @@ fn element_ids(window: &Window) -> HashMap<u64, String> {
         .filter_map(|node| {
             let id = node["accesskit_id"].as_str()?.parse().ok()?;
             // The whole path, each part as `ElementId`'s `Debug`; an app names the last part. One made of a number or a
-            // place in the source is no name.
+            // place in the source is no name. A child's, `NamedChild(Name("split"), "handle")`, reads `split-handle`, as
+            // `ElementId` displays it.
             let (_, name) = node["element_id"].as_str()?.rsplit_once("Name(\"")?;
-            Some((id, name.strip_suffix("\")")?.to_owned()))
+            let name = name.trim_end_matches(')').strip_suffix('"')?;
+            Some((id, name.replace("\"), \"", "-")))
         })
         .collect()
 }

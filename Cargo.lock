@@ -6664,7 +6664,6 @@ dependencies = [
  "image",
  "log",
  "parallax-gpui",
- "parallax-web",
  "parallax-widgets",
  "regex",
  "serde",

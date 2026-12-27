@@ -251,11 +251,11 @@ pub enum Failure {
         on_screen: Vec<String>,
     },
     /// The selector names several.
-    #[error("`{selector}` matches {}: {}; add `>> nth=0`, or name what it is in: `role:list >> …`", matches.len(), matches.join(", "))]
+    #[error("`{selector}` names several; use the one you mean: {}. A selector of what it is in, in front (`role:dialog[Rename] >> {selector}`), works too", matches.join("; "))]
     Ambiguous {
         /// The selector.
         selector: String,
-        /// Each match.
+        /// Each match: the selector that picks it, what it is and what it is in.
         matches: Vec<String>,
     },
     /// It is there, but no part of it shows: scrolled out of view.
