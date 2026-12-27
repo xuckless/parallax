@@ -422,7 +422,8 @@ impl SliderState {
         let value = thumb_value_at(
             self.value(),
             thumb,
-            *target as f32,
+            // Clamped first: a finite f64 past f32's range would cast to infinity, which snaps to `min`.
+            target.clamp(f64::from(self.min), f64::from(self.max)) as f32,
             self.min,
             self.max,
             self.step,

@@ -605,7 +605,12 @@ impl ColorPickerState {
             return;
         };
         if target.is_finite() {
-            let value = snap_to_step(*target as f32, 0., AREA_MAX, AREA_STEP);
+            let value = snap_to_step(
+                target.clamp(0., f64::from(AREA_MAX)) as f32,
+                0.,
+                AREA_MAX,
+                AREA_STEP,
+            );
             self.set_area(channel, value, cx);
         }
     }
