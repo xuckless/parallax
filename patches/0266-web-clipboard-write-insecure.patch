@@ -1,0 +1,56 @@
+gpui_platform_web: writing the clipboard outside a secure context warns instead of aborting.
+
+What: `write_clipboard` probes for `navigator.clipboard` as `read_clipboard_async` does, with one shared check.
+
+Why: it is undefined over plain HTTP, and calling a method on it aborted the app. Retire when upstream guards it.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
+index 8adc857..517bc2d 100644
+--- a/gpui_platform_web/src/platform.rs
++++ b/gpui_platform_web/src/platform.rs
+@@ -699,12 +699,7 @@ impl Platform for WebPlatform {
+     ) -> Task<Result<Option<ClipboardItem>, ClipboardReadError>> {
+         let ClipboardKind::Standard = kind;
+         let navigator = self.browser_window.navigator();
+-        // `navigator.clipboard` is undefined outside secure contexts; probing
+-        // first avoids a wasm-bindgen abort from invoking a method on
+-        // `undefined`.
+-        let clipboard_available = js_sys::Reflect::get(navigator.as_ref(), &"clipboard".into())
+-            .is_ok_and(|clipboard| !clipboard.is_undefined() && !clipboard.is_null());
+-        if !clipboard_available {
++        if !has_clipboard(&navigator) {
+             return Task::ready(Err(ClipboardReadError::Unavailable));
+         }
+         // `read()` must be called synchronously so it is still covered by the
+@@ -776,9 +771,14 @@ impl Platform for WebPlatform {
+         if let Some(text) = item.text()
+             && let Some(window) = web_sys::window()
+         {
++            let navigator = window.navigator();
++            if !has_clipboard(&navigator) {
++                log::warn!("cannot write the clipboard outside a secure context");
++                return;
++            }
+             // Fire-and-forget; called synchronously inside the user's input
+             // event, which satisfies the browser's user-activation requirement.
+-            drop(window.navigator().clipboard().write_text(&text));
++            drop(navigator.clipboard().write_text(&text));
+         }
+     }
+ 
+@@ -807,6 +807,13 @@ impl Platform for WebPlatform {
+     }
+ }
+ 
++/// `navigator.clipboard` is undefined outside secure contexts; probing first avoids a wasm-bindgen abort from invoking
++/// a method on `undefined`.
++fn has_clipboard(navigator: &web_sys::Navigator) -> bool {
++    js_sys::Reflect::get(navigator.as_ref(), &"clipboard".into())
++        .is_ok_and(|clipboard| !clipboard.is_undefined() && !clipboard.is_null())
++}
++
+ /// Maps a `navigator.clipboard.read()` rejection to a [`ClipboardReadError`].
+ ///
+ /// Only `NotAllowedError` and `SecurityError` mean the user or browser
