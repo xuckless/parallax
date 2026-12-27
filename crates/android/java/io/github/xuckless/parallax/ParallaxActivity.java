@@ -96,9 +96,9 @@ public class ParallaxActivity extends Activity
   // The launch intent's string extras that become command-line style arguments for the app
   // (`am start --es look liquid27 --es appearance dark`), in this order. Rust reads them through
   // launchArgs() (crates/android/src/lib.rs). The examples' options: look and appearance (all), page
-  // (widgets), place, route, open and autoscroll (the demo). To add one: a name here.
+  // and speed (widgets), place, route, open and autoscroll (the demo). To add one: a name here.
   static final String[] LAUNCH_EXTRAS = {
-    "look", "appearance", "page", "place", "route", "open", "autoscroll"
+    "look", "appearance", "page", "place", "route", "open", "autoscroll", "speed"
   };
 
   /** The launch extras present on {@code intent} as {@code --name value} pairs, in LAUNCH_EXTRAS order. */
