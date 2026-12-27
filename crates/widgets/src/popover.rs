@@ -558,8 +558,13 @@ impl RenderOnce for Popover {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // The theme's sheet under the app's styles (docs/widgets-styling.md).
         self.parts = cx.theme().styles.popover.then(&self.parts);
-        let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| {
-            PopoverState::new(self.default_open, cx)
+        let state = window.use_keyed_state(self.id.clone(), cx, |window, cx| {
+            let mut state = PopoverState::new(self.default_open, cx);
+            // Open without an opening transition: record here what closing gives focus back to.
+            if self.default_open {
+                state.previous_focus_handle = window.focused(cx);
+            }
+            state
         });
         let motion = PopoverMotion::from_theme(&cx.theme().motion);
         let motion = match self.motion {
