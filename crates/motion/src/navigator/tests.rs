@@ -552,9 +552,10 @@ fn name(route: &Option<RouteRef>) -> String {
         .map_or_else(|| "null".into(), |name| name.to_string())
 }
 
-fn describe(event: &NavigatorEvent) -> String {
+/// Flutter's observer calls; the transition events are ours, so Flutter's rows don't have them.
+fn describe(event: &NavigatorEvent) -> Option<String> {
     let some = |route: &RouteRef| name(&Some(route.clone()));
-    match event {
+    Some(match event {
         NavigatorEvent::DidPush { route, previous } => {
             format!("didPush {} {}", some(route), name(previous))
         }
@@ -574,7 +575,10 @@ fn describe(event: &NavigatorEvent) -> String {
             format!("didStartUserGesture {} {}", some(route), name(previous))
         }
         NavigatorEvent::DidStopUserGesture => "didStopUserGesture".into(),
-    }
+        NavigatorEvent::TransitionStarted { .. }
+        | NavigatorEvent::TransitionEnded { .. }
+        | NavigatorEvent::GestureCancelled { .. } => return None,
+    })
 }
 
 impl Harness {
@@ -612,7 +616,7 @@ impl Harness {
     /// Runs effects as the shell does, and collects results that arrived.
     fn deliver(&mut self) {
         self.events
-            .extend(self.history.take_events().iter().map(describe));
+            .extend(self.history.take_events().iter().filter_map(describe));
         for delivery in self.history.take_effects() {
             match delivery {
                 Delivery::Popped {

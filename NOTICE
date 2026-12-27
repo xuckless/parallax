@@ -312,6 +312,9 @@ parallax-charts ports GPUI Kit's plot primitives and charts (https://github.com/
 crates/component/src/plot and chart), licensed under the Apache License 2.0 (LICENSE-GPUI-KIT in parallax-charts,
 third_party/gpui-kit/LICENSE, third_party/gpui-kit/PORTED.md). Copyright 2024 - 2026 Longbridge.
 
+parallax-motion's transition events follow Native Shell's (https://github.com/longbridge/nsh @ 6a5c80aa), licensed under the Apache
+License 2.0 (third_party/nsh/PORTED.md), Copyright 2026 Longbridge.
+
 parallax-inspect includes code ported from Native Shell (https://github.com/longbridge/nsh @ 138a434, v0.10.0: the selectors, the
 attach and its token check, the settle times), licensed under the Apache License 2.0 (LICENSE-NSH in parallax-inspect,
 third_party/nsh/LICENSE-APACHE, third_party/nsh/PORTED.md), Copyright 2026 Longbridge, and GPUI Kit's key and text events

@@ -9,6 +9,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `NavigatorEvent::TransitionStarted` (with `closing`), `TransitionEnded` and `GestureCancelled`
+  ([motion-navigator.md](docs/motion-navigator.md)).
+
 - `cargo parallax run <target> --inspect` and `cargo parallax inspect`: see and drive a running debug build from a prompt, a
   script (`--json`) or an agent (`--mcp`, an MCP server): its semantics tree, layout, log and frame times, taps, typing,
   scrolling, drags and keys, screenshots. It needs no screen reader running. New crate `parallax-inspect`, behind

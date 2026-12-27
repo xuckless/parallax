@@ -181,7 +181,10 @@ impl HeroController {
             | NavigatorEvent::DidPush { .. }
             | NavigatorEvent::DidPop { .. }
             | NavigatorEvent::DidRemove { .. }
-            | NavigatorEvent::DidReplace { .. } => {}
+            | NavigatorEvent::DidReplace { .. }
+            | NavigatorEvent::TransitionStarted { .. }
+            | NavigatorEvent::TransitionEnded { .. }
+            | NavigatorEvent::GestureCancelled { .. } => {}
         }
     }
 

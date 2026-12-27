@@ -26,7 +26,8 @@ nav.update(cx, |nav, cx| nav.pop_with(Color::Red, window, cx))?;                
 - **Heroes**: every navigator flies [heroes](motion-hero.md) between its routes; `set_hero_controller` picks the
   flight path.
 - **Observers**: the entity emits `NavigatorEvent` (`didPush`, `didPop`, `didRemove`, `didReplace`, `didChangeTop`,
-  `didStartUserGesture`, `didStopUserGesture`); `cx.subscribe` to it.
+  `didStartUserGesture`, `didStopUserGesture`); `cx.subscribe` to it. A page's move: `TransitionStarted { route, closing }`,
+  then `TransitionEnded { route }`; a hero flies between the two. A back swipe let go early: `GestureCancelled { route }`.
 
 ## How it works
 
@@ -65,8 +66,8 @@ Back presses, system swipes, the Cupertino edge drag, keys and the mouse: [motio
 
 ## Not yet
 
-- Train hopping of secondary animations, named routes, the pages API and restoration (see the ledger's dropped
-  parts). GPUI has no layout direction: right to left is the app's `Navigator::set_text_direction`.
+- Train hopping of secondary animations, named routes and the pages API (see the ledger's dropped parts); addresses and
+  coming back after the OS ended the app are the [router](router.md)'s. GPUI has no layout direction: right to left is the app's `Navigator::set_text_direction`.
 
 ## Tests
 
