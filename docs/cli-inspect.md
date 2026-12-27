@@ -67,7 +67,8 @@ data.
 [crates/inspect](../crates/inspect/src/lib.rs): `protocol` (JSON messages of at most 64 MiB, a version, one answer per request
 id), `listener` and `client` (frames with a length in front), `session` (token and file), `app/` (the answers). A new
 request is a variant of `Request`, its arm in [answer.rs](../crates/inspect/src/app/answer.rs), a row of `COMMANDS` and a
-tool. Shape, selectors and settling are ported from Native Shell ([ledger](../third_party/nsh/PORTED.md)).
+tool; `Request::Change` is [`cargo parallax dev`](cli-dev.md)'s alone. Shape, selectors and settling are ported from Native
+Shell ([ledger](../third_party/nsh/PORTED.md)).
 
 ---
 *Last updated: 2026-12-26 · Audited for Parallax 0.10.x*

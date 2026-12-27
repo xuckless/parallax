@@ -2,7 +2,7 @@
 //! command and out, a prompt (no command), or an MCP server for an agent (`--mcp`). What the app can be asked is
 //! `parallax_inspect::protocol`; [`find`] finds the app, [`COMMANDS`] is what people type, [`mcp`] what agents call.
 
-mod find;
+pub mod find;
 mod mcp;
 pub mod relay;
 
@@ -565,7 +565,9 @@ fn text(request: &Request, value: Value) -> Result<String, CliError> {
             value["width"],
             value["height"]
         )],
-        Request::WaitFor { .. } | Request::WaitUntilIdle { .. } => vec!["done".into()],
+        Request::WaitFor { .. } | Request::WaitUntilIdle { .. } | Request::Change { .. } => {
+            vec!["done".into()]
+        }
         Request::Tap { .. }
         | Request::LongPress { .. }
         | Request::Type { .. }

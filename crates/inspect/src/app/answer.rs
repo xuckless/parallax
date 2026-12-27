@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::frames::{Frames, POLL, SETTLE, still};
 use super::selector::Selector;
-use super::{input, logs, tree};
+use super::{change, input, logs, tree};
 use crate::protocol::{
     Acted, Failure, LayoutBox, LayoutChild, MAX_WAIT_MS, Point, Rect, Request, Target, WindowInfo,
 };
@@ -21,15 +21,16 @@ pub(super) async fn answer(
     frames: &RefCell<Frames>,
     cx: &mut AsyncApp,
 ) -> Result<Value, Failure> {
-    // The two that need no window.
-    match &request {
+    // The three that need no window.
+    let request = match request {
         Request::Windows => return Ok(json!(cx.update(windows))),
-        Request::Logs { lines } => return Ok(json!(logs::last(*lines)?)),
-        _ => {}
-    }
+        Request::Logs { lines } => return Ok(json!(logs::last(lines)?)),
+        Request::Change { change } => return Ok(json!(change::show(change, frames, cx).await?)),
+        other => other,
+    };
     let window = cx.update(|cx| pick_window(id, cx))?;
     let (at, handled) = match request {
-        Request::Windows | Request::Logs { .. } => return Ok(Value::Null),
+        Request::Windows | Request::Logs { .. } | Request::Change { .. } => return Ok(Value::Null),
         Request::Tree { selector } => {
             let selector = selector.as_deref().map(Selector::parse).transpose()?;
             let root = with_window(window, cx, |window, cx| tree::window_tree(window, cx))??;

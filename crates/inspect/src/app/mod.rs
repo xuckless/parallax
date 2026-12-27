@@ -1,7 +1,8 @@
 //! The app's side, debug builds only: takes the client's requests on GPUI's main thread and answers each once.
-//! [`answer`] sorts them; [`tree`], [`input`], [`frames`] and [`logs`] do the work.
+//! [`answer`] sorts them; [`tree`], [`input`], [`change`], [`frames`] and [`logs`] do the work.
 
 mod answer;
+mod change;
 mod frames;
 mod input;
 mod logs;
@@ -44,6 +45,12 @@ pub fn start(cx: &mut App) {
     #[cfg(target_family = "wasm")]
     turn_semantics_on(cx);
     let frames = Rc::new(RefCell::new(frames::Frames::record()));
+    // The dev overlay shows the same frames and the same tree (docs/inspector.md).
+    cx.set_global(frames::Recorded(frames.clone()));
+    cx.set_global(parallax_widgets::dev::Reads {
+        frames: frames::bars,
+        semantics: tree::rows,
+    });
     cx.spawn(async move |cx| {
         while let Ok(job) = taken.recv().await {
             // Each on its own, so one that waits holds up nobody else's.

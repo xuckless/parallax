@@ -4,7 +4,8 @@
 use std::collections::HashMap;
 
 use gpui::accesskit::{self, Affine, NodeId, Toggled, TreeId, TreeUpdate};
-use gpui::{App, Window};
+use gpui::{App, Bounds, Window, point, px, size};
+use parallax_widgets::dev::SemanticsRow;
 
 use crate::protocol::{Failure, Node, Rect};
 
@@ -37,6 +38,38 @@ pub(super) fn window_tree(window: &Window, cx: &App) -> Result<Node, Failure> {
     reader
         .read(TreeId::ROOT, root, Affine::IDENTITY, Some(shown))
         .ok_or_else(|| not_available("the window has drawn no frame yet"))
+}
+
+/// The window's tree as the dev overlay lists it (`dev::Reads`).
+pub(super) fn rows(window: &Window, cx: &App) -> Result<Vec<SemanticsRow>, String> {
+    let root = window_tree(window, cx).map_err(|error| error.to_string())?;
+    let mut rows = Vec::new();
+    push_rows(&root, 0, &mut rows);
+    Ok(rows)
+}
+
+fn push_rows(node: &Node, depth: usize, rows: &mut Vec<SemanticsRow>) {
+    let said = node.label.as_ref().or(node.value.as_ref());
+    let state = (!node.state.is_empty()).then(|| node.state.join(", "));
+    rows.push(SemanticsRow {
+        depth,
+        text: [
+            Some(node.role.clone()),
+            said.map(|text| format!("\"{text}\"")),
+            node.id.as_ref().map(|id| format!("#{id}")),
+            state,
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" "),
+        bounds: node
+            .visible
+            .map(|r| Bounds::new(point(px(r.x), px(r.y)), size(px(r.width), px(r.height)))),
+    });
+    for child in &node.children {
+        push_rows(child, depth + 1, rows);
+    }
 }
 
 fn not_available(reason: &str) -> Failure {

@@ -2,12 +2,15 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::profiler::{FrameEvent, FrameTiming, FrameTimingCollector, set_trace_enabled};
-use gpui::{AsyncApp, WindowId};
+use gpui::{App, AsyncApp, WindowId};
+use parallax_widgets::dev::FrameBar;
+use web_time::Instant;
 
-use crate::protocol::FrameTimes;
+use crate::protocol::{FrameTimes, Shown};
 
 /// How many frames are kept, all windows together: ten seconds at 60 Hz.
 const KEPT: usize = 600;
@@ -103,6 +106,61 @@ impl Frames {
                 .reduce(|a, b| a + b),
             recent_ms,
         }
+    }
+}
+
+/// The last frames, where the dev overlay finds them.
+pub(super) struct Recorded(pub(super) Rc<RefCell<Frames>>);
+
+impl gpui::Global for Recorded {}
+
+/// `window`'s last `count` frames and its display's refresh time, for the dev overlay (`dev::Reads`).
+pub(super) fn bars(window: WindowId, count: usize, cx: &App) -> (Vec<FrameBar>, Option<Duration>) {
+    let Some(Recorded(frames)) = cx.try_global::<Recorded>() else {
+        return (Vec::new(), None);
+    };
+    let mut frames = frames.borrow_mut();
+    frames.collect();
+    let last = frames.of(window).next_back();
+    let budget = last.and_then(|frame| frame.timing.refresh_interval);
+    let mut bars: Vec<FrameBar> = frames
+        .of(window)
+        .rev()
+        .take(count)
+        .map(|frame| FrameBar {
+            took: frame.timing.draw_duration(),
+            missed: frame.missed.unwrap_or_default(),
+        })
+        .collect();
+    bars.reverse();
+    (bars, budget)
+}
+
+/// How long [`next_frame`] waits: a hidden window draws none.
+const NEXT_FRAME: Duration = Duration::from_secs(1);
+
+/// Waits for a frame begun after `start` in any window.
+pub(super) async fn next_frame(start: Instant, frames: &RefCell<Frames>, cx: &AsyncApp) -> Shown {
+    let clock = cx.background_executor().clone();
+    loop {
+        let drawn = {
+            let mut frames = frames.borrow_mut();
+            frames.collect();
+            frames
+                .kept
+                .iter()
+                .find(|frame| frame.timing.draw_start >= start)
+                .map(|frame| frame.timing.draw_end)
+        };
+        if let Some(end) = drawn {
+            return Shown {
+                after_ms: Some(end.saturating_duration_since(start).as_secs_f32() * 1000.),
+            };
+        }
+        if clock.now().saturating_duration_since(start) >= NEXT_FRAME {
+            return Shown { after_ms: None };
+        }
+        clock.timer(POLL).await;
     }
 }
 
