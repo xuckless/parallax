@@ -23,7 +23,8 @@ Inlay::new("wifi", Switch::new(self.wifi))
 
 - Session-like things are **objects** that outlive their view: `let player = NativeObject::new(VideoPlayer::new(url), window,
   cx)?` once, kept in your view; `Inlay::new("v", VideoView::new(player.clone()))` where it shows;
-  `player.send_command(..)`, `.update_props(..)`.
+  `player.send_command(..)`, `.update_props(..)`, `.on_event(|player, event, cx| ..)`: use the handed object, never capture
+  a clone.
 - Maps, video, pages need a size and a `.placeholder(..)`; controls size themselves. A scrolling page with many inlays goes
   in `InlayScrollGroup::new(id, scroller)`.
 - What each OS needs (keys, permissions, merchant ID): the crate's README. Full table per OS:

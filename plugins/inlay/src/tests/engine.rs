@@ -405,7 +405,7 @@ fn an_object_goes_with_the_last_view_that_shows_it(cx: &mut TestAppContext) {
         .unwrap();
     player.on_event({
         let world = world.clone();
-        move |event, _| world.log(format!("app hears the player {}", event.0))
+        move |_, event, _| world.log(format!("app hears the player {}", event.0))
     });
     cx.run_until_parked_with_frame();
     world.take_log();

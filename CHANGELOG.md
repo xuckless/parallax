@@ -109,6 +109,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - A touch scroll no longer jumps by the touch slop when it starts: the content trails the finger by it (18 px; on
   Android the device's, often 8 dp), as in Flutter and Android ([upstream-notes-2.md](docs/upstream-notes-2.md)).
 - iOS and the web: closing the last window no longer asks the app to quit, which neither can do.
+- **Breaking**: `parallax-inlay`: `NativeObject::on_event` hands the listener its object,
+  `|object, event, cx|`. Capture none and use the argument: a captured clone kept the object, and its OS object, for good
+  ([inlay.md](docs/inlay.md)).
 
 ### Fixed
 
