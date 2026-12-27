@@ -1294,19 +1294,9 @@ fn format(
             return old;
         }
         (false, false) => {
-            let masked = mask.mask(&new.text).to_string();
-            // The caret keeps its place after what was typed, moved by what the mask added or took away.
-            let caret = (new.selection.extent + masked.len())
-                .saturating_sub(new.text.len())
-                .min(masked.len());
-            // The arithmetic is in bytes and the mask may insert multi-byte separators; keep the caret on a character
-            // boundary so the next edit can slice there.
-            let mut caret = caret;
-            while !masked.is_char_boundary(caret) {
-                caret -= 1;
-            }
+            let (masked, caret) = mask.mask_with_cursor(&new.text, new.selection.extent);
             TextEditingValue {
-                text: masked,
+                text: masked.to_string(),
                 selection: Selection::collapsed(caret),
                 composing: None,
             }

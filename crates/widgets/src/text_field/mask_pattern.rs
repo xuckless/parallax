@@ -294,9 +294,26 @@ impl MaskPattern {
     /// - text: 123456789
     /// - mask_text: (123)456-789
     pub fn mask(&self, text: &str) -> SharedString {
+        self.mask_with_cursor(text, text.len()).0
+    }
+
+    /// Format the text like [`Self::mask`], and move `cursor`, a byte offset in `text`, to the matching offset in
+    /// the result.
+    ///
+    /// The cursor stays after the same input characters: separators the mask inserts or removes before it shift it,
+    /// the ones after it do not.
+    pub(super) fn mask_with_cursor(&self, text: &str, cursor: usize) -> (SharedString, usize) {
+        let cursor = cursor.min(text.len());
         if self.is_none() {
-            return text.to_owned().into();
+            return (text.to_owned().into(), cursor);
         }
+
+        let chars_before = |counts: &dyn Fn(char) -> bool| {
+            text.char_indices()
+                .take_while(|(ix, _)| *ix < cursor)
+                .filter(|(_, ch)| counts(*ch))
+                .count()
+        };
 
         match self {
             Self::Number {
@@ -348,29 +365,56 @@ impl MaskPattern {
                         final_str
                     };
 
-                    return final_str.into();
+                    // Regrouping keeps the order of everything but the separators, so count past those alone.
+                    let not_separator = |ch: char| ch != sep;
+                    let cursor =
+                        offset_after(&final_str, chars_before(&not_separator), not_separator);
+                    return (final_str.into(), cursor);
                 }
 
                 // No group separator: the fraction limit still applies.
                 let Some(max) = *fraction else {
-                    return text.to_owned().into();
+                    return (text.to_owned().into(), cursor);
                 };
                 let mut parts = text.split('.');
                 let int_part = parts.next().unwrap_or("");
-                match parts.next() {
+                let cut = match parts.next() {
                     Some(frac) if max > 0 => {
                         let frac: String = frac.chars().take(max).collect();
-                        format!("{int_part}.{frac}").into()
+                        format!("{int_part}.{frac}")
                     }
-                    Some(_) => int_part.to_owned().into(),
-                    None => text.to_owned().into(),
-                }
+                    Some(_) => int_part.to_owned(),
+                    None => text.to_owned(),
+                };
+                // Only the end is cut off.
+                let cursor = cut.floor_char_boundary(cursor.min(cut.len()));
+                (cut.into(), cursor)
             }
             Self::Pattern { tokens, .. } => {
                 let mut result = String::new();
                 let mut text_index = 0;
                 let text_chars: Vec<char> = text.chars().collect();
+                let chars_before = chars_before(&|_| true);
+                let mut masked_cursor = (chars_before == 0).then_some(0);
                 for (pos, token) in tokens.iter().enumerate() {
+                    // A separator already in the text is redundant where the pattern has not reached its own
+                    // separator yet, e.g. after a character was inserted just before it. Skip it instead of
+                    // stopping the mask there and dropping the text after it.
+                    while text_index < text_chars.len()
+                        && !token.is_match(text_chars[text_index])
+                        && matches!(
+                            token,
+                            MaskToken::Digit | MaskToken::Letter | MaskToken::LetterOrDigit
+                        )
+                        && tokens
+                            .iter()
+                            .any(|t| matches!(t, MaskToken::Sep(c) if *c == text_chars[text_index]))
+                    {
+                        text_index += 1;
+                        if text_index == chars_before {
+                            masked_cursor = Some(result.len());
+                        }
+                    }
                     if text_index >= text_chars.len() {
                         break;
                     }
@@ -383,12 +427,16 @@ impl MaskPattern {
                     result.push(mask_ch);
                     if ch == mask_ch {
                         text_index += 1;
+                        if text_index == chars_before {
+                            masked_cursor = Some(result.len());
+                        }
                         continue;
                     }
                 }
-                result.into()
+                let cursor = masked_cursor.unwrap_or(result.len());
+                (result.into(), cursor)
             }
-            Self::None => text.to_owned().into(),
+            Self::None => (text.to_owned().into(), cursor),
         }
     }
 
@@ -431,6 +479,17 @@ impl MaskPattern {
             Self::None => mask_text.to_owned(),
         }
     }
+}
+
+/// The byte offset in `text` after its `n`th character that `counts`, or the end of `text` when it has fewer.
+fn offset_after(text: &str, n: usize, counts: impl Fn(char) -> bool) -> usize {
+    let Some(n) = n.checked_sub(1) else {
+        return 0;
+    };
+    text.char_indices()
+        .filter(|(_, ch)| counts(*ch))
+        .nth(n)
+        .map_or(text.len(), |(ix, ch)| ix + ch.len_utf8())
 }
 
 #[inline]
