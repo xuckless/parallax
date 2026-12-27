@@ -23,10 +23,11 @@ use gpui::{
 use parallax_motion::touch_physics::{SpringState, band, spring_step};
 
 use crate::ActiveTheme as _;
+use crate::actions::Confirm;
 use crate::adaptive::{OverlayPresentation, OverlaySurface, open_sheet, present_native_choice};
 use crate::dialog::DialogId;
-use crate::select::elastic::{ListTarget, Row, SheetList, Shown};
-use crate::select_list::ListInput;
+use crate::select::elastic::{ListTarget, Row, SheetList, Shown, key_input};
+use crate::select_list::{ListInput, resolve};
 pub use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, elastic_font, spring_for,
 };
@@ -1723,13 +1724,15 @@ impl OverlayState {
         let n = rows.len();
         let target = ListTarget {
             open: true,
-            active: None,
+            active: Some(self.model.chosen()),
             selected: Some(self.model.chosen()),
             shown: Shown::from_fn(n, |_| true),
         };
         let list = cx.new(|cx| SheetList::new(target, cx));
         let state = cx.entity();
         let closed = state.clone();
+        let focus = cx.focus_handle();
+        let list_focus = focus.clone();
         let opened = open_sheet(
             Some(self.content.title.clone()),
             None,
@@ -1742,38 +1745,69 @@ impl OverlayState {
                     };
                     list.show(target, cx)
                 });
-                let (pick, hover) = (state.clone(), list.clone());
-                let act = move |input, window: &mut Window, cx: &mut App| match input {
-                    ListInput::Pick(i) => {
-                        let sheet = pick.update(cx, |s, cx| {
-                            s.input(Input::Pick(i), cx);
-                            s.sheet.take()
-                        });
-                        if let Some(id) = sheet {
-                            let _ = crate::Modals::close_id(id, window, cx);
+                let (pick, lit) = (state.clone(), list.clone());
+                let act = move |input, window: &mut Window, cx: &mut App| {
+                    let ListTarget {
+                        active, selected, ..
+                    } = lit.read(cx).target();
+                    let input = match input {
+                        ListInput::Highlight(to) => {
+                            resolve(to, active, selected, &vec![true; n]).map(ListInput::Hover)
                         }
+                        ListInput::Commit => active.map(ListInput::Pick),
+                        other => Some(other),
+                    };
+                    match input {
+                        Some(ListInput::Pick(i)) => {
+                            let sheet = pick.update(cx, |s, cx| {
+                                s.input(Input::Pick(i), cx);
+                                s.sheet.take()
+                            });
+                            if let Some(id) = sheet {
+                                let _ = crate::Modals::close_id(id, window, cx);
+                            }
+                        }
+                        Some(ListInput::Hover(i)) => lit.update(cx, |list, cx| {
+                            let target = ListTarget {
+                                active: Some(i),
+                                ..list.target()
+                            };
+                            list.show(target, cx);
+                            cx.notify();
+                        }),
+                        _ => {}
                     }
-                    ListInput::Hover(i) => hover.update(cx, |list, cx| {
-                        let target = ListTarget {
-                            active: Some(i),
-                            ..list.target()
-                        };
-                        list.show(target, cx);
-                        cx.notify();
-                    }),
-                    ListInput::Open(_)
-                    | ListInput::Highlight(_)
-                    | ListInput::Commit
-                    | ListInput::Cancel => {}
                 };
-                vec![SheetList::element(&list, rows.clone(), act, cx).into_any_element()]
+                // The sheet draws outside this widget, so the list has its own focus and keys.
+                let act = Rc::new(act);
+                let (rows_act, keys) = (act.clone(), act.clone());
+                vec![
+                    SheetList::element(
+                        &list,
+                        rows.clone(),
+                        move |input, window, cx| rows_act(input, window, cx),
+                        cx,
+                    )
+                    .track_focus(&list_focus)
+                    .on_action(move |_: &Confirm, window, cx| act(ListInput::Commit, window, cx))
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        if let Some(input) = key_input(true, &event.keystroke.key) {
+                            keys(input, window, cx);
+                            cx.stop_propagation();
+                        }
+                    })
+                    .into_any_element(),
+                ]
             },
             move |_, cx| closed.update(cx, |s, _| s.sheet = None),
             window,
             cx,
         );
         match opened {
-            Some(id) => self.sheet = Some(id),
+            Some(id) => {
+                self.sheet = Some(id);
+                focus.focus(window, cx);
+            }
             None => self.input(Input::Open(true), cx),
         }
     }
