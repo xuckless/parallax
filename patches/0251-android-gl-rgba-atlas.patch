@@ -1,0 +1,26 @@
+Pictures on Android's OpenGL ES.
+
+What: on Android too, not only on the web, the colour atlas is RGBA when wgpu runs on OpenGL; GPUI swaps the bytes as
+it uploads them, as it does for WebGL2. Live images (0214) take the same format.
+
+Why a patch: wgpu makes an RGBA8 texture of `Bgra8Unorm` and uploads BGRA bytes to it. OpenGL ES refuses that
+(GL_INVALID_OPERATION) unless the driver is lenient, so images and colour emoji drew nothing: on the emulator's
+`-gpu guest` always, on a phone without Vulkan as its driver has it. The format is chosen inside the renderer.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_renderer_wgpu/src/wgpu_context.rs b/gpui_renderer_wgpu/src/wgpu_context.rs
+index de7d285..220f58d 100644
+--- a/gpui_renderer_wgpu/src/wgpu_context.rs
++++ b/gpui_renderer_wgpu/src/wgpu_context.rs
+@@ -804,7 +804,9 @@ impl WgpuContext {
+         let required_usages = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
+         let bgra_features = adapter.get_texture_format_features(wgpu::TextureFormat::Bgra8Unorm);
+         let rgba_features = adapter.get_texture_format_features(wgpu::TextureFormat::Rgba8Unorm);
+-        #[cfg(target_family = "wasm")]
++        // OpenGL ES takes no BGRA bytes for an RGBA8 texture, which is what wgpu makes of Bgra8Unorm: the upload fails
++        // and the picture stays empty.
++        #[cfg(any(target_family = "wasm", target_os = "android"))]
+         if adapter.get_info().backend == wgpu::Backend::Gl
+             && rgba_features.allowed_usages.contains(required_usages)
+         {

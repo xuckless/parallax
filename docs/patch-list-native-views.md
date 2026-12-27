@@ -53,6 +53,7 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0243](../patches/0243-capture-frame.patch) | `Window::capture_frame`, debug builds: the last frame as a picture on every platform; on the web once the GPU is done |
 | [0244](../patches/0244-rounded-content-masks.patch) | Content masks with corner radii: a rounded element with hidden overflow clips its children to its shape, on every renderer ([rounded-clipping.md](rounded-clipping.md)) |
 | [0250](../patches/0250-inspector-stop-picking.patch) | `Inspector::stop_picking`, and GPUI's inspector panel at most half the window wide, debug builds ([inspector.md](inspector.md)) |
+| [0251](../patches/0251-android-gl-rgba-atlas.patch) | Android on OpenGL ES: the colour atlas is RGBA, as on WebGL2, so images, colour emoji and live images draw (GL ES refuses BGRA bytes for wgpu's RGBA8 texture) |
 
 ---
 *Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
