@@ -26,6 +26,10 @@ An `<iframe>`: [web.rs](../plugins/inlay-web-view/src/web.rs). **The browser hid
 | `page_message_received` | `window.parallax.postMessage(text)` | Only if the page sends `parent.postMessage({ parallax: { message: text } }, "*")` |
 | `stop_loading`, `content_insets` | Work | Do nothing |
 
+The app's own scripts go by the Content-Security-Policy: `evaluate_javascript` and a `url` page's scripts and
+`window.parallax` need `eval` allowed, and `html`, under the app page's policy, needs inline scripts allowed for its
+scripts and `window.parallax`. Where it refuses, they are missing and the browser's console says why.
+
 A page that can't be reached looks loaded: `loading_failed` can't say. A site may refuse to be framed
 (`X-Frame-Options`). `user_agent`, `developer_tools_enabled` and `swipe_navigation_enabled` do nothing.
 `private_browsing` needs `credentialless` frames (Chromium); elsewhere `loading_failed`. A page can't take the app's
