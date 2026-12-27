@@ -86,6 +86,18 @@ fn toast_document(title: &str, body: &str) -> windows::core::Result<XmlDocument>
     Ok(document)
 }
 
+/// The toast tag for `id`: Windows takes at most 64 characters, so a longer id goes in as its FNV-1a hash, which stays
+/// the same across builds (a scheduled toast outlives the app).
+fn tag(id: &str) -> HSTRING {
+    if id.encode_utf16().count() <= 64 {
+        return HSTRING::from(id);
+    }
+    let hash = id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    HSTRING::from(format!("{hash:016x}"))
+}
+
 /// Hands a toast for the time `at` (Unix milliseconds) to Windows, tagged with its id so `cancel` finds it.
 fn schedule(json: &str) -> Result<(), Error> {
     let request: Value =
@@ -107,15 +119,16 @@ fn schedule(json: &str) -> Result<(), Error> {
         },
     )
     .map_err(failed)?;
-    toast.SetTag(&HSTRING::from(text("id"))).map_err(failed)?;
+    toast.SetTag(&tag(text("id"))).map_err(failed)?;
     notifier()?.AddToSchedule(&toast).map_err(failed)
 }
 
 /// Takes every scheduled toast tagged `id` out of the schedule.
 fn cancel(id: &str) -> Result<(), Error> {
     let notifier = notifier()?;
+    let tag = tag(id);
     for toast in notifier.GetScheduledToastNotifications().map_err(failed)? {
-        if toast.Tag().is_ok_and(|tag| tag == id) {
+        if toast.Tag().is_ok_and(|held| held == tag) {
             notifier.RemoveFromSchedule(&toast).map_err(failed)?;
         }
     }
