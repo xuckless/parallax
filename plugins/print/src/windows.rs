@@ -10,7 +10,7 @@ use windows::Data::Pdf::{PdfDocument, PdfPageRenderOptions};
 use windows::Graphics::Imaging::BitmapEncoder;
 use windows::Storage::StorageFile;
 use windows::Storage::Streams::{DataReader, InMemoryRandomAccessStream};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{GlobalFree, HWND};
 use windows::Win32::Graphics::Gdi::{
     BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteDC, GetDeviceCaps, HDC, HORZRES, SRCCOPY,
     StretchDIBits, VERTRES,
@@ -152,7 +152,15 @@ fn choose(owner: HWND) -> Result<Option<Choice>, Error> {
     };
     // SAFETY: `dialog` is a whole PRINTDLGEXW that lives through the call, `ranges` is the `nMaxPageRanges` entries
     // `lpPageRanges` points at. The owner is only named: one closed meanwhile fails the call.
-    unsafe { PrintDlgExW(&mut dialog) }.map_err(failed)?;
+    let shown = unsafe { PrintDlgExW(&mut dialog) };
+    for memory in [dialog.hDevMode, dialog.hDevNames] {
+        if !memory.is_invalid() {
+            // SAFETY: the dialog allocated both for its caller, who frees them once, whatever the person chose; nothing
+            // reads them here, as the settings are in `hDC` already.
+            unsafe { GlobalFree(Some(memory)) }.ok();
+        }
+    }
+    shown.map_err(failed)?;
     // Each dialog result but Print is the person's no (Apply is not offered).
     if dialog.dwResultAction != PD_RESULT_PRINT {
         return Ok(None);
