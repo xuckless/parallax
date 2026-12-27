@@ -30,7 +30,6 @@ fn main() -> Result<(), parallax::Error> {
 use parallax::prelude::*;
 
 struct Counter { taps: u32 }
-
 impl Render for Counter {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div().size_full().flex().flex_col().gap(px(12.)).p(px(24.))
@@ -52,8 +51,11 @@ pub fn launch(cx: &mut App) {
 
 pub fn open_window(cx: &mut App) {
     // The window opens asynchronously: detach the task (dropping it cancels the request); failures are logged.
-    cx.open_window(WindowOptions::default(), |_, cx| cx.new(|_| Counter { taps: 0 }))
-        .detach_and_log_err(cx);
+    cx.open_window(WindowOptions::default(), |window, cx| {
+        let view = cx.new(|_| Counter { taps: 0 });
+        cx.new(|cx| Root::new(view, window, cx))
+    })
+    .detach_and_log_err(cx);
 }
 
 parallax::android_main!(launch, open_window);
@@ -75,9 +77,8 @@ pub fn start() {
     if let Err(error) = started { log::error!("no web platform: {error}"); }
 }
 ```
-
-A window that hosts overlays (popovers, menus, dialogs, toasts) wraps its view in `Root`: [widgets.md](widgets.md).
+`Root` draws what lies over the view: popovers, dialogs, toasts, the inspector ([widgets.md](widgets.md)).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

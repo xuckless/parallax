@@ -27,8 +27,12 @@ pub fn launch(cx: &mut App) {
 
 pub fn open_window(cx: &mut App) {
     // The window opens asynchronously: detach the task (dropping it cancels the request); failures are logged.
-    cx.open_window(WindowOptions::default(), |_, cx| cx.new(|_| Counter { taps: 0 }))
-        .detach_and_log_err(cx);
+    cx.open_window(WindowOptions::default(), |window, cx| {
+        let view = cx.new(|_| Counter { taps: 0 });
+        // What dialogs, menus, the inspector and `cargo parallax dev` draw over the view.
+        cx.new(|cx| Root::new(view, window, cx))
+    })
+    .detach_and_log_err(cx);
 }
 
 parallax::android_main!(launch, open_window);
