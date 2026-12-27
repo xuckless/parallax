@@ -18,9 +18,11 @@ import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
+import android.view.WindowInsetsAnimation;
 import android.widget.FrameLayout;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
+import java.util.List;
 
 /**
  * The island {@code name} of the Parallax app, in a page of any Activity. Give it a size as any view
@@ -488,15 +490,23 @@ public final class ParallaxNativeIslandView extends FrameLayout {
     if (insets == null || window == null) {
       return;
     }
-    WindowInsets now = overlap();
+    WindowInsets now = overlap(insets);
     if (!now.equals(overlap)) {
       overlap = now;
       window.view.dispatchApplyWindowInsets(now);
     }
   }
 
+  // Each frame of a keyboard animation comes this way, past dispatchApplyWindowInsets, with the whole window's.
+  @Override
+  public WindowInsets dispatchWindowInsetsAnimationProgress(
+      WindowInsets insets, List<WindowInsetsAnimation> runningAnimations) {
+    super.dispatchWindowInsetsAnimationProgress(overlap(insets), runningAnimations);
+    return insets;
+  }
+
   @SuppressWarnings("deprecation") // API 28 has only replaceSystemWindowInsets.
-  private WindowInsets overlap() {
+  private WindowInsets overlap(WindowInsets insets) {
     View root = getRootView();
     int[] at = new int[2];
     getLocationInWindow(at);
