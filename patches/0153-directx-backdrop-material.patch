@@ -32,6 +32,7 @@ feature level 11_0 and up, `Low` on WARP (also when DXGI hides its software flag
 `backdrop_plan::SOFTWARE_ADAPTERS`) and feature level 10_1. The decisions are plain values in
 `backdrop_plan.rs`, tested on any host (`scripts/patch-test.sh`'s `d3d11-pure`); the golden rows, an acrylic
 parameter row, pyramid reuse and a GPU timing table run on Windows (`directx_backdrop/tests.rs`, CI's windows row).
+The crate's own tests build GPUI with its `image` feature, which is off by default: the goldens are PNGs.
 
 Why a patch: the renderer's batch loop, its opaque pass and its shaders are GPUI's own. New code is in new files
 (`material.hlsl`, `directx_backdrop.rs`, `backdrop_plan.rs`); the upstream files get small hooks.
@@ -68,6 +69,25 @@ index f770bee..0805195 100644
      fn update_ime_position(&self, bounds: Bounds<Pixels>) {
          let scale_factor = self.state.scale_factor.get();
          let caret_position = POINT {
+diff --git a/gpui_renderer_d3d11/Cargo.toml b/gpui_renderer_d3d11/Cargo.toml
+index 6a76c98..49c30a7 100644
+--- a/gpui_renderer_d3d11/Cargo.toml
++++ b/gpui_renderer_d3d11/Cargo.toml
+@@ -104,6 +104,14 @@ features = [
+ [target.'cfg(target_os = "windows")'.dependencies.windows-numerics]
+ version = "0.3"
+ 
++[target.'cfg(target_os = "windows")'.dev-dependencies.gpui]
++version = "=0.3.1-gpui.20261226.gdae5f99"
++features = [
++    "image",
++    "test-support",
++]
++default-features = false
++
+ [target.'cfg(target_os = "windows")'.build-dependencies.find-msvc-tools]
+ version = "0.1.11"
+ 
 diff --git a/gpui_renderer_d3d11/build.rs b/gpui_renderer_d3d11/build.rs
 index a3cd02f..330229b 100644
 --- a/gpui_renderer_d3d11/build.rs
