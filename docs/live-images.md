@@ -7,8 +7,7 @@ Most pictures in an app are still. A video is not: 60 times a second there is a 
 changed. Laying the page out again each time is wasted work, and so is a new image in the atlas for a picture nobody
 sees twice. A live image is a frame on the wall whose picture you swap: the wall stays as it is.
 
-Glass over a video had another problem. The video is the system's own view behind a hole in the window; GPUI can't read
-it, so glass over it was a plain colour. Hand GPUI a small copy of what it shows and the glass has something to bend.
+Glass over a video was a plain colour: GPUI can't read the system's own view. Hand it a small copy and the glass can bend.
 
 ```rust
 use parallax::gpui::{LiveImage, LiveImageFrame, live_image};
@@ -32,6 +31,7 @@ Alpha is premultiplied in all of them. `frame.part(..)` shows a part of one, or 
 | `from_dmabuf(LiveImageDmabuf, hold)`: RGBA, BGRA, RGB10, NV12 or P010 | Linux on Vulkan | none; `hold` drops when the GPU is done with the frame |
 | `from_web_source(video, canvas or bitmap)` | web | the browser's own, on the GPU |
 | `from_cv_pixel_buffer`, `from_d3d11_texture` | Apple, Windows | none |
+| a texture you draw with wgpu on GPUI's device ([gpu-textures.md](gpu-textures.md)) | all but Windows | none |
 
 A form the renderer can't draw logs why, once, and counts as no frame: keep `bgra8` as the way back.
 
@@ -80,5 +80,5 @@ light ([glass.rs](../examples/native-view/src/glass.rs)); `--glass still` shows 
 wgpu renderer are fork patch [0214](../patches/0214-live-images.patch); open ends: [known gaps](known-gaps.md).
 
 ---
-*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

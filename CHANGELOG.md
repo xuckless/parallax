@@ -9,6 +9,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `parallax::gpu_textures` (feature `gpu-textures`, off by default): your own wgpu drawing on GPUI's device, shown as a live
+  image without a copy: in paint order, with rounded corners, clips, transforms and opacity, and with glass over it. Every
+  target but Windows ([gpu-textures.md](docs/gpu-textures.md); fork patches 0247 and 0248).
+- `Window::gpu_share` and `Window::on_gpu_share_changed`, `LiveImageFrame::from_gpu_texture` and `LiveImageTexels`: the same for
+  code built on GPUI's own renderer crates.
 - `parallax::router` (new crate `parallax-router`): an app's pages as one enum with an address each. Links, notifications, the
   browser's address, back and forward all go through one table; `push`, `replace`, `go`, a redirect, an unknown page; the pages and
   a small state of each come back after the OS ended the app ([router.md](docs/router.md)). Optional: `Navigator` is unchanged.

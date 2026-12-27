@@ -1,0 +1,592 @@
+GPUI's own GPU device for textures made outside it, and live images that show them.
+
+What:
+- core: `Window::gpu_share`, the device the window draws with in its renderer's own type, over
+  `PlatformWindow::gpu_share` (`None` by default, as Direct3D 11 answers); `Window::on_gpu_share_changed`, which tells a
+  maker when a device appears, goes or is replaced, before the window draws. A window with no observer looks at nothing.
+- core: `LiveImagePixels::GpuTexture` and `LiveImageFrame::from_gpu_texture`, one more form of patch 0214's frames: paint
+  order, corners, clips, transforms and glass stay those of every live image.
+- gpui_renderer_wgpu: `WgpuShare` (adapter, device, queue) and `SharedTexture`, a texture checked for format, usage and
+  shape when it is made, so a wrong one is a typed error and no validation panic. The renderer binds it without a copy. A
+  texture of another device draws nothing and logs why once; it does not refuse the image, whose other windows may draw it.
+- gpui_platform_linux and gpui_platform_web answer `gpu_share`. Metal is patch 0248.
+
+Lifetimes are Flutter's texture registry's (flutter/flutter, shell/platform/embedder/embedder.h, `FlutterOpenGLTexture`'s
+destruction callback): the maker owns the textures, GPUI holds a frame until the commands that read it are submitted.
+
+Why a patch: the device, its loss and the bind group of a live image are the renderer's own.
+
+Verified: examples/native-view `--gpu` on Wayland (NVIDIA, lavapipe with a forced device loss), WebGL2, WebGPU and the
+Android emulator, by eye.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/live_image.rs b/gpui/src/live_image.rs
+index eab8d07..cd4aa96 100644
+--- a/gpui/src/live_image.rs
++++ b/gpui/src/live_image.rs
+@@ -29,6 +29,7 @@ use crate::{Bounds, DevicePixels, Point, ScaledPixels, Size};
+ use half::f16;
+ use parking_lot::Mutex;
+ use std::{
++    any::Any,
+     fmt,
+     mem::{Discriminant, discriminant},
+     sync::{
+@@ -320,6 +321,25 @@ pub enum LiveImagePixels {
+     /// What a browser element shows when the frame is drawn.
+     #[cfg(target_family = "wasm")]
+     WebSource(LiveImageWebSource),
++    /// A texture on the device of the window that draws it ([`crate::Window::gpu_share`], patch 0247).
++    GpuTexture {
++        /// The renderer's own type for it. Another renderer's, or one of another device, draws nothing.
++        texture: Arc<dyn Any + Send + Sync>,
++        /// How its texels read.
++        texels: LiveImageTexels,
++    },
++}
++
++/// What the texels of a [`LiveImagePixels::GpuTexture`] are. Premultiplied by alpha in both.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub enum LiveImageTexels {
++    /// sRGB encoded, as GPUI blends.
++    Encoded,
++    /// Linear light in BT.709 primaries, 1.0 = SDR white: tone mapped as [`LiveImageFrame::linear_f16`] is.
++    Linear {
++        /// The brightest light in the picture, over SDR white.
++        peak: f32,
++    },
+ }
+ 
+ impl LiveImageFrame {
+@@ -380,6 +400,23 @@ impl LiveImageFrame {
+         })
+     }
+ 
++    /// A texture on GPUI's own device, drawn without a copy. For a renderer's crate and what is built on
++    /// [`crate::Window::gpu_share`]: `texture` is that renderer's type. The commands that draw it are submitted before the
++    /// frame is shown. Its maker may write it again once nobody else holds `texture`: GPUI lets go of a frame only after the
++    /// commands that read it are submitted, in every window.
++    pub fn from_gpu_texture(
++        size: Size<DevicePixels>,
++        texels: LiveImageTexels,
++        texture: Arc<dyn Any + Send + Sync>,
++    ) -> Result<Self, LiveImageError> {
++        extent(size)?;
++        Ok(Self {
++            size,
++            part: WHOLE,
++            pixels: LiveImagePixels::GpuTexture { texture, texels },
++        })
++    }
++
+     /// Shows only `part` of the frame, in fractions of it from its top left: a video cropped to its place, a zoomed
+     /// camera. A negative width or height, from the part's far edge, mirrors it. Nothing is copied.
+     pub fn part(mut self, part: Bounds<f32>) -> Self {
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index a42d239..5808269 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -1547,6 +1547,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     fn is_subpixel_rendering_supported(&self) -> bool;
+     fn gpu_specs(&self) -> Option<GpuSpecs>;
+ 
++    /// The device this window draws with, for [`crate::Window::gpu_share`]: the renderer's own type, the same `Rc` for as
++    /// long as the device is the same.
++    fn gpu_share(&self) -> Option<Rc<dyn std::any::Any>> {
++        None
++    }
++
+     /// What the window's renderer draws of a backdrop material ([`crate::tier`]). A renderer that draws backdrops
+     /// reports its GPU's tier; until then the window draws every backdrop as its fallback colour.
+     fn gpu_tier(&self) -> GpuTier {
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index c6b2c3b..7e6e675 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -4,6 +4,7 @@ mod live_images;
+ mod dispatch;
+ mod focus;
+ mod frame_records;
++mod gpu_share;
+ mod image_atlas;
+ mod native_view;
+ mod paint_animation;
+@@ -1514,6 +1515,7 @@ pub struct Window {
+     pub(crate) bounds_observers: SingleSubscriberSet<AnyObserver>,
+     appearance: WindowAppearance,
+     pub(crate) appearance_observers: SingleSubscriberSet<AnyObserver>,
++    gpu_share_observers: gpu_share::GpuShareObservers,
+     pub(crate) button_layout_observers: SingleSubscriberSet<AnyObserver>,
+     active: Rc<Cell<bool>>,
+     visibility: WindowVisibility,
+@@ -2865,6 +2867,7 @@ impl Window {
+             bounds_observers: SingleSubscriberSet::new(),
+             appearance,
+             appearance_observers: SingleSubscriberSet::new(),
++            gpu_share_observers: gpu_share::GpuShareObservers::new(),
+             button_layout_observers: SingleSubscriberSet::new(),
+             active,
+             visibility,
+@@ -4611,6 +4614,7 @@ impl Window {
+     #[profiling::function]
+     pub fn draw(&mut self, cx: &mut App) -> ArenaClearNeeded {
+         self.touch_gestures.frame_drawn();
++        self.tell_gpu_share_observers(cx);
+         // Drain every draw in profiler builds so a previous frame's
+         // first-invalidation timestamp can't be attributed to this one.
+         #[cfg(feature = "profiler")]
+diff --git a/gpui/src/window/gpu_share.rs b/gpui/src/window/gpu_share.rs
+new file mode 100644
+index 0000000..144eb87
+--- /dev/null
++++ b/gpui/src/window/gpu_share.rs
+@@ -0,0 +1,76 @@
++//! What a maker of textures needs of a window's GPU, and when it changes (patch 0247). See Parallax's
++//! docs/gpu-textures.md.
++
++use super::{AnyObserver, Window};
++use crate::{App, Subscription, subscription::SingleSubscriberSet};
++use std::{
++    any::Any,
++    rc::{Rc, Weak},
++};
++
++/// Who hears of a changed share, and the share they know. A window nobody asks looks at nothing.
++pub(super) struct GpuShareObservers {
++    /// `None` until the first observer. A dangling one stands for no share.
++    known: Option<Weak<dyn Any>>,
++    observers: SingleSubscriberSet<AnyObserver>,
++}
++
++impl GpuShareObservers {
++    pub(super) fn new() -> Self {
++        Self {
++            known: None,
++            observers: SingleSubscriberSet::new(),
++        }
++    }
++}
++
++impl Window {
++    /// The GPU this window draws with, in its renderer's own type: textures made on it can be shown in this window
++    /// ([`crate::LiveImageFrame::from_gpu_texture`]). `None` where the renderer shares nothing (Direct3D 11, a test window) and
++    /// while it has no device: between a lost one and the next, or without a surface.
++    pub fn gpu_share(&self) -> Option<Rc<dyn Any>> {
++        self.platform_window.gpu_share()
++    }
++
++    /// Calls `callback` when [`Window::gpu_share`] gives another answer than before: a share came, went, or is of a new
++    /// device after the old one was lost. It runs before that window's next draw. Textures of the old share draw nothing
++    /// from then on, so make them anew.
++    pub fn on_gpu_share_changed(
++        &mut self,
++        mut callback: impl FnMut(&mut Window, &mut App) + 'static,
++    ) -> Subscription {
++        if self.gpu_share_observers.known.is_none() {
++            self.gpu_share_observers.known = Some(self.gpu_share_now());
++        }
++        self.gpu_share_observers
++            .observers
++            .insert(Box::new(move |window, cx| {
++                callback(window, cx);
++                true
++            }))
++    }
++
++    /// Tells the observers of a share that is not the one they know. Called as a draw starts.
++    pub(super) fn tell_gpu_share_observers(&mut self, cx: &mut App) {
++        let Some(known) = &self.gpu_share_observers.known else {
++            return;
++        };
++        let now = self.gpu_share_now();
++        if known.ptr_eq(&now) {
++            return;
++        }
++        self.gpu_share_observers.known = Some(now);
++        self.gpu_share_observers
++            .observers
++            .clone()
++            .retain(|callback| callback(self, cx));
++    }
++
++    /// Weak, so that knowing a share keeps no lost device alive, and its address is not given to another meanwhile.
++    fn gpu_share_now(&self) -> Weak<dyn Any> {
++        self.gpu_share().map_or_else(
++            || Weak::<()>::new() as Weak<dyn Any>,
++            |share| Rc::downgrade(&share),
++        )
++    }
++}
+diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
+index 9ffe737..ea79520 100644
+--- a/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/gpui_platform_linux/src/linux/wayland/window.rs
+@@ -2328,6 +2328,10 @@ impl PlatformWindow for WaylandWindow {
+         state.client.update_ime_position(bounds);
+     }
+ 
++    fn gpu_share(&self) -> Option<Rc<dyn std::any::Any>> {
++        Some(self.borrow().renderer.as_ref()?.gpu_share()?)
++    }
++
+     fn gpu_specs(&self) -> Option<GpuSpecs> {
+         self.borrow().renderer.as_ref()?.gpu_specs()
+     }
+diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
+index 8eeb324..a3d1f0f 100644
+--- a/gpui_platform_linux/src/linux/x11/window.rs
++++ b/gpui_platform_linux/src/linux/x11/window.rs
+@@ -2204,6 +2204,10 @@ impl PlatformWindow for X11Window {
+         client.update_ime_position(bounds);
+     }
+ 
++    fn gpu_share(&self) -> Option<Rc<dyn std::any::Any>> {
++        Some(self.0.state.borrow().renderer.as_ref()?.gpu_share()?)
++    }
++
+     fn gpu_specs(&self) -> Option<GpuSpecs> {
+         self.0.state.borrow().renderer.as_ref()?.gpu_specs()
+     }
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
+index afab924..6e55a19 100644
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
+@@ -1340,6 +1340,10 @@ impl PlatformWindow for WebWindow {
+         true
+     }
+ 
++    fn gpu_share(&self) -> Option<Rc<dyn std::any::Any>> {
++        Some(self.inner.state.borrow().renderer.gpu_share()?)
++    }
++
+     fn gpu_specs(&self) -> Option<GpuSpecs> {
+         self.inner.state.borrow().renderer.gpu_specs()
+     }
+diff --git a/gpui_renderer_wgpu/src/gpu_share.rs b/gpui_renderer_wgpu/src/gpu_share.rs
+new file mode 100644
+index 0000000..f8a6c45
+--- /dev/null
++++ b/gpui_renderer_wgpu/src/gpu_share.rs
+@@ -0,0 +1,154 @@
++//! The device a window draws with, for textures made outside GPUI (patch 0247): what [`gpui::Window::gpu_share`] gives on
++//! wgpu, and such a texture as a live image's frame. See Parallax's docs/gpu-textures.md.
++
++use crate::{DeviceErrorState, WgpuContext};
++use gpui::{DevicePixels, LiveImageError, LiveImageFrame, LiveImageTexels, size};
++use std::sync::Arc;
++
++/// GPUI's device, its queue and the adapter it came from. The queue takes work from any thread; the window submits its own
++/// on the thread it draws on. The device's callbacks (lost, uncaptured error) are GPUI's: nobody else sets them.
++#[derive(Clone)]
++pub struct WgpuShare {
++    pub adapter: wgpu::Adapter,
++    pub device: wgpu::Device,
++    pub queue: wgpu::Queue,
++    errors: Arc<DeviceErrorState>,
++}
++
++impl WgpuShare {
++    pub(crate) fn new(context: &WgpuContext) -> Self {
++        Self {
++            adapter: context.adapter.clone(),
++            device: (*context.device).clone(),
++            queue: (*context.queue).clone(),
++            errors: Arc::clone(context.errors()),
++        }
++    }
++
++    /// Whether the device was lost: nothing drawn with it shows any more.
++    pub fn device_lost(&self) -> bool {
++        self.errors.device_lost()
++    }
++
++    /// `texture`, made on this share's device, for live images. It must be readable as it is: one of
++    /// [`SHARED_FORMATS`], in two dimensions, one layer and one sample, with `TEXTURE_BINDING`.
++    pub fn texture(&self, texture: wgpu::Texture) -> Result<SharedTexture, UnusableTexture> {
++        let format = texture.format();
++        if !SHARED_FORMATS.contains(&format) {
++            return Err(UnusableTexture::Format(format));
++        }
++        if !texture
++            .usage()
++            .contains(wgpu::TextureUsages::TEXTURE_BINDING)
++        {
++            return Err(UnusableTexture::Usage);
++        }
++        let layers = texture.depth_or_array_layers();
++        if texture.dimension() != wgpu::TextureDimension::D2
++            || layers != 1
++            || texture.sample_count() != 1
++        {
++            return Err(UnusableTexture::Shape);
++        }
++        Ok(SharedTexture::new(self.device.clone(), texture))
++    }
++}
++
++/// The formats a live image reads: 8-bit ones hold sRGB encoded colour, the float one linear light.
++pub const SHARED_FORMATS: [wgpu::TextureFormat; 3] = [
++    wgpu::TextureFormat::Rgba8Unorm,
++    wgpu::TextureFormat::Bgra8Unorm,
++    wgpu::TextureFormat::Rgba16Float,
++];
++
++/// Why a texture can't be a live image's frame.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
++pub enum UnusableTexture {
++    #[error("a live image reads no {0:?} texture")]
++    Format(wgpu::TextureFormat),
++    #[error("a live image's texture needs the TEXTURE_BINDING usage")]
++    Usage,
++    #[error("a live image's texture has two dimensions, one layer and one sample")]
++    Shape,
++}
++
++/// A texture on GPUI's device that live images can show. While a frame of it is shown or being drawn, somebody other
++/// than its maker holds the `Arc`.
++pub struct SharedTexture(OnItsThread<(wgpu::Device, wgpu::Texture)>);
++
++impl SharedTexture {
++    fn new(device: wgpu::Device, texture: wgpu::Texture) -> Self {
++        Self(OnItsThread::new((device, texture)))
++    }
++
++    /// The texture and its device; in a browser, `None` off the thread that made it.
++    pub(crate) fn parts(&self) -> Option<&(wgpu::Device, wgpu::Texture)> {
++        self.0.get()
++    }
++
++    /// All of it as a frame. The commands that draw it are submitted by now.
++    pub fn frame(
++        self: &Arc<Self>,
++        texels: LiveImageTexels,
++    ) -> Result<LiveImageFrame, LiveImageError> {
++        let (width, height) = self
++            .parts()
++            .map_or((0, 0), |(_, texture)| (texture.width(), texture.height()));
++        let side = |length: u32| DevicePixels(i32::try_from(length).unwrap_or(i32::MAX));
++        LiveImageFrame::from_gpu_texture(size(side(width), side(height)), texels, self.clone())
++    }
++}
++
++/// wgpu's own handles go to any thread, but for a browser's.
++#[cfg(not(target_family = "wasm"))]
++struct OnItsThread<T>(T);
++
++#[cfg(not(target_family = "wasm"))]
++impl<T> OnItsThread<T> {
++    fn new(value: T) -> Self {
++        Self(value)
++    }
++
++    fn get(&self) -> Option<&T> {
++        Some(&self.0)
++    }
++}
++
++/// Browser handles, which belong to the thread that made them. On another they are neither read nor dropped, which
++/// keeps a few bytes until the page goes, as [`gpui::LiveImageWebSource`] does.
++#[cfg(target_family = "wasm")]
++struct OnItsThread<T> {
++    value: std::mem::ManuallyDrop<T>,
++    made_on: std::thread::ThreadId,
++}
++
++// SAFETY: the value is only read (`get`) and dropped on the thread that made it.
++#[cfg(target_family = "wasm")]
++unsafe impl<T> Send for OnItsThread<T> {}
++// SAFETY: as for `Send`.
++#[cfg(target_family = "wasm")]
++unsafe impl<T> Sync for OnItsThread<T> {}
++
++#[cfg(target_family = "wasm")]
++impl<T> OnItsThread<T> {
++    fn new(value: T) -> Self {
++        Self {
++            value: std::mem::ManuallyDrop::new(value),
++            made_on: std::thread::current().id(),
++        }
++    }
++
++    fn get(&self) -> Option<&T> {
++        (std::thread::current().id() == self.made_on).then_some(&*self.value)
++    }
++}
++
++#[cfg(target_family = "wasm")]
++impl<T> Drop for OnItsThread<T> {
++    fn drop(&mut self) {
++        if std::thread::current().id() == self.made_on {
++            // SAFETY: `value` is dropped here only, and not used after.
++            unsafe { std::mem::ManuallyDrop::drop(&mut self.value) };
++        }
++    }
++}
+diff --git a/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs b/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs
+index 8642908..574b4e8 100644
+--- a/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs
++++ b/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs
+@@ -1,11 +1,13 @@
+ #![doc = include_str!("../README.md")]
+ 
+ mod cosmic_text_system;
++mod gpu_share;
+ mod wgpu_atlas;
+ mod wgpu_context;
+ mod wgpu_renderer;
+ 
+ pub use cosmic_text_system::*;
++pub use gpu_share::*;
+ pub use wgpu;
+ pub use wgpu_atlas::*;
+ pub use wgpu_context::*;
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+index e471471..2daa25e 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+@@ -1,4 +1,4 @@
+-use crate::{CompositorGpuHint, DeviceErrorState, WgpuAtlas, WgpuContext};
++use crate::{CompositorGpuHint, DeviceErrorState, WgpuAtlas, WgpuContext, WgpuShare};
+ use anyhow::{Context as _, Result};
+ use bytemuck::{Pod, Zeroable};
+ use gpui::{
+@@ -262,6 +262,8 @@ struct WgpuRendererCore {
+     adapter_info: wgpu::AdapterInfo,
+     /// Asked for the display's HDR headroom (patch 0161).
+     adapter: wgpu::Adapter,
++    /// What makers of textures get (patch 0247).
++    share: Rc<WgpuShare>,
+     /// The decode pass of a linear HDR surface (patch 0161).
+     hdr: hdr_output::LinearOutput,
+     depth_texture: Option<DepthTexture>,
+@@ -1377,6 +1379,12 @@ impl WgpuRenderer {
+         })
+     }
+ 
++    /// The device, for textures made outside GPUI: the same `Rc` until the device is replaced. `None` while there is none.
++    pub fn gpu_share(&self) -> Option<Rc<WgpuShare>> {
++        let share = &self.core()?.share;
++        (!share.device_lost()).then(|| share.clone())
++    }
++
+     pub fn max_texture_size(&self) -> u32 {
+         self.max_texture_size
+     }
+@@ -1684,6 +1692,7 @@ impl WgpuRendererCore {
+             transient_attachments: context.supports_transient_attachments(),
+             adapter_info: context.adapter.get_info(),
+             adapter: context.adapter.clone(),
++            share: Rc::new(WgpuShare::new(context)),
+             hdr: hdr_output::LinearOutput::default(),
+             depth_texture: None,
+             native_view_hole_inset: ScaledPixels(0.),
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/live_image.rs b/gpui_renderer_wgpu/src/wgpu_renderer/live_image.rs
+index fed2bb6..f29f5da 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer/live_image.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/live_image.rs
+@@ -11,13 +11,14 @@ mod dmabuf;
+ mod web;
+ 
+ use super::{DEPTH_FORMAT, PodBounds};
++use crate::SharedTexture;
+ use bytemuck::{Pod, Zeroable};
+ use gpui::{
+     DevicePixels, LiveImage, LiveImageFrame, LiveImageId, LiveImagePixels, LiveImagePlacement,
+-    PaintNativeView, Scene, Size, backdrop_plan::PixelRect,
++    LiveImageTexels, PaintNativeView, Scene, Size, backdrop_plan::PixelRect,
+ };
+ use gpui_util::collections::FxHashMap;
+-use std::{mem::size_of, num::NonZeroU64, ops::Range, sync::Arc};
++use std::{any::Any, mem::size_of, num::NonZeroU64, ops::Range, sync::Arc};
+ 
+ /// The shader over each instance transport. It reads no instances; `shaders.wgsl` names functions of one.
+ const STORAGE_SHADERS: &str = concat!(
+@@ -84,6 +85,15 @@ impl Colors {
+         rgb: [[0., 0., 1., 0.], [0., 1., 0., 0.], [1., 0., 0., 0.]],
+         ..Self::SAME
+     };
++
++    /// Linear light up to `peak`, over SDR white.
++    fn linear(peak: f32) -> Self {
++        Self {
++            // Never 0, which is what says "not linear".
++            peak: peak.max(1.),
++            ..Self::SAME
++        }
++    }
+ }
+ 
+ /// Why a picture's frame draws nothing.
+@@ -93,6 +103,9 @@ enum Refused {
+     TooLarge { width: i32, height: i32, max: u32 },
+     #[error("this renderer takes no frame of that kind")]
+     Kind,
++    /// The picture's other windows, and the next frame of a maker that hears of the new device, are fine.
++    #[error("its texture is of another GPU device than this window's: made for another window, or before the device was lost")]
++    OtherDevice,
+     #[cfg(target_os = "linux")]
+     #[error(transparent)]
+     Dmabuf(#[from] dmabuf::Refused),
+@@ -236,7 +249,9 @@ impl LiveImageRenderer {
+                 self.pictures.insert(id, picture);
+             }
+             Err(refused) => {
+-                image.refuse(&frame);
++                if refused != Refused::OtherDevice {
++                    image.refuse(&frame);
++                }
+                 if !self.refused.contains(&refused) {
+                     log::warn!("a live image can't be drawn: {refused}");
+                     self.refused.push(refused);
+@@ -550,12 +565,11 @@ impl Resources {
+             LiveImagePixels::LinearF16 { peak, .. } => (
+                 wgpu::TextureFormat::Rgba16Float,
+                 wgpu::TextureUsages::COPY_DST,
+-                Colors {
+-                    // Never 0, which is what says "not linear".
+-                    peak: peak.max(1.),
+-                    ..Colors::SAME
+-                },
++                Colors::linear(*peak),
+             ),
++            LiveImagePixels::GpuTexture { texture, texels } => {
++                return self.take_gpu_texture(shared, texture, *texels);
++            }
+             #[cfg(target_os = "linux")]
+             LiveImagePixels::Dmabuf(dmabuf) => return Ok(self.take_dmabuf(shared, frame, dmabuf)?),
+             #[cfg(target_family = "wasm")]
+@@ -616,6 +630,33 @@ impl Resources {
+         Ok(taken)
+     }
+ 
++    /// A texture of a maker on this device (patch 0247), as it is.
++    fn take_gpu_texture(
++        &self,
++        shared: &Shared<'_>,
++        texture: &Arc<dyn Any + Send + Sync>,
++        texels: LiveImageTexels,
++    ) -> Result<Taken, Refused> {
++        let texture = texture.downcast_ref::<SharedTexture>();
++        let (device, texture) = texture.and_then(SharedTexture::parts).ok_or(Refused::Kind)?;
++        if device != shared.device {
++            return Err(Refused::OtherDevice);
++        }
++        Ok(Taken {
++            written: None,
++            group: self.texture_group(shared.device, texture, None),
++            colors: match texels {
++                LiveImageTexels::Encoded => Colors::SAME,
++                LiveImageTexels::Linear { peak } => Colors::linear(peak),
++            },
++            planes: 1,
++            #[cfg(target_os = "linux")]
++            in_use: None,
++            #[cfg(target_family = "wasm")]
++            readable: Default::default(),
++        })
++    }
++
+     /// The bind group of a picture in `texture`, with its chroma in `chroma` for one of two planes.
+     fn texture_group(
+         &self,

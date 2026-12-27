@@ -26,6 +26,7 @@ parallax = { version = "0.10", features = ["test-support"] } # GPUI's test platf
 | `parallax::web` | the semantics tree switch ([web-a11y.md](web-a11y.md)) | web |
 | `parallax::linux` | `NativeViewBuffers`, `Committed` ([native-view-wayland.md](native-view-wayland.md)) | Linux |
 | `parallax::windows` | `composition_device`, `on_composition_device_changed`, `set_native_view_automation_provider` ([native-view-webview2.md](native-view-webview2.md)) | Windows |
+| `parallax::gpu_textures` | wgpu on GPUI's own device, behind the `gpu-textures` feature ([gpu-textures.md](gpu-textures.md)) | all; Windows shares nothing |
 | `parallax::prelude` | GPUI's prelude and core types, common widgets and theme, the extension traits apps call daily (widgets, motion, ext), `run` | all |
 | `parallax::run`, `android_main!`, `set_gesture_tuning`, `Error` | entry points and their error ([platform-feel.md](platform-feel.md)); on the web `run` also makes the browser's fetch GPUI's HTTP client, so `img("https://…")` loads (an app's own `set_http_client` in `launch` wins) | all |
 | `parallax::run_with_window_when_shown` | `launch` and `open_window` apart, so the app runs without a window ([run-without-a-window.md](run-without-a-window.md)) | all but Android (`android_main!`) |
@@ -61,5 +62,5 @@ the module itself (`use parallax::parallax_widgets;`); a path through it compile
 but the check above rejects it in examples and plugins.
 
 ---
-*Last updated: 2026-12-15 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

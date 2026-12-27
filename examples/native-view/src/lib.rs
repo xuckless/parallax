@@ -16,6 +16,7 @@
 
 pub mod demo;
 mod glass;
+mod gpu;
 mod graft;
 
 #[cfg(target_os = "android")]
@@ -30,9 +31,27 @@ mod web;
 mod windows;
 
 use demo::{Demo, Options, Target};
+use gpu::GpuScene;
 use parallax::gpui::{
-    App, Bounds, WindowBackgroundAppearance, WindowBounds, WindowOptions, prelude::*, px, size,
+    AnyElement, App, Bounds, Context, Entity, Window, WindowBackgroundAppearance, WindowBounds,
+    WindowOptions, prelude::*, px, size,
 };
+
+/// What the window shows: the native views, or `--gpu`'s picture.
+enum Scene {
+    Views(Entity<Demo>),
+    Gpu(Entity<GpuScene>),
+}
+
+impl Render for Scene {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let shown: AnyElement = match self {
+            Scene::Views(demo) => demo.clone().into_any_element(),
+            Scene::Gpu(scene) => scene.clone().into_any_element(),
+        };
+        shown
+    }
+}
 
 /// This target's look and `make_view` rows; `None` where native views don't exist.
 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -88,7 +107,10 @@ pub fn open_window(cx: &mut App) {
         let arguments = android::options(window).unwrap_or(arguments);
         #[cfg(target_family = "wasm")]
         let arguments = web::options();
-        cx.new(|cx| Demo::new(target, arguments, window, cx))
+        cx.new(|cx| match arguments.gpu {
+            true => Scene::Gpu(cx.new(|cx| GpuScene::new(arguments.seconds, window, cx))),
+            false => Scene::Views(cx.new(|cx| Demo::new(target, arguments, window, cx))),
+        })
     });
     // The window opens asynchronously; the detached task keeps the request alive.
     cx.spawn(async move |cx| match opened.await {

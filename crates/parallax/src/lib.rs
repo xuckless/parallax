@@ -6,6 +6,9 @@
 /// it through this crate, so an app needs no `gpui` dependency or `use parallax::gpui;` (patch 0123).
 pub use gpui;
 
+/// Textures drawn with wgpu on GPUI's own device, shown without a copy (docs/gpu-textures.md).
+#[cfg(feature = "gpu-textures")]
+pub mod gpu_textures;
 mod observe;
 pub use observe::{TestSupportExt, TestTextExt};
 /// UI integration tests: render a view in a headless window, click, type, scroll and drag it, and query what it

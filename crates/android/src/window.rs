@@ -401,6 +401,14 @@ impl PlatformWindow for AndroidWindow {
         false // grayscale text: Android panels have no fixed subpixel order (rotation)
     }
 
+    /// None while the surface state machine rebuilds a lost device.
+    fn gpu_share(&self) -> Option<Rc<dyn std::any::Any>> {
+        Some(
+            self.window
+                .with_renderer(|renderer| renderer.gpu_share())??,
+        )
+    }
+
     fn gpu_specs(&self) -> Option<GpuSpecs> {
         self.window
             .with_renderer(|renderer| renderer.gpu_specs())

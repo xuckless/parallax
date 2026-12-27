@@ -5658,11 +5658,14 @@ version = "0.10.1"
 dependencies = [
  "image",
  "log",
+ "objc2-metal 0.3.2",
  "parallax-android",
  "parallax-ext",
  "parallax-gpui",
  "parallax-gpui-linux",
+ "parallax-gpui-metal",
  "parallax-gpui-web",
+ "parallax-gpui-wgpu",
  "parallax-gpui-windows",
  "parallax-icons",
  "parallax-inspect",
@@ -5672,6 +5675,9 @@ dependencies = [
  "parallax-web",
  "parallax-widgets",
  "smallvec",
+ "thiserror 2.0.21",
+ "wasm-bindgen-futures",
+ "wgpu",
 ]
 
 [[package]]
