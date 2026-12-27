@@ -1420,12 +1420,15 @@ impl RenderOnce for ElasticField {
                                 if !phase.bubble()
                                     || event.button != MouseButton::Left
                                     || !hit.is_hovered(window)
+                                    || lead_state.read(cx).disabled
                                 {
                                     return;
                                 }
                                 let along = f32::from(event.position.x - bounds.origin.x);
                                 if lead == Lead::Search && along < target {
-                                    let filled = !field.read(cx).text().is_empty();
+                                    let editor = field.read(cx);
+                                    let filled =
+                                        editor.editing_mode().edits() && !editor.text().is_empty();
                                     field.update(cx, |f, cx| {
                                         // The person cleared it: a change, as typing it away would be.
                                         if filled {
