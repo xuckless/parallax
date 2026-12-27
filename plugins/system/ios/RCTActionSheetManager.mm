@@ -139,7 +139,9 @@ extern "C" bool parallax_system_share(
   __weak UIActivityViewController *weakShare = shareController;
   shareController.completionWithItemsHandler =
       ^(NSString *activityType, BOOL completed, __unused NSArray *returnedItems, NSError *activityError) {
-        if (activityError != nullptr) {
+        // Parallax: cancelling an activity's own screen arrives as this error; it is no failure, as on macOS.
+        BOOL cancelled = activityError.code == NSUserCancelledError && [activityError.domain isEqualToString:NSCocoaErrorDomain];
+        if (activityError != nullptr && !cancelled) {
           parallax_system_answer_failed(token, activityError.localizedDescription.UTF8String ?: "share failed");
         } else if (completed || activityType == nil) {
           parallax_system_answer_shared(token, completed, completed ? activityType.UTF8String : nullptr);
