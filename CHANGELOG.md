@@ -9,6 +9,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `cargo parallax upgrade [--dry-run]`: raises every parallax requirement in the app's manifests to the CLI's release
+  line, updates the lock and prints what the app may have to change ([cli-upgrade.md](docs/cli-upgrade.md)).
 - `parallax::android::prompt_for_folder_tree_uri(window)`: the system's folder picker, answering a `content://` tree URI
   whose access outlives a restart ([android-dialogs.md](docs/android-dialogs.md); from PR 12 by compilersEllie).
 - `parallax-widgets`: `Sizing`, the few numbers every widget size derives from, `Theme::neutral_sized`, and

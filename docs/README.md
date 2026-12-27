@@ -236,6 +236,7 @@ How the code works:
 | [cli.md](cli.md) | cargo-parallax: every command, links to each target's doc |
 | [cli-doctor.md](cli-doctor.md) | `cargo parallax doctor`: the table of tools (Rust targets, Android SDK, NDK, JDK, Xcode, Metal, wasm-bindgen, wasm-opt, Linux packages) that `run` and `build` check too |
 | [cli-source.md](cli-source.md) | cargo-parallax's source: one `Verb` enum and `COMMANDS` table, shared cargo, template, icon and version modules |
+| [cli-upgrade.md](cli-upgrade.md) | `cargo parallax upgrade`: what it raises, what it leaves alone, the migration rows |
 | [cli-toml.md](cli-toml.md) | `parallax.toml`: the `[app]` keys, `[[widgets]]`, `[[controls]]`, assets, links to each target's table |
 | [cli-android.md](cli-android.md) | `run android` / `build android`: the `[android]` keys, what run android does step by step, the generated Gradle project, SDK/NDK/JDK requirements |
 | [cli-android-release.md](cli-android-release.md) | `build android --release`: the upload key in `[android.release]`, passwords from env or a prompt (never a file), the keytool check, App Bundle vs APK, R8 and the JNI keep rules, error rows, checking a bundle with bundletool |

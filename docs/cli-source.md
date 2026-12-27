@@ -14,11 +14,12 @@ Up: [cli.md](cli.md)
 | [plugin.rs](../crates/cli/src/plugin.rs), [new.rs](../crates/cli/src/new.rs) | Plugins' `[package.metadata.parallax]`, read from every dependency and merged into the Gradle and Xcode projects; `new --plugin` and its [templates/plugin/](../crates/cli/templates/plugin/) ([plugins.md](plugins.md)) |
 | [shot.rs](../crates/cli/src/shot.rs) | `shot` and `record`: parsed before the target commands, own flags, the headless Weston session ([cli-shot.md](cli-shot.md)) |
 | [pgo.rs](../crates/cli/src/pgo.rs) | `pgo`: runs cargo-parallax again with rustc's profile flags in its environment, so no target has code for it ([release-size.md](release-size.md)) |
+| [upgrade.rs](../crates/cli/src/upgrade.rs), [migrations.rs](../crates/cli/src/migrations.rs) | `upgrade`: the manifest edit and lock update; the table of migration rows ([cli-upgrade.md](cli-upgrade.md)) |
 | [error.rs](../crates/cli/src/error.rs) | Every failure, each naming what to set or install |
 
 A target with a host (iOS and macOS: macOS; Linux; Windows) is never cross-built: on another OS the command fails
 with `WrongHost` before anything runs.
 
 ---
-*Last updated: 2026-12-23 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

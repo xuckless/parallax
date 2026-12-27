@@ -1,0 +1,66 @@
+//! What `cargo parallax upgrade` prints: one row for each thing a line's migration guide (docs/migrations/0.N.md)
+//! asks an app to change. A new line adds its rows here with its guide.
+
+/// (the line that brought it, `major.minor`; the row). Oldest line first.
+pub const MIGRATIONS: &[((u64, u64), &str)] = &[
+    (
+        (0, 4),
+        "depend on `parallax` alone: remove other parallax-* widget, motion, platform and GPUI dependencies",
+    ),
+    (
+        (0, 4),
+        "`parallax::parallax_widgets` is `parallax::widgets` (likewise motion, platform, ext, android, web)",
+    ),
+    (
+        (0, 4),
+        "errors, themes and widget events are #[non_exhaustive]: build them from a preset, then set fields; a match takes a `_` arm",
+    ),
+    (
+        (0, 4),
+        "`.label(..)` of popovers, cards, lists, scroll views and menus is `.accessibility_label(..)`",
+    ),
+    (
+        (0, 6),
+        "widget font sizes moved to the type ramp: `ControlMetrics::font_size` and the nav and badge sizes are `theme.text` roles",
+    ),
+    (
+        (0, 6),
+        "`window.paint_drop_shadows` and `paint_inset_shadows` take a `CornerShape`; literals of PaintQuad, PaintBackdrop and WindowOptions have new fields",
+    ),
+    (
+        (0, 7),
+        "widgets fill their column's width: the elastic ones were 300 px (`.width(300.)` keeps it)",
+    ),
+    (
+        (0, 7),
+        "`App::open_window` returns a task: `.detach_and_log_err(cx)` or await it",
+    ),
+    (
+        (0, 7),
+        "AccessKit is 0.25: `Tree` is `TreeInfo`, the consumer's `Node` is `NodeRef`",
+    ),
+    (
+        (0, 8),
+        "literals of `Style` and of scene primitives have new transform fields; `Window::paint_transform()` is deprecated",
+    ),
+    (
+        (0, 9),
+        "a native view gives its pointer input to the page by default: set `NativeViewPointerInput::ViewOnly` for the old way; `forward_touches` is gone",
+    ),
+    (
+        (0, 9),
+        "`parallax-native-ui` is `parallax-system`, `parallax-presets` is `parallax-looks`: rename the dependency and its paths",
+    ),
+    (
+        (0, 10),
+        "wgpu is 31: code that names wgpu types follows it (a `TextureDescriptor` has `texture_binding_view_dimension`)",
+    ),
+    (
+        (0, 10),
+        "GPUI: `TouchEvent::time_stamp` is `timestamp`, `FontFeatures` has `new`, `timer` returns a `Timer`, `scoped` is gone",
+    ),
+    (
+        (0, 10),
+        "`android.target_sdk` defaults to 36; `CliError::WasmBindgen` is `ToolsMissing`",
+    ),
+];

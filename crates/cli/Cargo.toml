@@ -42,6 +42,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror.workspace = true
 toml = "1"
+# `cargo parallax upgrade`: edits manifests keeping their comments, and reads their requirements.
+toml_edit = "0.25"
+semver = "1"
 
 # `shot` / `record`: PR_SET_PDEATHSIG, so Weston and the app die with cargo parallax (shot.rs).
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -16,6 +16,7 @@ mod ios;
 mod ios_extensions;
 mod macos;
 mod macos_sign;
+mod migrations;
 mod new;
 mod package;
 mod pgo;
@@ -25,6 +26,7 @@ mod publish;
 mod shot;
 mod splash;
 mod template;
+mod upgrade;
 mod version;
 mod web;
 
@@ -140,13 +142,14 @@ const COMMANDS: [Command; 6] = [
 ];
 
 /// Usage lines that are no single command.
-const USAGE_NOTES: [&str; 12] = [
+const USAGE_NOTES: [&str; 13] = [
     "  cargo parallax publish play|app-store|microsoft-store|flathub [--file <package>] [--track <name>] [--url <https url>] [--public] [--dry-run] …   (the stores' test tracks, docs/publishing.md)",
     "  cargo parallax package windows|linux|macos [--format nsis|wix|msix|deb|appimage|pacman|dmg]…   (the installers, docs/cli.md)",
     "  cargo parallax run|build [--release]   (no target: this machine's desktop)",
     "  cargo parallax run <target> … -- <app args>   (the app's own arguments)",
     "  cargo parallax pgo record [-- <app args>]   (this machine's desktop app, run to record how it is used, docs/release-size.md)",
     "  cargo parallax pgo build|run|package …   (that command, optimised for what was recorded)",
+    "  cargo parallax upgrade [--dry-run]   (every parallax requirement raised to this CLI's line, docs/cli-upgrade.md)",
     "  cargo parallax doctor   (every tool the targets need, how each is found and the command that fixes it, docs/cli-doctor.md)",
     "  cargo parallax new <name>            (an app crate in ./<name>, docs/new-app.md)",
     "  cargo parallax new --plugin <name>   (a plugin crate in ./<name>, docs/plugins.md)",
@@ -186,6 +189,10 @@ fn main() -> anyhow::Result<()> {
     }
     let app_dir = std::env::current_dir()?;
     // `inlays` works on a plugin crate, which has no parallax.toml.
+    if let Some(dry_run) = upgrade::parse(&args) {
+        upgrade::command(&app_dir, dry_run?)?;
+        return Ok(());
+    }
     if let Some(mode) = inlays::parse(&args) {
         inlays::command(&app_dir, mode?)?;
         return Ok(());
