@@ -527,12 +527,17 @@ impl DatePickerState {
         }
     }
 
-    /// Whether `date` may be committed: complete (or empty), each end selectable, a range in order.
+    /// Whether `date` may be committed: complete (or empty), each end selectable, a range in order that spans no
+    /// disabled day.
     fn allows(&self, date: Date, cx: &App) -> bool {
         let calendar = self.calendar.read(cx);
         let ends = [date.start(), date.end()];
         let ordered = !matches!(date, Date::Range(Some(a), Some(b)) if a > b);
-        ordered && ends.iter().flatten().all(|d| calendar.is_selectable(d))
+        ordered
+            && ends.iter().flatten().all(|d| calendar.is_selectable(d))
+            && calendar
+                .disabled_matcher_ref()
+                .is_none_or(|m| !m.is_match(&date))
     }
 
     /// A typed field changed: commits the date it completes, if allowed; empties the value once its fields are empty.
