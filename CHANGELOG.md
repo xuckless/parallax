@@ -5,6 +5,50 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [api-stability.md](docs/api-stability.md).
 
+## [Unreleased]
+
+### Security
+
+- Web sign-in: a crafted `http://localhost:80@other.host` address no longer passes for this machine, which sent the client
+  secret and code to another host unencrypted.
+- `parallax-inlay-web-view`: Linux web views hear only the page, not frames of other sites in it.
+- HDR and AVIF pictures: decoding keeps to the caller's size limit, checked before anything is allocated (fork patch 0262).
+
+### Fixed
+
+- Scrolling: a wheel over an elastic scroll view moves it or the page, not both or neither (0.11.0 had the two ends swapped). A disabled
+  container lets the wheel and keys through, and an elastic virtual list that shrinks shows its last rows.
+- Text fields: a field behind the on-screen keyboard scrolls clear of it (fork patch 0268); editing inside a masked value keeps the
+  caret and the rest; undo leaves a read-only field alone; a disabled field's buttons do nothing; a pasted CRLF is one space.
+- Menus and sheets: selects, comboboxes and generic menus shown as a sheet work by keyboard; a sheet without a grabber no longer
+  sticks to a mouse drag; type-ahead starts fresh on each level; `action_context` also gets the actions of rows that keep the menu open.
+- Focus returns to where it was when a toast or a `default_open` popover closes.
+- Pickers: a spin button keeps its value when `range` or `steps` comes after `new`; a calendar opens inside its bounds; typed and
+  preset ranges refuse disabled days; the first press on AM/PM only selects it; sliders survive NaN bounds and huge values.
+- Elastic controls leave Ctrl, Alt, Meta and Fn shortcuts to the app. The elastic slider sends `Change` before `Release`.
+- A button or a segmented control disabled while held no longer stays pressed or dragged.
+- `i18n::currency` writes each currency's own number of decimals. `Router::go` shows a page without an address of its own.
+- Motion: a morph inside a resizing morph stays in place, a window resize shows the new layout at once, and of two keyframes at one
+  time the last counts, in SVG too. An SVG child with `visibility: visible` shows inside a hidden parent.
+- Charts: one NaN or infinite value no longer erases a series, and all-zero data is drawn. 3D: a pan keeps the grabbed point
+  under the pointer.
+- Rich text: HTML tables keep empty cells and `tfoot`, and `hr` draws a rule. Code editor: block selection and folds. Diff viewer:
+  conflicts with empty parts.
+- Android: typing goes on after a connection closes inside nested batch edits; the right arrow is right around digits, `#`, `*`
+  and flags; an eraser reports tilt and height; an island hears only its part of an animating keyboard; push data messages keep
+  their title and body; another link during a web sign-in no longer ends it.
+- iOS: a picked photo that fails to load is an error, not a crash; cancelling a share activity is no failure; closing a window
+  stops a held key's repeat (fork patch 0261). Pushes show their subtitle.
+- Windows: scheduled notifications work for unpackaged apps (fork patch 0267) and with long ids; menus and share leave a closed
+  window alone; printing frees its settings.
+- Linux and macOS: a single-instance app started twice at once runs once. Its socket has a new name, so a copy of an older build still
+  running is not seen. Linux: link schemes work from any path.
+- Web: copying on a page served over plain HTTP no longer aborts (fork patch 0266); screen readers get current roles and labels.
+- Pens lying flat report their direction (fork patch 0264).
+- `cargo parallax`: `dev` restarts when a `cfg` on a variant or trait method changes; the app's binary is found beside examples and
+  tests; `run web` handles `--port 0`, and `--inspect` a `<head>` with attributes; `publish app-store` checks every extension, and
+  warns about one without a privacy manifest.
+
 ## [0.11.0] - 2026-12-27
 
 0.11 is about working on an app while it runs: `cargo parallax dev` shows each save, and `cargo parallax inspect` lets a
