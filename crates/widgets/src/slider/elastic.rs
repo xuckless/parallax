@@ -1233,6 +1233,8 @@ impl ElasticSliderState {
     /// (`max <= min`) becomes `min..=min + 1`, so the knob's fraction stays defined.
     pub fn with_range(min: f32, max: f32, step: f32, value: f32, cx: &mut Context<Self>) -> Self {
         let clock = Clock::live(cx);
+        // A NaN bound counts as 0: `clamp` below panics on it.
+        let min = if min.is_nan() { 0. } else { min };
         let max = if max > min { max } else { min + 1. };
         let value = value.clamp(min, max);
         Self {

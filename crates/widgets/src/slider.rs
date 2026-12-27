@@ -244,6 +244,10 @@ impl SliderState {
     /// with the track. Bounds are ordered here, so a crossed min/max cannot invert it.
     fn clamped(&self, value: SliderValue) -> SliderValue {
         let (lo, hi) = (self.min.min(self.max), self.min.max(self.max));
+        // `f32::clamp` panics on a NaN bound; `min` and `max` above pick one only when both are NaN.
+        if lo.is_nan() {
+            return value;
+        }
         match value.clamp(lo, hi) {
             SliderValue::Range(start, end) if start > end => SliderValue::Range(end, start),
             value => value,
@@ -427,8 +431,8 @@ impl SliderState {
     }
 
     fn commit(&mut self, value: SliderValue, cx: &mut Context<Self>) {
-        // A NaN never equals itself: `steppable` kept it out before here.
-        if value != self.value() {
+        // A NaN never equals itself, and a value that is not `steppable` comes through unchanged.
+        if value != self.value() && !value.start().is_nan() && !value.end().is_nan() {
             self.set_value(value, cx);
             cx.emit(SliderEvent::Change(value));
             // A key or screen reader step is a whole gesture.
