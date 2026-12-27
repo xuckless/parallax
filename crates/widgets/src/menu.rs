@@ -1061,6 +1061,7 @@ impl MenuState {
                 .map(|row| (row, ScrollAlign::Top)),
         };
         let level = Level::new(cx, highlighted, scroll_to, None);
+        self.type_ahead = TypeAhead::Idle;
         // First, so a sheet records where focus goes back to.
         let placing = match placing {
             Placing::Sheet => open_sheet(cx.entity(), self.options.label.clone(), window, cx),
@@ -1233,6 +1234,10 @@ impl MenuState {
             return false;
         };
         let highlighted = focus.then(|| navigate(submenu, None, Nav::First)).flatten();
+        if focus {
+            // A search does not carry from one level to another.
+            self.type_ahead = TypeAhead::Idle;
+        }
         let entrance = self.motion.submenu.clone();
         let Some(levels) = self.levels_mut() else {
             return false;
@@ -1255,6 +1260,7 @@ impl MenuState {
     /// Closes the submenu at `depth` (and deeper) and focuses its parent, keeping the parent's highlight on the row
     /// that opened it.
     fn close_submenu(&mut self, depth: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.type_ahead = TypeAhead::Idle;
         let Some(levels) = self.levels_mut() else {
             return;
         };
