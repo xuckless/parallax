@@ -112,11 +112,11 @@ fn record(
     }
     let old = profiles(dir)?;
     // Cargo does not see a profile's content change, only the flag that names it, so each recording has its own name.
-    let seconds = SystemTime::now()
+    let millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
-        .as_secs();
-    let profile = dir.join(format!("{seconds}.profdata"));
+        .as_millis();
+    let profile = dir.join(format!("{millis}.profdata"));
     step(
         Command::new(&merge)
             .args(["merge", "-o"])
