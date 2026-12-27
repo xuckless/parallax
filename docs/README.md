@@ -53,6 +53,7 @@ For app developers, start here:
 | [animated-svg.md](animated-svg.md) | `parallax-animated-svg`: SVG drawings styled and animated by CSS, what of SVG and CSS it reads, how drawings change state, its limits |
 | [tree.md](tree.md) | The tree view: `TreeState`, `UnstyledTree`, the themed `Tree` on `ListRow`, `Scrollbar` and `ContextMenu`, what is left out of GPUI Kit's |
 | [test-kit.md](test-kit.md) | `parallax::test` (feature `test-support`): render a view headless and click, type, scroll, drag and query it; ported from GPUI Kit |
+| [theme-file.md](theme-file.md) | `theme.toml`: the theme's tokens as text, which names it takes, `ThemeFile`, light and dark |
 | [i18n.md](i18n.md) | Languages: the app's language as one global following the OS, `rust-i18n` for the app's text, the widgets' own text per language, numbers, dates and units ported from Native Shell, the `language-xx` features |
 | [widgets-generic.md](widgets-generic.md) | The generic widgets as value-in, closure-out builders (`widgets::generic::{Switch, Slider, Button, …}`): Flutter's controlled pattern, the keyed state, text and the IME, what is not covered |
 | [widgets-choice.md](widgets-choice.md) | The generic checkbox, radio group, segmented control, button group, split button and spin button: shared kit, harness subjects |
@@ -324,6 +325,7 @@ How the code works:
 | [widgets-theme.md](widgets-theme.md) | The widget theme as data: token groups (colour roles, type ramp, sizes and the touch target, radius, shadow, motion, material, the theme sheet), the neutral preset, reduce motion, adding a token |
 | [widgets-type-and-material.md](widgets-type-and-material.md) | The type ramp (`TextTokens`: roles, who reads them, the OS text scale) and the material roles (`MaterialTokens`: which widget paints which surface) |
 | [widgets-typography.md](widgets-typography.md) | Semantic text: `Heading::display` / `h1..h3`, `Text::body` / `muted` / `caption` / `mono`, `Prose` (65ch measure); roles, colours, text scale, tabular numerals, wrapping, the monospaced family |
+| [cli-dev.md](cli-dev.md) | `cargo parallax dev <target>`: change the app while it runs; what is patched, sent or rebuilt per target, the files it follows, measured times |
 | [cli-inspect.md](cli-inspect.md) | `cargo parallax inspect`: see and drive a running debug build from a prompt, a script or an agent (MCP); selectors, how the app is found, what is not available, security |
 | [inspector.md](inspector.md) | The in-app layout inspector (debug builds): Ctrl/Cmd+Shift+I (Alt+Shift+I on the web), GPUI's inspector picking, padding / gap / baseline paint, tap target, contrast, overflow and pixel-grid flags, the shared blueprint painters |
 | [inspector-style-edit.md](inspector-style-edit.md) | The inspector's live style editor: spin buttons, colour pickers and choices over the pinned `Div`'s style through GPUI's `DivInspectorState` hook, Reset, Copy as code, limits |

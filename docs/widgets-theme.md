@@ -28,7 +28,7 @@ is one plain value: the app sets it as a GPUI global with `theme.set(cx)` (redra
 `Theme::neutral(appearance, &behaviour)` is the one built-in preset: gpui-base's light and dark palettes
 (`ColorTokens::NEUTRAL_LIGHT` / `NEUTRAL_DARK`), radii, elevations, short timed fades; no `Default`, no platform guess.
 Its sizes follow the row's input: touch or mouse ([widgets-sizing.md](widgets-sizing.md)). Pass `parallax::platform::behaviour::device_behaviour()?`, or any row to
-preview another. Change anything by editing the value:
+preview another. Change anything by editing the value, or as text in a [theme file](theme-file.md):
 
 ```rust
 let mut theme = Theme::neutral(Appearance::Dark, &row);
@@ -79,5 +79,5 @@ navigators and parallax-style transitions follow it too ([motion-reduce.md](moti
 | Live switch of a `reduce_motion` override | — | `MediaQuery` | — | deferred: `System` follows the OS live; `Always`/`Never` apply to widgets created after the change |
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.10.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.10.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

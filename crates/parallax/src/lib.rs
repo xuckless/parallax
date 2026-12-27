@@ -110,6 +110,7 @@ use platform::behaviour::{TuningSource, current_behaviour};
 
 mod app;
 mod app_opened;
+mod asset;
 pub mod native_island;
 #[doc(hidden)]
 pub mod visibility_lifecycle;
@@ -121,6 +122,7 @@ pub use app_opened::links_opened;
 pub use app_opened::{
     AppAction, AppOpened, OpenedBy, deliver_app_opened, on_app_opened, set_payload_reader,
 };
+pub use asset::{asset_address, asset_image};
 
 /// Who set the app's gesture tuning last: a GPUI global, so it lives in the app's own state. Unset until the
 /// platform row or the app sets the tuning.

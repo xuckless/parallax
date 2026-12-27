@@ -392,6 +392,8 @@ impl Render for Root {
         let content = content.on_action(|_: &crate::inspector::ToggleInspector, window, cx| {
             crate::inspector::toggle(window, cx)
         });
+        #[cfg(debug_assertions)]
+        let content = content.children(crate::dev::notice(cx));
         let mut content = content;
         for plugin in &self.plugins {
             (plugin.style)(&mut content, window, cx);

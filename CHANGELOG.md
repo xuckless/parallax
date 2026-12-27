@@ -15,6 +15,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   ([cli-inspect.md](docs/cli-inspect.md)).
 - `parallax::set_logger(logger, level)`: installs the app's logger; with `inspect` its last lines are kept for
   `cargo parallax inspect logs`.
+- Theme files: `ThemeFile::parse` and `Theme::apply_file` lay a `theme.toml`'s tokens over a theme
+  ([theme-file.md](docs/theme-file.md)).
+- `parallax::asset_image("photos/hill.webp")`: a picture among the app's assets as an image source on every target, Android's
+  APK included, and `parallax::asset_address` ([cli-assets.md](docs/cli-assets.md)).
+- `parallax::widgets::i18n::ReloadedStrings`: the `rust-i18n` backend that takes translations saved while the app runs
+  ([i18n.md](docs/i18n.md)).
 - `parallax::widgets::inspector::measure_stacks`: the boxes, gaps and overflows of a window's stacks as data.
 - `cargo parallax upgrade [--dry-run]`: raises every parallax requirement in the app's manifests to the CLI's release
   line, updates the lock and prints what the app may have to change ([cli-upgrade.md](docs/cli-upgrade.md)). It raises only
@@ -43,6 +49,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Changed
 
+- Animations read one clock, `parallax::motion::animation_now(cx)`, which a debug build can slow down. So
+  `slider::elastic::Clock::now`, `ElasticFieldState::show` and `ElasticListState::show` take `cx`.
 - `cargo parallax new`: apps get a `[profile.release]` with fat LTO, one codegen unit and no symbols: hello-app is 41 %
   smaller on macOS and its frames up to 14 % faster, for a slower release build. An older app copies the lines from
   [release-size.md](docs/release-size.md). Debug builds of a new app optimise the AVIF decoder.

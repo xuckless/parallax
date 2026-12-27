@@ -17,6 +17,10 @@ pub mod color8 {
 pub mod blueprint;
 pub mod choice_kit;
 pub mod containers;
+/// What `cargo parallax dev` changes in the running app; for parallax-inspect and the facade.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub mod dev;
 pub mod fluid;
 pub mod focus_trap;
 pub mod geometry;
@@ -106,6 +110,7 @@ pub mod spinner;
 mod shapes;
 pub mod split_button;
 pub mod theme_feedback;
+mod theme_file;
 pub mod toast;
 // Overlays lane: tooltip, menu, dialog and sheet.
 pub mod dialog;
@@ -280,6 +285,7 @@ pub use theme_feedback::{
     BadgeTokens, FeedbackMotionTokens, FeedbackTokens, ProgressTokens, SkeletonEffect,
     SkeletonTokens, SpinnerLook, SpinnerTokens, Status, StatusColor, StatusColors, ToastTokens,
 };
+pub use theme_file::{THEME_TOKENS, ThemeFile, ThemeToken, TokenValue};
 pub use theme_lists::{ListTokens, RefreshRule, RefreshStyle, Trigger};
 pub use theme_rich_text::RichTextTokens;
 pub use theme_styles::{ThemeStyles, VariantSheet};
@@ -321,6 +327,9 @@ pub enum Error {
     /// The window's root view is not a [`Root`].
     #[error("the window's root view is not a parallax_widgets::Root")]
     NoRoot,
+    /// A theme file ([`ThemeFile`]) does not parse, or names a token or a value there is none of.
+    #[error("theme file: {0}")]
+    ThemeFile(String),
 }
 
 /// Binds the widgets' keys and creates the globals their behaviour keeps (open popups, focus traps). Call once at

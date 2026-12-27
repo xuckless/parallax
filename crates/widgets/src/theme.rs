@@ -164,6 +164,9 @@ impl Theme {
     /// Makes `self` the app's theme and redraws every window. Its `motion.reduce_motion` becomes the app's
     /// ([`parallax_motion::AppReduceMotion`]), so `window.animated`, chains and navigators follow it as widgets do.
     pub fn set(mut self, cx: &mut App) {
+        // What `cargo parallax dev` and the dev overlay changed since the app started (docs/cli-dev.md).
+        #[cfg(debug_assertions)]
+        crate::dev::over_theme(&mut self, cx);
         self.resolve();
         cx.set_global(self.parts.icons.clone());
         cx.set_global(parallax_motion::AppReduceMotion(self.motion.reduce_motion));

@@ -7,14 +7,11 @@
 //! canvases that stop drawing off screen.
 //!
 //! The files ship as the app's assets (`app.assets`, docs/cli-assets.md) and load at run time, off the main thread,
-//! when first drawn (`SOURCES` below says how per target): a file next to the binary or in the bundle, the APK's
-//! `assets/` through its `AssetManager` on Android, a URL fetched by GPUI's image loader on the web.
+//! when first drawn (`parallax::asset_image`).
 //!
 //! To add an SVG style: a `Style` variant, a row in `STYLES` and its arm in `svg`. To add a photo: a row in the
 //! tool's tables, then rerun it.
 
-#[cfg(target_os = "android")]
-mod apk;
 mod blurhash;
 mod catalog;
 
@@ -30,8 +27,6 @@ use parallax::gpui::{
 };
 use parallax::motion::Spring;
 use parallax::prelude::ImplicitExt as _;
-#[cfg(not(target_os = "android"))]
-use parallax_inlay::bundled_asset_address;
 
 use crate::data::Rng;
 
@@ -60,26 +55,6 @@ pub struct Row {
     pub alt: &'static str,
     pub blurhash: &'static str,
     pub files: &'static [(Encoding, u32, &'static str)],
-}
-
-/// The image source for the `assets/` file `path`, by target: GPUI reads a file path or fetches a URL itself (and
-/// finds AVIF and HDR files by their bytes, docs/hdr-images.md); Android's files are inside the APK, so the demo's
-/// own loader reads them through the `AssetManager` (art/apk.rs).
-#[cfg(not(any(target_os = "android", target_family = "wasm")))]
-fn source(path: &'static str) -> ImageSource {
-    ImageSource::Resource(std::path::PathBuf::from(bundled_asset_address(path).as_ref()).into())
-}
-
-#[cfg(target_family = "wasm")]
-fn source(path: &'static str) -> ImageSource {
-    ImageSource::Resource(parallax::gpui::Resource::Uri(
-        bundled_asset_address(path).into(),
-    ))
-}
-
-#[cfg(target_os = "android")]
-fn source(path: &'static str) -> ImageSource {
-    ImageSource::Custom(Arc::new(move |window, cx| apk::load(path, window, cx)))
 }
 
 /// Whether `source` has decoded, asking for it if not: GPUI decodes off the main thread and redraws the view
@@ -130,7 +105,7 @@ impl Picture {
         let files: Vec<(Encoding, u32, ImageSource)> = row
             .files
             .iter()
-            .map(|(encoding, width, path)| (*encoding, *width, source(path)))
+            .map(|(encoding, width, path)| (*encoding, *width, parallax::asset_image(*path)))
             .collect();
         let aspect = row.width as f32 / row.height.max(1) as f32;
         let height = ((PLACEHOLDER as f32 / aspect).round() as usize).clamp(4, 96);

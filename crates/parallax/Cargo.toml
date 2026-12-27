@@ -34,6 +34,8 @@ smallvec = { version = "1", optional = true }
 [target.'cfg(target_family = "wasm")'.dependencies]
 gpui_web = { workspace = true, default-features = false }
 parallax-web.workspace = true
+# `parallax::asset_address`: the page's own address.
+web-sys = { version = "0.3", features = ["Location", "Window"] }
 
 # `parallax::linux`: a Wayland native view's buffers (`NativeViewBuffers`, behind gpui_linux's `wayland`).
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -1,19 +1,19 @@
-//! Android: the pictures are files in the APK's `assets/` (`app.assets`, docs/cli-assets.md), which no file path
-//! reaches, so GPUI's own loader can't read them. This loader reads one through the app's `AssetManager` on GPUI's
-//! background threads and decodes it as GPUI decodes an `Image` (AVIF and HDR found by their bytes).
+//! Android: the pictures are files in the APK's `assets/` (docs/cli-assets.md), which no file path reaches, so GPUI's own
+//! loader can't read them. This one reads a file through the app's `AssetManager` on GPUI's background threads and decodes
+//! it as GPUI decodes an `Image` (AVIF and HDR found by their bytes).
 
 use std::sync::Arc;
 
-use parallax::android::{
-    self,
+use gpui::{
+    App, Asset, Global, Image, ImageCacheError, ImageFormat, RenderImage, SharedString, Window,
+};
+use parallax_android::{
+    self as android,
     jni::{
         self, JavaVM,
         objects::{GlobalRef, JByteArray, JValue},
     },
     jni_helpers::framed,
-};
-use parallax::gpui::{
-    App, Asset, Global, Image, ImageCacheError, ImageFormat, RenderImage, Window,
 };
 
 /// The read buffer: about the size of a feed photo's file, so most take one call.
@@ -30,8 +30,8 @@ struct ApkAssets {
 impl Global for ApkAssets {}
 
 /// Decodes `assets/<path>` from the APK, or `None` while it loads (GPUI redraws the view asking when it is done).
-pub fn load(
-    path: &'static str,
+pub(super) fn load(
+    path: &SharedString,
     window: &mut Window,
     cx: &mut App,
 ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
@@ -58,7 +58,7 @@ pub fn load(
             Err(error) => return Some(Err(asset_error(&error))),
         }
     }
-    window.use_asset::<ApkImage>(&path, cx)
+    window.use_asset::<ApkImage>(path, cx)
 }
 
 fn asset_error(error: &dyn std::fmt::Display) -> ImageCacheError {
@@ -69,7 +69,7 @@ fn asset_error(error: &dyn std::fmt::Display) -> ImageCacheError {
 enum ApkImage {}
 
 impl Asset for ApkImage {
-    type Source = &'static str;
+    type Source = SharedString;
     type Output = Result<Arc<RenderImage>, ImageCacheError>;
 
     fn load(
@@ -82,7 +82,7 @@ impl Asset for ApkImage {
         let renderer = cx.svg_renderer();
         async move {
             let (vm, manager) = assets.ok_or_else(|| asset_error(&"no AssetManager yet"))?;
-            let bytes = read(&vm, &manager, path).map_err(|error| asset_error(&error))?;
+            let bytes = read(&vm, &manager, &path).map_err(|error| asset_error(&error))?;
             // GPUI finds AVIF and HDR files by their bytes; the tag only matters for WebP and JPEG.
             let format = match path.ends_with(".webp") {
                 true => ImageFormat::WEBP,

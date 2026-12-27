@@ -5676,6 +5676,7 @@ dependencies = [
  "parallax-web",
  "parallax-widgets",
  "smallvec",
+ "web-sys",
 ]
 
 [[package]]
@@ -7158,6 +7159,7 @@ dependencies = [
  "serde_json",
  "sys-locale",
  "thiserror 2.0.21",
+ "toml 1.2.3+spec-1.1.0",
  "unicode-segmentation",
  "web-time",
 ]
