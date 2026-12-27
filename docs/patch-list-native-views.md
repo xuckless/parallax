@@ -59,6 +59,7 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0250](../patches/0250-inspector-stop-picking.patch) | `Inspector::stop_picking`, and GPUI's inspector panel at most half the window wide, debug builds ([inspector.md](inspector.md)) |
 | [0251](../patches/0251-android-gl-rgba-atlas.patch) | Android on OpenGL ES: the colour atlas is RGBA, as on WebGL2, so images, colour emoji and live images draw (GL ES refuses BGRA bytes for wgpu's RGBA8 texture) |
 | [0260](../patches/0260-pen-input.patch) | `TouchEvent` `altitude`, `azimuth`, `twist` and `PenHoverEvent`; iOS, Windows and web backends fill them, and web pens are touches ([pen-input.md](pen-input.md)) |
+| [0261](../patches/0261-ios-key-repeat-timer-on-close.patch) | Closing an iPhone or iPad window while a key repeats stops the repeat timer (needs 0031) |
 
 ---
 *Last updated: 2026-12-27 · Audited for Parallax 0.11.x*

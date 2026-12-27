@@ -1,0 +1,24 @@
+gpui_platform_ios: closing a window stops its held key's repeat timer.
+
+What: `Drop for IosWindow` invalidates `key_repeat_timer` (0031).
+
+Why: a repeating NSTimer is kept by the run loop until invalidated, so a window closed while a key repeated left a
+timer firing for the rest of the process. Retire with 0031.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
+index 4776602..12b958d 100644
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
+@@ -1372,6 +1372,10 @@ impl Drop for IosWindow {
+         if let Some(platform) = self.platform.upgrade() {
+             platform.application.unregister_window(&self.state);
+         }
++        // A repeating timer stays on the run loop until it is invalidated: a key held as the window closes.
++        if let Some(timer) = self.key_repeat_timer.take() {
++            timer.invalidate();
++        }
+         let observers = std::mem::take(&mut *self.keyboard_observers.borrow_mut());
+         for observer in observers {
+             unsafe { NSNotificationCenter::defaultCenter().removeObserver((&*observer).as_ref()) };
