@@ -46,7 +46,9 @@ impl DiffDecoration {
     fn contains(&self, side: DiffSide, line: usize) -> bool {
         let range = &self.range;
         if range.is_single_side() {
-            side == range.side() && (range.start()..=range.end()).contains(&line)
+            // A one-side range may run either way.
+            let (from, to) = (range.start(), range.end());
+            side == range.side() && (from.min(to)..=from.max(to)).contains(&line)
         } else if side == range.side() {
             line >= range.start()
         } else {
