@@ -180,21 +180,27 @@ async fn locate(
         )
         .await?;
     let mut places = std::pin::pin!(portal.receive_location_updated().await?);
-    let answer = match portal.start(&session, None, Default::default()).await {
-        Ok(request) => request.response(),
-        Err(error) => Err(error),
+    let watched = async {
+        portal
+            .start(&session, None, Default::default())
+            .await?
+            .response()?;
+        while let Some(at) = places.next().await {
+            let here = MapCoordinate {
+                latitude: at.latitude(),
+                longitude: at.longitude(),
+            };
+            tell.try_send(Order::Here(Some(here))).ok();
+        }
+        Ok(())
     };
-    while answer.is_ok() {
-        let dropped = std::pin::pin!(dropped.recv());
-        let Either::Left((Some(at), _)) = select(places.next(), dropped).await else {
-            break;
-        };
-        let here = MapCoordinate {
-            latitude: at.latitude(),
-            longitude: at.longitude(),
-        };
-        tell.try_send(Order::Here(Some(here))).ok();
-    }
+    // `dropped` first, also while the desktop still asks: no place is told to a map that no longer wants it.
+    let gone = std::pin::pin!(dropped.recv());
+    let watched = std::pin::pin!(watched);
+    let answer = match select(gone, watched).await {
+        Either::Left(_) => Ok(()),
+        Either::Right((answer, _)) => answer,
+    };
     session.close().await?;
     answer
 }
