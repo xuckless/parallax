@@ -22,7 +22,7 @@ stale-timer row), `flutter_modal_rows` (its three modal-dialog rows), and
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index e6504568..927d3ec8 100644
+index d202024..6d0ca44 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
 @@ -1613,6 +1613,14 @@ pub trait StatefulInteractiveElement: InteractiveElement {
@@ -48,7 +48,7 @@ index e6504568..927d3ec8 100644
  }
  
  #[derive(Default)]
-@@ -3698,6 +3707,9 @@ impl AriaProperties {
+@@ -3719,6 +3728,9 @@ impl AriaProperties {
          if let Some(count) = self.column_count {
              node.set_column_count(count);
          }
@@ -59,19 +59,19 @@ index e6504568..927d3ec8 100644
  }
  
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 36dba50a..988a1872 100644
+index d6855f8..00a0c32 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -93,6 +93,7 @@ mod style;
+@@ -14,6 +14,7 @@ mod style;
  mod tab_stop;
  
  pub use a11y::A11ySubtreeBuilder;
 +pub use a11y::announce::{Assertiveness, LIVE_MESSAGE_DURATION};
- use focus::AnyWindowFocusListener;
  pub(crate) use focus::FocusGeneration;
  pub use focus::{FocusOutEvent, Focusable};
+ pub use native_view::NativeView;
 diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
-index e0e2f848..19d225a1 100644
+index e0e2f84..19d225a 100644
 --- a/gpui/src/window/a11y.rs
 +++ b/gpui/src/window/a11y.rs
 @@ -100,6 +100,7 @@
@@ -111,7 +111,7 @@ index e0e2f848..19d225a1 100644
              self.nodes.focus,
 diff --git a/gpui/src/window/a11y/announce.rs b/gpui/src/window/a11y/announce.rs
 new file mode 100644
-index 00000000..566e0628
+index 0000000..6156008
 --- /dev/null
 +++ b/gpui/src/window/a11y/announce.rs
 @@ -0,0 +1,433 @@
@@ -504,7 +504,7 @@ index 00000000..566e0628
 +
 +        #[crate::test]
 +        fn live_regions_and_announcements_reach_the_tree(cx: &mut TestAppContext) {
-+            let (_, cx) = cx.add_window_view(|_, _| Counter);
++            let (_, ref mut cx) = cx.add_window_view(|_, _| Counter);
 +            cx.simulate_a11y_activation();
 +            let counter = last_nodes(cx)
 +                .into_iter()
@@ -522,7 +522,7 @@ index 00000000..566e0628
 +                    .find(|(level, _, _)| *level == assertiveness)
 +                    .unwrap();
 +                cx.update(|window, cx| window.announce("Saved", assertiveness, cx));
-+                cx.run_until_parked();
++                cx.run_until_parked_with_frame();
 +                let nodes = last_nodes(cx);
 +                let node = nodes
 +                    .iter()
@@ -538,8 +538,8 @@ index 00000000..566e0628
 +                        .is_some_and(|value| value.starts_with("Saved")),
 +                    "{name}"
 +                );
-+                cx.executor().advance_clock(LIVE_MESSAGE_DURATION);
-+                cx.run_until_parked();
++                cx.advance_clock(LIVE_MESSAGE_DURATION);
++                cx.run_until_parked_with_frame();
 +                assert!(
 +                    last_nodes(cx).iter().all(|(id, _)| *id != region),
 +                    "{name}: cleared"
@@ -549,7 +549,7 @@ index 00000000..566e0628
 +    }
 +}
 diff --git a/gpui/src/window/a11y/debug.rs b/gpui/src/window/a11y/debug.rs
-index 71c8087f..ef54fdd9 100644
+index 71c8087..ef54fdd 100644
 --- a/gpui/src/window/a11y/debug.rs
 +++ b/gpui/src/window/a11y/debug.rs
 @@ -273,6 +273,12 @@ fn node_to_json(

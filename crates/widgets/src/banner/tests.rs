@@ -24,7 +24,7 @@ fn revealed_shows_the_strip_and_its_button(cx: &mut TestAppContext) {
         ("hidden again", Some(false), Some("Undo"), false, false),
     ];
     for (name, revealed, button, strip, shown) in rows {
-        let cx = open_still(cx, move || {
+        let cx = &mut open_still(cx, move || {
             Banner::new("banner")
                 .title("Offline")
                 .when_some(revealed, |b, r| b.revealed(r))
@@ -40,7 +40,7 @@ fn revealed_shows_the_strip_and_its_button(cx: &mut TestAppContext) {
 #[gpui::test]
 fn it_is_a_status_and_its_button_clicks(cx: &mut TestAppContext) {
     let clicks = Rc::new(Cell::new(0));
-    let cx = open_still(cx, {
+    let cx = &mut open_still(cx, {
         let clicks = clicks.clone();
         move || {
             let clicks = clicks.clone();
@@ -78,7 +78,7 @@ fn it_is_a_status_and_its_button_clicks(cx: &mut TestAppContext) {
 /// row, strip height)
 #[gpui::test]
 fn root_part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
-    let cx_ = open_still(cx, || {
+    let cx_ = &mut open_still(cx, || {
         Banner::new("b")
             .title("T")
             .revealed(true)
@@ -101,7 +101,7 @@ fn root_part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
         ("the app's row beats it", true, px(60.)),
     ];
     for (name, own, height) in rows {
-        let cx = open_still(cx, move || {
+        let cx = &mut open_still(cx, move || {
             Banner::new("b")
                 .title("T")
                 .revealed(true)

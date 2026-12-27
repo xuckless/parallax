@@ -277,6 +277,8 @@ impl InlayImplementedInRust for View {
             PlatformInput::Scroll(event) => {
                 let notches = match event.delta {
                     ScrollDelta::Lines(lines) => [lines.x, lines.y].map(|n| n / LINES_PER_NOTCH),
+                    // Windows set to scroll a page per notch: the page reads that setting itself.
+                    ScrollDelta::Pages(pages) => [pages.x, pages.y],
                     ScrollDelta::Pixels(pixels) => {
                         [pixels.x, pixels.y].map(|n| f32::from(n) / PIXELS_PER_NOTCH)
                     }

@@ -1,10 +1,7 @@
 Test support: simulate window insets and light/dark changes from a test context.
 
-What: `TestAppContext::simulate_window_insets_change(handle, WindowInsets)` and
-`simulate_window_appearance_change(handle, WindowAppearance)`, with the `VisualTestContext` shorthands
-`simulate_insets_change` and `simulate_appearance_change`. They call the test window's existing
-`simulate_insets_change` / `simulate_appearance_change`, which only GPUI's own tests could reach (`TestWindow` is not
-public from a context), like the neighbouring `simulate_window_resize` and `simulate_window_visual_viewport_change`.
+What: `VisualTestContext::simulate_insets_change(WindowInsets)` and `simulate_appearance_change(WindowAppearance)`.
+They call the test window's methods of the same names, which GPUI keeps for its own tests and this patch makes public.
 
 Why: parallax-widgets keeps popups clear of the safe area and the on-screen keyboard (`Window::insets`) and lets a
 theme follow the OS light/dark setting (`Window::observe_window_appearance`); their tests drive both through GPUI's
@@ -16,74 +13,114 @@ Test: parallax-widgets `popup::tests::the_popup_opens_above_the_on_screen_keyboa
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/app/test_context.rs b/gpui/src/app/test_context.rs
-index d7681a1..dbe7f91 100644
+index 0ca9635..6c87991 100644
 --- a/gpui/src/app/test_context.rs
 +++ b/gpui/src/app/test_context.rs
-@@ -488,6 +488,27 @@ impl TestAppContext {
-             .simulate_decorations_change(decorations);
-     }
- 
-+    /// Simulates the platform changing the regions of the window that system UI and the on-screen
-+    /// keyboard cover.
-+    pub fn simulate_window_insets_change(
-+        &self,
-+        window_handle: AnyWindowHandle,
-+        insets: WindowInsets,
-+    ) {
-+        self.test_window(window_handle)
-+            .simulate_insets_change(insets);
-+    }
-+
-+    /// Simulates the OS switching the window between light and dark.
-+    pub fn simulate_window_appearance_change(
-+        &self,
-+        window_handle: AnyWindowHandle,
-+        appearance: WindowAppearance,
-+    ) {
-+        self.test_window(window_handle)
-+            .simulate_appearance_change(appearance);
-+    }
-+
-     /// Simulates connecting a display.
-     pub fn simulate_display_added(
-         &self,
-@@ -1007,6 +1028,17 @@ impl VisualTestContext {
-         self.simulate_window_resize(self.window, size)
+@@ -647,6 +647,17 @@ impl VisualTestContext {
+         self.platform_window().simulate_resize(size)
      }
  
 +    /// Simulates the platform changing the regions of this window that system UI and the
 +    /// on-screen keyboard cover.
 +    pub fn simulate_insets_change(&self, insets: WindowInsets) {
-+        self.simulate_window_insets_change(self.window, insets)
++        self.platform_window().simulate_insets_change(insets)
 +    }
 +
 +    /// Simulates the OS switching this window between light and dark.
 +    pub fn simulate_appearance_change(&self, appearance: WindowAppearance) {
-+        self.simulate_window_appearance_change(self.window, appearance)
++        self.platform_window().simulate_appearance_change(appearance)
 +    }
 +
      /// Simulates a change in whether the platform is presenting this window.
+     #[track_caller]
      pub fn simulate_visibility_change(&self, visibility: WindowVisibility) {
-         self.simulate_window_visibility_change(self.window, visibility);
-diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index 3f545a7..3be604e 100644
---- a/gpui/src/platform/test/window.rs
-+++ b/gpui/src/platform/test/window.rs
-@@ -315,7 +315,7 @@ impl TestWindow {
+diff --git a/gpui/src/platform/test/window/simulation.rs b/gpui/src/platform/test/window/simulation.rs
+index f82a411..1ff2b79 100644
+--- a/gpui/src/platform/test/window/simulation.rs
++++ b/gpui/src/platform/test/window/simulation.rs
+@@ -3,12 +3,12 @@
+ use super::{TestWindow, TestWindowState};
+ use crate::{
+     Bounds, Decorations, DisplayId, FileDropEvent, Pixels, PlatformInput, PlatformWindow as _,
+-    Point, RequestFrameOptions, WindowVisibility, platform::test::TestDisplay,
++    Point, RequestFrameOptions, WindowAppearance, WindowInsets, WindowVisibility,
++    platform::test::TestDisplay,
+ };
+ #[cfg(test)]
+ use crate::{
+-    KeyDownEvent, NativeViewId, TextInputConfiguration, TextInputStateChange, WindowAppearance,
+-    WindowControlArea, WindowInsets,
++    KeyDownEvent, NativeViewId, TextInputConfiguration, TextInputStateChange, WindowControlArea,
+ };
+ use std::{path::PathBuf, rc::Rc};
+ 
+@@ -143,6 +143,32 @@ impl TestWindow {
+         self.simulate_resize(size);
+     }
+ 
++    /// Simulates the platform changing the regions of the window that system UI and the on-screen
++    /// keyboard cover.
++    pub fn simulate_insets_change(&self, insets: WindowInsets) {
++        let callback = {
++            let mut state = self.0.lock();
++            state.insets = insets.clone();
++            state.insets_callback.take()
++        };
++        if let Some(mut callback) = callback {
++            callback(insets);
++            self.0.lock().insets_callback = Some(callback);
++        }
++    }
++
++    /// Simulates the OS switching the window between light and dark.
++    pub fn simulate_appearance_change(&self, appearance: WindowAppearance) {
++        let mut lock = self.0.lock();
++        lock.appearance = appearance;
++        let Some(mut callback) = lock.appearance_change_callback.take() else {
++            return;
++        };
++        drop(lock);
++        callback();
++        self.0.lock().appearance_change_callback = Some(callback);
++    }
++
+     /// Changes the window decorations and notifies the application.
+     pub fn simulate_decorations_change(&self, decorations: Decorations) {
+         let mut lock = self.0.lock();
+@@ -237,18 +263,6 @@ impl TestWindow {
          }
      }
  
--    #[cfg(test)]
-+    #[cfg(any(test, feature = "test-support"))]
-     pub(crate) fn simulate_insets_change(&self, insets: WindowInsets) {
-         let callback = {
-             let mut state = self.0.lock();
-@@ -457,7 +457,7 @@ impl TestWindow {
-         self.0.lock().active_status_change_callback = Some(callback);
+-    pub(crate) fn simulate_insets_change(&self, insets: WindowInsets) {
+-        let callback = {
+-            let mut state = self.0.lock();
+-            state.insets = insets.clone();
+-            state.insets_callback.take()
+-        };
+-        if let Some(mut callback) = callback {
+-            callback(insets);
+-            self.0.lock().insets_callback = Some(callback);
+-        }
+-    }
+-
+     pub(crate) fn virtual_keyboard_requests(&self) -> usize {
+         self.0.lock().virtual_keyboard_requests
+     }
+@@ -334,17 +348,6 @@ impl TestWindow {
+         self.0.lock().native_view_focused_callback = Some(callback);
      }
  
--    #[cfg(test)]
-+    #[cfg(any(test, feature = "test-support"))]
-     pub(crate) fn simulate_appearance_change(&self, appearance: WindowAppearance) {
-         let mut lock = self.0.lock();
-         lock.appearance = appearance;
+-    pub(crate) fn simulate_appearance_change(&self, appearance: WindowAppearance) {
+-        let mut lock = self.0.lock();
+-        lock.appearance = appearance;
+-        let Some(mut callback) = lock.appearance_change_callback.take() else {
+-            return;
+-        };
+-        drop(lock);
+-        callback();
+-        self.0.lock().appearance_change_callback = Some(callback);
+-    }
+-
+     /// Returns how many times this window's frame waker has been invoked.
+     pub(crate) fn frame_wake_count(&self) -> usize {
+         self.0.lock().frame_wake_count.get()

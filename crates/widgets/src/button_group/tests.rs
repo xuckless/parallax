@@ -60,7 +60,7 @@ fn open(
     kind: ButtonGroupKind,
     sheet: StyleSheet<ButtonGroupPart>,
 ) -> (
-    &mut VisualTestContext,
+    VisualTestContext,
     Rc<RefCell<Vec<usize>>>,
     gpui::Entity<Harness>,
 ) {
@@ -69,7 +69,7 @@ fn open(
         cx.set_reduce_motion(true);
     });
     let picks: Rc<RefCell<Vec<usize>>> = Rc::default();
-    let (view, cx) = cx.add_window_view({
+    let (view, mut cx) = cx.add_window_view({
         let picks = picks.clone();
         move |_, _| Harness {
             selection,
@@ -81,7 +81,7 @@ fn open(
         }
     });
     cx.simulate_a11y_activation();
-    settle(cx);
+    settle(&mut cx);
     (cx, picks, view)
 }
 
@@ -304,7 +304,7 @@ fn the_tree_is_a_toolbar_or_a_radio_group(cx: &mut TestAppContext) {
         ),
     ];
     for (name, selection, group, items) in rows {
-        let (cx, _, _) = open(
+        let (ref mut cx, _, _) = open(
             cx,
             selection,
             ButtonGroupKind::Standard,
@@ -325,7 +325,7 @@ fn the_tree_is_a_toolbar_or_a_radio_group(cx: &mut TestAppContext) {
 fn an_items_content_replaces_its_text(cx: &mut TestAppContext) {
     let rows = [("label text", false, false), ("own content", true, true)];
     for (name, content, drawn) in rows {
-        let (cx, _, view) = open(
+        let (ref mut cx, _, view) = open(
             cx,
             ButtonGroupSelection::None,
             ButtonGroupKind::Standard,
@@ -372,7 +372,7 @@ fn a_click_asks_the_app(cx: &mut TestAppContext) {
         ),
     ];
     for (name, selection, item, expected) in rows {
-        let (cx, picks, _) = open(
+        let (ref mut cx, picks, _) = open(
             cx,
             selection,
             ButtonGroupKind::Standard,
@@ -395,7 +395,7 @@ fn arrows_move_focus_only(cx: &mut TestAppContext) {
         ("home", &["home"], "g-0"),
     ];
     for (name, keys, focused) in rows {
-        let (cx, picks, _) = open(
+        let (ref mut cx, picks, _) = open(
             cx,
             ButtonGroupSelection::Single(Some(1)),
             ButtonGroupKind::Standard,
@@ -436,7 +436,8 @@ fn a_held_item_grows_in_a_standard_group(cx: &mut TestAppContext) {
         ),
     ];
     for (name, kind, grows, end) in rows {
-        let (cx, _, view) = open(cx, ButtonGroupSelection::None, kind, StyleSheet::default());
+        let (ref mut cx, _, view) =
+            open(cx, ButtonGroupSelection::None, kind, StyleSheet::default());
         let before = Tree::last(cx);
         let (first, second) = (before.bounds("g-0"), before.bounds("g-1"));
         cx.simulate_mouse_down(first.center(), MouseButton::Left, Modifiers::none());
@@ -485,7 +486,7 @@ fn item_rows_and_sheet_rows_take_effect(cx: &mut TestAppContext) {
             true => StyleSheet::default().part(ButtonGroupPart::Item, |s| s.min_h(px(70.))),
             false => StyleSheet::default(),
         };
-        let (cx, _, _) = open(
+        let (ref mut cx, _, _) = open(
             cx,
             ButtonGroupSelection::None,
             ButtonGroupKind::Connected,

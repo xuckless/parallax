@@ -15,7 +15,7 @@ Tests: none here; core's `hole_inset` is 0050's, and when iOS insets is 0063's `
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
-index d8585087..abbbc396 100644
+index d858508..abbbc39 100644
 --- a/gpui_renderer_metal/src/metal_renderer.rs
 +++ b/gpui_renderer_metal/src/metal_renderer.rs
 @@ -127,6 +127,9 @@ pub struct MetalRenderer {

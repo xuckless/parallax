@@ -526,7 +526,7 @@ pub fn bind_pointer<M: Motion>(
     let s = state.clone();
     window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
         if phase.bubble() && hitbox.is_hovered(window) {
-            let d = event.delta.pixel_delta(px(16.));
+            let d = event.delta.pixel_delta(px(16.), hitbox.bounds.size);
             s.update(cx, |s, cx| {
                 if s.touch.is_free(window) {
                     s.send(Act::Ptr(Ptr::Wheel(f32::from(d.x), f32::from(d.y))), cx)

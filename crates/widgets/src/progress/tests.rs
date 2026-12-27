@@ -21,13 +21,10 @@ impl Render for Host {
     }
 }
 
-fn harness(
-    cx: &mut TestAppContext,
-    build: impl Fn() -> AnyElement + 'static,
-) -> &mut VisualTestContext {
+fn harness(cx: &mut TestAppContext, build: impl Fn() -> AnyElement + 'static) -> VisualTestContext {
     cx.update(init_with_theme);
     let build: Build = Rc::new(build);
-    let (_, cx) = cx.add_window_view(move |_, _| Host(build.clone()));
+    let (_, mut cx) = cx.add_window_view(move |_, _| Host(build.clone()));
     cx.simulate_resize(size(px(400.), px(200.)));
     cx.simulate_a11y_activation();
     cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -35,9 +32,9 @@ fn harness(
 }
 
 fn frames_asked(cx: &mut VisualTestContext) -> usize {
-    cx.executor().advance_clock(Duration::from_millis(16));
+    cx.advance_clock(Duration::from_millis(16));
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    cx.update(|window, cx| window.simulate_next_frame(cx))
+    cx.update(|window, cx| window.run_next_frame_callbacks(cx))
 }
 
 fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> gpui::Bounds<gpui::Pixels> {
@@ -136,7 +133,7 @@ fn a_bar_is_a_progress_indicator(cx: &mut TestAppContext) {
         ),
     ];
     for (name, value, (min, max), text, numeric, expected_max, busy, value_string) in rows {
-        let cx = harness(cx, move || {
+        let cx = &mut harness(cx, move || {
             ProgressBar::new("bar")
                 .value(value)
                 .range(min, max)
@@ -166,7 +163,7 @@ fn a_bar_is_a_progress_indicator(cx: &mut TestAppContext) {
 /// A non-finite bound must not panic the accessibility value (`f32::clamp` does); the value is sanitised.
 #[gpui::test]
 fn a_non_finite_bound_does_not_panic(cx: &mut TestAppContext) {
-    let cx = harness(cx, || {
+    let cx = &mut harness(cx, || {
         ProgressBar::new("bar")
             .value(Some(50.))
             .range(f32::NAN, 100.)
@@ -191,7 +188,7 @@ fn the_indicator_fills_from_the_start_edge(cx: &mut TestAppContext) {
         ("right to left", true, px(100.), px(200.)),
     ];
     for (name, rtl, left, right) in rows {
-        let cx = harness(cx, || {
+        let cx = &mut harness(cx, || {
             ProgressBar::new("bar")
                 .value(Some(50.))
                 .buffer(Some(75.))
@@ -220,7 +217,7 @@ fn the_indicator_fills_from_the_start_edge(cx: &mut TestAppContext) {
         cx.update(|_, cx| LayoutDirection::Ltr.set_global(cx));
     }
 
-    let cx = harness(cx, || ProgressBar::new("bar").into_any_element());
+    let cx = &mut harness(cx, || ProgressBar::new("bar").into_any_element());
     cx.update(|_, cx| cx.set_reduce_motion(true));
     endless_frame(cx);
     assert_eq!(endless_frame(cx), (0, 0), "reduced: no frames");
@@ -250,7 +247,7 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
         ("endless: busy style", None, px(6.), px(3.)),
     ];
     for (name, value, track, indicator) in rows {
-        let cx = harness(cx, move || {
+        let cx = &mut harness(cx, move || {
             ProgressBar::new("bar")
                 .value(value)
                 .h(px(10.))
@@ -276,7 +273,7 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
     // (long value transition, still moving 300 ms after the value changed)
     for (long, moving) in [(false, false), (true, true)] {
         let value = Rc::new(Cell::new(0.));
-        let cx = harness(cx, {
+        let cx = &mut harness(cx, {
             let value = value.clone();
             move || {
                 ProgressBar::new("moving")
@@ -293,7 +290,7 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
         });
         value.set(80.);
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.advance_clock(Duration::from_millis(300));
         frames_asked(cx);
         assert_eq!(frames_asked(cx) > 0, moving, "long value transition {long}");
     }
@@ -308,7 +305,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ("the app's row beats it", true, px(8.)),
     ];
     for (name, own, track) in rows {
-        let cx = harness(cx, move || {
+        let cx = &mut harness(cx, move || {
             ProgressBar::new("bar")
                 .value(Some(40.))
                 .when(own, |bar| bar.part(ProgressPart::Track, |s| s.h(px(8.))))

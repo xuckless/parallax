@@ -531,9 +531,9 @@ mod tests {
     fn harness(
         cx: &mut TestAppContext,
         disabled: bool,
-    ) -> (&mut VisualTestContext, gpui::Entity<SelectHarness>) {
+    ) -> (VisualTestContext, gpui::Entity<SelectHarness>) {
         cx.update(crate::test_support::init_with_theme);
-        let (state, cx) = cx.add_window_view(move |_, cx| SelectHarness::new(disabled, cx));
+        let (state, mut cx) = cx.add_window_view(move |_, cx| SelectHarness::new(disabled, cx));
         cx.update(|window, cx| {
             state.focus_handle(cx).focus(window, cx);
             window.draw(cx).clear(cx);
@@ -543,7 +543,7 @@ mod tests {
 
     #[gpui::test]
     fn arrows_open_and_transfer_focus_to_content(cx: &mut TestAppContext) {
-        let (cx, state) = harness(cx, false);
+        let (ref mut cx, state) = harness(cx, false);
 
         cx.simulate_keystrokes("down");
         cx.update(|window, cx| {
@@ -561,7 +561,7 @@ mod tests {
 
     #[gpui::test]
     fn confirm_opens_a_closed_select(cx: &mut TestAppContext) {
-        let (cx, state) = harness(cx, false);
+        let (ref mut cx, state) = harness(cx, false);
 
         cx.simulate_keystrokes("enter");
         cx.update(|window, cx| {
@@ -572,7 +572,7 @@ mod tests {
 
     #[gpui::test]
     fn space_opens_and_confirms_a_non_searchable_select(cx: &mut TestAppContext) {
-        let (cx, state) = harness(cx, false);
+        let (ref mut cx, state) = harness(cx, false);
         cx.simulate_keystrokes("space");
         cx.update(|window, cx| {
             assert!(state.read(cx).open);
@@ -591,7 +591,7 @@ mod tests {
 
     #[gpui::test]
     fn space_in_a_select_search_input_remains_text(cx: &mut TestAppContext) {
-        let (cx, state) = harness(cx, false);
+        let (ref mut cx, state) = harness(cx, false);
         let input = cx.update(|window, cx| {
             let input = cx.new(|cx| InputState::new(window, cx));
             state.update(cx, |state, cx| {
@@ -622,7 +622,7 @@ mod tests {
 
     #[gpui::test]
     fn escape_closes_and_restores_trigger_focus(cx: &mut TestAppContext) {
-        let (cx, state) = harness(cx, false);
+        let (ref mut cx, state) = harness(cx, false);
 
         cx.simulate_keystrokes("down escape");
         cx.update(|window, cx| {
@@ -651,7 +651,7 @@ mod tests {
     /// shared path through the route a test can reach.
     #[gpui::test]
     fn every_close_dismisses_before_it_closes(cx: &mut TestAppContext) {
-        let (cx, state) = harness(cx, false);
+        let (ref mut cx, state) = harness(cx, false);
 
         cx.simulate_keystrokes("down escape");
         assert_eq!(
@@ -665,7 +665,7 @@ mod tests {
 
     #[gpui::test]
     fn disabled_select_is_not_keyboard_interactive(cx: &mut TestAppContext) {
-        let (cx, state) = harness(cx, true);
+        let (ref mut cx, state) = harness(cx, true);
 
         cx.simulate_keystrokes("down enter space");
         assert!(!state.read_with(cx, |state, _| state.open));
@@ -680,7 +680,7 @@ mod tests {
 
     #[gpui::test]
     fn projects_application_owned_accessible_state(cx: &mut TestAppContext) {
-        let window = cx.add_empty_window();
+        let window = &mut cx.add_empty_window();
         window.update(|window, cx| {
             let mut info = |select: SelectRoot| {
                 let mut node = accesskit::Node::new(Role::ComboBox);
@@ -715,7 +715,7 @@ mod tests {
 
     #[gpui::test]
     fn confirm_is_consumed_when_opening_and_accepting(cx: &mut TestAppContext) {
-        let (cx, state) = harness(cx, false);
+        let (ref mut cx, state) = harness(cx, false);
         cx.simulate_keystrokes("enter");
         cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.simulate_keystrokes("enter");

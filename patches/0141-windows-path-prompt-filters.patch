@@ -17,7 +17,7 @@ in the native-ui example (docs/os-dialogs.md).
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_windows/src/dialog.rs b/gpui_platform_windows/src/dialog.rs
-index 52c3a8ae..2005b2ee 100644
+index 70b2a6a..fc6e500 100644
 --- a/gpui_platform_windows/src/dialog.rs
 +++ b/gpui_platform_windows/src/dialog.rs
 @@ -14,7 +14,7 @@ use futures::{
@@ -50,7 +50,7 @@ index 52c3a8ae..2005b2ee 100644
  use crate::wrapper::SafeHwnd;
  
  pub(crate) struct DialogOwner {
-@@ -241,9 +243,10 @@ pub(crate) fn prompt_for_paths(
+@@ -240,9 +242,10 @@ pub(crate) fn prompt_for_paths(
      owner: Option<Rc<DialogOwner>>,
      executor: &ForegroundExecutor,
      options: PathPromptOptions,
@@ -62,7 +62,7 @@ index 52c3a8ae..2005b2ee 100644
      })
  }
  
-@@ -252,15 +255,20 @@ pub(crate) fn prompt_for_new_path(
+@@ -251,15 +254,20 @@ pub(crate) fn prompt_for_new_path(
      executor: &ForegroundExecutor,
      directory: &Path,
      suggested_name: Option<&str>,
@@ -85,7 +85,7 @@ index 52c3a8ae..2005b2ee 100644
      // SAFETY: show_dialog initialized the dialog thread's COM apartment.
      let folder_dialog: IFileOpenDialog =
          unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)? };
-@@ -273,6 +281,10 @@ fn file_open_dialog(options: PathPromptOptions, window: HWND) -> Result<Option<V
+@@ -272,6 +280,10 @@ fn file_open_dialog(options: PathPromptOptions, window: HWND) -> Result<Option<V
          dialog_options |= FOS_PICKFOLDERS;
      }
  
@@ -96,7 +96,7 @@ index 52c3a8ae..2005b2ee 100644
      // SAFETY: The dialog copies its label and show_dialog keeps the owner alive through Show.
      unsafe {
          folder_dialog.SetOptions(dialog_options)?;
-@@ -310,9 +322,47 @@ fn file_open_dialog(options: PathPromptOptions, window: HWND) -> Result<Option<V
+@@ -309,9 +321,47 @@ fn file_open_dialog(options: PathPromptOptions, window: HWND) -> Result<Option<V
      Ok(Some(paths))
  }
  
@@ -144,7 +144,7 @@ index 52c3a8ae..2005b2ee 100644
      window: HWND,
  ) -> Result<Option<PathBuf>> {
      // SAFETY: show_dialog initialized the dialog thread's COM apartment.
-@@ -347,13 +397,9 @@ fn file_save_dialog(
+@@ -346,13 +396,9 @@ fn file_save_dialog(
          };
      }
  
@@ -161,10 +161,10 @@ index 52c3a8ae..2005b2ee 100644
              if error.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
                  return Ok(None);
 diff --git a/gpui_platform_windows/src/platform.rs b/gpui_platform_windows/src/platform.rs
-index e66d1312..a4dc2a31 100644
+index a1ff1b2..373956d 100644
 --- a/gpui_platform_windows/src/platform.rs
 +++ b/gpui_platform_windows/src/platform.rs
-@@ -783,19 +783,42 @@ impl Platform for WindowsPlatform {
+@@ -811,19 +811,42 @@ impl Platform for WindowsPlatform {
          &self,
          options: PathPromptOptions,
      ) -> Receiver<Result<Option<Vec<PathBuf>>>> {

@@ -2553,17 +2553,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "flume"
-version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e139bc46ca777eb5efaf62df0ab8cc5fd400866427e56c68b22e414e53bd3be"
-dependencies = [
- "futures-core",
- "futures-sink",
- "spin 0.9.9",
-]
-
-[[package]]
 name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5664,7 +5653,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-atspi-common"
-version = "0.21.2-parallax.gpui.0.3.1.0.gpui.20261220.8.ga923622"
+version = "0.21.2-parallax.gpui.0.3.1.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -5676,7 +5665,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-macos"
-version = "0.27.3-parallax.gpui.0.3.1.0.gpui.20261220.8.ga923622"
+version = "0.27.3-parallax.gpui.0.3.1.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -5688,7 +5677,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-unix"
-version = "0.24.2-parallax.gpui.0.3.1.0.gpui.20261220.8.ga923622"
+version = "0.24.2-parallax.gpui.0.3.1.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "accesskit",
  "async-channel",
@@ -5704,7 +5693,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-windows"
-version = "0.35.3-parallax.gpui.0.3.1.0.gpui.20261220.8.ga923622"
+version = "0.35.3-parallax.gpui.0.3.1.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -5983,13 +5972,12 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "accesskit",
  "anyhow",
  "async-channel",
  "async-io",
- "async-task",
  "async-tungstenite",
  "backtrace",
  "bitflags 2.13.2",
@@ -6043,7 +6031,7 @@ dependencies = [
  "skrifa 0.50.0",
  "slotmap",
  "smallvec",
- "spin 0.10.1",
+ "spin",
  "sqzer-rav1d",
  "strum 0.28.0",
  "subsecond",
@@ -6056,16 +6044,14 @@ dependencies = [
  "uuid",
  "waker-fn",
  "web-sys",
- "web-time",
  "windows",
 ]
 
 [[package]]
 name = "parallax-gpui-apple"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "anyhow",
- "async-task",
  "block2 0.6.2",
  "core-foundation 0.10.1",
  "core-foundation-sys",
@@ -6094,7 +6080,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-bench-metrics"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "anyhow",
  "criterion",
@@ -6105,7 +6091,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-d3d11"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "anyhow",
  "etagere",
@@ -6120,7 +6106,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-derive-refineable"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6129,7 +6115,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-http-client"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "anyhow",
  "bytes",
@@ -6145,7 +6131,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-ios"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -6167,7 +6153,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-linux"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -6208,7 +6194,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-macos"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -6247,7 +6233,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-macros"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "heck",
  "proc-macro-crate",
@@ -6258,7 +6244,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-metal"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -6279,7 +6265,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-platform"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -6294,28 +6280,28 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-refineable"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "parallax-gpui-derive-refineable",
 ]
 
 [[package]]
 name = "parallax-gpui-scheduler"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
- "async-task",
  "backtrace",
  "blocking",
- "flume",
  "futures",
+ "indexmap",
  "parking_lot 0.13.0",
  "rand 0.9.5",
+ "spin",
  "web-time",
 ]
 
 [[package]]
 name = "parallax-gpui-shared-string"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "schemars",
  "serde",
@@ -6324,7 +6310,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-sum-tree"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "heapless",
  "rayon",
@@ -6332,7 +6318,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-util"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "anyhow",
  "log",
@@ -6342,7 +6328,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-web"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -6352,7 +6338,6 @@ dependencies = [
  "log",
  "parallax-gpui",
  "parallax-gpui-http-client",
- "parallax-gpui-scheduler",
  "parallax-gpui-util",
  "parallax-gpui-wgpu",
  "parking_lot 0.13.0",
@@ -6370,7 +6355,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-wgpu"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "anyhow",
  "ash",
@@ -6399,7 +6384,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-windows"
-version = "0.3.1-parallax.0.gpui.20261220.8.ga923622"
+version = "0.3.1-parallax.0.gpui.20261226.1.gdae5f99"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -9203,15 +9188,6 @@ dependencies = [
  "zbus 5.19.0",
  "zbus_macros 5.19.0",
  "zvariant",
-]
-
-[[package]]
-name = "spin"
-version = "0.9.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
-dependencies = [
- "lock_api 0.4.14",
 ]
 
 [[package]]

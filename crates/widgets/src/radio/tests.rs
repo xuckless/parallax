@@ -63,13 +63,13 @@ impl Render for Harness {
     }
 }
 
-struct Fixture<'a> {
-    cx: &'a mut VisualTestContext,
+struct Fixture {
+    cx: VisualTestContext,
     view: Entity<Harness>,
     reports: Reports,
 }
 
-impl Fixture<'_> {
+impl Fixture {
     fn draw(&mut self) {
         self.cx.update(|window, cx| window.draw(cx).clear(cx));
     }
@@ -79,21 +79,21 @@ impl Fixture<'_> {
         match key {
             "tab" => self.cx.update(|window, cx| window.focus_next(cx)),
             "shift-tab" => self.cx.update(|window, cx| window.focus_prev(cx)),
-            key => press(self.cx, key),
+            key => press(&mut self.cx, key),
         }
         self.draw();
     }
 
     fn checked(&mut self) -> Option<usize> {
         self.cx.run_until_parked();
-        self.view.read_with(self.cx, |this, _| this.checked)
+        self.view.read_with(&self.cx, |this, _| this.checked)
     }
 
     /// The radio that has focus, found by asking Space to check it.
     fn focused(&mut self) -> Option<usize> {
         self.reports.borrow_mut().clear();
         // Force every radio unchecked so Space reports the focused one.
-        self.view.update(self.cx, |this, cx| {
+        self.view.update(&mut self.cx, |this, cx| {
             this.checked = None;
             cx.notify();
         });
@@ -103,16 +103,16 @@ impl Fixture<'_> {
     }
 
     fn is_after_focused(&mut self) -> bool {
-        let after = self.view.read_with(self.cx, |this, _| this.after.clone());
+        let after = self.view.read_with(&self.cx, |this, _| this.after.clone());
         self.cx.update(|window, _| after.is_focused(window))
     }
 }
 
 /// A group in a window with focus on the stop before it, then Tab into the group.
-fn fixture(cx: &mut TestAppContext, axis: Axis, checked: Option<usize>) -> Fixture<'_> {
+fn fixture(cx: &mut TestAppContext, axis: Axis, checked: Option<usize>) -> Fixture {
     cx.update(init_with_theme);
     let reports = Reports::default();
-    let (view, cx) = cx.add_window_view({
+    let (view, mut cx) = cx.add_window_view({
         let reports = reports.clone();
         move |window, cx| {
             let before = cx.focus_handle().tab_stop(true);
@@ -209,7 +209,7 @@ fn only_one_radio_is_a_tab_stop(cx: &mut TestAppContext) {
     assert!(f.is_after_focused(), "one stop: Tab leaves at once");
     f.key("shift-tab");
     f.key("shift-tab");
-    let before = f.view.read_with(f.cx, |this, _| this.before.clone());
+    let before = f.view.read_with(&f.cx, |this, _| this.before.clone());
     let back = f.cx.update(|window, _| before.is_focused(window));
     assert!(back, "and one stop going back");
 }
@@ -252,10 +252,10 @@ fn standalone(
     cx: &mut TestAppContext,
     checked: bool,
     disabled: bool,
-) -> (&mut VisualTestContext, Reports) {
+) -> (VisualTestContext, Reports) {
     cx.update(init_with_theme);
     let reports = Reports::default();
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let reports = reports.clone();
         move |_, _| Standalone {
             checked,
@@ -270,7 +270,7 @@ fn standalone(
 /// gpui-base's `pointer_and_keyboard_activation_fire_once`, with a tap and a screen reader's Click.
 #[gpui::test]
 fn pointer_and_keyboard_activation_fire_once(cx: &mut TestAppContext) {
-    let (cx, reports) = standalone(cx, false, false);
+    let (ref mut cx, reports) = standalone(cx, false, false);
     cx.simulate_a11y_activation();
     cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
     tap(cx, point(px(10.), px(10.)));
@@ -288,7 +288,7 @@ fn pointer_and_keyboard_activation_fire_once(cx: &mut TestAppContext) {
 #[gpui::test]
 fn checked_and_disabled_radios_are_inert(cx: &mut TestAppContext) {
     for (checked, disabled) in [(true, false), (false, true)] {
-        let (cx, reports) = standalone(cx, checked, disabled);
+        let (ref mut cx, reports) = standalone(cx, checked, disabled);
         cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
         tap(cx, point(px(10.), px(10.)));
         cx.simulate_keystrokes("enter space");
@@ -300,7 +300,7 @@ fn checked_and_disabled_radios_are_inert(cx: &mut TestAppContext) {
 /// role, state, Click and position from 1 (patch 0080 gives the set size to the group).
 #[gpui::test]
 fn accessibility_exposes_role_state_and_action(cx: &mut TestAppContext) {
-    let f = fixture(cx, Axis::Vertical, Some(1));
+    let f = &mut fixture(cx, Axis::Vertical, Some(1));
     f.cx.simulate_a11y_activation();
     let rows = [
         ("One", Toggled::False, true, false),
@@ -309,7 +309,7 @@ fn accessibility_exposes_role_state_and_action(cx: &mut TestAppContext) {
         ("Four", Toggled::False, true, false),
     ];
     for (ix, (label, toggled, click, disabled)) in rows.into_iter().enumerate() {
-        let (_, radio) = node(f.cx, label);
+        let (_, radio) = node(&mut f.cx, label);
         assert_eq!(radio.role(), Role::RadioButton, "{label}");
         assert_eq!(radio.toggled(), Some(toggled), "{label}");
         assert_eq!(
@@ -325,10 +325,10 @@ fn accessibility_exposes_role_state_and_action(cx: &mut TestAppContext) {
             "{label}: AccessKit counts from 0"
         );
     }
-    let (_, group) = node(f.cx, "Size");
+    let (_, group) = node(&mut f.cx, "Size");
     assert_eq!(group.role(), Role::RadioGroup);
     assert_eq!(group.size_of_set(), Some(4));
-    let groups = nodes(f.cx)
+    let groups = nodes(&mut f.cx)
         .into_iter()
         .filter(|(_, node)| node.role() == Role::RadioGroup)
         .count();
@@ -381,9 +381,9 @@ fn group_owned(
     cx: &mut TestAppContext,
     axis: Axis,
     disabled: bool,
-) -> (&mut VisualTestContext, Entity<GroupOwned>) {
+) -> (VisualTestContext, Entity<GroupOwned>) {
     cx.update(init_with_theme);
-    let (view, cx) = cx.add_window_view(move |_, _| GroupOwned {
+    let (view, mut cx) = cx.add_window_view(move |_, _| GroupOwned {
         selected: Some(1),
         disabled,
         axis,
@@ -397,7 +397,7 @@ fn group_owned(
 /// `checked`; a click or an arrow reports the index to the group, after the radio's own handler.
 #[gpui::test]
 fn the_group_owns_the_selected_index_and_hears_each_change(cx: &mut TestAppContext) {
-    let (cx, view) = group_owned(cx, Axis::Vertical, false);
+    let (ref mut cx, view) = group_owned(cx, Axis::Vertical, false);
     cx.simulate_a11y_activation();
     let checked = |cx: &mut VisualTestContext| {
         ["Red", "Green", "Blue"].map(|label| node(cx, label).1.toggled() == Some(Toggled::True))
@@ -425,7 +425,7 @@ fn the_group_owns_the_selected_index_and_hears_each_change(cx: &mut TestAppConte
 /// gpui-kit component `RadioGroup::disabled`: every radio is disabled and the group reads as disabled.
 #[gpui::test]
 fn a_disabled_group_disables_every_radio(cx: &mut TestAppContext) {
-    let (cx, view) = group_owned(cx, Axis::Vertical, true);
+    let (ref mut cx, view) = group_owned(cx, Axis::Vertical, true);
     cx.simulate_a11y_activation();
     cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
     tap(cx, point(px(10.), px(60.)));
@@ -442,7 +442,7 @@ fn a_disabled_group_disables_every_radio(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_horizontal_group_mirrors_its_row_in_right_to_left(cx: &mut TestAppContext) {
     for rtl in [false, true] {
-        let (cx, _) = group_owned(cx, Axis::Horizontal, false);
+        let (ref mut cx, _) = group_owned(cx, Axis::Horizontal, false);
         let direction = if rtl {
             LayoutDirection::Rtl
         } else {
@@ -517,7 +517,7 @@ fn styles_refine_the_root_and_parts(cx: &mut TestAppContext) {
     ];
     for (row, checked, configure, selector, height) in rows {
         cx.update(init_with_theme);
-        let (_, cx) = cx.add_window_view(move |_, _| Restyled { checked, configure });
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| Restyled { checked, configure });
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let bounds = cx.debug_bounds(selector).expect(selector);
         assert_eq!(bounds.size.height, px(height), "{row}");
@@ -555,7 +555,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
     ];
     for (row, configure, height) in rows {
         cx.update(init_with_theme);
-        let (_, cx) = cx.add_window_view(move |_, _| Sheeted { configure });
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| Sheeted { configure });
         redraw_with_sheet(cx, |s| ThemeStyles {
             radio: s.radio.part(TogglePart::Indicator, |s| s.size(px(30.))),
             ..s

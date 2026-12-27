@@ -46,7 +46,7 @@ in (`cfg(target_os = "windows")` is the crate's own); the behaviour follows the 
 Upstream PR: not filed yet.
 
 diff --git a/gpui_platform_windows/src/gpui_platform_windows.rs b/gpui_platform_windows/src/gpui_platform_windows.rs
-index 4338fd1c..06dc9ce7 100644
+index 465c604..f16b0eb 100644
 --- a/gpui_platform_windows/src/gpui_platform_windows.rs
 +++ b/gpui_platform_windows/src/gpui_platform_windows.rs
 @@ -11,6 +11,7 @@ mod graphics;
@@ -59,7 +59,7 @@ index 4338fd1c..06dc9ce7 100644
  mod util;
 diff --git a/gpui_platform_windows/src/pointer.rs b/gpui_platform_windows/src/pointer.rs
 new file mode 100644
-index 00000000..a10c2df9
+index 0000000..a10c2df
 --- /dev/null
 +++ b/gpui_platform_windows/src/pointer.rs
 @@ -0,0 +1,831 @@
@@ -895,7 +895,7 @@ index 00000000..a10c2df9
 +    }
 +}
 diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
-index c48f285b..e0288c7f 100644
+index 93b2fab..4f3efbe 100644
 --- a/gpui_platform_windows/src/window.rs
 +++ b/gpui_platform_windows/src/window.rs
 @@ -205,6 +205,10 @@ struct WindowsWindowState {
@@ -919,7 +919,7 @@ index c48f285b..e0288c7f 100644
      }
  
 diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
-index 6bf04a78..4bdfbb4d 100644
+index 1def5af..0236e9f 100644
 --- a/gpui_platform_windows/src/window/events.rs
 +++ b/gpui_platform_windows/src/window/events.rs
 @@ -5,11 +5,16 @@ use windows::{
@@ -949,7 +949,7 @@ index 6bf04a78..4bdfbb4d 100644
  use crate::messages::{
      WM_GPUI_FORCE_UPDATE_WINDOW, WM_GPUI_KEYBOARD_LAYOUT_CHANGED, WM_GPUI_PRESENTABILITY_CHANGED,
      WM_GPUI_SHOW_WINDOW_MENU, WM_GPUI_START_EXTERNAL_DRAG, WM_GPUI_START_WINDOW_DRAG,
-@@ -35,6 +41,37 @@ use gpui::*;
+@@ -36,6 +42,37 @@ use gpui::*;
  
  const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
  
@@ -984,10 +984,10 @@ index 6bf04a78..4bdfbb4d 100644
 +    Ok(entries)
 +}
 +
- fn should_suppress_syschar(wparam: WPARAM, is_iconic: bool) -> bool {
-     let ch = wparam.0;
-     if ch == VK_SPACE.0 as usize {
-@@ -59,6 +96,13 @@ impl WindowsWindowInner {
+ pub(super) fn wheel_scroll_delta(
+     shift: bool,
+     wheel_notches: f32,
+@@ -80,6 +117,13 @@ impl WindowsWindowInner {
          wparam: WPARAM,
          lparam: LPARAM,
      ) -> Option<isize> {
@@ -1001,7 +1001,7 @@ index 6bf04a78..4bdfbb4d 100644
          match msg {
              // `DefWindowProc` answers `MA_NOACTIVATE` for a left click on `HTCAPTION`.
              // The activation is only triggered when `DefWindowProc` handles the following `WM_NCLBUTTONDOWN`.
-@@ -128,6 +172,11 @@ impl WindowsWindowInner {
+@@ -149,6 +193,11 @@ impl WindowsWindowInner {
              }
              WM_MOUSEWHEEL => self.handle_mouse_wheel_msg(handle, wparam, lparam),
              WM_MOUSEHWHEEL => self.handle_mouse_horizontal_wheel_msg(handle, wparam, lparam),
@@ -1013,7 +1013,7 @@ index 6bf04a78..4bdfbb4d 100644
              WM_SYSKEYUP => self.handle_syskeyup_msg(wparam, lparam),
              WM_KEYUP => self.handle_keyup_msg(wparam, lparam),
              WM_CHAR => self.handle_char_msg(wparam),
-@@ -345,6 +394,183 @@ impl WindowsWindowInner {
+@@ -366,6 +415,183 @@ impl WindowsWindowInner {
          if handled { Some(0) } else { Some(1) }
      }
  

@@ -183,17 +183,17 @@ mod tests {
             controller: cx
                 .new(|_| AnimationController::new().with_duration(Duration::from_millis(100))),
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         window
     }
 
     /// Delivers the next frame after `step`, returning how many frame callbacks were waiting.
     fn frame(window: &WindowHandle<Shown>, cx: &mut TestAppContext, step: Duration) -> usize {
-        cx.executor().advance_clock(step);
+        cx.advance_clock(step);
         let callbacks = window
-            .update(cx, |_, window, cx| window.simulate_next_frame(cx))
+            .update(cx, |_, window, cx| window.run_next_frame_callbacks(cx))
             .unwrap_or(0);
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         callbacks
     }
 
@@ -227,7 +227,7 @@ mod tests {
                 cx.notify();
             })
             .ok();
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
 
         let mut moving_frames = 0;
         while frame(&window, cx, Duration::from_millis(16)) > 0 {
@@ -268,7 +268,7 @@ mod tests {
                 cx.notify();
             })
             .ok();
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(frame(&window, cx, Duration::from_millis(16)), 0);
         window
             .update(cx, |view, _, _| assert_eq!(view.owned.value(), 1.0))

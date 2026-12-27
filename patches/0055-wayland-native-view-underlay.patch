@@ -13,7 +13,7 @@ desktop through an opaque window.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui_platform_linux/src/linux/wayland/client.rs b/gpui_platform_linux/src/linux/wayland/client.rs
-index cc61bed2..f65c893b 100644
+index 32b79d9..3908e3b 100644
 --- a/gpui_platform_linux/src/linux/wayland/client.rs
 +++ b/gpui_platform_linux/src/linux/wayland/client.rs
 @@ -55,6 +55,7 @@ use wayland_protocols::wp::primary_selection::zv1::client::{
@@ -42,7 +42,7 @@ index cc61bed2..f65c893b 100644
              fractional_scale_manager: globals.bind(&qh, 1..=1, ()).ok(),
              decoration_manager: globals.bind(&qh, 1..=1, ()).ok(),
              layer_shell: globals.bind(&qh, 1..=5, ()).ok(),
-@@ -1738,6 +1743,9 @@ delegate_noop!(WaylandClientStatePtr: ignore wp_viewporter::WpViewporter);
+@@ -1823,6 +1828,9 @@ delegate_noop!(WaylandClientStatePtr: ignore wp_viewporter::WpViewporter);
  delegate_noop!(WaylandClientStatePtr: ignore wp_viewport::WpViewport);
  delegate_noop!(WaylandClientStatePtr: ignore wl_subcompositor::WlSubcompositor);
  delegate_noop!(WaylandClientStatePtr: ignore wl_subsurface::WlSubsurface);
@@ -53,7 +53,7 @@ index cc61bed2..f65c893b 100644
  impl Dispatch<WlCallback, ObjectId> for WaylandClientStatePtr {
      fn event(
 diff --git a/gpui_platform_linux/src/linux/wayland/window/native_view.rs b/gpui_platform_linux/src/linux/wayland/window/native_view.rs
-index d508ec71..dfd4ab0e 100644
+index d508ec7..dfd4ab0 100644
 --- a/gpui_platform_linux/src/linux/wayland/window/native_view.rs
 +++ b/gpui_platform_linux/src/linux/wayland/window/native_view.rs
 @@ -12,21 +12,23 @@ use std::{

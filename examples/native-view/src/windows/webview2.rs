@@ -194,6 +194,7 @@ fn attach(
                 // Positive away from the user in both.
                 let notches = match delta {
                     ScrollDelta::Lines(lines) => lines.y / LINES_PER_NOTCH,
+                    ScrollDelta::Pages(pages) => pages.y,
                     ScrollDelta::Pixels(pixels) => f32::from(pixels.y) / PIXELS_PER_NOTCH,
                 };
                 let data = (notches * WHEEL_DELTA).round() as i32;

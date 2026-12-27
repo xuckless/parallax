@@ -27,10 +27,10 @@ Test: none (owner rule, 2026-12-04). Checked on the iOS simulator.
 Upstream PR: not filed yet.
 
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index 7c5b9e36..89759271 100644
+index 7df1bb2..598d41d 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
-@@ -70,6 +70,7 @@ mod platform_scheduler;
+@@ -71,6 +71,7 @@ mod platform_scheduler;
  mod scene;
  mod shared_uri;
  mod spring;
@@ -38,19 +38,19 @@ index 7c5b9e36..89759271 100644
  mod style;
  mod styled;
  mod subscription;
-@@ -207,6 +208,7 @@ pub use gestures::{
+@@ -218,6 +219,7 @@ pub use gestures::{
      ScrollPhysics,
  };
  pub use global::{Global, ReadGlobal, UpdateGlobal};
 +pub use status_bar::StatusBarTapEvent;
- pub use gpui_macros::{
-     AppContext, IntoElement, Render, VisualContext, bench, property_test, register_action, test,
- };
+ pub use image_format::{ClipboardImagePreferences, ImageFormat, ImageFormatIter};
+ pub use input::{ElementInputHandler, EntityInputHandler};
+ pub use inspector::InspectorElementId;
 diff --git a/gpui/src/interactive.rs b/gpui/src/interactive.rs
-index 1b2e958b..3c33a4f6 100644
+index db1c8d7..54735c1 100644
 --- a/gpui/src/interactive.rs
 +++ b/gpui/src/interactive.rs
-@@ -1226,6 +1226,8 @@ pub enum PlatformInput {
+@@ -1254,6 +1254,8 @@ pub enum PlatformInput {
      FileDrop(FileDropEvent),
      /// A raw touch event on a touch screen.
      Touch(TouchEvent),
@@ -59,7 +59,7 @@ index 1b2e958b..3c33a4f6 100644
  }
  
  impl PlatformInput {
-@@ -1246,6 +1248,7 @@ impl PlatformInput {
+@@ -1274,6 +1276,7 @@ impl PlatformInput {
              PlatformInput::BackGesture(event) => Some(event),
              PlatformInput::FileDrop(event) => Some(event),
              PlatformInput::Touch(_) => None,
@@ -67,7 +67,7 @@ index 1b2e958b..3c33a4f6 100644
          }
      }
  
-@@ -1266,6 +1269,7 @@ impl PlatformInput {
+@@ -1294,6 +1297,7 @@ impl PlatformInput {
              PlatformInput::BackGesture(_) => None,
              PlatformInput::FileDrop(_) => None,
              PlatformInput::Touch(_) => None,
@@ -75,7 +75,7 @@ index 1b2e958b..3c33a4f6 100644
          }
      }
  
-@@ -1288,6 +1292,7 @@ impl PlatformInput {
+@@ -1316,6 +1320,7 @@ impl PlatformInput {
              PlatformInput::BackGesture(_) => "back_gesture",
              PlatformInput::FileDrop(_) => "file_drop",
              PlatformInput::Touch(_) => "touch",
@@ -83,7 +83,7 @@ index 1b2e958b..3c33a4f6 100644
          }
      }
  
-@@ -1308,7 +1313,8 @@ impl PlatformInput {
+@@ -1336,7 +1341,8 @@ impl PlatformInput {
              | PlatformInput::LongPress(_)
              | PlatformInput::TouchDrag(_)
              | PlatformInput::BackGesture(_)
@@ -93,9 +93,31 @@ index 1b2e958b..3c33a4f6 100644
          }
      }
  }
+diff --git a/gpui/src/platform/test/window/simulation.rs b/gpui/src/platform/test/window/simulation.rs
+index 8d2ddd2..f5a2e4d 100644
+--- a/gpui/src/platform/test/window/simulation.rs
++++ b/gpui/src/platform/test/window/simulation.rs
+@@ -39,6 +39,7 @@ impl TestWindowState {
+             | PlatformInput::LongPress(_)
+             | PlatformInput::TouchDrag(_)
+             | PlatformInput::BackGesture(_)
++            | PlatformInput::StatusBarTap(_)
+             | PlatformInput::Touch(_) => return,
+         };
+         self.mouse_position = position;
+@@ -261,7 +262,8 @@ impl TestWindow {
+             | PlatformInput::Touch(_)
+             | PlatformInput::LongPress(_)
+             | PlatformInput::TouchDrag(_)
+-            | PlatformInput::BackGesture(_) => {}
++            | PlatformInput::BackGesture(_)
++            | PlatformInput::StatusBarTap(_) => {}
+         }
+         let mut lock = self.0.lock();
+         if let PlatformInput::MouseMove(_) = &event
 diff --git a/gpui/src/status_bar.rs b/gpui/src/status_bar.rs
 new file mode 100644
-index 00000000..517e73c4
+index 0000000..517e73c
 --- /dev/null
 +++ b/gpui/src/status_bar.rs
 @@ -0,0 +1,28 @@
@@ -128,10 +150,10 @@ index 00000000..517e73c4
 +}
 +impl MouseEvent for StatusBarTapEvent {}
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 2957265d..ed76095f 100644
+index 4bfc777..9f32abd 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -1813,9 +1813,11 @@ enum TouchRoute {
+@@ -1824,9 +1824,11 @@ enum TouchRoute {
  /// platform input: `dispatch_recognized_touch_gesture` names their touch.
  fn pointer_source(event: &PlatformInput) -> Option<PointerSource> {
      let (device, synthesized) = match event {
@@ -144,7 +166,7 @@ index 2957265d..ed76095f 100644
              return None;
          }
          PlatformInput::MouseDown(_)
-@@ -7122,6 +7124,7 @@ impl Window {
+@@ -7127,6 +7129,7 @@ impl Window {
              | PlatformInput::LongPress(_)
              | PlatformInput::TouchDrag(_)
              | PlatformInput::BackGesture(_)
@@ -153,10 +175,10 @@ index 2957265d..ed76095f 100644
                  self.last_input_modality
              }
 diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
-index b42ba5c5..e74bb44c 100644
+index c41a51a..72557a0 100644
 --- a/gpui_platform_ios/Cargo.toml
 +++ b/gpui_platform_ios/Cargo.toml
-@@ -185,6 +185,7 @@ features = [
+@@ -189,6 +189,7 @@ features = [
      "UISceneOptions",
      "UISceneSession",
      "UIScreen",
@@ -165,7 +187,7 @@ index b42ba5c5..e74bb44c 100644
      "UITextInputTraits",
      "UITextInteraction",
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 01601760..3dafccb7 100644
+index 153dc47..1f2af89 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
 @@ -14,6 +14,7 @@ use super::events::*;
@@ -176,7 +198,7 @@ index 01601760..3dafccb7 100644
  use super::keyboard::{KeyResponder, Press, PressPhase, Primary};
  use super::keyboard_inset::{
      InsetSample, KeyboardInsetAction, KeyboardInsetManager, KeyboardNotification, KeyboardSpring,
-@@ -424,6 +425,8 @@ pub(crate) struct IosWindowState {
+@@ -415,6 +416,8 @@ pub(crate) struct IosWindowState {
      rotation: Cell<Rotation>,
      /// The accessibility host GPUI's view forwards to (a11y.rs).
      a11y: RefCell<a11y::WindowA11y>,
@@ -185,7 +207,7 @@ index 01601760..3dafccb7 100644
  }
  
  impl IosWindow {
-@@ -557,6 +560,7 @@ impl IosWindow {
+@@ -548,6 +551,7 @@ impl IosWindow {
          let keyboard_animation_view = UIView::new(main_thread);
          keyboard_animation_view.setHidden(true);
          view.addSubview(&keyboard_animation_view);
@@ -193,7 +215,7 @@ index 01601760..3dafccb7 100644
  
          let state = IosWindowState {
              platform: Rc::downgrade(platform),
-@@ -597,6 +601,7 @@ impl IosWindow {
+@@ -589,6 +593,7 @@ impl IosWindow {
              native_views: RefCell::default(),
              rotation: Cell::new(Rotation::Settled),
              a11y: RefCell::new(a11y::WindowA11y::new(platform.a11y_host.borrow().clone())),
@@ -201,7 +223,7 @@ index 01601760..3dafccb7 100644
          };
  
          Ok(Self {
-@@ -612,6 +617,7 @@ impl IosWindow {
+@@ -604,6 +609,7 @@ impl IosWindow {
          let window = Rc::downgrade(&self.state);
          *self.view_controller.ivars().0.borrow_mut() = window.clone();
          *self.view.ivars().0.borrow_mut() = window.clone();
@@ -209,7 +231,7 @@ index 01601760..3dafccb7 100644
          self.text_input_view.set_window(window);
  
          self.state.register_keyboard_observers();
-@@ -1130,6 +1136,7 @@ impl IosWindowState {
+@@ -1137,6 +1143,7 @@ impl IosWindowState {
          }
          let scale = display.scale() as f64;
          self.update_hole_inset();
@@ -219,7 +241,7 @@ index 01601760..3dafccb7 100644
          let height = view_bounds.size.height as f32;
 diff --git a/gpui_platform_ios/src/ios/window/status_bar.rs b/gpui_platform_ios/src/ios/window/status_bar.rs
 new file mode 100644
-index 00000000..0ddc5daa
+index 0000000..0ddc5da
 --- /dev/null
 +++ b/gpui_platform_ios/src/ios/window/status_bar.rs
 @@ -0,0 +1,90 @@

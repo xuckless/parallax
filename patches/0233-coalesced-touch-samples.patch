@@ -10,7 +10,7 @@ Android's half is in AndroidTouchProcessor.java.
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 1b8bfcc..199586e 100644
+index 7811edf..bd52d9c 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
 @@ -260,23 +260,23 @@ define_class!(
@@ -45,7 +45,7 @@ index 1b8bfcc..199586e 100644
          }
  
          // A touch that starts on a native view beneath this one, and is that view's own, falls through to it.
-@@ -361,10 +361,10 @@ impl MetalView {
+@@ -349,10 +349,10 @@ impl MetalView {
          unsafe { msg_send![super(this), initWithFrame: frame] }
      }
  
@@ -58,7 +58,7 @@ index 1b8bfcc..199586e 100644
          }
      }
  }
-@@ -878,29 +878,50 @@ impl IosWindowState {
+@@ -870,29 +870,50 @@ impl IosWindowState {
          }
      }
  
@@ -175,7 +175,7 @@ index 1d8ced6..78b0eb7 100644
              let first_won = won && self.state() == UIGestureRecognizerState::Possible;
              if first_won {
 diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
-index 2f98e0b..4456d41 100644
+index 90667ae..7feaf4f 100644
 --- a/gpui_platform_web/src/events.rs
 +++ b/gpui_platform_web/src/events.rs
 @@ -591,6 +591,17 @@ impl WebWindowInner {
@@ -215,7 +215,7 @@ index 2f98e0b..4456d41 100644
              this.dispatch_input(PlatformInput::MouseMove(MouseMoveEvent {
                  position,
                  pressed_button: current_pressed,
-@@ -1448,6 +1471,37 @@ pub(crate) fn predicted_pointer_position(
+@@ -1444,6 +1467,37 @@ pub(crate) fn predicted_pointer_position(
      ))
  }
  

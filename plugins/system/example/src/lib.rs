@@ -265,7 +265,7 @@ impl Render for Demo {
         div()
             .id("system")
             .key_context("SystemUi")
-            // iOS's edge swipe reaches GPUI beside UIKit's context menu interaction (patch 0135): the checks swipe
+            // iOS's edge swipe reaches GPUI beside UIKit's context menu interaction (GPUI #852): the checks swipe
             // and read this line. Other targets keep their back (Android's leaves the app).
             .when(cfg!(target_os = "ios"), |demo| {
                 demo.on_back_gesture(move |event, _, cx| {

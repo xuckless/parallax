@@ -70,10 +70,10 @@ fn open(
     activation: Activation,
     width: Option<gpui::Pixels>,
     build: fn(Tabs) -> Tabs,
-) -> (&mut VisualTestContext, Rc<RefCell<Vec<usize>>>) {
+) -> (VisualTestContext, Rc<RefCell<Vec<usize>>>) {
     cx.update(init_with_theme);
     let changes: Rc<RefCell<Vec<usize>>> = Rc::default();
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let changes = changes.clone();
         move |_, _| Harness {
             selected,
@@ -84,7 +84,7 @@ fn open(
         }
     });
     cx.simulate_a11y_activation();
-    settle(cx);
+    settle(&mut cx);
     (cx, changes)
 }
 
@@ -92,8 +92,8 @@ fn open(
 pub(crate) fn settle(cx: &mut VisualTestContext) {
     for _ in 0..3 {
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.executor().advance_clock(Duration::from_millis(500));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.advance_clock(Duration::from_millis(500));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         cx.run_until_parked();
     }
     cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -205,7 +205,7 @@ fn keyboard_roves_selects_and_skips_disabled_tabs(cx: &mut TestAppContext) {
         ),
     ];
     for (name, activation, rtl, selected, keys, focused, changes) in rows {
-        let (cx, seen) = open(cx, Some(selected), activation, None, |t| t);
+        let (ref mut cx, seen) = open(cx, Some(selected), activation, None, |t| t);
         let direction = if rtl {
             crate::LayoutDirection::Rtl
         } else {
@@ -227,7 +227,7 @@ fn keyboard_roves_selects_and_skips_disabled_tabs(cx: &mut TestAppContext) {
 /// `tab_enters_on_the_selected_tab_and_leaves_with_one_press`: the list is one Tab stop.
 #[gpui::test]
 fn the_list_is_one_tab_stop(cx: &mut TestAppContext) {
-    let (cx, _) = open(cx, Some(3), Activation::Automatic, None, |t| t);
+    let (ref mut cx, _) = open(cx, Some(3), Activation::Automatic, None, |t| t);
     cx.update(|window, cx| window.focus_next(cx));
     settle(cx);
     assert_eq!(Tree::last(cx).focused(), Some("t-tab-3"));
@@ -250,7 +250,7 @@ fn a_click_or_tap_selects_and_a_disabled_tab_is_inert(cx: &mut TestAppContext) {
         ("the selected tab asks nothing", false, "t-tab-0", &[]),
     ];
     for (name, finger, tab, expected) in rows {
-        let (cx, seen) = open(cx, Some(0), Activation::Automatic, None, |t| t);
+        let (ref mut cx, seen) = open(cx, Some(0), Activation::Automatic, None, |t| t);
         let at = Tree::last(cx).bounds(tab).center();
         match finger {
             true => tap(cx, at),
@@ -265,7 +265,7 @@ fn a_click_or_tap_selects_and_a_disabled_tab_is_inert(cx: &mut TestAppContext) {
 /// tab controls its panel, the only one drawn.
 #[gpui::test]
 fn the_tree_has_the_list_its_tabs_and_the_selected_panel(cx: &mut TestAppContext) {
-    let (cx, _) = open(cx, Some(1), Activation::Automatic, None, |t| t);
+    let (ref mut cx, _) = open(cx, Some(1), Activation::Automatic, None, |t| t);
     let tree = Tree::last(cx);
     let node = |id: &str| tree.node(id);
     let list = node("t-list");
@@ -314,7 +314,7 @@ fn the_indicator_follows_the_selection_on_its_motion(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, moving) in rows {
-        let (cx, _) = open(cx, Some(0), Activation::Automatic, None, build);
+        let (ref mut cx, _) = open(cx, Some(0), Activation::Automatic, None, build);
         let under = |cx: &mut VisualTestContext, tab: &str| {
             let tab = Tree::last(cx).bounds(tab);
             let bar = cx.debug_bounds("tabs-indicator").expect("an indicator");
@@ -325,7 +325,7 @@ fn the_indicator_follows_the_selection_on_its_motion(cx: &mut TestAppContext) {
         cx.simulate_click(at, Modifiers::none());
         cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.advance_clock(Duration::from_millis(300));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         assert_eq!(!under(cx, "t-tab-3"), moving, "{name}: moving after 300 ms");
         if !moving {
@@ -338,7 +338,7 @@ fn the_indicator_follows_the_selection_on_its_motion(cx: &mut TestAppContext) {
 /// Tabs too wide for their row scroll, and the selected one is scrolled into view (Flutter's scrollable `TabBar`).
 #[gpui::test]
 fn an_overflowing_row_scrolls_the_selected_tab_into_view(cx: &mut TestAppContext) {
-    let (cx, _) = open(cx, Some(0), Activation::Automatic, Some(px(150.)), |t| t);
+    let (ref mut cx, _) = open(cx, Some(0), Activation::Automatic, Some(px(150.)), |t| t);
     let row = Tree::last(cx).bounds("t-list");
     assert!(
         Tree::last(cx).bounds("t-tab-4").left() >= row.right(),
@@ -383,7 +383,7 @@ fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, id, width) in rows {
-        let (cx, _) = open(cx, Some(0), Activation::Automatic, None, build);
+        let (ref mut cx, _) = open(cx, Some(0), Activation::Automatic, None, build);
         let measured = Tree::last(cx).bounds(id).size.width;
         match width {
             0. => assert!(measured < px(140.), "{name}: {measured:?}"),
@@ -411,7 +411,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, build, width) in rows {
-        let (cx, _) = open(cx, Some(0), Activation::Automatic, None, build);
+        let (ref mut cx, _) = open(cx, Some(0), Activation::Automatic, None, build);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             tabs: s.tabs.part(TabsPart::Tab, |s| s.w(px(120.))),
             ..s

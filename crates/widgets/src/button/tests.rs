@@ -50,10 +50,10 @@ impl Render for ButtonHarness {
 
 type Counters = (Rc<Cell<usize>>, Rc<Cell<usize>>, Rc<Cell<usize>>);
 
-fn harness(cx: &mut TestAppContext, disabled: bool) -> (&mut VisualTestContext, Counters) {
+fn harness(cx: &mut TestAppContext, disabled: bool) -> (VisualTestContext, Counters) {
     cx.update(init_with_theme);
     let counters: Counters = Default::default();
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let (button_clicks, parent_clicks, keyboard_events) = counters.clone();
         move |_, _| ButtonHarness {
             disabled,
@@ -86,7 +86,7 @@ pub(crate) fn touch(
     position: gpui::Point<gpui::Pixels>,
 ) {
     cx.simulate_event(TouchEvent::new(TouchId(1), phase, position));
-    cx.executor().advance_clock(Duration::from_millis(16));
+    cx.advance_clock(Duration::from_millis(16));
     cx.run_until_parked();
 }
 
@@ -99,7 +99,7 @@ pub(crate) fn tap(cx: &mut VisualTestContext, position: gpui::Point<gpui::Pixels
 
 #[gpui::test]
 fn pointer_activation_fires_once(cx: &mut TestAppContext) {
-    let (cx, (button_clicks, _, keyboard_events)) = harness(cx, false);
+    let (ref mut cx, (button_clicks, _, keyboard_events)) = harness(cx, false);
 
     cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
 
@@ -110,7 +110,7 @@ fn pointer_activation_fires_once(cx: &mut TestAppContext) {
 /// Touch: a tap reaches the button as one pointer click (GPUI's touch-to-mouse), never twice or as a key.
 #[gpui::test]
 fn touch_activation_fires_once(cx: &mut TestAppContext) {
-    let (cx, (button_clicks, _, keyboard_events)) = harness(cx, false);
+    let (ref mut cx, (button_clicks, _, keyboard_events)) = harness(cx, false);
 
     tap(cx, point(px(10.), px(10.)));
 
@@ -120,7 +120,7 @@ fn touch_activation_fires_once(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn enter_and_space_use_one_native_keyboard_click_each(cx: &mut TestAppContext) {
-    let (cx, (button_clicks, _, keyboard_events)) = harness(cx, false);
+    let (ref mut cx, (button_clicks, _, keyboard_events)) = harness(cx, false);
     cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
     button_clicks.set(0);
     cx.update(|window, cx| {
@@ -138,7 +138,7 @@ fn enter_and_space_use_one_native_keyboard_click_each(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn disabled_button_is_inert_and_blocks_parent_activation(cx: &mut TestAppContext) {
-    let (cx, (button_clicks, parent_clicks, _)) = harness(cx, true);
+    let (ref mut cx, (button_clicks, parent_clicks, _)) = harness(cx, true);
 
     cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
     tap(cx, point(px(10.), px(10.)));
@@ -196,7 +196,8 @@ fn disabling_focused_button_preserves_bidirectional_traversal(cx: &mut TestAppCo
             disabled: false,
             activations: 0,
         });
-        let (_, cx) = cx.add_window_view(|window, cx| Root::new(controls.clone(), window, cx));
+        let (_, ref mut cx) =
+            cx.add_window_view(|window, cx| Root::new(controls.clone(), window, cx));
         cx.update(|window, cx| {
             window.activate_window();
             window.draw(cx).clear(cx);
@@ -260,7 +261,7 @@ fn sized(
     explicit: bool,
 ) -> (gpui::Bounds<gpui::Pixels>, gpui::Bounds<gpui::Pixels>) {
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(move |_, _| Sized { explicit });
+    let (_, ref mut cx) = cx.add_window_view(move |_, _| Sized { explicit });
     cx.update(|window, cx| window.draw(cx).clear(cx));
     (
         cx.debug_bounds("button").expect("button bounds"),
@@ -300,7 +301,7 @@ impl Render for IconOnly {
 #[gpui::test]
 fn an_icon_only_button_is_a_square_of_its_control_height(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(|_, _| IconOnly);
+    let (_, ref mut cx) = cx.add_window_view(|_, _| IconOnly);
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let height = cx.update(|_, cx| cx.theme().size.control(crate::ControlSize::Medium).height);
     let surface = cx.debug_bounds("button-surface").expect("surface drawn");
@@ -332,7 +333,7 @@ fn sheet_width(
     build: fn(Button) -> Button,
 ) -> gpui::Pixels {
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(move |_, _| StyledButton { build });
+    let (_, ref mut cx) = cx.add_window_view(move |_, _| StyledButton { build });
     redraw_with_sheet(cx, sheet);
     cx.debug_bounds("styled").expect("button drawn").size.width
 }
@@ -620,7 +621,7 @@ impl Render for A11yProbe {
 #[gpui::test]
 fn accessibility_role_label_and_disabled_action_surface(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
-    let (view, cx) = cx.add_window_view(|_, _| A11yProbe { expanded: false });
+    let (view, ref mut cx) = cx.add_window_view(|_, _| A11yProbe { expanded: false });
     cx.simulate_a11y_activation();
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let rows = [
@@ -684,7 +685,7 @@ impl Render for HoverHarness {
 fn app_hover_handler_hears_the_mouse_but_not_a_tap(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
     let seen = Rc::new(std::cell::RefCell::new(Vec::new()));
-    let (_, cx) = cx.add_window_view({
+    let (_, ref mut cx) = cx.add_window_view({
         let seen = seen.clone();
         move |_, _| HoverHarness { seen }
     });
@@ -738,7 +739,7 @@ fn a_loading_button_is_inert_but_keeps_focus(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
     let clicks = Rc::new(Cell::new(0));
     let parent_clicks = Rc::new(Cell::new(0));
-    let (view, cx) = cx.add_window_view({
+    let (view, ref mut cx) = cx.add_window_view({
         let (clicks, parent_clicks) = (clicks.clone(), parent_clicks.clone());
         move |_, _| Loading {
             clicks,
@@ -777,7 +778,7 @@ impl Render for Tall {
 #[gpui::test]
 fn a_tall_label_grows_the_button(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(|_, _| Tall);
+    let (_, ref mut cx) = cx.add_window_view(|_, _| Tall);
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let ring = cx.update(|_, cx| cx.theme().size.focus_ring_width);
     let height = cx.debug_bounds("tall").expect("drawn").size.height;
@@ -812,15 +813,15 @@ impl Render for Moving {
 fn a_motion_override_takes_effect(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
     for (long, animating) in [(false, false), (true, true)] {
-        let (_, cx) = cx.add_window_view(move |_, _| Moving { long });
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| Moving { long });
         cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.simulate_mouse_move(point(px(150.), px(150.)), None, Modifiers::default());
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.advance_clock(Duration::from_millis(300));
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames > 0, animating, "long hover {long}");
     }
 }
@@ -834,7 +835,7 @@ fn ink_runs_frames_only_when_the_look_asks_for_it(cx: &mut TestAppContext) {
     ];
     for (name, kind, frames) in rows {
         let mut app = cx.clone();
-        let (cx, _) = harness(&mut app, false);
+        let (ref mut cx, _) = harness(&mut app, false);
         cx.update(|window, cx| {
             let mut theme = cx.theme().clone();
             theme.parts.ink.kind = kind;
@@ -847,7 +848,7 @@ fn ink_runs_frames_only_when_the_look_asks_for_it(cx: &mut TestAppContext) {
             Modifiers::default(),
         );
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let asked = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         if frames {
             assert!(asked > 0, "{name}: moving");
         }
@@ -874,7 +875,7 @@ fn the_ring_animates_in_only_when_the_look_asks(cx: &mut TestAppContext) {
     let mut baseline = None;
     for (name, width, offset, animate, animating) in rows {
         let mut app = cx.clone();
-        let (cx, _) = harness(&mut app, false);
+        let (ref mut cx, _) = harness(&mut app, false);
         cx.update(|window, cx| {
             let mut theme = cx.theme().clone();
             theme.parts.ring = crate::part_tokens::RingTokens {
@@ -889,13 +890,13 @@ fn the_ring_animates_in_only_when_the_look_asks(cx: &mut TestAppContext) {
         cx.simulate_keystrokes("f1");
         cx.update(|window, cx| window.draw(cx).clear(cx));
         // The ring's frames end with its motion: the frames asked while it moves, over those asked once it rests.
-        let moving = cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.executor().advance_clock(Duration::from_millis(600));
+        let moving = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+        cx.advance_clock(Duration::from_millis(600));
         cx.run_until_parked();
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        let rest = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let rest = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        let rest = rest + cx.update(|window, cx| window.simulate_next_frame(cx));
+        let rest = rest + cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         let delta = moving.saturating_sub(rest);
         // The first row (today's look) is what the harness asks for with no ring moving.
         let base = *baseline.get_or_insert(delta);

@@ -86,7 +86,7 @@ fn draw(cx: &mut VisualTestContext) {
 }
 
 fn settle(cx: &mut VisualTestContext) {
-    cx.executor().advance_clock(SETTLE);
+    cx.advance_clock(SETTLE);
     cx.run_until_parked();
     draw(cx);
     draw(cx);
@@ -97,7 +97,7 @@ fn harness(
     cx: &mut TestAppContext,
     items: Vec<SelectItem>,
     disabled: bool,
-) -> (&mut VisualTestContext, Entity<Harness>) {
+) -> (VisualTestContext, Entity<Harness>) {
     let configure: Configure = match disabled {
         true => |select| select.disabled(true),
         false => |select| select,
@@ -111,10 +111,10 @@ fn harness_with(
     items: Vec<SelectItem>,
     configure: Configure,
     top: gpui::Pixels,
-) -> (&mut VisualTestContext, Entity<Harness>) {
+) -> (VisualTestContext, Entity<Harness>) {
     cx.update(init_with_theme);
     let selected = (!items.is_empty()).then_some(BANANA);
-    let (view, cx) = cx.add_window_view(move |_, cx| {
+    let (view, mut cx) = cx.add_window_view(move |_, cx| {
         let state = cx.new(|cx| SelectState::new(items, selected, cx));
         let changes = Rc::new(RefCell::new(Vec::new()));
         let subscription = cx.subscribe(&state, {
@@ -132,12 +132,12 @@ fn harness_with(
             _subscription: subscription,
         }
     });
-    draw(cx);
+    draw(&mut cx);
     cx.update(|window, cx| {
         let focus = view.read(cx).state.focus_handle(cx);
         focus.focus(window, cx);
     });
-    draw(cx);
+    draw(&mut cx);
     (cx, view)
 }
 
@@ -255,7 +255,7 @@ fn apg_keyboard(cx: &mut TestAppContext) {
             Seen { focus: Focus::Next, ..closed(4, &[4]) }),
     ];
     for (name, keys, expected) in rows {
-        let (cx, view) = harness(cx, fruits(), false);
+        let (ref mut cx, view) = harness(cx, fruits(), false);
         press(cx, keys);
         assert_eq!(seen(cx, &view), expected, "{name}: {keys}");
     }
@@ -264,9 +264,9 @@ fn apg_keyboard(cx: &mut TestAppContext) {
 /// Type-ahead letters typed after APG's half-second pause start a new search.
 #[gpui::test]
 fn type_ahead_starts_over_after_a_pause(cx: &mut TestAppContext) {
-    let (cx, view) = harness(cx, fruits(), false);
+    let (ref mut cx, view) = harness(cx, fruits(), false);
     press(cx, "g");
-    cx.executor().advance_clock(Duration::from_millis(600));
+    cx.advance_clock(Duration::from_millis(600));
     press(cx, "k");
     assert_eq!(seen(cx, &view), open(9), "\"k\" alone, not \"gk\"");
 }
@@ -275,7 +275,7 @@ fn type_ahead_starts_over_after_a_pause(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_disabled_select_ignores_keys(cx: &mut TestAppContext) {
     for keys in ["down", "up", "enter", "space", "home", "end", "c"] {
-        let (cx, view) = harness(cx, fruits(), true);
+        let (ref mut cx, view) = harness(cx, fruits(), true);
         press(cx, keys);
         let state = view.read_with(cx, |view, cx| view.state.read(cx).is_open());
         assert!(!state, "{keys}");
@@ -298,7 +298,7 @@ fn an_empty_list(cx: &mut TestAppContext) {
         focus: Focus::Select,
     };
     for keys in ["down", "enter", "space", "end", "a"] {
-        let (cx, view) = harness(cx, vec![], false);
+        let (ref mut cx, view) = harness(cx, vec![], false);
         press(cx, keys);
         assert_eq!(seen(cx, &view), nothing, "{keys}");
     }
@@ -344,7 +344,7 @@ fn presses_open_choose_and_close(cx: &mut TestAppContext) {
     ];
     for (device, press) in presses {
         for (name, labels, expected) in &rows {
-            let (cx, view) = harness(cx, fruits(), false);
+            let (ref mut cx, view) = harness(cx, fruits(), false);
             cx.simulate_a11y_activation();
             draw(cx);
             for label in labels {
@@ -363,7 +363,7 @@ fn presses_open_choose_and_close(cx: &mut TestAppContext) {
 /// Touch: a finger dragged up the list scrolls it and chooses nothing.
 #[gpui::test]
 fn a_drag_scrolls_the_list_without_choosing(cx: &mut TestAppContext) {
-    let (cx, view) = harness(cx, fruits(), false);
+    let (ref mut cx, view) = harness(cx, fruits(), false);
     cx.simulate_a11y_activation();
     press(cx, "down");
     settle(cx);
@@ -394,7 +394,7 @@ fn a_drag_scrolls_the_list_without_choosing(cx: &mut TestAppContext) {
 /// Option rows are at least the touch-target minimum tall (48 px on Linux).
 #[gpui::test]
 fn options_meet_the_touch_target(cx: &mut TestAppContext) {
-    let (cx, _) = harness(cx, fruits(), false);
+    let (ref mut cx, _) = harness(cx, fruits(), false);
     cx.simulate_a11y_activation();
     press(cx, "down");
     settle(cx);
@@ -415,7 +415,7 @@ fn options_meet_the_touch_target(cx: &mut TestAppContext) {
 fn closing_animates_unless_motion_is_reduced(cx: &mut TestAppContext) {
     // (OS reduce motion, list still drawn the frame after closing)
     for (reduce_motion, lingers) in [(false, true), (true, false)] {
-        let (cx, _) = harness(cx, fruits(), false);
+        let (ref mut cx, _) = harness(cx, fruits(), false);
         cx.update(|_, cx| cx.set_reduce_motion(reduce_motion));
         cx.simulate_a11y_activation();
         press(cx, "down");
@@ -438,7 +438,7 @@ fn closing_animates_unless_motion_is_reduced(cx: &mut TestAppContext) {
 /// and reads as selected; the disabled option reads as disabled.
 #[gpui::test]
 fn the_accessibility_tree(cx: &mut TestAppContext) {
-    let (cx, _) = harness(cx, fruits(), false);
+    let (ref mut cx, _) = harness(cx, fruits(), false);
     cx.simulate_a11y_activation();
     draw(cx);
 
@@ -515,13 +515,13 @@ fn space_extends_a_running_search(cx: &mut TestAppContext) {
         ("space with no search chooses", "down space", closed(BANANA, &[])),
     ];
     for (name, keys, expected) in rows {
-        let (cx, view) = harness(cx, cities(), false);
+        let (ref mut cx, view) = harness(cx, cities(), false);
         press(cx, keys);
         assert_eq!(seen(cx, &view), expected, "{name}: {keys}");
     }
-    let (cx, view) = harness(cx, cities(), false);
+    let (ref mut cx, view) = harness(cx, cities(), false);
     press(cx, "n");
-    cx.executor().advance_clock(Duration::from_millis(600));
+    cx.advance_clock(Duration::from_millis(600));
     press(cx, "space");
     assert_eq!(
         seen(cx, &view),
@@ -538,7 +538,7 @@ fn only_keys_scroll_the_active_option_into_view(cx: &mut TestAppContext) {
         view.read_with(cx, |view, cx| scroll_offset(view.state.read(cx)).y)
     };
     // Down from Banana past the bottom of the 320 px list (rows are 48 px).
-    let (cx, view) = harness(cx, fruits(), false);
+    let (ref mut cx, view) = harness(cx, fruits(), false);
     press(cx, "down");
     settle(cx);
     assert_eq!(offset(cx, &view), px(0.), "Banana is in view");
@@ -547,7 +547,7 @@ fn only_keys_scroll_the_active_option_into_view(cx: &mut TestAppContext) {
     assert!(offset(cx, &view) < px(0.), "Down past the bottom scrolls");
 
     // End opens on the last option, scrolled to the bottom; the top row is cut off.
-    let (cx, view) = harness(cx, fruits(), false);
+    let (ref mut cx, view) = harness(cx, fruits(), false);
     cx.simulate_a11y_activation();
     press(cx, "end");
     settle(cx);
@@ -598,7 +598,7 @@ fn the_choice_is_kept_by_value(cx: &mut TestAppContext) {
         ("Banana gone: nothing chosen", without_banana, None),
     ];
     for (name, items, selected) in rows {
-        let (cx, view) = harness(cx, fruits(), false);
+        let (ref mut cx, view) = harness(cx, fruits(), false);
         cx.update(|window, cx| {
             let state = view.read(cx).state.clone();
             state.update(cx, |state, cx| state.set_items(items, window, cx));
@@ -611,7 +611,7 @@ fn the_choice_is_kept_by_value(cx: &mut TestAppContext) {
         });
         assert_eq!(now, (selected, vec![]), "{name}");
     }
-    let (cx, view) = harness(cx, fruits(), false);
+    let (ref mut cx, view) = harness(cx, fruits(), false);
     cx.update(|_, cx| {
         let state = view.read(cx).state.clone();
         state.update(cx, |state, cx| state.set_selected_value("Kiwi", cx));
@@ -631,7 +631,8 @@ fn the_clear_button_clears(cx: &mut TestAppContext) {
     };
     let presses: [(&str, Press); 2] = [("mouse", click), ("touch", tap)];
     for (device, press) in presses {
-        let (cx, view) = harness_with(cx, fruits(), |select| select.cleanable(true), px(0.));
+        let (ref mut cx, view) =
+            harness_with(cx, fruits(), |select| select.cleanable(true), px(0.));
         cx.simulate_a11y_activation();
         draw(cx);
         let update = tree(cx);
@@ -666,7 +667,7 @@ fn the_clear_button_clears(cx: &mut TestAppContext) {
 /// options arrive it goes and the list stays open.
 #[gpui::test]
 fn a_loading_list_shows_a_loading_row(cx: &mut TestAppContext) {
-    let (cx, view) = harness(cx, vec![], false);
+    let (ref mut cx, view) = harness(cx, vec![], false);
     let state = view.read_with(cx, |view, _| view.state.clone());
     cx.update(|window, cx| state.update(cx, |state, cx| state.set_loading(true, window, cx)));
     cx.simulate_a11y_activation();
@@ -704,7 +705,7 @@ fn groups_headers_and_descriptions(cx: &mut TestAppContext) {
         SelectItem::new("Banana").group("Fruit"),
         SelectItem::new("Carrot").group("Vegetables").icon("🥕"),
     ];
-    let (cx, view) = harness(cx, items, false);
+    let (ref mut cx, view) = harness(cx, items, false);
     cx.simulate_a11y_activation();
     press(cx, "down down");
     settle(cx);
@@ -743,7 +744,7 @@ fn a_long_list_builds_only_the_rows_in_view(cx: &mut TestAppContext) {
     let items: Vec<SelectItem> = (0..1000)
         .map(|n| SelectItem::new(format!("Item {n}")))
         .collect();
-    let (cx, _) = harness(cx, items, false);
+    let (ref mut cx, _) = harness(cx, items, false);
     cx.simulate_a11y_activation();
     press(cx, "end");
     settle(cx);
@@ -776,7 +777,7 @@ fn the_list_fits_the_room(cx: &mut TestAppContext) {
         ("near the bottom: above", plain, 900., 322., true),
     ];
     for (name, configure, top, at_most, above) in rows {
-        let (cx, _) = harness_with(cx, fruits(), configure, px(top));
+        let (ref mut cx, _) = harness_with(cx, fruits(), configure, px(top));
         cx.simulate_a11y_activation();
         press(cx, "down");
         settle(cx);
@@ -813,7 +814,7 @@ fn form_state_and_popup_relations(cx: &mut TestAppContext) {
         ("invalid: the error", invalid, "Required", true, false),
     ];
     for (name, configure, description, is_invalid, required) in rows {
-        let (cx, _) = harness_with(cx, fruits(), configure, px(0.));
+        let (ref mut cx, _) = harness_with(cx, fruits(), configure, px(0.));
         cx.simulate_a11y_activation();
         press(cx, "down");
         settle(cx);
@@ -845,7 +846,7 @@ fn form_state_and_popup_relations(cx: &mut TestAppContext) {
 #[gpui::test]
 fn right_to_left_mirrors_the_trigger(cx: &mut TestAppContext) {
     for (direction, clear_left) in [(LayoutDirection::Ltr, false), (LayoutDirection::Rtl, true)] {
-        let (cx, _) = harness_with(cx, fruits(), |select| select.cleanable(true), px(0.));
+        let (ref mut cx, _) = harness_with(cx, fruits(), |select| select.cleanable(true), px(0.));
         cx.update(|_, cx| direction.set_global(cx));
         cx.simulate_a11y_activation();
         draw(cx);
@@ -859,7 +860,7 @@ fn right_to_left_mirrors_the_trigger(cx: &mut TestAppContext) {
 /// The on-screen keyboard (window insets) leaves 232 px under the trigger: the list caps there and scrolls.
 #[gpui::test]
 fn the_list_keeps_clear_of_the_keyboard(cx: &mut TestAppContext) {
-    let (cx, _) = harness(cx, fruits(), false);
+    let (ref mut cx, _) = harness(cx, fruits(), false);
     cx.simulate_insets_change(gpui::WindowInsets {
         ime: gpui::Edges {
             bottom: px(800.),
@@ -898,7 +899,7 @@ fn styles_and_motion_take_effect(cx: &mut TestAppContext) {
         ("part × state: not while closed", open_trigger, "escape", A11yRole::ComboBox, false, 48.),
     ];
     for (name, configure, keys, role, wide, expected) in rows {
-        let (cx, _) = harness_with(cx, fruits(), configure, px(0.));
+        let (ref mut cx, _) = harness_with(cx, fruits(), configure, px(0.));
         cx.simulate_a11y_activation();
         press(cx, keys);
         settle(cx);
@@ -927,7 +928,7 @@ fn styles_and_motion_take_effect(cx: &mut TestAppContext) {
     };
     let plain: Configure = |select| select;
     for (name, configure, lingers) in [("theme close", plain, false), ("a 2 s close", slow, true)] {
-        let (cx, _) = harness_with(cx, fruits(), configure, px(0.));
+        let (ref mut cx, _) = harness_with(cx, fruits(), configure, px(0.));
         cx.simulate_a11y_activation();
         press(cx, "down");
         settle(cx);
@@ -954,7 +955,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, configure, width) in rows {
-        let (cx, _) = harness_with(cx, fruits(), configure, px(0.));
+        let (ref mut cx, _) = harness_with(cx, fruits(), configure, px(0.));
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             select: s
                 .select
@@ -987,7 +988,7 @@ fn the_chosen_option_shows_the_pill_and_the_list_grows_from_its_anchor(cx: &mut 
         ("both", true, true),
     ];
     for (name, pill, grows) in rows {
-        let (cx, _) = harness(cx, fruits(), false);
+        let (ref mut cx, _) = harness(cx, fruits(), false);
         cx.update(|window, cx| {
             let mut theme = cx.theme().clone();
             theme.parts.pill.enabled = pill;

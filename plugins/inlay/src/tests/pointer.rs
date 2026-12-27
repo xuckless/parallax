@@ -84,13 +84,13 @@ fn a_scroll_goes_where_the_policy_says(cx: &mut TestAppContext) {
 fn view_under<const KIND: usize>(
     policy: NativeViewPointerInput,
     cx: &mut TestAppContext,
-) -> (Entity<Page<KIND>>, World, &mut VisualTestContext) {
-    let (page, world, cx) = open::<KIND>(&[("a", VISIBLE)], cx);
-    page.update(cx, |page, cx| {
+) -> (Entity<Page<KIND>>, World, VisualTestContext) {
+    let (page, world, mut cx) = open::<KIND>(&[("a", VISIBLE)], cx);
+    page.update(&mut cx, |page, cx| {
         page.pointer_input = Some(policy);
         cx.notify();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     world.take_log();
     (page, world, cx)
 }
@@ -100,7 +100,7 @@ fn scroll<const KIND: usize>(
     modifiers: Modifiers,
     cx: &mut TestAppContext,
 ) -> Vec<String> {
-    let (_, world, cx) = view_under::<KIND>(policy, cx);
+    let (_, world, ref mut cx) = view_under::<KIND>(policy, cx);
     cx.simulate_event(ScrollEvent {
         position: point(px(10.), px(10.)),
         delta: ScrollDelta::Pixels(point(px(0.), px(-20.))),
@@ -114,7 +114,7 @@ fn press<const KIND: usize>(
     policy: NativeViewPointerInput,
     cx: &mut TestAppContext,
 ) -> Vec<String> {
-    let (_, world, cx) = view_under::<KIND>(policy, cx);
+    let (_, world, ref mut cx) = view_under::<KIND>(policy, cx);
     let none = Modifiers::none();
     cx.simulate_mouse_down(point(px(10.), px(10.)), MouseButton::Left, none);
     cx.simulate_mouse_up(point(px(10.), px(300.)), MouseButton::Left, none);
@@ -128,7 +128,7 @@ fn a_press_ends_when_the_view_stops_hearing_the_pointer(cx: &mut TestAppContext)
     let shared = NativeViewPointerInput::SharedWithPage {
         drags_kept_by_view: DragAxes::default(),
     };
-    let (page, world, cx) = view_under::<CONTROL>(shared, cx);
+    let (page, world, ref mut cx) = view_under::<CONTROL>(shared, cx);
     cx.simulate_mouse_down(
         point(px(10.), px(10.)),
         MouseButton::Left,
@@ -138,7 +138,7 @@ fn a_press_ends_when_the_view_stops_hearing_the_pointer(cx: &mut TestAppContext)
         page.pointer_input = Some(NativeViewPointerInput::PageOnly);
         cx.notify();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.simulate_mouse_up(
         point(px(10.), px(300.)),
         MouseButton::Left,
@@ -162,7 +162,7 @@ fn a_press_follows_every_button_until_the_last(cx: &mut TestAppContext) {
     let shared = NativeViewPointerInput::SharedWithPage {
         drags_kept_by_view: DragAxes::default(),
     };
-    let (_, world, cx) = view_under::<CONTROL>(shared, cx);
+    let (_, world, ref mut cx) = view_under::<CONTROL>(shared, cx);
     let (inside, outside) = (point(px(10.), px(10.)), point(px(10.), px(300.)));
     cx.simulate_mouse_down(inside, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_down(inside, MouseButton::Right, Modifiers::none());
@@ -190,7 +190,7 @@ fn a_repeated_release_is_heard_once(cx: &mut TestAppContext) {
     let shared = NativeViewPointerInput::SharedWithPage {
         drags_kept_by_view: DragAxes::default(),
     };
-    let (_, world, cx) = view_under::<CONTROL>(shared, cx);
+    let (_, world, ref mut cx) = view_under::<CONTROL>(shared, cx);
     let (inside, outside) = (point(px(10.), px(10.)), point(px(10.), px(300.)));
     cx.simulate_mouse_down(inside, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(outside, MouseButton::Left, Modifiers::none());

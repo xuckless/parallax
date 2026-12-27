@@ -1244,7 +1244,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                     .last_layout
                     .as_ref()
                     .map_or(window.line_height(), |layout| layout.line_height);
-                let delta = event.delta.pixel_delta(line_height);
+                let delta = event
+                    .delta
+                    .pixel_delta(line_height, state.read(cx).input_bounds.size);
                 let now = cx.background_executor().now();
                 let claimed_around = crate::scroll_bounce::claimed_around(hitbox, window, cx);
                 let (takes, held) = state.update(cx, |state, cx| {

@@ -17,7 +17,7 @@ test's gesture.
 Upstream PR: not filed yet.
 
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index d8f3e8db..146ca4d9 100644
+index b44e43b..0230f40 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
 @@ -449,7 +449,11 @@ impl Interactivity {
@@ -34,10 +34,10 @@ index d8f3e8db..146ca4d9 100644
                          window.prevent_default();
                          cx.stop_propagation();
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 590145c9..20efc348 100644
+index bb785e6..57010ee 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -11287,6 +11287,63 @@ mod tests {
+@@ -11346,6 +11346,63 @@ mod tests {
          assert_eq!(claims.borrow().as_slice(), ["inner", "outer"]);
      }
  

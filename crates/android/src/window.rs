@@ -186,8 +186,9 @@ impl PlatformWindow for AndroidWindow {
     }
 
     fn is_hovered(&self) -> bool {
-        // Not yet on Android: Flutter's processor sends hover moves (mouse moves in GPUI), not hover enter or exit.
-        false
+        // Flutter's processor sends hover moves (mouse moves in GPUI), not hover enter or exit, so hover follows
+        // activation, as GPUI asks of a backend that does not track the pointer (its #986).
+        self.is_active()
     }
 
     fn background_appearance(&self) -> WindowBackgroundAppearance {
@@ -245,8 +246,8 @@ impl PlatformWindow for AndroidWindow {
         self.window.callbacks.visibility.set(callback);
     }
 
-    fn on_hover_status_change(&self, _callback: Box<dyn FnMut(bool)>) {
-        // Not yet on Android: no hover enter or exit (see is_hovered).
+    fn on_hover_status_change(&self, callback: Box<dyn FnMut(bool)>) {
+        self.window.callbacks.hover_status.set(callback);
     }
 
     fn on_resize(&self, callback: Box<dyn FnMut(Size<Pixels>, f32)>) {

@@ -27,7 +27,9 @@ fn play<const KIND: usize>(
             change(page, world);
             cx.notify();
         });
-        cx.run_until_parked();
+        // The page's frame, then what the views reported meanwhile.
+        cx.run_frame();
+        cx.run_until_parked_with_frame();
         assert_eq!(world.take_log(), *heard, "{step}");
     }
 }
@@ -39,7 +41,7 @@ fn placeholder(id: &'static str, cx: &mut VisualTestContext) -> bool {
 
 #[parallax::gpui::test]
 fn a_shown_view_hears_what_changed_and_a_pooled_one_everything(cx: &mut TestAppContext) {
-    let (page, world, cx) = open::<CONTROL>(&[("a", VISIBLE), ("b", FAR)], cx);
+    let (page, world, ref mut cx) = open::<CONTROL>(&[("a", VISIBLE), ("b", FAR)], cx);
     assert_eq!(
         world.take_log(),
         [
@@ -115,7 +117,7 @@ fn a_shown_view_hears_what_changed_and_a_pooled_one_everything(cx: &mut TestAppC
 
 #[parallax::gpui::test]
 fn an_event_reaches_the_app_and_a_refused_value_goes_back(cx: &mut TestAppContext) {
-    let (page, world, cx) = open::<CONTROL>(&[("a", VISIBLE), ("b", FAR)], cx);
+    let (page, world, ref mut cx) = open::<CONTROL>(&[("a", VISIBLE), ("b", FAR)], cx);
     world.take_log();
     play(
         &page,
@@ -177,7 +179,7 @@ fn an_event_reaches_the_app_and_a_refused_value_goes_back(cx: &mut TestAppContex
 
 #[parallax::gpui::test]
 fn commands_reach_the_view_the_inlay_has(cx: &mut TestAppContext) {
-    let (page, world, cx) = open::<CONTROL>(&[("a", VISIBLE)], cx);
+    let (page, world, ref mut cx) = open::<CONTROL>(&[("a", VISIBLE)], cx);
     world.take_log();
     let sender = page.update(cx, |page, _| page.row("a").sender.clone());
     let mut send = |top: f32, sent: bool, heard: &[&str]| {
@@ -185,7 +187,7 @@ fn commands_reach_the_view_the_inlay_has(cx: &mut TestAppContext) {
             page.row("a").top = top;
             cx.notify();
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         world.take_log();
         let result = cx.update(|_, cx| sender.send_command(Flash(3), cx));
         match sent {
@@ -202,7 +204,7 @@ fn commands_reach_the_view_the_inlay_has(cx: &mut TestAppContext) {
 #[parallax::gpui::test]
 fn a_kept_view_sleeps_and_the_cap_takes_the_one_unseen_longest(cx: &mut TestAppContext) {
     let rows = [("c", FAR), ("a", VISIBLE), ("b", VISIBLE)];
-    let (page, world, cx) = open::<PAGE>(&rows, cx);
+    let (page, world, ref mut cx) = open::<PAGE>(&rows, cx);
     world.take_log();
     assert!(placeholder("a", cx), "until its first frame");
     play(
@@ -267,7 +269,7 @@ fn a_kept_view_sleeps_and_the_cap_takes_the_one_unseen_longest(cx: &mut TestAppC
 
 #[parallax::gpui::test]
 fn a_view_the_os_refuses_or_that_breaks_leaves_the_placeholder(cx: &mut TestAppContext) {
-    let (page, world, cx) = open::<CONTROL>(&[("a", FAR)], cx);
+    let (page, world, ref mut cx) = open::<CONTROL>(&[("a", FAR)], cx);
     const MADE: [&str; 5] = [
         "control1 made",
         "control1 label=a",
@@ -323,7 +325,7 @@ fn a_view_the_os_refuses_or_that_breaks_leaves_the_placeholder(cx: &mut TestAppC
 
 #[parallax::gpui::test]
 fn a_lost_graphics_device_gets_another_view(cx: &mut TestAppContext) {
-    let (page, world, cx) = open::<CONTROL>(&[("a", VISIBLE)], cx);
+    let (page, world, ref mut cx) = open::<CONTROL>(&[("a", VISIBLE)], cx);
     world.take_log();
     play(
         &page,
@@ -368,15 +370,15 @@ fn a_pool_is_made_ahead_one_view_at_a_time(cx: &mut TestAppContext) {
         ("up to the spec's number", &[]),
     ] {
         assert_eq!(world.take_log(), made, "{step}");
-        cx.executor().advance_clock(Duration::from_millis(32));
-        cx.run_until_parked();
+        cx.advance_clock(Duration::from_millis(32));
+        cx.run_until_parked_with_frame();
     }
 }
 
 #[parallax::gpui::test]
 fn a_frame_is_one_batch_however_many_inlays_changed(cx: &mut TestAppContext) {
     let rows = [("a", VISIBLE), ("b", VISIBLE), ("c", VISIBLE)];
-    let (page, world, cx) = open::<CONTROL>(&rows, cx);
+    let (page, world, ref mut cx) = open::<CONTROL>(&rows, cx);
     let batches = |cx: &mut VisualTestContext| cx.update(|_, cx| Engine::of(cx).clock());
     let before = batches(cx);
     world.take_log();
@@ -386,7 +388,7 @@ fn a_frame_is_one_batch_however_many_inlays_changed(cx: &mut TestAppContext) {
         }
         cx.notify();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(
         world.take_log(),
         ["control1 on=true", "control2 on=true", "control3 on=true"]
@@ -397,7 +399,7 @@ fn a_frame_is_one_batch_however_many_inlays_changed(cx: &mut TestAppContext) {
 /// A handle in a pooled view's props would keep its object (a video's player) alive for good.
 #[parallax::gpui::test]
 fn an_object_goes_with_the_last_view_that_shows_it(cx: &mut TestAppContext) {
-    let (page, world, cx) = open::<VIDEO>(&[("a", VISIBLE)], cx);
+    let (page, world, ref mut cx) = open::<VIDEO>(&[("a", VISIBLE)], cx);
     let player = cx
         .update(|window, cx| NativeObject::new(Player(Props::new("film")), window, cx))
         .unwrap();
@@ -405,17 +407,17 @@ fn an_object_goes_with_the_last_view_that_shows_it(cx: &mut TestAppContext) {
         let world = world.clone();
         move |event, _| world.log(format!("app hears the player {}", event.0))
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     world.take_log();
     page.update(cx, |page, cx| {
         page.row("a").props.player = Some(player.clone());
         cx.notify();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(world.take_log(), ["video1 player=Some(\"player1\")"]);
 
     toggle(&world.sender("player1"), true);
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert!(player.props().0.on, "what the OS made of it");
     cx.update(|_, cx| {
         player.update_props(cx, |props| props.0.label = "next".into());
@@ -470,21 +472,21 @@ fn an_object_goes_with_the_last_view_that_shows_it(cx: &mut TestAppContext) {
 
 #[parallax::gpui::test]
 fn a_closed_window_leaves_no_view(cx: &mut TestAppContext) {
-    let (page, world, cx) = open::<CONTROL>(&[("a", VISIBLE), ("b", VISIBLE)], cx);
+    let (page, world, ref mut cx) = open::<CONTROL>(&[("a", VISIBLE), ("b", VISIBLE)], cx);
     page.update(cx, |page, cx| {
         page.row("b").top = FAR;
         cx.notify();
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     world.take_log();
     cx.update(|window, _| window.remove_window());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let log = world.take_log();
     for gone in ["control1 gone", "control2 gone"] {
         assert!(log.iter().any(|line| line == gone), "{gone}: {log:?}");
     }
     // What a closed window's view still says is nobody's.
     toggle(&world.sender("control1"), true);
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(world.take_log(), [] as [&str; 0]);
 }

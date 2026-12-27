@@ -30,7 +30,7 @@ fn bar(fab: bool) -> BottomAppBar {
 #[gpui::test]
 fn actions_start_and_the_button_ends(cx: &mut TestAppContext) {
     for (name, fab) in [("actions only", false), ("actions and a button", true)] {
-        let cx = open_still(cx, move || bar(fab).w(px(300.)).into_any_element());
+        let cx = &mut open_still(cx, move || bar(fab).w(px(300.)).into_any_element());
         let root = cx.debug_bounds("bottom-app-bar").expect("bar");
         let one = cx.debug_bounds("one").expect("first action");
         assert!(
@@ -51,7 +51,7 @@ fn actions_start_and_the_button_ends(cx: &mut TestAppContext) {
 /// A toolbar node named by its label, holding the actions.
 #[gpui::test]
 fn it_is_a_named_toolbar(cx: &mut TestAppContext) {
-    let cx = open_still(cx, || bar(true).into_any_element());
+    let cx = &mut open_still(cx, || bar(true).into_any_element());
     a11y_node(cx, A11yRole::Toolbar, "Actions");
     a11y_node(cx, A11yRole::Button, "Add");
 }
@@ -59,7 +59,7 @@ fn it_is_a_named_toolbar(cx: &mut TestAppContext) {
 /// The styling contract: root, part, a theme sheet row and the app's row beating it. (name, the app's row, height)
 #[gpui::test]
 fn root_part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
-    let cx_ = open_still(cx, || {
+    let cx_ = &mut open_still(cx, || {
         bar(false)
             .w(px(240.))
             .part(BottomAppBarPart::Actions, |s| s.h(px(30.)))
@@ -81,7 +81,7 @@ fn root_part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
         ("the app's row beats it", true, px(90.)),
     ];
     for (name, own, height) in rows {
-        let cx = open_still(cx, move || {
+        let cx = &mut open_still(cx, move || {
             bar(false)
                 .when(own, |b| b.part(BottomAppBarPart::Root, |s| s.h(px(90.))))
                 .into_any_element()
@@ -106,7 +106,7 @@ fn root_part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
 fn the_safe_area_sits_below_the_bar(cx: &mut TestAppContext) {
     let rows = [("no inset", 0., 80., 80.), ("a 24 inset", 24., 104., 80.)];
     for (name, inset, outer, row) in rows {
-        let cx = open_still(cx, || bar(true).into_any_element());
+        let cx = &mut open_still(cx, || bar(true).into_any_element());
         cx.simulate_insets_change(WindowInsets {
             safe_area: Edges {
                 bottom: px(inset),

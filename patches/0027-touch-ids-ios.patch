@@ -23,7 +23,7 @@ the crate's own (iOS).
 Upstream PR: not filed yet.
 
 diff --git a/gpui_platform_ios/src/ios/events.rs b/gpui_platform_ios/src/ios/events.rs
-index 4a5b9f37..62316cc2 100644
+index 4a5b9f3..62316cc 100644
 --- a/gpui_platform_ios/src/ios/events.rs
 +++ b/gpui_platform_ios/src/ios/events.rs
 @@ -78,8 +78,45 @@ pub(super) fn touch_phase(touch: &UITouch) -> TouchPhase {
@@ -125,10 +125,10 @@ index 4a5b9f37..62316cc2 100644
 +    }
 +}
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index ad580b50..04b43ccc 100644
+index 50f5081..a0f602b 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
-@@ -286,6 +286,8 @@ pub(crate) struct IosWindowState {
+@@ -287,6 +287,8 @@ pub(crate) struct IosWindowState {
      appearance_changed_callback: CallbackSlot<Box<dyn FnMut()>>,
      insets_changed_callback: CallbackSlot<Box<dyn FnMut(WindowInsets)>>,
      keyboard_dismiss_touch: Cell<Option<KeyboardDismissTouch>>,
@@ -136,16 +136,16 @@ index ad580b50..04b43ccc 100644
 +    touch_ids: RefCell<TouchIds>,
      /// Where the back gesture an element claimed started, while it runs.
      back_gesture_start: Cell<Option<Point<Pixels>>>,
-     keyboard_height: Cell<f32>,
-@@ -446,6 +448,7 @@ impl IosWindow {
+     /// The window's back-gesture recognizer. The view answers for every recognizer attached
+@@ -450,6 +452,7 @@ impl IosWindow {
              appearance_changed_callback: CallbackSlot::default(),
              insets_changed_callback: CallbackSlot::default(),
              keyboard_dismiss_touch: Cell::new(None),
 +            touch_ids: RefCell::default(),
              back_gesture_start: Cell::new(None),
+             back_recognizer,
              keyboard_height: Cell::new(0.),
-             mouse_position: Cell::new(Point::default()),
-@@ -531,26 +534,26 @@ impl IosWindowState {
+@@ -536,26 +539,26 @@ impl IosWindowState {
      fn handle_touch(&self, touch: &UITouch, _event: Option<&UIEvent>) {
          // Only the newest sample is delivered; UIKit's coalesced samples are
          // not replayed.

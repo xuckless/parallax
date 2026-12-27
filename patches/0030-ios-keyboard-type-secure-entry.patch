@@ -14,7 +14,7 @@ Test: patch 0028's rows, on the iOS simulator (`scripts/ios-text-oracle.sh` in P
 Upstream PR: not filed yet (needs 0005 upstream first).
 
 diff --git a/gpui_platform_ios/src/ios/text_input.rs b/gpui_platform_ios/src/ios/text_input.rs
-index 604549bf..00d58748 100644
+index 604549b..00d5874 100644
 --- a/gpui_platform_ios/src/ios/text_input.rs
 +++ b/gpui_platform_ios/src/ios/text_input.rs
 @@ -1,6 +1,6 @@

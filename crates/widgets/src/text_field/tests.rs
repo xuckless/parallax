@@ -68,13 +68,13 @@ impl Render for Form {
 fn open(
     cx: &mut TestAppContext,
     build: impl FnOnce(TextField) -> TextField + 'static,
-) -> (Entity<Form>, &mut VisualTestContext) {
+) -> (Entity<Form>, VisualTestContext) {
     cx.update(|cx| {
         crate::test_support::init_with_theme(cx);
         // Bound after the host's, so these win where both bind a keystroke.
         super::keys::bind(super::keys::Family::Linux, cx);
     });
-    let (form, cx) = cx.add_window_view(|_, cx| {
+    let (form, mut cx) = cx.add_window_view(|_, cx| {
         let field = cx.new(|cx| build(TextField::new("field", cx)));
         let events = cx.subscribe(&field, |form: &mut Form, _, event: &TextFieldEvent, _| {
             form.events.push(event.clone())
@@ -87,13 +87,13 @@ fn open(
     });
     // An active window, as on a device: focus events reach the field only in one.
     cx.update(|window, _| window.activate_window());
-    cx.run_until_parked();
-    let field = form.read_with(cx, |form, _| form.field.clone());
+    cx.run_until_parked_with_frame();
+    let field = form.read_with(&cx, |form, _| form.field.clone());
     cx.update(|window, cx| {
         let focus = field.read(cx).focus_handle.clone();
         window.focus(&focus, cx);
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     (form, cx)
 }
 
@@ -148,7 +148,7 @@ fn run(form: &Entity<Form>, cx: &mut VisualTestContext, steps: &[Step]) {
                 field.update(cx, |field, cx| field.set_text(text, window, cx))
             }),
         }
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
     }
 }
 
@@ -378,7 +378,7 @@ y"),
         ),
     ];
     for (name, build, steps, text, (base, extent)) in rows {
-        let (form, cx) = open(cx, build);
+        let (form, ref mut cx) = open(cx, build);
         run(&form, cx, &steps);
         let found =
             field(&form, cx).read_with(cx, |field, _| (field.content.clone(), field.selection));
@@ -403,7 +403,7 @@ fn unmarking_applies_each_targets_max_length(cx: &mut TestAppContext) {
         Target::Linux,
     ] {
         let enforcement = behaviour(Some(target)).expect("a row").max_length;
-        let (form, cx) = open(cx, with_max_length(3, enforcement));
+        let (form, ref mut cx) = open(cx, with_max_length(3, enforcement));
         run(&form, cx, &[Type("ab"), Compose("cde"), Unmark]);
         let found = field(&form, cx).read_with(cx, |field, _| {
             (field.content.clone(), field.selection, field.marked.clone())
@@ -433,7 +433,7 @@ fn share_never_sends_secure_text(cx: &mut TestAppContext) {
     ];
     for (name, secure, expected) in rows {
         shared().clear();
-        let (form, cx) = open(cx, |field| field);
+        let (form, ref mut cx) = open(cx, |field| field);
         cx.update(|_, cx| cx.set_global(super::ShareText(|text| shared().push(text.to_string()))));
         run(&form, cx, &[Step::Type("secret"), Step::Keys("ctrl-a")]);
         let field = field(&form, cx);
@@ -486,7 +486,7 @@ fn event_rows(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, steps, expected) in rows {
-        let (form, cx) = open(cx, build);
+        let (form, ref mut cx) = open(cx, build);
         run(&form, cx, &steps);
         let events: Vec<TextFieldEvent> = form.read_with(cx, |form, _| {
             form.events
@@ -602,13 +602,13 @@ fn a11y_rows(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, typed, role, label, placeholder, value, flags) in rows {
-        let (form, cx) = open(cx, build);
+        let (form, ref mut cx) = open(cx, build);
         cx.simulate_a11y_activation();
         if !typed.is_empty() {
             run(&form, cx, &[Step::Type(typed)]);
         }
         cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let node = node(cx);
         assert_eq!(
             (
@@ -627,7 +627,7 @@ fn a11y_rows(cx: &mut TestAppContext) {
 /// A secure field draws one mask per character and copies nothing.
 #[gpui::test]
 fn a_secure_field_draws_masks_and_copies_nothing(cx: &mut TestAppContext) {
-    let (form, cx) = open(cx, |field| {
+    let (form, ref mut cx) = open(cx, |field| {
         field.configuration(TextInputConfiguration {
             secure: true,
             ..TextInputConfiguration::default()
@@ -640,10 +640,14 @@ fn a_secure_field_draws_masks_and_copies_nothing(cx: &mut TestAppContext) {
     });
     let masked: String = std::iter::repeat_n(PASSWORD_MASKING_CHARACTER, 8).collect();
     assert_eq!(drawn, Some(masked));
-    cx.write_to_clipboard(gpui::ClipboardItem::new_string("before".into()));
+    cx.update(|_, cx| {
+        let item = gpui::ClipboardItem::new_string("before".into());
+        cx.write_clipboard(gpui::ClipboardKind::Standard, item)
+    });
     cx.update(|window, cx| field.update(cx, |field, cx| field.copy(window, cx)));
     assert_eq!(
-        cx.read_from_clipboard().and_then(|item| item.text()),
+        cx.update(|_, cx| cx.read_clipboard(gpui::ClipboardKind::Standard))
+            .and_then(|item| item.text()),
         Some("before".into())
     );
 }
@@ -710,11 +714,11 @@ fn mouse_selects_by_the_desktop_row(cx: &mut TestAppContext) {
     ];
     for (name, events, (base, extent)) in rows {
         cx.update(crate::test_support::init_with_theme);
-        let (field, cx) = cx.add_window_view(|_, cx| TextField {
+        let (field, ref mut cx) = cx.add_window_view(|_, cx| TextField {
             content: "abc def ghi".into(),
             ..TextField::new("field", cx)
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let at = |cx: &mut VisualTestContext, offset| at(&field, cx, offset);
         for event in events {
             match event {
@@ -772,7 +776,7 @@ fn triple_click_past_a_wide_last_character(cx: &mut TestAppContext) {
     for (name, target, secure, (base, extent)) in rows {
         cx.update(crate::test_support::init_with_theme);
         let rules = behaviour(Some(target)).expect("a row");
-        let (field, cx) = cx.add_window_view(|_, cx| TextField {
+        let (field, ref mut cx) = cx.add_window_view(|_, cx| TextField {
             content: "ab\ncafé".into(),
             selection_ui: TextSelection::for_behaviour(rules),
             ..TextField::new("field", cx)
@@ -782,7 +786,7 @@ fn triple_click_past_a_wide_last_character(cx: &mut TestAppContext) {
                     ..TextInputConfiguration::default()
                 })
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let end = at(&field, cx, 8);
         for click_count in 1..=3 {
             cx.simulate_event(MouseDownEvent {
@@ -808,11 +812,11 @@ fn triple_click_past_a_wide_last_character(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_disabled_field_ignores_the_mouse(cx: &mut TestAppContext) {
     cx.update(crate::test_support::init_with_theme);
-    let (field, cx) = cx.add_window_view(|_, cx| TextField {
+    let (field, ref mut cx) = cx.add_window_view(|_, cx| TextField {
         content: "abc def ghi".into(),
         ..TextField::new("field", cx).editing(Editing::Disabled)
     });
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let position = at(&field, cx, 5);
     cx.simulate_click(position, Modifiers::default());
     let (selection, focused) = cx.update(|window, cx| {
@@ -868,7 +872,7 @@ fn touch_selects_by_the_android_row(cx: &mut TestAppContext) {
     ];
     for (name, touches, (base, extent)) in rows {
         cx.update(crate::test_support::init_with_theme);
-        let (fields, cx) = cx.add_window_view(|_, cx| {
+        let (fields, ref mut cx) = cx.add_window_view(|_, cx| {
             TwoFields([(); 2].map(|()| {
                 cx.new(|cx| TextField {
                     content: "abc def ghi".into(),
@@ -877,15 +881,15 @@ fn touch_selects_by_the_android_row(cx: &mut TestAppContext) {
                 })
             }))
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let [field, other] = fields.read_with(cx, |fields, _| fields.0.clone());
         let at = |cx: &mut VisualTestContext, offset| at(&field, cx, offset);
         for (id, touch) in touches.into_iter().enumerate() {
             // A frame apart, and each touch later than a double tap's interval after the last.
             let send = |cx: &mut VisualTestContext, phase, position| {
                 cx.simulate_event(TouchEvent::new(TouchId(id as u64), phase, position));
-                cx.executor().advance_clock(Duration::from_millis(16));
-                cx.run_until_parked();
+                cx.advance_clock(Duration::from_millis(16));
+                cx.run_until_parked_with_frame();
             };
             let (start, path): (_, Vec<Point<Pixels>>) = match touch {
                 Tap(offset) | Hold(offset) => (at(cx, offset), Vec::new()),
@@ -906,15 +910,15 @@ fn touch_selects_by_the_android_row(cx: &mut TestAppContext) {
             };
             send(cx, TouchPhase::Started, start);
             if let Hold(_) = touch {
-                cx.executor().advance_clock(Duration::from_millis(600));
-                cx.run_until_parked();
+                cx.advance_clock(Duration::from_millis(600));
+                cx.run_until_parked_with_frame();
             }
             for position in &path {
                 send(cx, TouchPhase::Moved, *position);
             }
             send(cx, TouchPhase::Ended, path.last().copied().unwrap_or(start));
-            cx.executor().advance_clock(Duration::from_millis(500));
-            cx.run_until_parked();
+            cx.advance_clock(Duration::from_millis(500));
+            cx.run_until_parked_with_frame();
         }
         let found = field.read_with(cx, |field, _| field.selection);
         assert_eq!(found, Selection { base, extent }, "{name}");
@@ -980,7 +984,7 @@ fn the_label_floats_on_focus_or_text_and_the_notch_widens_it(cx: &mut TestAppCon
     ];
     let mut plain_width = None;
     for (name, floating, notch, focused, text, floated) in rows {
-        let (form, cx) = open(cx, |f| f.label("Name"));
+        let (form, ref mut cx) = open(cx, |f| f.label("Name"));
         cx.update(|window, cx| {
             let mut theme = cx.theme().clone();
             theme.parts.field = FieldTokens {
@@ -1000,9 +1004,9 @@ fn the_label_floats_on_focus_or_text_and_the_notch_widens_it(cx: &mut TestAppCon
         if !text.is_empty() {
             cx.update(|window, cx| field.update(cx, |f, cx| f.set_text(text, window, cx)));
         }
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(600));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
+        cx.advance_clock(std::time::Duration::from_millis(600));
+        cx.run_until_parked_with_frame();
         cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let label = cx.debug_bounds("floating-label");
@@ -1036,7 +1040,7 @@ fn the_label_asks_for_frames_while_it_floats(cx: &mut TestAppContext) {
         ActiveTheme as _,
         part_tokens::{FieldTokens, LabelPlacement},
     };
-    let (form, cx) = open(cx, |f| f.label("Name"));
+    let (form, ref mut cx) = open(cx, |f| f.label("Name"));
     cx.update(|window, cx| {
         let mut theme = cx.theme().clone();
         theme.parts.field = FieldTokens {

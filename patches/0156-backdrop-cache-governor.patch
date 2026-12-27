@@ -48,7 +48,7 @@ Upstream PR: none (filing paused).
 
 diff --git a/gpui/src/backdrop_plan.rs b/gpui/src/backdrop_plan.rs
 new file mode 100644
-index 00000000..b5e8a15e
+index 0000000..b5e8a15
 --- /dev/null
 +++ b/gpui/src/backdrop_plan.rs
 @@ -0,0 +1,1415 @@
@@ -1468,10 +1468,10 @@ index 00000000..b5e8a15e
 +    }
 +}
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index 01501d17..2551b2be 100644
+index afd6f35..9ef3f33 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
-@@ -38,6 +38,8 @@ mod app;
+@@ -39,6 +39,8 @@ mod app;
  mod arena;
  mod asset_cache;
  mod assets;
@@ -1481,7 +1481,7 @@ index 01501d17..2551b2be 100644
  mod color;
  mod easing;
 diff --git a/gpui/src/material.rs b/gpui/src/material.rs
-index 42170e03..617a3517 100644
+index 42170e0..617a351 100644
 --- a/gpui/src/material.rs
 +++ b/gpui/src/material.rs
 @@ -10,6 +10,7 @@ use crate::{
@@ -1855,10 +1855,10 @@ index 42170e03..617a3517 100644
      fn a_painted_backdrop_is_in_device_pixels_at_the_element_opacity(
          cx: &mut crate::TestAppContext,
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index 5a75f475..37a36561 100644
+index 97e889f..94e708e 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -1518,6 +1518,18 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1526,6 +1526,18 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
          GpuTier::None
      }
  
@@ -1878,10 +1878,10 @@ index 5a75f475..37a36561 100644
      fn window_controls(&self) -> WindowControls {
          WindowControls::default()
 diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index b2c21d68..e72f33a2 100644
+index 6c8b16d..1027c8d 100644
 --- a/gpui/src/platform/test/window.rs
 +++ b/gpui/src/platform/test/window.rs
-@@ -77,6 +77,7 @@ pub(crate) struct TestWindowState {
+@@ -85,6 +85,7 @@ pub(super) struct TestWindowState {
      start_external_drag_result: bool,
      pub(crate) a11y: super::a11y::TestA11y,
      gpu_tier: GpuTier,
@@ -1889,7 +1889,7 @@ index b2c21d68..e72f33a2 100644
      backdrops: Vec<PaintBackdrop>,
      custom_materials: Vec<PaintCustomMaterial>,
  }
-@@ -161,6 +162,7 @@ impl TestWindow {
+@@ -193,6 +194,7 @@ impl TestWindow {
              virtual_keyboard_requests: 0,
              haptics: Vec::new(),
              gpu_tier: GpuTier::None,
@@ -1897,20 +1897,7 @@ index b2c21d68..e72f33a2 100644
              backdrops: Vec::new(),
              custom_materials: Vec::new(),
              virtual_keyboard_dismissals: 0,
-@@ -286,6 +288,12 @@ impl TestWindow {
-         self.0.lock().gpu_tier = gpu_tier;
-     }
- 
-+    /// Makes the window report `gpu_frame_time` for every frame from the next draw on, as a renderer timing its
-+    /// frames would.
-+    pub fn set_gpu_frame_time(&self, gpu_frame_time: Option<std::time::Duration>) {
-+        self.0.lock().gpu_frame_time = gpu_frame_time;
-+    }
-+
-     /// The backdrop materials in the last frame drawn, in drawing order. Solid ones are quads, so never here.
-     pub fn backdrops(&self) -> Vec<PaintBackdrop> {
-         self.0.lock().backdrops.clone()
-@@ -1044,6 +1052,10 @@ impl PlatformWindow for TestWindow {
+@@ -844,6 +846,10 @@ impl PlatformWindow for TestWindow {
          self.0.lock().gpu_tier
      }
  
@@ -1921,11 +1908,28 @@ index b2c21d68..e72f33a2 100644
      fn window_decorations(&self) -> Decorations {
          self.0.lock().decorations
      }
+diff --git a/gpui/src/platform/test/window/simulation.rs b/gpui/src/platform/test/window/simulation.rs
+index 5b9c72e..671d17d 100644
+--- a/gpui/src/platform/test/window/simulation.rs
++++ b/gpui/src/platform/test/window/simulation.rs
+@@ -186,6 +186,12 @@ impl TestWindow {
+         self.0.lock().gpu_tier = gpu_tier;
+     }
+ 
++    /// Makes the window report `gpu_frame_time` for every frame from the next draw on, as a renderer timing its
++    /// frames would.
++    pub fn set_gpu_frame_time(&self, gpu_frame_time: Option<std::time::Duration>) {
++        self.0.lock().gpu_frame_time = gpu_frame_time;
++    }
++
+     /// The backdrop materials in the last frame drawn, in drawing order. Solid ones are quads, so never here.
+     pub fn backdrops(&self) -> Vec<crate::PaintBackdrop> {
+         self.0.lock().backdrops.clone()
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index f82e5f75..3409ab5a 100644
+index 8c3f15e..7808f7a 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -1369,6 +1369,8 @@ pub struct Window {
+@@ -1383,6 +1383,8 @@ pub struct Window {
      freed_records: FreedRecords,
      /// See [`Window::material_tier`].
      material_tier: MaterialTier,
@@ -1934,7 +1938,7 @@ index f82e5f75..3409ab5a 100644
      /// When the window opened: custom materials' time counts from here.
      opened_at: Instant,
      next_hitbox_id: HitboxId,
-@@ -2655,6 +2657,7 @@ impl Window {
+@@ -2662,6 +2664,7 @@ impl Window {
              freed_records: FreedRecords::default(),
              // Set from the renderer and the app at the start of every draw, before anything paints.
              material_tier: MaterialTier::Solid,
@@ -1942,7 +1946,7 @@ index f82e5f75..3409ab5a 100644
              opened_at: Instant::now(),
              next_frame_callbacks,
              next_hitbox_id: HitboxId::FIRST,
-@@ -4295,11 +4298,30 @@ impl Window {
+@@ -4310,11 +4313,30 @@ impl Window {
          {
              self.platform_window.end_composition();
          }
@@ -1974,7 +1978,7 @@ index f82e5f75..3409ab5a 100644
          self.invalidate_entities();
          cx.clear_accessed_entities();
          debug_assert!(self.rendered_entity_stack.is_empty());
-@@ -4544,6 +4566,13 @@ impl Window {
+@@ -4552,6 +4574,13 @@ impl Window {
                      self.scene_animation_interval.get().is_some(),
                  );
                  self.needs_present.set(false);
@@ -1989,10 +1993,10 @@ index f82e5f75..3409ab5a 100644
              }
              crate::DrawOutcome::Deferred => {
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 0d279260..51d9ed35 100644
+index 5d15398..4cf4add 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
-@@ -1446,6 +1446,14 @@ impl PlatformWindow for IosWindow {
+@@ -1458,6 +1458,14 @@ impl PlatformWindow for IosWindow {
          self.renderer.lock().gpu_tier()
      }
  
@@ -2008,10 +2012,10 @@ index 0d279260..51d9ed35 100644
          // iOS handles IME positioning automatically
      }
 diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
-index 273c5993..96a35cf7 100644
+index 5d0cc93..815c789 100644
 --- a/gpui_platform_linux/src/linux/wayland/window.rs
 +++ b/gpui_platform_linux/src/linux/wayland/window.rs
-@@ -2291,6 +2291,10 @@ impl PlatformWindow for WaylandWindow {
+@@ -2305,6 +2305,10 @@ impl PlatformWindow for WaylandWindow {
              .map_or(gpui::GpuTier::None, |renderer| renderer.gpu_tier())
      }
  
@@ -2023,10 +2027,10 @@ index 273c5993..96a35cf7 100644
          let state = self.borrow();
          let surface = if state.surface_state.toplevel().is_some() {
 diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
-index 54d06653..00d8232e 100644
+index 2dbbbef..9c8a495 100644
 --- a/gpui_platform_linux/src/linux/x11/window.rs
 +++ b/gpui_platform_linux/src/linux/x11/window.rs
-@@ -2163,6 +2163,10 @@ impl PlatformWindow for X11Window {
+@@ -2174,6 +2174,10 @@ impl PlatformWindow for X11Window {
              .map_or(gpui::GpuTier::None, |renderer| renderer.gpu_tier())
      }
  
@@ -2038,10 +2042,10 @@ index 54d06653..00d8232e 100644
          // Volume 0% means don't increase or decrease from system volume
          let _ = self.0.xcb.bell(0);
 diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
-index 12562387..2b16947c 100644
+index b7e8a2d..9bb84a9 100644
 --- a/gpui_platform_macos/src/window.rs
 +++ b/gpui_platform_macos/src/window.rs
-@@ -2484,6 +2484,14 @@ impl PlatformWindow for MacWindow {
+@@ -2488,6 +2488,14 @@ impl PlatformWindow for MacWindow {
          self.0.lock().renderer.gpu_tier()
      }
  
@@ -2057,10 +2061,10 @@ index 12562387..2b16947c 100644
          let state = self.0.lock();
          let window = state.native_window();
 diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
-index bbfc5e3e..d50eab0e 100644
+index 1b18bac..b7f060b 100644
 --- a/gpui_platform_web/src/window.rs
 +++ b/gpui_platform_web/src/window.rs
-@@ -1236,6 +1236,10 @@ impl PlatformWindow for WebWindow {
+@@ -1238,6 +1238,10 @@ impl PlatformWindow for WebWindow {
          self.inner.state.borrow().renderer.gpu_tier()
      }
  
@@ -2072,7 +2076,7 @@ index bbfc5e3e..d50eab0e 100644
      /// opens there (Flutter's `placeElement`). Not mid-composition (Flutter's
      /// `updateElementPlacement`: moving a composing element disturbs the IME),
 diff --git a/gpui_platform_windows/src/graphics.rs b/gpui_platform_windows/src/graphics.rs
-index fcc383ed..22b40cfd 100644
+index fcc383e..22b40cf 100644
 --- a/gpui_platform_windows/src/graphics.rs
 +++ b/gpui_platform_windows/src/graphics.rs
 @@ -148,6 +148,10 @@ impl GraphicsRenderer {
@@ -2087,10 +2091,10 @@ index fcc383ed..22b40cfd 100644
              &mut self,
              _id: gpui::NativeViewId,
 diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
-index bcf85e8b..42aaa1c0 100644
+index 0805195..58d8465 100644
 --- a/gpui_platform_windows/src/window.rs
 +++ b/gpui_platform_windows/src/window.rs
-@@ -1581,6 +1581,10 @@ impl PlatformWindow for WindowsWindow {
+@@ -1604,6 +1604,10 @@ impl PlatformWindow for WindowsWindow {
          self.state.renderer.borrow().gpu_tier()
      }
  
@@ -2102,7 +2106,7 @@ index bcf85e8b..42aaa1c0 100644
          let scale_factor = self.state.scale_factor.get();
          let caret_position = POINT {
 diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
-index 7dc1d692..6140e5d5 100644
+index 7dc1d69..6140e5d 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer.rs
 @@ -74,6 +74,7 @@ use crate::directx_renderer::shader_resources::{ShaderModule, ShaderStage, shade
@@ -2189,7 +2193,7 @@ index 7dc1d692..6140e5d5 100644
      }
  }
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/backdrop_plan.rs b/gpui_renderer_d3d11/src/directx_renderer/backdrop_plan.rs
-index cdc5ef98..09c12720 100644
+index cdc5ef9..09c1272 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/backdrop_plan.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/backdrop_plan.rs
 @@ -1,17 +1,9 @@
@@ -2479,7 +2483,7 @@ index cdc5ef98..09c12720 100644
 -    }
  }
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs
-index add11226..c4108704 100644
+index add1122..c410870 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs
 @@ -3,14 +3,13 @@
@@ -3190,7 +3194,7 @@ index add11226..c4108704 100644
          Ok(())
      }
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
-index b0a893e6..3e0fcbff 100644
+index b0a893e..3e0fcbf 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
 @@ -11,7 +11,6 @@ use gpui::{
@@ -3332,7 +3336,7 @@ index b0a893e6..3e0fcbff 100644
  }
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/gpu_timer.rs b/gpui_renderer_d3d11/src/directx_renderer/gpu_timer.rs
 new file mode 100644
-index 00000000..f4a9b537
+index 0000000..f4a9b53
 --- /dev/null
 +++ b/gpui_renderer_d3d11/src/directx_renderer/gpu_timer.rs
 @@ -0,0 +1,144 @@
@@ -3481,7 +3485,7 @@ index 00000000..f4a9b537
 +    Ok((result == windows::Win32::Foundation::S_OK).then_some(data))
 +}
 diff --git a/gpui_renderer_metal/src/metal_backdrop.rs b/gpui_renderer_metal/src/metal_backdrop.rs
-index b69415ea..87110992 100644
+index b69415e..8711099 100644
 --- a/gpui_renderer_metal/src/metal_backdrop.rs
 +++ b/gpui_renderer_metal/src/metal_backdrop.rs
 @@ -14,12 +14,20 @@
@@ -4325,7 +4329,7 @@ index b69415ea..87110992 100644
      }
      descriptor.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
 diff --git a/gpui_renderer_metal/src/metal_backdrop_tests.rs b/gpui_renderer_metal/src/metal_backdrop_tests.rs
-index 8add41ec..81758073 100644
+index 8add41e..8175807 100644
 --- a/gpui_renderer_metal/src/metal_backdrop_tests.rs
 +++ b/gpui_renderer_metal/src/metal_backdrop_tests.rs
 @@ -1,6 +1,8 @@
@@ -4706,7 +4710,7 @@ index 8add41ec..81758073 100644
  // 96 × 96 pane at (32, 32); each row checks one part of the material.
  
 diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
-index b043738f..418e66b6 100644
+index b043738..418e66b 100644
 --- a/gpui_renderer_metal/src/metal_renderer.rs
 +++ b/gpui_renderer_metal/src/metal_renderer.rs
 @@ -36,6 +36,7 @@ use parking_lot::Mutex;
@@ -4811,7 +4815,7 @@ index b043738f..418e66b6 100644
                  _ => {}
              }
 diff --git a/gpui_renderer_wgpu/src/wgpu_context.rs b/gpui_renderer_wgpu/src/wgpu_context.rs
-index 8ba41e70..f56ff8c4 100644
+index 749b8ed..2b54e18 100644
 --- a/gpui_renderer_wgpu/src/wgpu_context.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_context.rs
 @@ -433,6 +433,8 @@ impl WgpuContext {
@@ -4824,7 +4828,7 @@ index 8ba41e70..f56ff8c4 100644
          #[cfg(feature = "bench-support")]
          {
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
-index 54f450dc..cc25370a 100644
+index b759050..3ac4e1a 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
 @@ -18,6 +18,7 @@ use std::sync::Arc;
@@ -4842,7 +4846,7 @@ index 54f450dc..cc25370a 100644
 +    /// Times each frame on the GPU for the window's frame-time governor (patch 0156); `None` without timestamp
 +    /// queries.
 +    gpu_timer: Option<gpu_timer::GpuTimer>,
-     /// Read by the headless renderer to create its render target.
+     /// The format the pipelines draw into, for creating offscreen render targets.
      target_format: wgpu::TextureFormat,
      max_texture_size: u32,
 @@ -1227,6 +1231,12 @@ impl WgpuRenderer {
@@ -4858,7 +4862,7 @@ index 54f450dc..cc25370a 100644
      pub fn gpu_specs(&self) -> Option<GpuSpecs> {
          let adapter_info = &self.core()?.adapter_info;
          Some(GpuSpecs {
-@@ -1449,6 +1459,7 @@ impl WgpuRendererCore {
+@@ -1500,6 +1510,7 @@ impl WgpuRendererCore {
              ],
          });
          let max_texture_size = device.limits().max_texture_dimension_2d;
@@ -4866,7 +4870,7 @@ index 54f450dc..cc25370a 100644
  
          Self {
              resources: WgpuResources {
-@@ -1477,6 +1488,7 @@ impl WgpuRendererCore {
+@@ -1528,6 +1539,7 @@ impl WgpuRendererCore {
              native_view_hole_inset: ScaledPixels(0.),
              backdrops: backdrop::BackdropRenderer::default(),
              custom_materials: custom_material::CustomMaterialRenderer::default(),
@@ -4874,7 +4878,7 @@ index 54f450dc..cc25370a 100644
              target_format,
              max_texture_size,
          }
-@@ -1641,6 +1653,10 @@ impl WgpuRendererCore {
+@@ -1693,6 +1705,10 @@ impl WgpuRendererCore {
                      label: Some("main_encoder"),
                  });
  
@@ -4885,7 +4889,7 @@ index 54f450dc..cc25370a 100644
          // A frame whose backdrops capture from a surface that can't be copied is drawn off screen.
          let frame_view = self.backdrops.indirect_view().unwrap_or(target.view);
          {
-@@ -1687,7 +1703,7 @@ impl WgpuRendererCore {
+@@ -1739,7 +1755,7 @@ impl WgpuRendererCore {
                  // backdrop) is a step: the pass ends there for its capture and resumes. Nothing drawn after it is
                  // behind a prepass quad (the prepass stopped at the first capture), so the resumed pass starts its
                  // depth over.
@@ -4894,7 +4898,7 @@ index 54f450dc..cc25370a 100644
                      backdrop_step += 1;
                      backdrop_step - 1
                  });
-@@ -1811,14 +1827,31 @@ impl WgpuRendererCore {
+@@ -1863,14 +1879,31 @@ impl WgpuRendererCore {
                              premultiplied_alpha: self.resources.pipelines.premultiplied_alpha,
                              pyramid_layout: self.backdrops.pyramid_layout(),
                          };
@@ -4934,7 +4938,7 @@ index 54f450dc..cc25370a 100644
                      }
                      // Kinds newer than this renderer draw nothing.
                      _ => {}
-@@ -1829,10 +1862,16 @@ impl WgpuRendererCore {
+@@ -1881,10 +1914,16 @@ impl WgpuRendererCore {
              }
          }
          self.backdrops.blit(&mut encoder, target.view);
@@ -4952,7 +4956,7 @@ index 54f450dc..cc25370a 100644
      }
  
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs b/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
-index 111f9b3d..99e32609 100644
+index 111f9b3..99e3260 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
 @@ -3,31 +3,24 @@
@@ -6193,7 +6197,7 @@ index 111f9b3d..99e32609 100644
      fn capture_params_match_the_shader() {
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/gpu_timer.rs b/gpui_renderer_wgpu/src/wgpu_renderer/gpu_timer.rs
 new file mode 100644
-index 00000000..dd294c20
+index 0000000..dd294c2
 --- /dev/null
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/gpu_timer.rs
 @@ -0,0 +1,166 @@
@@ -6364,7 +6368,7 @@ index 00000000..dd294c20
 +    }
 +}
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
-index 75fcedca..9a05b681 100644
+index 75fcedc..9a05b68 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
 @@ -18,9 +18,9 @@ fn actions(renderer: &WgpuHeadlessRenderer) -> Vec<Action> {

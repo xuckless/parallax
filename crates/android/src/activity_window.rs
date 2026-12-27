@@ -182,6 +182,8 @@ pub(crate) struct Callbacks {
     pub(crate) resize: Slot<dyn FnMut(Size<Pixels>, f32)>,
     pub(crate) insets_changed: Slot<dyn FnMut(WindowInsets)>,
     pub(crate) active_status: Slot<dyn FnMut(bool)>,
+    /// Follows `active_status` ([`ActivityWindow`] tracks no pointer entering or leaving).
+    pub(crate) hover_status: Slot<dyn FnMut(bool)>,
     pub(crate) visibility: Slot<dyn FnMut(WindowVisibility)>,
     /// GPUI's hit test for a native view at a point: which view a touch down there forwards to.
     pub(crate) hit_test_native_view: Slot<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>,
@@ -469,6 +471,7 @@ impl ActivityWindow {
             resize,
             insets_changed,
             active_status,
+            hover_status,
             visibility,
             hit_test_native_view,
             native_view_having_scroll,
@@ -482,6 +485,7 @@ impl ActivityWindow {
         resize.clear();
         insets_changed.clear();
         active_status.clear();
+        hover_status.clear();
         visibility.clear();
         hit_test_native_view.clear();
         native_view_having_scroll.clear();

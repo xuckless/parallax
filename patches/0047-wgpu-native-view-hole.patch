@@ -29,7 +29,7 @@ Why: the wgpu renderer ignored `PrimitiveBatch::NativeViews`, so no wgpu target 
 Upstream PR: not filed yet.
 
 diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
-index ca5dafab..08e771bf 100644
+index ca5dafa..08e771b 100644
 --- a/gpui/src/scene.rs
 +++ b/gpui/src/scene.rs
 @@ -96,6 +96,10 @@ pub struct Scene {
@@ -44,10 +44,10 @@ index ca5dafab..08e771bf 100644
      /// Reusable scratch buffer for index-keyed sorting in [`Self::finish`].
      sort_keys: Vec<(u64, u32)>,
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 00875884..c1683061 100644
+index 0bb390d..50a6501 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -4241,6 +4241,10 @@ impl Window {
+@@ -4253,6 +4253,10 @@ impl Window {
                  .clear_dropping(&self.freed_records.layout_scopes);
          }
          self.text_system().finish_frame();
@@ -56,10 +56,10 @@ index 00875884..c1683061 100644
 +            .iter()
 +            .any(|view| view.strong_count() > 0);
  
-         if !cx.mode.skip_drawing() {
-             #[cfg(feature = "profiler")]
+         #[cfg(feature = "profiler")]
+         {
 diff --git a/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs b/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs
-index e45f809f..86429088 100644
+index e45f809..8642908 100644
 --- a/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs
 +++ b/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs
 @@ -11,4 +11,6 @@ pub use wgpu_atlas::*;
@@ -72,7 +72,7 @@ index e45f809f..86429088 100644
 +};
 diff --git a/gpui_renderer_wgpu/src/shaders_native_view.wgsl b/gpui_renderer_wgpu/src/shaders_native_view.wgsl
 new file mode 100644
-index 00000000..8367052d
+index 0000000..8367052
 --- /dev/null
 +++ b/gpui_renderer_wgpu/src/shaders_native_view.wgsl
 @@ -0,0 +1,20 @@
@@ -97,7 +97,7 @@ index 00000000..8367052d
 +    return vec4<f32>(0.0);
 +}
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
-index 0e4b5706..894ec2ba 100644
+index 90960b5..7138459 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
 @@ -16,6 +16,9 @@ use std::ops::Range;
@@ -156,7 +156,7 @@ index 0e4b5706..894ec2ba 100644
 +    /// [`WgpuRenderer::set_native_view_hole_inset`]. A new core (device recovery) starts at
 +    /// none; the platform sets it again each frame.
 +    native_view_hole_inset: ScaledPixels,
-     /// Read by the headless renderer to create its render target.
+     /// The format the pipelines draw into, for creating offscreen render targets.
      #[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
      target_format: wgpu::TextureFormat,
 @@ -259,6 +276,11 @@ pub struct WgpuRenderer {
@@ -289,7 +289,7 @@ index 0e4b5706..894ec2ba 100644
          if let RendererState::Ready { surface, core } = &self.state {
              surface.configure(&core.resources.device, &self.surface_config);
          }
-@@ -1153,6 +1228,17 @@ impl WgpuRenderer {
+@@ -1194,6 +1269,17 @@ impl WgpuRenderer {
          // Android background/rotation transitions).  Attempting to acquire
          // a texture from an unconfigured surface can block indefinitely on
          // some drivers (Adreno).
@@ -307,7 +307,7 @@ index 0e4b5706..894ec2ba 100644
          let RendererState::Ready { surface, core } = &mut self.state else {
              return false;
          };
-@@ -1248,6 +1334,7 @@ impl WgpuRendererCore {
+@@ -1289,6 +1375,7 @@ impl WgpuRendererCore {
              alpha_mode,
              dual_source_blending,
              uses_texture_instance_data,
@@ -315,7 +315,7 @@ index 0e4b5706..894ec2ba 100644
          );
          let atlas_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
              label: Some("atlas_sampler"),
-@@ -1352,6 +1439,7 @@ impl WgpuRendererCore {
+@@ -1393,6 +1480,7 @@ impl WgpuRendererCore {
              transient_attachments: context.supports_transient_attachments(),
              adapter_info: context.adapter.get_info(),
              depth_texture: None,
@@ -323,7 +323,7 @@ index 0e4b5706..894ec2ba 100644
              #[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
              target_format,
              max_texture_size,
-@@ -1362,11 +1450,20 @@ impl WgpuRendererCore {
+@@ -1403,15 +1491,24 @@ impl WgpuRendererCore {
          &self.resources
      }
  
@@ -336,6 +336,10 @@ index 0e4b5706..894ec2ba 100644
          alpha_mode: wgpu::CompositeAlphaMode,
 +        native_views_attached: bool,
      ) {
+         #[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
+         {
+             self.target_format = surface_format;
+         }
 +        let pipelines = &self.resources.pipelines;
 +        if pipelines.alpha_mode == alpha_mode
 +            && pipelines.native_view_holes.is_some() == native_views_attached
@@ -345,7 +349,7 @@ index 0e4b5706..894ec2ba 100644
          self.resources.pipelines = Self::create_pipelines(
              &self.resources.device,
              &self.resources.bind_group_layouts,
-@@ -1374,6 +1471,7 @@ impl WgpuRendererCore {
+@@ -1419,6 +1516,7 @@ impl WgpuRendererCore {
              alpha_mode,
              self.dual_source_blending,
              self.uses_texture_instance_data,
@@ -353,7 +357,7 @@ index 0e4b5706..894ec2ba 100644
          );
      }
  
-@@ -1608,8 +1706,16 @@ impl WgpuRendererCore {
+@@ -1653,8 +1751,16 @@ impl WgpuRendererCore {
                      // Surfaces are macOS-only for video playback and are not
                      // implemented by the WGPU renderer.
                      PrimitiveBatch::Surfaces(_surfaces) => {}
@@ -372,7 +376,7 @@ index 0e4b5706..894ec2ba 100644
                  }
              }
              if let Some(queries) = queries {
-@@ -1696,6 +1802,15 @@ impl WgpuRendererCore {
+@@ -1741,6 +1847,15 @@ impl WgpuRendererCore {
                  instance_offset,
                  &scene.polychrome_sprites,
              )?,
@@ -388,7 +392,7 @@ index 0e4b5706..894ec2ba 100644
          })
      }
  
-@@ -2176,12 +2291,8 @@ impl WgpuRenderer {
+@@ -2221,12 +2336,8 @@ impl WgpuRenderer {
          let width = (config.size.width.0 as u32).max(1);
          let height = (config.size.height.0 as u32).max(1);
  
@@ -403,7 +407,7 @@ index 0e4b5706..894ec2ba 100644
  
          self.surface_config.width = width;
          self.surface_config.height = height;
-@@ -2203,9 +2314,11 @@ impl WgpuRenderer {
+@@ -2248,9 +2359,11 @@ impl WgpuRenderer {
                  anyhow::bail!("Cannot replace the surface: GPU resources have been released")
              }
          };
@@ -418,7 +422,7 @@ index 0e4b5706..894ec2ba 100644
          surface.configure(&core.resources.device, &self.surface_config);
          self.state = RendererState::Ready { surface, core };
  
-@@ -2646,6 +2759,12 @@ impl WgpuHeadlessRenderer {
+@@ -2811,6 +2924,12 @@ impl WgpuHeadlessRenderer {
      ) -> anyhow::Result<()> {
          self.check_gpu_errors()?;
          self.ensure_render_target(size)?;
@@ -431,7 +435,7 @@ index 0e4b5706..894ec2ba 100644
          let view = self
              .render_target
              .as_ref()
-@@ -2895,6 +3014,8 @@ impl RenderingParameters {
+@@ -2961,6 +3080,8 @@ impl RenderingParameters {
  #[cfg(test)]
  mod tests {
      use super::*;
@@ -440,7 +444,7 @@ index 0e4b5706..894ec2ba 100644
      use gpui::{
          BorderStyle, ColorSpace, ContentMask, Corners, Edges, Hsla, MonochromeSprite, PathCurve,
          PathPaint, PathTile, Point, PolychromeSprite, Quad, Shadow, Size, SubpixelSprite,
-@@ -2911,7 +3032,26 @@ mod tests {
+@@ -2977,7 +3098,26 @@ mod tests {
          }
      }
  
@@ -470,7 +474,7 @@ index 0e4b5706..894ec2ba 100644
              origin: Point {
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/native_view_hole.rs b/gpui_renderer_wgpu/src/wgpu_renderer/native_view_hole.rs
 new file mode 100644
-index 00000000..715851ce
+index 0000000..715851c
 --- /dev/null
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/native_view_hole.rs
 @@ -0,0 +1,103 @@
@@ -579,7 +583,7 @@ index 00000000..715851ce
 +}
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/native_view_hole.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/native_view_hole.rs
 new file mode 100644
-index 00000000..cdf964f5
+index 0000000..cdf964f
 --- /dev/null
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/native_view_hole.rs
 @@ -0,0 +1,190 @@

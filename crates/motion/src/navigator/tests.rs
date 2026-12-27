@@ -1574,21 +1574,21 @@ impl gpui::Render for Shell {
     }
 }
 
-fn open(cx: &mut TestAppContext) -> (gpui::Entity<Navigator>, &mut VisualTestContext) {
+fn open(cx: &mut TestAppContext) -> (gpui::Entity<Navigator>, VisualTestContext) {
     let (shell, cx) = cx.add_window_view(|_, cx| Shell {
         navigator: cx.new(|cx| Navigator::new([route("/")], cx)),
     });
-    let navigator = shell.read_with(cx, |shell, _| shell.navigator.clone());
+    let navigator = shell.read_with(&cx, |shell, _| shell.navigator.clone());
     (navigator, cx)
 }
 
 /// Draws frames until the routes stop moving.
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..100 {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.run_until_parked();
-        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
+        cx.advance_clock(Duration::from_millis(16));
+        cx.run_until_parked_with_frame();
+        let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+        cx.run_until_parked_with_frame();
         if frames == 0 {
             return;
         }
@@ -1622,7 +1622,7 @@ fn back(cx: &mut VisualTestContext, phase: BackGesturePhase, source: BackGesture
 
 #[gpui::test]
 fn back_key_pops_and_returns_the_result(cx: &mut TestAppContext) {
-    let (navigator, cx) = open(cx);
+    let (navigator, ref mut cx) = open(cx);
     let invoked = Rc::new(RefCell::new(Vec::new()));
     let popped = cx.update(|window, cx| {
         let invoked = invoked.clone();
@@ -1655,7 +1655,7 @@ fn back_key_pops_and_returns_the_result(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_page_result_reaches_the_pusher(cx: &mut TestAppContext) {
-    let (navigator, cx) = open(cx);
+    let (navigator, ref mut cx) = open(cx);
     let popped = cx.update(|window, cx| {
         navigator.update(cx, |n, cx| n.push::<u32>(route("/pick"), window, cx))
     });
@@ -1668,7 +1668,7 @@ fn a_page_result_reaches_the_pusher(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn mouse_back_button_and_back_action_pop(cx: &mut TestAppContext) {
-    let (navigator, cx) = open(cx);
+    let (navigator, ref mut cx) = open(cx);
     for _ in 0..2 {
         cx.update(|window, cx| {
             navigator.update(cx, |n, cx| drop(n.push::<()>(route("/A"), window, cx)))
@@ -1693,7 +1693,7 @@ fn mouse_back_button_and_back_action_pop(cx: &mut TestAppContext) {
 /// The platform hears whether the navigator handles back (`setFrameworkHandlesBack`): one row per step, in order.
 #[gpui::test]
 fn the_platform_hears_whether_the_navigator_handles_back(cx: &mut TestAppContext) {
-    let (navigator, cx) = open(cx);
+    let (navigator, ref mut cx) = open(cx);
     type Step = fn(&mut Navigator, &mut gpui::Window, &mut Context<Navigator>);
     let rows: [(&str, Step, bool); 5] = [
         ("first route: back is the platform's", |_, _, _| {}, false),
@@ -1745,14 +1745,14 @@ fn touch(cx: &mut VisualTestContext, phase: gpui::TouchPhase, x: f32) {
             cx,
         );
     });
-    cx.executor().advance_clock(Duration::from_millis(16));
-    cx.run_until_parked();
+    cx.advance_clock(Duration::from_millis(16));
+    cx.run_until_parked_with_frame();
 }
 
 #[gpui::test]
 fn cupertino_edge_drag_pops_past_halfway_and_not_from_the_middle(cx: &mut TestAppContext) {
     use gpui::TouchPhase::{Ended, Moved, Started};
-    let (navigator, cx) = open(cx);
+    let (navigator, ref mut cx) = open(cx);
     cx.update(|window, cx| {
         navigator.update(cx, |n, cx| {
             n.set_edge_swipe(super::EdgeSwipe::Cupertino, cx);
@@ -1775,18 +1775,18 @@ fn cupertino_edge_drag_pops_past_halfway_and_not_from_the_middle(cx: &mut TestAp
     assert_eq!(navigator.read_with(cx, |n, _| n.routes().len()), 2);
     // Let that pan's momentum run out: its ticks are frames.
     for _ in 0..600 {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
+        cx.advance_clock(Duration::from_millis(16));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+        cx.run_until_parked_with_frame();
     }
     // From the edge strip, slowly past halfway: the route pops.
     touch(cx, Started, 5.);
     for step in 1..=10 {
         touch(cx, Moved, 5. + width * 0.07 * step as f32);
-        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
     }
     assert!(navigator.read_with(cx, |n, _| n.user_gesture_in_progress()));
-    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.advance_clock(Duration::from_millis(200));
     touch(cx, Ended, 5. + width * 0.7);
     settle(cx);
     assert_eq!(navigator.read_with(cx, |n, _| n.routes().len()), 1);

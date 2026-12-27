@@ -64,6 +64,7 @@ impl EnablerKind {
             | gpui::OperatingSystem::Windows
             | gpui::OperatingSystem::Linux
             | gpui::OperatingSystem::FreeBsd
+            | gpui::OperatingSystem::Illumos
             | gpui::OperatingSystem::Unknown => EnablerKind::Desktop,
         }
     }

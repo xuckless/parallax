@@ -1022,7 +1022,7 @@ mod measurement_tests {
     #[parallax::gpui::test]
     fn scroll_bounce_list_accepts_a_reverse_wheel_during_return(cx: &mut TestAppContext) {
         cx.update(crate::init);
-        let (view, cx) = cx.add_window_view(|window, cx| {
+        let (view, ref mut cx) = cx.add_window_view(|window, cx| {
             BounceList(cx.new(|cx| ListState::new(Delegate { counts: vec![40] }, window, cx)))
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -1048,8 +1048,7 @@ mod measurement_tests {
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let end = state.read_with(cx, |state, _| state.scroll_handle.offset().y);
         assert!(end < px(0.));
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(200));
+        cx.advance_clock(std::time::Duration::from_millis(200));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         wheel(cx, 2.);
         assert!(state.read_with(cx, |state, _| state.scroll_handle.offset().y) > end);
@@ -1110,7 +1109,7 @@ mod measurement_tests {
         cx.update(crate::init);
         for (hold, expected_short) in [(false, px(36.)), (true, px(200.))] {
             let height = std::rc::Rc::new(std::cell::Cell::new(px(0.)));
-            let (view, cx) = cx.add_window_view({
+            let (view, ref mut cx) = cx.add_window_view({
                 let height = height.clone();
                 move |window, cx| HeightProbe {
                     list: cx.new(|cx| ListState::new(Delegate { counts: vec![40] }, window, cx)),

@@ -35,10 +35,10 @@ BSD-3-Clause.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui_platform_web/Cargo.toml b/gpui_platform_web/Cargo.toml
-index 7cbbd925..647538d8 100644
+index c63c8ec..1f1b090 100644
 --- a/gpui_platform_web/Cargo.toml
 +++ b/gpui_platform_web/Cargo.toml
-@@ -155,6 +155,7 @@ features = [
+@@ -146,6 +146,7 @@ features = [
      "FocusOptions",
      "HtmlCanvasElement",
      "HtmlElement",
@@ -47,10 +47,10 @@ index 7cbbd925..647538d8 100644
      "IdleDeadline",
      "IdleRequestOptions",
 diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
-index 7113d482..b7e63cd9 100644
+index f818e9d..05ec2b1 100644
 --- a/gpui_platform_web/src/events.rs
 +++ b/gpui_platform_web/src/events.rs
-@@ -726,7 +726,12 @@ impl WebWindowInner {
+@@ -722,7 +722,12 @@ impl WebWindowInner {
                  && !modifiers.platform
                  && !modifiers.control
                  && !modifiers.alt
@@ -64,7 +64,7 @@ index 7113d482..b7e63cd9 100644
              {
                  return;
              }
-@@ -847,51 +852,20 @@ impl WebWindowInner {
+@@ -843,51 +848,20 @@ impl WebWindowInner {
                  return;
              }
  
@@ -125,7 +125,7 @@ index 7113d482..b7e63cd9 100644
  
              let applied = this.with_input_handler(|handler| {
                  let Some(selection) = handler.selected_text_range(false) else {
-@@ -902,7 +876,7 @@ impl WebWindowInner {
+@@ -898,7 +872,7 @@ impl WebWindowInner {
                      .start
                      .saturating_sub(removed_before_selection)
                      ..selection.range.end + removed_after_selection;
@@ -135,7 +135,7 @@ index 7113d482..b7e63cd9 100644
              });
              if applied != Some(true) {
 diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
-index 9577a4a4..f8aa69ae 100644
+index 9577a4a..f8aa69a 100644
 --- a/gpui_platform_web/src/gpui_platform_web.rs
 +++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -34,6 +34,8 @@ mod platform;
@@ -148,7 +148,7 @@ index 9577a4a4..f8aa69ae 100644
  #[cfg(target_family = "wasm")]
  mod viewport;
 diff --git a/gpui_platform_web/src/ime_mirror.rs b/gpui_platform_web/src/ime_mirror.rs
-index 5cb08b5a..b828c760 100644
+index 5cb08b5..b828c76 100644
 --- a/gpui_platform_web/src/ime_mirror.rs
 +++ b/gpui_platform_web/src/ime_mirror.rs
 @@ -1,4 +1,5 @@
@@ -702,7 +702,7 @@ index 5cb08b5a..b828c760 100644
      // The element selection corresponds to the app selection end too?
 diff --git a/gpui_platform_web/src/text_editing.rs b/gpui_platform_web/src/text_editing.rs
 new file mode 100644
-index 00000000..7cc523ee
+index 0000000..7cc523e
 --- /dev/null
 +++ b/gpui_platform_web/src/text_editing.rs
 @@ -0,0 +1,519 @@
@@ -1226,7 +1226,7 @@ index 00000000..7cc523ee
 +    }
 +}
 diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
-index 040ef63c..6d2d6ca4 100644
+index 601088f..4355bd6 100644
 --- a/gpui_platform_web/src/window.rs
 +++ b/gpui_platform_web/src/window.rs
 @@ -177,7 +177,11 @@ impl WebWindow {
@@ -1242,7 +1242,7 @@ index 040ef63c..6d2d6ca4 100644
          let mut viewport = WebViewport::new(&document)?;
          viewport.update(&browser_window, &canvas)?;
  
-@@ -786,7 +790,12 @@ impl PlatformWindow for WebWindow {
+@@ -788,7 +792,12 @@ impl PlatformWindow for WebWindow {
      }
  
      fn set_text_input_configuration(&mut self, configuration: TextInputConfiguration) {
@@ -1256,7 +1256,7 @@ index 040ef63c..6d2d6ca4 100644
      }
  
      fn show_soft_keyboard(&self) {
-@@ -1093,7 +1102,21 @@ impl PlatformWindow for WebWindow {
+@@ -1095,7 +1104,21 @@ impl PlatformWindow for WebWindow {
          self.inner.state.borrow().renderer.gpu_specs()
      }
  

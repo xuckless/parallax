@@ -1,7 +1,8 @@
 # Android clipboard
 
-GPUI's `cx.read_from_clipboard()` and `cx.write_to_clipboard(item)` reach Android's `ClipboardManager` through
-Flutter's own clipboard code, ported into [PlatformPlugin.java](../crates/android/java/io/github/xuckless/parallax/PlatformPlugin.java)
+GPUI's `cx.read_clipboard(ClipboardKind::Standard)` and `cx.write_clipboard(ClipboardKind::Standard, item)`
+reach Android's `ClipboardManager` through Flutter's own clipboard code, ported into
+[PlatformPlugin.java](../crates/android/java/io/github/xuckless/parallax/PlatformPlugin.java)
 (`getClipboardData`, `setClipboardData`; ledger: [PORTED.md](../third_party/flutter/PORTED.md)). Rules:
 [AGENTS.md](../AGENTS.md) (port before write).
 
@@ -11,7 +12,7 @@ Flutter's own clipboard code, ported into [PlatformPlugin.java](../crates/androi
   `nativeActivityCreated`; Rust keeps a JNI global reference in that Activity's window
   (`ActivityWindow::platform_plugin`, [activity_window.rs](../crates/android/src/activity_window.rs)), freed when
   the Activity is destroyed.
-- **The calls.** `Platform::read_from_clipboard` and `write_to_clipboard`
+- **The calls.** `Platform::read_clipboard` and `write_clipboard`
   ([platform.rs](../crates/android/src/platform.rs)) call the newest live Activity's plugin synchronously, on the
   main thread, as GPUI expects: the clipboard is the system's, so any Activity serves. A Java exception is logged and
   cleared; reading then gives `None`.

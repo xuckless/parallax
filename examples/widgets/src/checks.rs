@@ -42,8 +42,8 @@ const STEPS: [(&str, Step); 7] = [
     // has no frame loop, so each frame is drawn here, as a display would.
     ("settle", |cx, _| {
         for _ in 0..SETTLE.as_millis() / 16 {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            cx.run_until_parked();
+            cx.advance_clock(Duration::from_millis(16));
+            cx.run_until_parked_with_frame();
             cx.update(|window, cx| window.draw(cx).clear(cx));
         }
     }),
@@ -52,10 +52,10 @@ const STEPS: [(&str, Step); 7] = [
     // window that stops asking for frames within `SETTLE` (Playwright's stable rule, by frame requests).
     ("shot", |cx, args| {
         let still = (0..SETTLE.as_millis() / 16).any(|_| {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            cx.run_until_parked();
+            cx.advance_clock(Duration::from_millis(16));
+            cx.run_until_parked_with_frame();
             cx.update(|window, cx| window.draw(cx).clear(cx));
-            cx.update(|window, cx| window.simulate_next_frame(cx)) == 0
+            cx.update(|window, cx| window.run_next_frame_callbacks(cx)) == 0
         });
         assert!(
             still,
@@ -73,8 +73,8 @@ const STEPS: [(&str, Step); 7] = [
         let at = centre(cx, id(args));
         for phase in [TouchPhase::Started, TouchPhase::Ended] {
             cx.simulate_event(TouchEvent::new(TouchId(0), phase, at));
-            cx.executor().advance_clock(Duration::from_millis(16));
-            cx.run_until_parked();
+            cx.advance_clock(Duration::from_millis(16));
+            cx.run_until_parked_with_frame();
         }
     }),
     // One key pressed and released (GPUI's keystroke syntax: `enter`, `shift-tab`); a focused control clicks on
@@ -122,18 +122,20 @@ fn run(cx: &mut VisualTestContext, step: &Value) {
         .find(|(name, _)| *name == verb)
         .unwrap_or_else(|| panic!("expected.json: no step verb {verb} in STEPS"));
     perform(cx, &step[1..]);
-    cx.run_until_parked();
+    // The frame the step asked for, and the one that asks for (focus going back as an overlay closes).
+    cx.run_until_parked_with_frame();
+    cx.run_until_parked_with_frame();
 }
 
 /// The demo's window (its key bindings set up as at launch) with a screen reader on, showing the screen whose tab is `tab` (clicked with the mouse, which
 /// also focuses the screen's first control).
-fn open<'a>(cx: &'a mut TestAppContext, tab: &str) -> &'a mut VisualTestContext {
+fn open(cx: &mut TestAppContext, tab: &str) -> VisualTestContext {
     let row = *behaviour(Some(Target::Linux)).expect("every target has a behaviour row");
     cx.update(|cx| {
         launch(cx);
         Theme::neutral(Appearance::Light, &row).set(cx);
     });
-    let (_, cx) = cx.add_window_view(|window, cx| {
+    let (_, mut cx) = cx.add_window_view(|window, cx| {
         let options = crate::options::parse::<&str>(&[]).expect("no arguments are the defaults");
         let demo = cx.new(|cx| Demo::new(row, options, window, cx));
         Root::new(demo, window, cx)
@@ -141,7 +143,7 @@ fn open<'a>(cx: &'a mut TestAppContext, tab: &str) -> &'a mut VisualTestContext 
     // A focused app's window is active; GPUI sends focus events (a tooltip on keyboard focus) to active ones only.
     cx.update(|window, _| window.activate_window());
     cx.simulate_a11y_activation();
-    run(cx, &serde_json::json!(["click", tab]));
+    run(&mut cx, &serde_json::json!(["click", tab]));
     cx
 }
 
@@ -164,7 +166,7 @@ fn screen(row: &Value) -> Option<&str> {
 fn every_screen_matches_its_node_rows(cx: &mut TestAppContext) {
     let table = table();
     for shown in &SCREENS {
-        let cx = open(cx, shown.tab);
+        let cx = &mut open(cx, shown.tab);
         let tree = Tree::last(cx);
         let mine = rows(&table, "nodes")
             .iter()
@@ -188,10 +190,10 @@ const IDLE_WATCH: Duration = Duration::from_millis(2000);
 fn frames(cx: &mut VisualTestContext, length: Duration) -> (usize, usize) {
     (0..length.as_millis() / 16)
         .map(|_| {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            cx.run_until_parked();
+            cx.advance_clock(Duration::from_millis(16));
+            cx.run_until_parked_with_frame();
             cx.update(|window, cx| window.draw(cx).clear(cx));
-            let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+            let asked = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
             (asked, cx.update(|window, cx| window.simulate_present(cx)))
         })
         .fold((0, 0), |(asked, painted), (a, p)| (asked + a, painted + p))
@@ -215,7 +217,7 @@ fn assert_rests(cx: &mut VisualTestContext, tab: &str, case: &str) {
 #[parallax::gpui::test]
 fn every_screen_rests_once_settled(cx: &mut TestAppContext) {
     for shown in &SCREENS {
-        let cx = open(cx, shown.tab);
+        let cx = &mut open(cx, shown.tab);
         assert_rests(cx, shown.tab, shown.tab);
     }
 }
@@ -226,7 +228,7 @@ fn every_check_row_passes(cx: &mut TestAppContext) {
     for row in rows(&table, "checks") {
         let case = format!("{} by {}: {}", row["widget"], row["input"], row["name"]);
         let tab = screen(row).expect("a check row names its screen's tab");
-        let cx = open(cx, tab);
+        let cx = &mut open(cx, tab);
         for step in row["steps"].as_array().expect("a check has steps") {
             run(cx, step);
         }
@@ -287,7 +289,7 @@ fn every_gallery_shot_row_rests(cx: &mut TestAppContext) {
     let gallery: Value = serde_json::from_str(GALLERY).expect("a11y/gallery.json is JSON");
     for row in rows(&gallery, "shots") {
         let tab = screen(row).expect("a shot row names its screen's tab");
-        let cx = open(cx, tab);
+        let cx = &mut open(cx, tab);
         for step in row["steps"].as_array().expect("a shot row has steps") {
             run(cx, step);
         }
@@ -329,7 +331,7 @@ fn donux_matches_gnomes_sizes(cx: &mut TestAppContext) {
             launch(cx);
             options.theme(Appearance::Light, &row).set(cx);
         });
-        let (_, cx) = cx.add_window_view(|window, cx| {
+        let (_, ref mut cx) = cx.add_window_view(|window, cx| {
             let demo = cx.new(|cx| Demo::new(row, options, window, cx));
             Root::new(demo, window, cx)
         });

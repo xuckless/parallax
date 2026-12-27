@@ -36,10 +36,10 @@ Parallax crate nor an extension trait can change them. cfg: the crate's own (iOS
 Upstream PR: not filed yet.
 
 diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
-index 5c355e15..c5c3e319 100644
+index 2413978..0af6cf3 100644
 --- a/gpui_platform_ios/Cargo.toml
 +++ b/gpui_platform_ios/Cargo.toml
-@@ -128,6 +128,8 @@ default-features = false
+@@ -132,6 +132,8 @@ default-features = false
  version = "=0.3.2"
  features = [
      "std",
@@ -48,7 +48,7 @@ index 5c355e15..c5c3e319 100644
      "CALayer",
      "CADisplayLink",
      "CAMetalLayer",
-@@ -146,6 +148,7 @@ features = [
+@@ -150,6 +152,7 @@ features = [
      "UICommand",
      "UICornerConfiguration",
      "UICornerRadius",
@@ -57,7 +57,7 @@ index 5c355e15..c5c3e319 100644
      "UIFeedbackGenerator",
      "UIImpactFeedbackGenerator",
 diff --git a/gpui_platform_ios/src/ios.rs b/gpui_platform_ios/src/ios.rs
-index 7de94711..e3d1b023 100644
+index 7de9471..e3d1b02 100644
 --- a/gpui_platform_ios/src/ios.rs
 +++ b/gpui_platform_ios/src/ios.rs
 @@ -4,7 +4,9 @@ mod application;
@@ -71,7 +71,7 @@ index 7de94711..e3d1b023 100644
  mod window;
  
 diff --git a/gpui_platform_ios/src/ios/application.rs b/gpui_platform_ios/src/ios/application.rs
-index a7679713..76c7be36 100644
+index a767971..76c7be3 100644
 --- a/gpui_platform_ios/src/ios/application.rs
 +++ b/gpui_platform_ios/src/ios/application.rs
 @@ -289,9 +289,12 @@ define_class!(
@@ -91,7 +91,7 @@ index a7679713..76c7be36 100644
      }
 diff --git a/gpui_platform_ios/src/ios/keyboard_inset.rs b/gpui_platform_ios/src/ios/keyboard_inset.rs
 new file mode 100644
-index 00000000..bddd5d67
+index 0000000..bddd5d6
 --- /dev/null
 +++ b/gpui_platform_ios/src/ios/keyboard_inset.rs
 @@ -0,0 +1,794 @@
@@ -891,7 +891,7 @@ index 00000000..bddd5d67
 +}
 diff --git a/gpui_platform_ios/src/ios/spring_animation.rs b/gpui_platform_ios/src/ios/spring_animation.rs
 new file mode 100644
-index 00000000..351ab148
+index 0000000..351ab14
 --- /dev/null
 +++ b/gpui_platform_ios/src/ios/spring_animation.rs
 @@ -0,0 +1,139 @@
@@ -1035,7 +1035,7 @@ index 00000000..351ab148
 +    }
 +}
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 8bd5d5fa..5ff64dc6 100644
+index 1da6446..d494cfc 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
 @@ -11,6 +11,10 @@
@@ -1070,10 +1070,10 @@ index 8bd5d5fa..5ff64dc6 100644
  };
  use objc2_ui_kit::{
      UICornerConfiguration, UICornerRadius, UIEvent, UIGestureRecognizer,
-@@ -346,7 +354,13 @@ pub(crate) struct IosWindowState {
-     touch_ids: RefCell<TouchIds>,
-     /// Where the back gesture an element claimed started, while it runs.
-     back_gesture_start: Cell<Option<Point<Pixels>>>,
+@@ -350,7 +358,13 @@ pub(crate) struct IosWindowState {
+     /// The window's back-gesture recognizer. The view answers for every recognizer attached
+     /// to it, so this identifies the one whose begin depends on an element's claim.
+     back_recognizer: Retained<UIScreenEdgePanGestureRecognizer>,
 +    /// The keyboard's bottom inset GPUI was last told, in points: the keyboard animation's current value.
      keyboard_height: Cell<f32>,
 +    /// The inset's target and animation (keyboard_inset.rs).
@@ -1084,7 +1084,7 @@ index 8bd5d5fa..5ff64dc6 100644
      /// Current mouse position (from touch)
      mouse_position: Cell<Point<Pixels>>,
      /// Current modifiers
-@@ -482,6 +496,10 @@ impl IosWindow {
+@@ -486,6 +500,10 @@ impl IosWindow {
          text_input_view.setUserInteractionEnabled(true);
          view.addSubview(&text_input_view);
  
@@ -1095,16 +1095,16 @@ index 8bd5d5fa..5ff64dc6 100644
          let state = IosWindowState {
              platform: Rc::downgrade(platform),
              keyboard_observers: RefCell::default(),
-@@ -511,6 +529,8 @@ impl IosWindow {
-             touch_ids: RefCell::default(),
+@@ -516,6 +534,8 @@ impl IosWindow {
              back_gesture_start: Cell::new(None),
+             back_recognizer,
              keyboard_height: Cell::new(0.),
 +            keyboard_inset: RefCell::default(),
 +            keyboard_animation_view,
              mouse_position: Cell::new(Point::default()),
              modifiers: Cell::new(Modifiers::default()),
              key_responder: RefCell::default(),
-@@ -545,50 +565,182 @@ impl IosWindowState {
+@@ -550,50 +570,182 @@ impl IosWindowState {
      }
  
      fn register_keyboard_observers(self: &Rc<Self>) {
@@ -1325,7 +1325,7 @@ index 8bd5d5fa..5ff64dc6 100644
          }
      }
  
-@@ -797,7 +949,9 @@ impl IosWindowState {
+@@ -813,7 +965,9 @@ impl IosWindowState {
          }
      }
  
@@ -1336,7 +1336,7 @@ index 8bd5d5fa..5ff64dc6 100644
          self.request_frame_callback.with(|callback| {
              let force_render = self.force_next_frame.replace(false);
              callback(RequestFrameOptions {
-@@ -960,6 +1114,16 @@ impl IosWindowState {
+@@ -980,6 +1134,16 @@ impl IosWindowState {
      }
  }
  

@@ -25,7 +25,7 @@ simulator with `scripts/ios-text-oracle.sh` in Parallax.
 Upstream PR: not filed yet.
 
 diff --git a/gpui_platform_ios/src/ios/text_input.rs b/gpui_platform_ios/src/ios/text_input.rs
-index 00d58748..fde6140d 100644
+index 00d5874..fde6140 100644
 --- a/gpui_platform_ios/src/ios/text_input.rs
 +++ b/gpui_platform_ios/src/ios/text_input.rs
 @@ -4,12 +4,12 @@ use gpui::{
@@ -164,7 +164,7 @@ index 00d58748..fde6140d 100644
      CGRect::new(
          CGPoint::new(f64::from(bounds.origin.x), f64::from(bounds.origin.y)),
 diff --git a/gpui_platform_ios/src/ios/text_input_flutter_oracle.rs b/gpui_platform_ios/src/ios/text_input_flutter_oracle.rs
-index c853a7bb..adc9d1e7 100644
+index c853a7b..adc9d1e 100644
 --- a/gpui_platform_ios/src/ios/text_input_flutter_oracle.rs
 +++ b/gpui_platform_ios/src/ios/text_input_flutter_oracle.rs
 @@ -37,6 +37,9 @@ struct Field {

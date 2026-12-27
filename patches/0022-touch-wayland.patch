@@ -28,7 +28,7 @@ Parallax crate nor an extension trait can add it. cfg: Linux/FreeBSD with the `w
 Upstream PR: not filed yet.
 
 diff --git a/gpui_platform_linux/src/linux.rs b/gpui_platform_linux/src/linux.rs
-index 53fa90d2..cb42537d 100644
+index d1cfcbb..7146dd5 100644
 --- a/gpui_platform_linux/src/linux.rs
 +++ b/gpui_platform_linux/src/linux.rs
 @@ -1,3 +1,5 @@
@@ -36,8 +36,8 @@ index 53fa90d2..cb42537d 100644
 +mod clock;
  mod dispatcher;
  mod display_connection;
- mod headless;
-@@ -32,6 +34,53 @@ use std::rc::Rc;
+ mod keyboard;
+@@ -30,6 +32,53 @@ use std::rc::Rc;
  
  use gpui::WindowingModes;
  
@@ -93,7 +93,7 @@ index 53fa90d2..cb42537d 100644
  /// A windowed platform connects to the display server the process environment names, or starts
 diff --git a/gpui_platform_linux/src/linux/clock.rs b/gpui_platform_linux/src/linux/clock.rs
 new file mode 100644
-index 00000000..c0437c62
+index 0000000..c0437c6
 --- /dev/null
 +++ b/gpui_platform_linux/src/linux/clock.rs
 @@ -0,0 +1,88 @@
@@ -186,7 +186,7 @@ index 00000000..c0437c62
 +    }
 +}
 diff --git a/gpui_platform_linux/src/linux/wayland.rs b/gpui_platform_linux/src/linux/wayland.rs
-index 51354da5..fd35102f 100644
+index 51354da..fd35102 100644
 --- a/gpui_platform_linux/src/linux/wayland.rs
 +++ b/gpui_platform_linux/src/linux/wayland.rs
 @@ -4,6 +4,7 @@ mod cursor;
@@ -198,7 +198,7 @@ index 51354da5..fd35102f 100644
  
  /// Contains Types for configuring layer_shell surfaces.
 diff --git a/gpui_platform_linux/src/linux/wayland/client.rs b/gpui_platform_linux/src/linux/wayland/client.rs
-index 9c83185f..96f8b4c4 100644
+index f058500..c8a4b7b 100644
 --- a/gpui_platform_linux/src/linux/wayland/client.rs
 +++ b/gpui_platform_linux/src/linux/wayland/client.rs
 @@ -39,7 +39,7 @@ use wayland_client::{
@@ -246,7 +246,7 @@ index 9c83185f..96f8b4c4 100644
      cursor_shape_device: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
      data_device: Option<wl_data_device::WlDataDevice>,
      primary_selection: Option<zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1>,
-@@ -1073,6 +1077,8 @@ impl WaylandConnection {
+@@ -1153,6 +1157,8 @@ impl WaylandConnection {
              wl_seat: seat,
              wl_pointer: None,
              wl_keyboard: None,
@@ -255,7 +255,7 @@ index 9c83185f..96f8b4c4 100644
              pinch_gesture: None,
              pinch_scale: 1.0,
              cursor_shape_device: None,
-@@ -1654,8 +1660,14 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
+@@ -1739,8 +1745,14 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
                      if let Some(wl_keyboard) = state.wl_keyboard.take() {
                          wl_keyboard.release();
                      }
@@ -270,7 +270,7 @@ index 9c83185f..96f8b4c4 100644
                  }
                  "wl_output" => {
                      let Ok(version) = wl_output_version(version) else {
-@@ -1747,6 +1759,18 @@ pub(crate) fn get_window(
+@@ -1832,6 +1844,18 @@ pub(crate) fn get_window(
      state.windows.get(surface_id).cloned()
  }
  
@@ -289,7 +289,7 @@ index 9c83185f..96f8b4c4 100644
  impl Dispatch<wl_surface::WlSurface, ()> for WaylandClientStatePtr {
      fn event(
          this: &mut Self,
-@@ -2045,10 +2069,82 @@ impl Dispatch<wl_seat::WlSeat, ()> for WaylandClientStatePtr {
+@@ -2130,10 +2154,82 @@ impl Dispatch<wl_seat::WlSeat, ()> for WaylandClientStatePtr {
  
                  state.wl_pointer = Some(pointer);
              }
@@ -374,7 +374,7 @@ index 9c83185f..96f8b4c4 100644
          this: &mut Self,
 diff --git a/gpui_platform_linux/src/linux/wayland/touch.rs b/gpui_platform_linux/src/linux/wayland/touch.rs
 new file mode 100644
-index 00000000..b2c66077
+index 0000000..b2c6607
 --- /dev/null
 +++ b/gpui_platform_linux/src/linux/wayland/touch.rs
 @@ -0,0 +1,264 @@
@@ -643,10 +643,10 @@ index 00000000..b2c66077
 +    }
 +}
 diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
-index b1522e0a..45442843 100644
+index acbbc61..d6fa09b 100644
 --- a/gpui_platform_linux/src/linux/wayland/window.rs
 +++ b/gpui_platform_linux/src/linux/wayland/window.rs
-@@ -1561,7 +1561,8 @@ impl WaylandWindowStatePtr {
+@@ -1562,7 +1562,8 @@ impl WaylandWindowStatePtr {
      }
  
      pub(crate) fn handle_input(&self, input: PlatformInput) {

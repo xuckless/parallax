@@ -7,8 +7,8 @@
 use gpui::{
     App, Context, EventEmitter, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent,
     MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _, Pixels, RenderOnce,
-    ScrollDelta, ScrollEvent, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
-    canvas, div, px,
+    ScrollEvent, SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div,
+    px,
 };
 
 use super::elastic::{
@@ -302,10 +302,8 @@ impl RenderOnce for ElasticSelectList {
                         window.on_mouse_event(
                             move |event: &ScrollEvent, phase: gpui::DispatchPhase, _, cx| {
                                 if phase.bubble() && bounds.contains(&event.position) {
-                                    let dy = match event.delta {
-                                        ScrollDelta::Pixels(d) => -f32::from(d.y),
-                                        ScrollDelta::Lines(d) => -d.y * 20.,
-                                    };
+                                    let dy =
+                                        -f32::from(event.delta.pixel_delta(px(20.), bounds.size).y);
                                     state.update(cx, |s, cx| {
                                         s.show(ListIn::Wheel(dy));
                                         cx.notify();

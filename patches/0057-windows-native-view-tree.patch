@@ -38,7 +38,7 @@ reaches its element with positions in the view; 0 GPUI frames per second while o
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui_platform_windows/src/gpui_platform_windows.rs b/gpui_platform_windows/src/gpui_platform_windows.rs
-index 06dc9ce7..31c23570 100644
+index f16b0eb..8fb9881 100644
 --- a/gpui_platform_windows/src/gpui_platform_windows.rs
 +++ b/gpui_platform_windows/src/gpui_platform_windows.rs
 @@ -11,6 +11,7 @@ mod graphics;
@@ -50,7 +50,7 @@ index 06dc9ce7..31c23570 100644
  mod system_notifications;
  mod system_settings;
 diff --git a/gpui_platform_windows/src/graphics.rs b/gpui_platform_windows/src/graphics.rs
-index d35c798d..d04dbbe4 100644
+index d35c798..d04dbbe 100644
 --- a/gpui_platform_windows/src/graphics.rs
 +++ b/gpui_platform_windows/src/graphics.rs
 @@ -143,5 +143,17 @@ impl GraphicsRenderer {
@@ -73,7 +73,7 @@ index d35c798d..d04dbbe4 100644
  }
 diff --git a/gpui_platform_windows/src/native_view_attachment.rs b/gpui_platform_windows/src/native_view_attachment.rs
 new file mode 100644
-index 00000000..258b8f79
+index 0000000..258b8f7
 --- /dev/null
 +++ b/gpui_platform_windows/src/native_view_attachment.rs
 @@ -0,0 +1,36 @@
@@ -114,10 +114,10 @@ index 00000000..258b8f79
 +    }
 +}
 diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
-index e0288c7f..786f774d 100644
+index 4f3efbe..f50548b 100644
 --- a/gpui_platform_windows/src/window.rs
 +++ b/gpui_platform_windows/src/window.rs
-@@ -1488,6 +1488,35 @@ impl PlatformWindow for WindowsWindow {
+@@ -1511,6 +1511,35 @@ impl PlatformWindow for WindowsWindow {
              .set(Some(callback));
      }
  
@@ -154,7 +154,7 @@ index e0288c7f..786f774d 100644
          self.inner
              .state
 diff --git a/gpui_renderer_d3d11/Cargo.toml b/gpui_renderer_d3d11/Cargo.toml
-index a9b3e7dc..c15fd49b 100644
+index 9b72e8d..6a76c98 100644
 --- a/gpui_renderer_d3d11/Cargo.toml
 +++ b/gpui_renderer_d3d11/Cargo.toml
 @@ -101,6 +101,9 @@ features = [
@@ -168,7 +168,7 @@ index a9b3e7dc..c15fd49b 100644
  version = "0.1.11"
  
 diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
-index 3a35c01c..cb3a65d3 100644
+index 3a35c01..cb3a65d 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer.rs
 @@ -68,7 +68,7 @@ use windows::{
@@ -274,7 +274,7 @@ index 3a35c01c..cb3a65d3 100644
          }
          Ok(())
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
-index c0dc423e..48727f5e 100644
+index c0dc423..48727f5 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 @@ -1,13 +1,44 @@
@@ -571,7 +571,7 @@ index c0dc423e..48727f5e 100644
          if scene.native_views.is_empty() {
              return Ok(());
 diff --git a/gpui_renderer_d3d11/src/gpui_renderer_d3d11.rs b/gpui_renderer_d3d11/src/gpui_renderer_d3d11.rs
-index d75a694d..f1021ab3 100644
+index d75a694..f1021ab 100644
 --- a/gpui_renderer_d3d11/src/gpui_renderer_d3d11.rs
 +++ b/gpui_renderer_d3d11/src/gpui_renderer_d3d11.rs
 @@ -6,6 +6,7 @@ mod directx_devices;
@@ -584,7 +584,7 @@ index d75a694d..f1021ab3 100644
      Arc,
 diff --git a/gpui_renderer_d3d11/src/native_views.rs b/gpui_renderer_d3d11/src/native_views.rs
 new file mode 100644
-index 00000000..5c1ac59e
+index 0000000..5c1ac59
 --- /dev/null
 +++ b/gpui_renderer_d3d11/src/native_views.rs
 @@ -0,0 +1,159 @@

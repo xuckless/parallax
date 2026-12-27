@@ -55,15 +55,11 @@ impl Render for Content {
 
 fn harness(
     cx: &mut TestAppContext,
-) -> (
-    &mut VisualTestContext,
-    std::rc::Rc<Cell<Placement>>,
-    FocusHandle,
-) {
+) -> (VisualTestContext, std::rc::Rc<Cell<Placement>>, FocusHandle) {
     cx.update(init_with_theme);
     let placement = std::rc::Rc::new(Cell::new(Placement::Top));
     let b = cx.update(|cx| cx.focus_handle());
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let (placement, b) = (placement.clone(), b.clone());
         move |window, cx| {
             let content = cx.new(|_| Content { placement, b });
@@ -73,7 +69,7 @@ fn harness(
     cx.simulate_resize(size(px(800.), px(600.)));
     // Focus events reach an active window only.
     cx.update(|window, _| window.activate_window());
-    draw(cx);
+    draw(&mut cx);
     (cx, placement, b)
 }
 
@@ -83,7 +79,7 @@ fn draw(cx: &mut VisualTestContext) {
 }
 
 fn wait(cx: &mut VisualTestContext, ms: u64) {
-    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.advance_clock(Duration::from_millis(ms));
     draw(cx);
 }
 
@@ -109,7 +105,7 @@ fn shown(cx: &mut VisualTestContext) -> Option<SharedString> {
 /// overlay offset from its trigger on the side asked for.
 #[gpui::test]
 fn request_offset_reaches_popup_layout_and_preserves_edge_placement(cx: &mut TestAppContext) {
-    let (cx, placement, _) = harness(cx);
+    let (ref mut cx, placement, _) = harness(cx);
     let offset = cx.update(|_, cx| cx.theme().size.overlay_offset);
     for side in [
         Placement::Top,
@@ -137,7 +133,7 @@ fn request_offset_reaches_popup_layout_and_preserves_edge_placement(cx: &mut Tes
 /// gpui-base `show_delay_follows_defaults_and_request_override`: the theme's show delay.
 #[gpui::test]
 fn show_delay_follows_the_theme(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx);
+    let (ref mut cx, _, _) = harness(cx);
     let delay = cx.update(|_, cx| cx.theme().motion.tooltip_show_delay);
     let a = center(cx, "a");
     hover(cx, a);
@@ -151,7 +147,7 @@ fn show_delay_follows_the_theme(cx: &mut TestAppContext) {
 /// entered meanwhile switches at once, Escape and a press hide it.
 #[gpui::test]
 fn provider_owns_grace_switch_and_dismiss(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx);
+    let (ref mut cx, _, _) = harness(cx);
     let (a, b) = (center(cx, "a"), center(cx, "b"));
     hover(cx, a);
     wait(cx, 500);
@@ -199,7 +195,7 @@ fn touch(cx: &mut VisualTestContext, phase: TouchPhase, at: Point<Pixels>) {
 /// and it stays `tooltip_touch_duration` after the lift.
 #[gpui::test]
 fn touch_shows_a_tooltip_only_on_long_press(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx);
+    let (ref mut cx, _, _) = harness(cx);
     let a = center(cx, "a");
     tap(cx, a);
     wait(cx, 2000);
@@ -252,7 +248,7 @@ fn a_covering_surface_takes_the_long_press(cx: &mut TestAppContext) {
     }
 
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(|window, cx| {
+    let (_, ref mut cx) = cx.add_window_view(|window, cx| {
         let content = cx.new(|_| Covered);
         Root::new(content, window, cx)
     });
@@ -269,7 +265,7 @@ fn a_covering_surface_takes_the_long_press(cx: &mut TestAppContext) {
 /// WAI-ARIA tooltip: keyboard focus shows it after the delay, focus leaving hides it; a click's focus does not.
 #[gpui::test]
 fn keyboard_focus_shows_the_tooltip(cx: &mut TestAppContext) {
-    let (cx, _, b_focus) = harness(cx);
+    let (ref mut cx, _, b_focus) = harness(cx);
     let b = center(cx, "b");
     cx.simulate_click(b, Modifiers::default());
     hover(cx, point(px(5.), px(5.)));
@@ -293,7 +289,7 @@ fn keyboard_focus_shows_the_tooltip(cx: &mut TestAppContext) {
 /// Screen readers: the trigger is described by the tooltip's text; the tooltip itself is a `Tooltip` node.
 #[gpui::test]
 fn the_trigger_is_described_by_its_tooltip(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx);
+    let (ref mut cx, _, _) = harness(cx);
     cx.simulate_a11y_activation();
     let b = center(cx, "b");
     hover(cx, b);
@@ -346,14 +342,14 @@ impl Render for Single {
     }
 }
 
-fn single<'a>(
-    cx: &'a mut TestAppContext,
+fn single(
+    cx: &mut TestAppContext,
     text: &'static str,
     build: Build,
-) -> (Entity<Single>, &'a mut VisualTestContext) {
+) -> (Entity<Single>, VisualTestContext) {
     cx.update(init_with_theme);
     let single = std::rc::Rc::new(Cell::new(None));
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let single = single.clone();
         move |window, cx| {
             let content = cx.new(|_| Single {
@@ -367,7 +363,7 @@ fn single<'a>(
         }
     });
     cx.simulate_resize(size(px(800.), px(600.)));
-    draw(cx);
+    draw(&mut cx);
     (single.take().expect("built"), cx)
 }
 
@@ -385,7 +381,7 @@ fn long_text_wraps_within_max_width(cx: &mut TestAppContext) {
     const LONG: &str =
         "Band AD_WBGT_20240621T00-20240621T23 - WBGT [time=477499] with a few more words";
     let tip = |cx: &mut TestAppContext, text, build| {
-        let (_, cx) = single(cx, text, build);
+        let (_, ref mut cx) = single(cx, text, build);
         show_single(cx);
         cx.debug_bounds("tooltip").expect("shown").size
     };
@@ -403,7 +399,7 @@ fn long_text_wraps_within_max_width(cx: &mut TestAppContext) {
 /// (it used to stay up for good, waiting for a leave that never came).
 #[gpui::test]
 fn a_tooltip_goes_with_its_removed_trigger(cx: &mut TestAppContext) {
-    let (view, cx) = single(cx, "Alpha", |t| t);
+    let (view, ref mut cx) = single(cx, "Alpha", |t| t);
     show_single(cx);
     assert_eq!(shown(cx).as_deref(), Some("Alpha"));
     view.update(cx, |single, cx| {
@@ -419,7 +415,7 @@ fn a_tooltip_goes_with_its_removed_trigger(cx: &mut TestAppContext) {
 /// The tooltip follows its trigger's bounds each frame (it used to stay where the trigger was when it showed).
 #[gpui::test]
 fn a_tooltip_follows_its_moving_trigger(cx: &mut TestAppContext) {
-    let (view, cx) = single(cx, "Alpha", |t| t);
+    let (view, ref mut cx) = single(cx, "Alpha", |t| t);
     show_single(cx);
     for left in [300., 120.] {
         view.update(cx, |single, cx| {
@@ -441,7 +437,7 @@ fn a_tooltip_follows_its_moving_trigger(cx: &mut TestAppContext) {
 /// it stays; leaving the tooltip hides it after the grace period.
 #[gpui::test]
 fn a_hovered_tooltip_stays(cx: &mut TestAppContext) {
-    let (_, cx) = single(cx, "Alpha", |t| t);
+    let (_, ref mut cx) = single(cx, "Alpha", |t| t);
     show_single(cx);
     let tip = center(cx, "tooltip");
     hover(cx, tip);
@@ -460,7 +456,7 @@ fn a_trigger_sets_its_own_show_delay(cx: &mut TestAppContext) {
         (|t| t.show_delay(Duration::from_millis(50)), true),
     ];
     for (build, early) in rows {
-        let (_, cx) = single(cx, "Alpha", build);
+        let (_, ref mut cx) = single(cx, "Alpha", build);
         let at = center(cx, "t");
         hover(cx, at);
         wait(cx, 100);
@@ -474,7 +470,7 @@ fn a_trigger_sets_its_own_show_delay(cx: &mut TestAppContext) {
 /// and its tooltip move with it), and the fade in runs the app's transition.
 #[gpui::test]
 fn root_style_and_motion_override_take_effect(cx: &mut TestAppContext) {
-    let (_, cx) = single(cx, "Alpha", |t| t.mt(px(50.)));
+    let (_, ref mut cx) = single(cx, "Alpha", |t| t.mt(px(50.)));
     show_single(cx);
     let (trigger, tip) = (
         cx.debug_bounds("t").expect("t"),
@@ -498,12 +494,12 @@ fn root_style_and_motion_override_take_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (build, animating) in rows {
-        let (_, cx) = single(cx, "Alpha", build);
+        let (_, ref mut cx) = single(cx, "Alpha", build);
         show_single(cx);
         wait(cx, 300);
-        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         draw(cx);
-        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames > 0, animating);
     }
 }
@@ -521,7 +517,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, build, width) in rows {
-        let (_, cx) = single(cx, "Alpha", build);
+        let (_, ref mut cx) = single(cx, "Alpha", build);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             tooltip: s.tooltip.part(TooltipPart::Surface, |s| s.w(px(150.))),
             ..s

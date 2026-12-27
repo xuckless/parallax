@@ -20,10 +20,10 @@ rows fail with the old rule), run by `scripts/patch-test.sh` (web-pure).
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
-index fc1ce3a5..93bd3a0f 100644
+index 0f8cbe4..ac91d39 100644
 --- a/gpui_platform_web/src/events.rs
 +++ b/gpui_platform_web/src/events.rs
-@@ -881,23 +881,17 @@ impl WebWindowInner {
+@@ -877,23 +877,17 @@ impl WebWindowInner {
              let edit = crate::text_editing::infer_edit(&old_value, &new_value, post_edit_caret);
  
              // The edit's shape relative to the element's pre-edit selection.
@@ -54,7 +54,7 @@ index fc1ce3a5..93bd3a0f 100644
                  true
              });
 diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
-index e0a21f57..e84c7244 100644
+index e0a21f5..e84c724 100644
 --- a/gpui_platform_web/src/gpui_platform_web.rs
 +++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -29,6 +29,8 @@ mod glyph_cache;
@@ -68,7 +68,7 @@ index e0a21f57..e84c7244 100644
  #[cfg(target_family = "wasm")]
 diff --git a/gpui_platform_web/src/ime_edit_range.rs b/gpui_platform_web/src/ime_edit_range.rs
 new file mode 100644
-index 00000000..346a8ebc
+index 0000000..346a8eb
 --- /dev/null
 +++ b/gpui_platform_web/src/ime_edit_range.rs
 @@ -0,0 +1,85 @@

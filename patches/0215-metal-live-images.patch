@@ -19,7 +19,7 @@ plugins/inlay/example (glass over a video, a map, a web page, a PDF and controls
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_renderer_metal/Cargo.toml b/gpui_renderer_metal/Cargo.toml
-index b0876ec5..1760871d 100644
+index ebcde9e..7126d0b 100644
 --- a/gpui_renderer_metal/Cargo.toml
 +++ b/gpui_renderer_metal/Cargo.toml
 @@ -95,6 +95,7 @@ version = "=0.3.2"
@@ -31,7 +31,7 @@ index b0876ec5..1760871d 100644
  default-features = false
  
 diff --git a/gpui_renderer_metal/build.rs b/gpui_renderer_metal/build.rs
-index 36daba82..2543817d 100644
+index 36daba8..2543817 100644
 --- a/gpui_renderer_metal/build.rs
 +++ b/gpui_renderer_metal/build.rs
 @@ -21,6 +21,7 @@ fn main() {
@@ -82,7 +82,7 @@ index 36daba82..2543817d 100644
              .unwrap_or_else(|error| panic!("Failed to read {}: {error}", path.display()));
 diff --git a/gpui_renderer_metal/src/live_image.metal b/gpui_renderer_metal/src/live_image.metal
 new file mode 100644
-index 00000000..fa324d8c
+index 0000000..fa324d8
 --- /dev/null
 +++ b/gpui_renderer_metal/src/live_image.metal
 @@ -0,0 +1,115 @@
@@ -202,7 +202,7 @@ index 00000000..fa324d8c
 +  return color * placement->opacity * saturate(0.5 - distance);
 +}
 diff --git a/gpui_renderer_metal/src/metal_backdrop.rs b/gpui_renderer_metal/src/metal_backdrop.rs
-index cae665d2..5ea9f644 100644
+index cae665d..5ea9f64 100644
 --- a/gpui_renderer_metal/src/metal_backdrop.rs
 +++ b/gpui_renderer_metal/src/metal_backdrop.rs
 @@ -311,7 +311,7 @@ impl MetalRenderer {
@@ -268,7 +268,7 @@ index cae665d2..5ea9f644 100644
              [
 diff --git a/gpui_renderer_metal/src/metal_live_images.rs b/gpui_renderer_metal/src/metal_live_images.rs
 new file mode 100644
-index 00000000..2757ae4a
+index 0000000..2757ae4
 --- /dev/null
 +++ b/gpui_renderer_metal/src/metal_live_images.rs
 @@ -0,0 +1,544 @@
@@ -817,7 +817,7 @@ index 00000000..2757ae4a
 +        .with_context(|| format!("creating {label} render pipeline"))
 +}
 diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
-index cd366934..9fd93059 100644
+index cd36693..9fd9305 100644
 --- a/gpui_renderer_metal/src/metal_renderer.rs
 +++ b/gpui_renderer_metal/src/metal_renderer.rs
 @@ -14,8 +14,7 @@ use objc2_core_foundation::{CFRetained, CGSize};

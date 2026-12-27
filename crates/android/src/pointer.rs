@@ -696,7 +696,7 @@ mod tests {
             }
             PlatformInput::MouseExited(event) => format!("exit {}", at(event.position)),
             PlatformInput::Scroll(event) => {
-                let delta = event.delta.pixel_delta(px(1.));
+                let delta = event.delta.pixel_delta(px(1.), gpui::size(px(1.), px(1.)));
                 format!(
                     "scroll {:?} ({}, {}) {}",
                     event.touch_phase,

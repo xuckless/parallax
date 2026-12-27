@@ -20,10 +20,10 @@ Chromium, turns semantics on through the placeholder and checks Chromium's acces
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index d83d30c3..b78bced2 100644
+index 77214a4..d6228ac 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -109,7 +109,6 @@ pub use style::DebugBelow;
+@@ -111,7 +111,6 @@ use native_view::NativeViewState;
  use tab_stop::TabStopMap;
  
  use self::a11y::A11y;
@@ -31,7 +31,7 @@ index d83d30c3..b78bced2 100644
  use self::a11y::ROOT_NODE_ID;
  use crate::util::{
      ceil_to_device_pixel, floor_to_device_pixel, round_half_toward_zero,
-@@ -1904,7 +1903,8 @@ impl Window {
+@@ -1917,7 +1916,8 @@ impl Window {
          let can_use_subpixel_rendering = can_use_subpixel_rendering(platform_window.as_ref());
          let a11y_active_flag = Arc::new(AtomicBool::new(false));
  
@@ -41,7 +41,7 @@ index d83d30c3..b78bced2 100644
          if !accessibility_force_disabled {
              use std::sync::atomic::Ordering::SeqCst;
  
-@@ -1930,7 +1930,8 @@ impl Window {
+@@ -1943,7 +1943,8 @@ impl Window {
                          log::info!("Accessibility activated");
                          active_flag.store(true, SeqCst);
                          activation_sender
@@ -51,7 +51,7 @@ index d83d30c3..b78bced2 100644
                              .with_context(|| {
                                  format!(
                                      "queuing accessibility activation for window {:?}",
-@@ -1943,7 +1944,8 @@ impl Window {
+@@ -1956,7 +1957,8 @@ impl Window {
                  },
                  action: Box::new(move |request| {
                      action_sender
@@ -61,7 +61,7 @@ index d83d30c3..b78bced2 100644
                          .with_context(|| {
                              format!(
                                  "queuing accessibility action for window {:?}",
-@@ -1958,7 +1960,8 @@ impl Window {
+@@ -1971,7 +1973,8 @@ impl Window {
                          log::info!("Accessibility deactivated");
                          active_flag.store(false, SeqCst);
                          deactivation_sender
@@ -71,7 +71,7 @@ index d83d30c3..b78bced2 100644
                              .with_context(|| {
                                  format!(
                                      "queuing accessibility deactivation for window {:?}",
-@@ -8361,7 +8364,6 @@ impl Window {
+@@ -8371,7 +8374,6 @@ impl Window {
              .add_action_listener(node_id, action, Box::new(listener));
      }
  
@@ -81,7 +81,7 @@ index d83d30c3..b78bced2 100644
              return;
 diff --git a/gpui_platform_web/src/a11y_host.rs b/gpui_platform_web/src/a11y_host.rs
 new file mode 100644
-index 00000000..b382b624
+index 0000000..b382b62
 --- /dev/null
 +++ b/gpui_platform_web/src/a11y_host.rs
 @@ -0,0 +1,29 @@
@@ -115,7 +115,7 @@ index 00000000..b382b624
 +/// Makes the host for each window the platform opens.
 +pub type A11yHostFactory = Rc<dyn Fn(A11yHostWindow) -> Box<dyn A11yHost>>;
 diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
-index c23bebc6..3b6f6cc0 100644
+index c23bebc..3b6f6cc 100644
 --- a/gpui_platform_web/src/gpui_platform_web.rs
 +++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -3,6 +3,8 @@
@@ -137,7 +137,7 @@ index c23bebc6..3b6f6cc0 100644
  pub use dispatcher::WebDispatcher;
  #[cfg(target_family = "wasm")]
 diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
-index 9c4a5c24..da45441e 100644
+index c3d8dee..e4626eb 100644
 --- a/gpui_platform_web/src/platform.rs
 +++ b/gpui_platform_web/src/platform.rs
 @@ -51,6 +51,8 @@ pub struct WebPlatform {
@@ -166,7 +166,7 @@ index 9c4a5c24..da45441e 100644
      /// Returns an HTTP client that runs browser Fetch operations on this platform's main thread.
      pub fn fetch_http_client(&self) -> FetchHttpClient {
          FetchHttpClient::new(self.foreground_executor.to_send())
-@@ -465,6 +474,7 @@ impl Platform for WebPlatform {
+@@ -470,6 +479,7 @@ impl Platform for WebPlatform {
              self.browser_window.clone(),
              self.window_lifecycle.clone(),
              self.active_window.clone(),
@@ -175,7 +175,7 @@ index 9c4a5c24..da45441e 100644
          match window {
              Ok(window) => {
 diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
-index 6a33eba1..c57ff20d 100644
+index 47ba18a..55ab19a 100644
 --- a/gpui_platform_web/src/window.rs
 +++ b/gpui_platform_web/src/window.rs
 @@ -111,6 +111,7 @@ pub struct WebWindow {
@@ -217,7 +217,7 @@ index 6a33eba1..c57ff20d 100644
          })
      }
  
-@@ -1173,6 +1184,24 @@ impl PlatformWindow for WebWindow {
+@@ -1175,6 +1186,24 @@ impl PlatformWindow for WebWindow {
              .supports_dual_source_blending()
      }
  

@@ -20,7 +20,7 @@ the page but not a later toast; not modal hides nothing) and `aria_modal_blocks_
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
-index 054522f2..90329554 100644
+index 054522f..9032955 100644
 --- a/gpui/src/window/a11y.rs
 +++ b/gpui/src/window/a11y.rs
 @@ -107,6 +107,7 @@ pub(crate) mod form;
@@ -40,7 +40,7 @@ index 054522f2..90329554 100644
          password::mask_passwords(&mut update);
  
 diff --git a/gpui/src/window/a11y/announce.rs b/gpui/src/window/a11y/announce.rs
-index 566e0628..57a893d4 100644
+index 6156008..aa40f16 100644
 --- a/gpui/src/window/a11y/announce.rs
 +++ b/gpui/src/window/a11y/announce.rs
 @@ -121,7 +121,7 @@ impl Announcements {
@@ -54,7 +54,7 @@ index 566e0628..57a893d4 100644
      let mut stack = vec![root];
 diff --git a/gpui/src/window/a11y/modal.rs b/gpui/src/window/a11y/modal.rs
 new file mode 100644
-index 00000000..92a7df7d
+index 0000000..9dda453
 --- /dev/null
 +++ b/gpui/src/window/a11y/modal.rs
 @@ -0,0 +1,161 @@
@@ -203,7 +203,7 @@ index 00000000..92a7df7d
 +    #[crate::test]
 +    fn aria_modal_blocks_the_page_on_the_test_platform(cx: &mut crate::TestAppContext) {
 +        for (name, modal, page_shown) in WINDOW_ROWS {
-+            let (_, cx) = cx.add_window_view(move |_, _| Page(modal));
++            let (_, ref mut cx) = cx.add_window_view(move |_, _| Page(modal));
 +            cx.simulate_a11y_activation();
 +            let update = cx.a11y_tree_updates().pop().expect("a tree went out");
 +            let tree = accesskit_consumer::Tree::new(update, true);

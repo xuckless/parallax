@@ -20,10 +20,10 @@ Why a patch: GPUI's view, its touch methods and the containers are the backend's
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
-index e74bb44c..d0b81f35 100644
+index 72557a0..e77fb7d 100644
 --- a/gpui_platform_ios/Cargo.toml
 +++ b/gpui_platform_ios/Cargo.toml
-@@ -150,6 +150,7 @@ features = [
+@@ -154,6 +154,7 @@ features = [
      "UIApplication",
      "UICommand",
      "UIContentSizeCategory",
@@ -32,7 +32,7 @@ index e74bb44c..d0b81f35 100644
      "UICornerRadius",
      "UIDevice",
 diff --git a/gpui_platform_ios/src/ios/events.rs b/gpui_platform_ios/src/ios/events.rs
-index 4bf3d720..9a9cf822 100644
+index 4bf3d72..9a9cf82 100644
 --- a/gpui_platform_ios/src/ios/events.rs
 +++ b/gpui_platform_ios/src/ios/events.rs
 @@ -111,6 +111,11 @@ impl TouchIds {
@@ -48,7 +48,7 @@ index 4bf3d720..9a9cf822 100644
          let id = TouchId(self.next);
          self.next = self.next.wrapping_add(1);
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 5848e783..5e97cb20 100644
+index 4f3d357..b176be2 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
 @@ -15,6 +15,7 @@ mod a11y;
@@ -109,7 +109,7 @@ index 5848e783..5e97cb20 100644
          }
  
          #[unsafe(method(handleScroll:))]
-@@ -336,10 +355,10 @@ impl MetalView {
+@@ -324,10 +343,10 @@ impl MetalView {
          unsafe { msg_send![super(this), initWithFrame: frame] }
      }
  
@@ -122,7 +122,7 @@ index 5848e783..5e97cb20 100644
          }
      }
  }
-@@ -393,6 +412,8 @@ pub(crate) struct IosWindowState {
+@@ -381,6 +400,8 @@ pub(crate) struct IosWindowState {
      /// Callback for should close
      should_close_callback: CallbackSlot<Box<dyn FnMut() -> bool>>,
      /// Callback for hit test
@@ -131,7 +131,7 @@ index 5848e783..5e97cb20 100644
      /// Callback for close
      close_callback: CallbackSlot<Box<dyn FnOnce()>>,
      /// Callback for appearance changes
-@@ -536,11 +557,14 @@ impl IosWindow {
+@@ -527,11 +548,14 @@ impl IosWindow {
              },
          );
          back_recognizer.setDelegate(Some(ProtocolObject::from_ref(&*view)));
@@ -147,7 +147,7 @@ index 5848e783..5e97cb20 100644
          window.setRootViewController(Some(&view_controller));
  
          // Make the window visible
-@@ -584,6 +608,7 @@ impl IosWindow {
+@@ -575,6 +599,7 @@ impl IosWindow {
              resize_callback: CallbackSlot::default(),
              moved_callback: CallbackSlot::default(),
              should_close_callback: CallbackSlot::default(),
@@ -155,7 +155,7 @@ index 5848e783..5e97cb20 100644
              close_callback: CallbackSlot::default(),
              appearance_changed_callback: CallbackSlot::default(),
              insets_changed_callback: CallbackSlot::default(),
-@@ -815,24 +840,40 @@ impl IosWindowState {
+@@ -807,24 +832,40 @@ impl IosWindowState {
      }
  
      /// Delivers a UIKit touch through GPUI's platform-neutral touch API.
@@ -205,7 +205,7 @@ index 5848e783..5e97cb20 100644
      }
  
      /// Delivers a hardware keyboard press as GPUI key events, returning whether UIKit gets it too (`super`, and so
-@@ -953,6 +994,17 @@ impl IosWindowState {
+@@ -956,6 +997,17 @@ impl IosWindowState {
              .is_some_and(|result| result.default_prevented);
          self.back_gesture_start
              .set(claimed.then_some(start_position));
@@ -223,7 +223,7 @@ index 5848e783..5e97cb20 100644
          claimed
      }
  
-@@ -1406,6 +1458,13 @@ impl PlatformWindow for IosWindow {
+@@ -1413,6 +1465,13 @@ impl PlatformWindow for IosWindow {
          self.should_close_callback.set(callback);
      }
  
@@ -238,7 +238,7 @@ index 5848e783..5e97cb20 100644
          self.close_callback.set(callback);
      }
 diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
-index c6416630..c0e1eca7 100644
+index c641663..c0e1eca 100644
 --- a/gpui_platform_ios/src/ios/window/native_views.rs
 +++ b/gpui_platform_ios/src/ios/window/native_views.rs
 @@ -3,9 +3,10 @@
@@ -423,7 +423,7 @@ index c6416630..c0e1eca7 100644
                      .partition(|(_, layer)| *layer == NativeViewStacking::AboveGpuiContent);
 diff --git a/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs b/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
 new file mode 100644
-index 00000000..1a939b19
+index 0000000..1a939b1
 --- /dev/null
 +++ b/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
 @@ -0,0 +1,414 @@

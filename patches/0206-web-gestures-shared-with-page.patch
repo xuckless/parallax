@@ -18,10 +18,10 @@ A canvas that shares needs `touch-action: pan-y pinch-zoom` from the page's CSS 
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_web/Cargo.toml b/gpui_platform_web/Cargo.toml
-index ccbe8ccd..380c0332 100644
+index 7a714c3..d024939 100644
 --- a/gpui_platform_web/Cargo.toml
 +++ b/gpui_platform_web/Cargo.toml
-@@ -187,6 +187,9 @@ features = [
+@@ -178,6 +178,9 @@ features = [
      "Screen",
      "Storage",
      "TextMetrics",
@@ -32,7 +32,7 @@ index ccbe8ccd..380c0332 100644
      "Headers",
      "Request",
 diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
-index d51a625a..4a4ca4ea 100644
+index a6e34f7..8df882c 100644
 --- a/gpui_platform_web/src/events.rs
 +++ b/gpui_platform_web/src/events.rs
 @@ -161,6 +161,7 @@ impl WebWindowInner {
@@ -77,7 +77,7 @@ index d51a625a..4a4ca4ea 100644
  
              let mouse_event: &web_sys::MouseEvent = event.as_ref();
              let position = mouse_position_in_element(mouse_event);
-@@ -678,13 +679,16 @@ impl WebWindowInner {
+@@ -674,13 +675,16 @@ impl WebWindowInner {
                  current_state.modifiers = modifiers;
              }
  
@@ -101,7 +101,7 @@ index d51a625a..4a4ca4ea 100644
          })
      }
  
-@@ -1446,7 +1450,7 @@ fn predicted_pointer_position(
+@@ -1442,7 +1446,7 @@ fn predicted_pointer_position(
  /// An event's `timeStamp` and `performance.now()` count from the same time
  /// origin, so their difference is the sample's age, which is taken off
  /// [`Instant::now`].
@@ -112,7 +112,7 @@ index d51a625a..4a4ca4ea 100644
      let age = Duration::try_from_secs_f64(age_ms / 1000.).ok()?;
 diff --git a/gpui_platform_web/src/finger_shared_with_page.rs b/gpui_platform_web/src/finger_shared_with_page.rs
 new file mode 100644
-index 00000000..9ee4bcbf
+index 0000000..9ee4bcb
 --- /dev/null
 +++ b/gpui_platform_web/src/finger_shared_with_page.rs
 @@ -0,0 +1,83 @@
@@ -201,7 +201,7 @@ index 00000000..9ee4bcbf
 +}
 diff --git a/gpui_platform_web/src/gestures_shared_with_page.rs b/gpui_platform_web/src/gestures_shared_with_page.rs
 new file mode 100644
-index 00000000..906afc58
+index 0000000..2128745
 --- /dev/null
 +++ b/gpui_platform_web/src/gestures_shared_with_page.rs
 @@ -0,0 +1,174 @@
@@ -219,7 +219,7 @@ index 00000000..906afc58
 +
 +use gpui::{
 +    DispatchEventResult, Pixels, PlatformInput, Point, ScrollEvent, VerticalDragsContentUses,
-+    point, px,
++    point, px, size,
 +    wheel_scroll_decision::{WheelScrollDecision, WheelScrollPhase, WheelScrollStep},
 +};
 +use wasm_bindgen::prelude::*;
@@ -380,7 +380,7 @@ index 00000000..906afc58
 +    }
 +}
 diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
-index d71c5a68..719cf120 100644
+index d71c5a6..719cf12 100644
 --- a/gpui_platform_web/src/gpui_platform_web.rs
 +++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -25,6 +25,10 @@ mod event_translation;
@@ -395,7 +395,7 @@ index d71c5a68..719cf120 100644
  mod glyph_cache;
  #[cfg(target_family = "wasm")]
 diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
-index 450a61c3..4c7c7705 100644
+index c61b5d6..09d2d45 100644
 --- a/gpui_platform_web/src/window.rs
 +++ b/gpui_platform_web/src/window.rs
 @@ -96,6 +96,8 @@ pub(crate) struct WebWindowInner {
@@ -415,7 +415,7 @@ index 450a61c3..4c7c7705 100644
              native_views: NativeViews::default(),
              browser_history: RefCell::new(None),
              mql_handle: RefCell::new(None),
-@@ -956,6 +959,10 @@ impl PlatformWindow for WebWindow {
+@@ -957,6 +960,10 @@ impl PlatformWindow for WebWindow {
          self.inner.touch_slop.set(tuning.touch_slop);
      }
  

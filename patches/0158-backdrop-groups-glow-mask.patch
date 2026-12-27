@@ -27,7 +27,7 @@ Needs patches 0150 to 0155 (each member keeps its corner shape). Upstream: not f
 docs/material-groups.md.
 
 diff --git a/gpui/src/material.rs b/gpui/src/material.rs
-index 617a3517..dcc97bc7 100644
+index 617a351..dcc97bc 100644
 --- a/gpui/src/material.rs
 +++ b/gpui/src/material.rs
 @@ -4,9 +4,13 @@
@@ -672,7 +672,7 @@ index 617a3517..dcc97bc7 100644
  
      /// A 20 px element with the house glass behind it, at an opacity.
 diff --git a/gpui/src/material_goldens.rs b/gpui/src/material_goldens.rs
-index fb8948bf..0f177720 100644
+index fb8948b..0f17772 100644
 --- a/gpui/src/material_goldens.rs
 +++ b/gpui/src/material_goldens.rs
 @@ -98,6 +98,7 @@ pub fn golden_backdrop(material: BackdropMaterial, tier: MaterialTier) -> PaintB
@@ -791,7 +791,7 @@ index fb8948bf..0f177720 100644
      }
  }
 diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
-index 3eb16558..eaf959dd 100644
+index 3eb1655..eaf959d 100644
 --- a/gpui/src/scene.rs
 +++ b/gpui/src/scene.rs
 @@ -104,6 +104,9 @@ pub struct Scene {
@@ -892,10 +892,10 @@ index 3eb16558..eaf959dd 100644
              _ => self.clipped_bounds(),
          }
 diff --git a/gpui/src/style.rs b/gpui/src/style.rs
-index c577cd0e..46d33d08 100644
+index 0838433..bebeeba 100644
 --- a/gpui/src/style.rs
 +++ b/gpui/src/style.rs
-@@ -286,6 +286,10 @@ pub struct Style {
+@@ -294,6 +294,10 @@ pub struct Style {
      /// The material drawn from what is behind this element, under its background (CSS `backdrop-filter`)
      pub backdrop: Option<Backdrop>,
  
@@ -906,7 +906,7 @@ index c577cd0e..46d33d08 100644
      /// Box shadow of the element
      pub box_shadow: Vec<BoxShadow>,
  
-@@ -723,6 +727,7 @@ impl Default for Style {
+@@ -731,6 +735,7 @@ impl Default for Style {
              corner_radii: Corners::default(),
              corner_shape: CornerShape::Circular,
              backdrop: None,
@@ -915,10 +915,10 @@ index c577cd0e..46d33d08 100644
              text: TextStyleRefinement::default(),
              mouse_cursor: None,
 diff --git a/gpui/src/styled.rs b/gpui/src/styled.rs
-index 047f9264..606f0006 100644
+index 4a87d16..cbcda87 100644
 --- a/gpui/src/styled.rs
 +++ b/gpui/src/styled.rs
-@@ -540,6 +540,13 @@ pub trait Styled: Sized {
+@@ -535,6 +535,13 @@ pub trait Styled: Sized {
          self
      }
  
@@ -933,10 +933,10 @@ index 047f9264..606f0006 100644
      fn text_style(&mut self) -> &mut TextStyleRefinement {
          let style: &mut StyleRefinement = self.style();
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 3409ab5a..6d7fc8b7 100644
+index 7808f7a..8567c66 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -41,9 +41,11 @@ use crate::{
+@@ -70,9 +70,11 @@ use crate::{
  #[cfg(target_os = "macos")]
  use crate::{SystemWindowTab, SystemWindowTabController};
  
@@ -950,7 +950,7 @@ index 3409ab5a..6d7fc8b7 100644
  use anyhow::{Context as _, Result, anyhow};
  use derive_more::{Deref, DerefMut};
  use futures::channel::oneshot;
-@@ -1356,6 +1358,8 @@ pub struct Window {
+@@ -1370,6 +1372,8 @@ pub struct Window {
      rendered_entity_stack: Vec<EntityId>,
      element_offset_stack: Vec<Point<Pixels>>,
      element_opacity: f32,
@@ -959,7 +959,7 @@ index 3409ab5a..6d7fc8b7 100644
      pub(crate) prepaint_group_hover: SmallVec<[(SharedString, u32, bool); 2]>,
      content_mask_stack: Vec<ContentMask<Pixels>>,
      requested_autoscroll: Option<Bounds<Pixels>>,
-@@ -2649,6 +2653,7 @@ impl Window {
+@@ -2656,6 +2660,7 @@ impl Window {
              element_offset_stack: Vec::new(),
              content_mask_stack: Vec::new(),
              element_opacity: 1.0,
@@ -967,7 +967,7 @@ index 3409ab5a..6d7fc8b7 100644
              prepaint_group_hover: SmallVec::new(),
              requested_autoscroll: None,
              last_text_input_configuration: None,
-@@ -5808,6 +5813,7 @@ impl Window {
+@@ -5811,6 +5816,7 @@ impl Window {
                  material: material
                      .opacity(material.opacity * opacity)
                      .scale(scale_factor),
@@ -975,7 +975,7 @@ index 3409ab5a..6d7fc8b7 100644
              }),
              Backdrop::Custom(material) => {
                  self.rendered_frame.insert_primitive(PaintCustomMaterial {
-@@ -5827,6 +5833,29 @@ impl Window {
+@@ -5830,6 +5836,29 @@ impl Window {
          }
      }
  
@@ -1006,7 +1006,7 @@ index 3409ab5a..6d7fc8b7 100644
      /// reduce-transparency setting and its cap ([`App::set_material_tier_cap`]). Updated at the start of every draw.
      pub fn material_tier(&self) -> MaterialTier {
 diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
-index 4aa67d6f..d3df847f 100644
+index 4aa67d6..d3df847 100644
 --- a/gpui/src/window/paint_transform.rs
 +++ b/gpui/src/window/paint_transform.rs
 @@ -216,6 +216,8 @@ impl DevicePaintTransform {
@@ -1019,7 +1019,7 @@ index 4aa67d6f..d3df847f 100644
              Primitive::CustomMaterial(material) => {
                  let factor = self.length(ScaledPixels(1.)).0;
 diff --git a/gpui/src/window/style.rs b/gpui/src/window/style.rs
-index 391284d2..756b9c9c 100644
+index 391284d..756b9c9 100644
 --- a/gpui/src/window/style.rs
 +++ b/gpui/src/window/style.rs
 @@ -74,7 +74,9 @@ impl Style {
@@ -1034,7 +1034,7 @@ index 391284d2..756b9c9c 100644
          if self.is_border_visible() {
              let border_widths = self.border_widths.to_pixels(rem_size);
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
-index 3e0fcbff..51da999c 100644
+index 3e0fcbf..51da999 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
 @@ -97,6 +97,7 @@ fn glass(rect: [f32; 4], material: BackdropMaterial, target: [u32; 2]) -> PaintB
@@ -1046,7 +1046,7 @@ index 3e0fcbff..51da999c 100644
  }
  
 diff --git a/gpui_renderer_d3d11/src/material.hlsl b/gpui_renderer_d3d11/src/material.hlsl
-index a9e7a6f1..815bb64a 100644
+index a9e7a6f..815bb64 100644
 --- a/gpui_renderer_d3d11/src/material.hlsl
 +++ b/gpui_renderer_d3d11/src/material.hlsl
 @@ -6,11 +6,13 @@
@@ -1296,7 +1296,7 @@ index a9e7a6f1..815bb64a 100644
      return float4(c, cov * m.surface.w);
  }
 diff --git a/gpui_renderer_metal/src/material.metal b/gpui_renderer_metal/src/material.metal
-index 50128e4a..ad928bd2 100644
+index 50128e4..ad928bd 100644
 --- a/gpui_renderer_metal/src/material.metal
 +++ b/gpui_renderer_metal/src/material.metal
 @@ -1,5 +1,5 @@
@@ -1531,7 +1531,7 @@ index 50128e4a..ad928bd2 100644
    c = clamp(c + (dot(tint, BACKDROP_LUMA) - dot(c, BACKDROP_LUMA)) * luminosity, 0., 1.);
    c = mix(c, tint, milk) * (1. - dim);
 diff --git a/gpui_renderer_metal/src/metal_backdrop.rs b/gpui_renderer_metal/src/metal_backdrop.rs
-index 87110992..8d1c835d 100644
+index 8711099..8d1c835 100644
 --- a/gpui_renderer_metal/src/metal_backdrop.rs
 +++ b/gpui_renderer_metal/src/metal_backdrop.rs
 @@ -511,7 +511,7 @@ fn draw_materials(
@@ -1544,7 +1544,7 @@ index 87110992..8d1c835d 100644
      unsafe {
          encoder.setVertexBuffer_offset_atIndex(
 diff --git a/gpui_renderer_metal/src/metal_backdrop_tests.rs b/gpui_renderer_metal/src/metal_backdrop_tests.rs
-index 81758073..eec324d9 100644
+index 8175807..eec324d 100644
 --- a/gpui_renderer_metal/src/metal_backdrop_tests.rs
 +++ b/gpui_renderer_metal/src/metal_backdrop_tests.rs
 @@ -38,6 +38,7 @@ fn backdrop(
@@ -1565,7 +1565,7 @@ index 81758073..eec324d9 100644
  }
  
 diff --git a/gpui_renderer_wgpu/src/shaders_material.wgsl b/gpui_renderer_wgpu/src/shaders_material.wgsl
-index bf0df529..9e550723 100644
+index bf0df52..9e55072 100644
 --- a/gpui_renderer_wgpu/src/shaders_material.wgsl
 +++ b/gpui_renderer_wgpu/src/shaders_material.wgsl
 @@ -1,44 +1,36 @@
@@ -1923,7 +1923,7 @@ index bf0df529..9e550723 100644
      var c: vec3<f32>;
      if (all(offset_r == offset_b)) {
 diff --git a/gpui_renderer_wgpu/src/shaders_material_storage.wgsl b/gpui_renderer_wgpu/src/shaders_material_storage.wgsl
-index bbd2fce7..1d58371a 100644
+index bbd2fce..1d58371 100644
 --- a/gpui_renderer_wgpu/src/shaders_material_storage.wgsl
 +++ b/gpui_renderer_wgpu/src/shaders_material_storage.wgsl
 @@ -1,5 +1,5 @@
@@ -1934,7 +1934,7 @@ index bbd2fce7..1d58371a 100644
  @group(1) @binding(0) var<storage, read> b_backdrop_texels: array<vec4<u32>>;
  
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
-index 9a05b681..6feabcf8 100644
+index 9a05b68..6feabcf 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
 @@ -281,9 +281,9 @@ fn backdrop_shaders_are_valid_wgsl() {

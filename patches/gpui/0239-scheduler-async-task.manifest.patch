@@ -1,0 +1,16 @@
+GPUI's manifest change for patches/0239-scheduler-async-task.patch, which patch-paths.sh cannot translate.
+async-task is a private module of gpui_scheduler until a release of the crate has WeakWaker.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui_scheduler/Cargo.toml b/crates/gpui_scheduler/Cargo.toml
+--- a/crates/gpui_scheduler/Cargo.toml
++++ b/crates/gpui_scheduler/Cargo.toml
+@@ -28,7 +28,6 @@
+ wasm-threads = []
+ 
+ [dependencies]
+-async-task.workspace = true
+ backtrace = { workspace = true, optional = true }
+ futures.workspace = true
+ indexmap.workspace = true

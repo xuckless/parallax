@@ -252,7 +252,7 @@ mod tests {
 
     fn advance(cx: &mut TestAppContext, duration: Duration) {
         cx.run_until_parked();
-        cx.executor().advance_clock(duration);
+        cx.advance_clock(duration);
         cx.run_until_parked();
     }
 
@@ -280,14 +280,14 @@ mod tests {
         for _ in 0..5 {
             cursor.update(cx, |cursor, cx| cursor.pause(cx));
             cx.run_until_parked();
-            cx.executor().advance_clock(Duration::from_millis(200));
+            cx.advance_clock(Duration::from_millis(200));
             cx.run_until_parked();
             assert!(cursor.read_with(cx, |cursor, _| cursor.visible()));
         }
-        cx.executor().advance_clock(Duration::from_millis(100));
+        cx.advance_clock(Duration::from_millis(100));
         cx.run_until_parked();
         assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
-        cx.executor().advance_clock(INTERVAL);
+        cx.advance_clock(INTERVAL);
         cx.run_until_parked();
         assert!(cursor.read_with(cx, |cursor, _| cursor.visible()));
     }
@@ -306,11 +306,10 @@ mod tests {
 
         // The restart drops the first cycle's timer, so the cursor stays
         // visible for a full interval before it blinks off.
-        cx.executor()
-            .advance_clock(INTERVAL - Duration::from_millis(1));
+        cx.advance_clock(INTERVAL - Duration::from_millis(1));
         cx.run_until_parked();
         assert!(cursor.read_with(cx, |cursor, _| cursor.visible()));
-        cx.executor().advance_clock(Duration::from_millis(1));
+        cx.advance_clock(Duration::from_millis(1));
         cx.run_until_parked();
         assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
     }
@@ -324,7 +323,7 @@ mod tests {
         // What a programmatic `set_value` on an unfocused input does.
         cursor.update(cx, |cursor, cx| cursor.pause(cx));
         cx.run_until_parked();
-        cx.executor().advance_clock(PAUSE_DELAY);
+        cx.advance_clock(PAUSE_DELAY);
         cx.run_until_parked();
         assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
 
@@ -334,7 +333,7 @@ mod tests {
             cx.update(|cx| cx.observe(&cursor, move |_, _| counter.set(counter.get() + 1)));
         cx.run_until_parked();
 
-        cx.executor().advance_clock(INTERVAL * 6);
+        cx.advance_clock(INTERVAL * 6);
         cx.run_until_parked();
 
         assert_eq!(
@@ -364,7 +363,7 @@ mod tests {
         cursor.update(cx, |cursor, cx| cursor.start(cx));
         cx.run_until_parked();
         assert!(cursor.read_with(cx, |cursor, _| cursor.visible()));
-        cx.executor().advance_clock(INTERVAL);
+        cx.advance_clock(INTERVAL);
         cx.run_until_parked();
         assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
     }
@@ -385,7 +384,7 @@ mod tests {
         let _observer = cx.update(|cx| cx.observe(&cursor, move |_, _| count.set(count.get() + 1)));
         cx.run_until_parked();
 
-        cx.executor().advance_clock(Duration::from_secs(3));
+        cx.advance_clock(Duration::from_secs(3));
         cx.run_until_parked();
 
         assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
@@ -410,7 +409,7 @@ mod tests {
         let _observer = cx.update(|cx| cx.observe(&cursor, move |_, _| count.set(count.get() + 1)));
         cx.run_until_parked();
 
-        cx.executor().advance_clock(Duration::from_secs(3));
+        cx.advance_clock(Duration::from_secs(3));
         cx.run_until_parked();
 
         assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));

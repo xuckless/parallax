@@ -359,10 +359,10 @@ impl<const KIND: usize> Render for Page<KIND> {
 }
 
 /// A window with a page of `rows`, each (id, top), drawn once.
-pub fn open<'a, const KIND: usize>(
+pub fn open<const KIND: usize>(
     rows: &[(&'static str, f32)],
-    cx: &'a mut TestAppContext,
-) -> (Entity<Page<KIND>>, World, &'a mut VisualTestContext) {
+    cx: &mut TestAppContext,
+) -> (Entity<Page<KIND>>, World, VisualTestContext) {
     let world = World::default();
     cx.set_global(world.clone());
     let rows = rows
@@ -383,7 +383,7 @@ pub fn open<'a, const KIND: usize>(
     // As on Windows and Wayland, whose kinds are Rust too.
     cx.test_window(window.into())
         .set_native_view_input_support(NativeViewInputSupport::ForwardedByApp);
-    let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
-    cx.run_until_parked();
+    let cx = VisualTestContext::from_window(window.into(), cx);
+    cx.run_until_parked_with_frame();
     (page, world, cx)
 }

@@ -42,14 +42,26 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: the neutral look is denser under a mouse: controls are 32 px tall, not 44 to 48, with paddings,
   radii and icons to match. Touch sizes and the OS looks are unchanged. `Sizing::design` keeps the old sizes
   ([widgets-sizing.md](docs/widgets-sizing.md)).
-- GPUI is [zed-industries/gpui](https://github.com/zed-industries/gpui) `a923622` (2026-12-20, was `dbda355`). An
+- GPUI is [zed-industries/gpui](https://github.com/zed-industries/gpui) `dae5f99` (2026-12-26, was `dbda355`). An
   app that uses these APIs changes with it: `capture_screenshot` and `render_scene_to_image` return `BgraImage`
   (straight-alpha BGRA, was `RgbaImage`); `Menu` owns its items (`OwnedMenu` and `OwnedMenuItem` are deprecated
   aliases, `Menu::owned` does nothing); `ImageFormat`'s values are upper case (`PNG`, `SVG`, `PNM`); scroll offsets
-  are `PrecisePixels`; `set_client_corner_radii` exists on Wayland only.
+  are `PrecisePixels`; `set_client_corner_radii` exists on Wayland only; `ScrollDelta` has `Pages`, and
+  `pixel_delta` takes the size of the scrolled area too; `OperatingSystem` has `Illumos`; the clipboard is
+  `read_clipboard(ClipboardKind::Standard)` and `write_clipboard(ClipboardKind::Standard, item)` (the old names are
+  deprecated, as `VisualContext`, now `WindowContext`, is). Its tests change more: `add_window_view` and
+  `add_empty_window` return an owned context (bind it `mut`); a test window redraws only when told
+  (`run_until_parked_with_frame`, `run_frame`); a simulated keystroke also releases its key; `TestAppContext::builder()`
+  replaces `HeadlessAppContext`; window and dialog controls are behind `cx.platform()`; the clock is
+  `cx.advance_clock`.
+- A touch scroll no longer jumps by the touch slop when it starts: the content trails the finger by it (18 px; on
+  Android the device's, often 8 dp), as in Flutter and Android ([upstream-notes-2.md](docs/upstream-notes-2.md)).
+- iOS and the web: closing the last window no longer asks the app to quit, which neither can do.
 
 ### Fixed
 
+- Shadows with a spread keep the corner shape CSS gives them, and a held Enter or Space no longer clicks an element
+  that got the focus meanwhile (both from GPUI).
 - `parallax-style`: a `layout_id` / `morph_layout` morph at fractional positions (scale 1.25) no longer stays stuck at an old size: the painted size is compared to the layout's within 0.01 px. A window resize jumps the morphs to their new layout instead of trailing it (Framer's `updateBlockedByResize`).
 - `parallax-style`: nested layout ids no longer move twice: a morph inside another works in the outer morph's space.
 - `cargo parallax shot`: `scripts/build-weston.sh` names each missing build dependency with its Fedora and Debian package (it said only "run build-weston.sh"); a fractional `[shot] scale` or `--scale` is refused with a message that Weston's scale is an integer, and docs/cli-shot.md says shots use the pixman renderer, so materials show their Solid tier.

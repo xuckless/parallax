@@ -643,17 +643,17 @@ fn open(
     render: impl Fn(&mut Window, &mut Context<Host>) -> AnyElement + 'static,
 ) -> WindowHandle<Host> {
     let window = cx.open_window(size(px(800.), px(600.)), |_, _| Host(Box::new(render)));
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     window
 }
 
 /// Delivers the next frame after `step`, returning how many frame callbacks were waiting.
 fn frame(window: &WindowHandle<Host>, cx: &mut TestAppContext, step: u64) -> usize {
-    cx.executor().advance_clock(ms(step));
+    cx.advance_clock(ms(step));
     let callbacks = window
-        .update(cx, |_, window, cx| window.simulate_next_frame(cx))
+        .update(cx, |_, window, cx| window.run_next_frame_callbacks(cx))
         .unwrap_or(0);
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     callbacks
 }
 
@@ -812,13 +812,13 @@ fn presence_keeps_an_exiting_child_until_its_chain_ends(cx: &mut TestAppContext)
 
     keys.borrow_mut().clear();
     window.update(cx, |_, _, cx| cx.notify()).ok();
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(last(&exiting), 0., "exit starts");
     frame(&window, cx, 300);
     assert_eq!(last(&exiting), 1., "exit ends");
     settle(&window, cx);
     let builds_at_end = builds.get();
     window.update(cx, |_, _, cx| cx.notify()).ok();
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     assert_eq!(builds.get(), builds_at_end, "the child is gone");
 }

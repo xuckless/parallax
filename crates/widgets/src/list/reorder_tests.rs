@@ -50,10 +50,10 @@ impl Render for Harness {
     }
 }
 
-fn open(cx: &mut TestAppContext, build: Build) -> (&mut VisualTestContext, Moves) {
+fn open(cx: &mut TestAppContext, build: Build) -> (VisualTestContext, Moves) {
     cx.update(init_with_theme);
     let moves: Moves = Rc::default();
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let moves = moves.clone();
         move |_, _| Harness {
             names: vec!["A", "B", "C", "D"],
@@ -68,7 +68,7 @@ fn open(cx: &mut TestAppContext, build: Build) -> (&mut VisualTestContext, Moves
 
 fn frames(cx: &mut VisualTestContext, ms: u64) {
     for _ in 0..ms / 16 {
-        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.advance_clock(Duration::from_millis(16));
         cx.run_until_parked();
         cx.update(|window, cx| window.draw(cx).clear(cx));
     }
@@ -107,7 +107,7 @@ fn dragging_the_grip_moves_a_row(cx: &mut TestAppContext) {
         ("touch: A two down", "A", 2., true, vec![(0, 2)]),
     ];
     for (name, row, by, by_touch, moved) in rows {
-        let (cx, moves) = open(cx, |row| row);
+        let (ref mut cx, moves) = open(cx, |row| row);
         let (from, height) = grip(cx, row);
         let to = from + point(px(0.), px(height * by));
         match by_touch {
@@ -138,7 +138,7 @@ fn dragging_the_grip_moves_a_row(cx: &mut TestAppContext) {
 /// The keyboard (Alt+Down, Alt+Up on the focused row; none past the ends) and the screen reader's actions.
 #[gpui::test]
 fn keys_and_screen_readers_move_a_row(cx: &mut TestAppContext) {
-    let (cx, moves) = open(cx, |row| row);
+    let (ref mut cx, moves) = open(cx, |row| row);
     cx.update(|window, cx| window.focus_next(cx));
     press(cx, "alt-down");
     press(cx, "alt-down");
@@ -168,7 +168,7 @@ fn a_reorder_motion_override_takes_effect(cx: &mut TestAppContext) {
             }
             false => |row| row,
         };
-        let (cx, _) = open(cx, build);
+        let (ref mut cx, _) = open(cx, build);
         let (from, height) = grip(cx, "A");
         let to = from + point(px(0.), px(height * 1.3));
         cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
@@ -176,9 +176,9 @@ fn a_reorder_motion_override_takes_effect(cx: &mut TestAppContext) {
         cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
         frames(cx, 800);
-        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames > 0, moving, "slow landing {slow}");
     }
 }

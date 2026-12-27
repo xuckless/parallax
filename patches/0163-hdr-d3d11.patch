@@ -19,7 +19,7 @@ before.
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_windows/src/graphics.rs b/gpui_platform_windows/src/graphics.rs
-index 22b40cfd..b843da96 100644
+index 22b40cf..b843da9 100644
 --- a/gpui_platform_windows/src/graphics.rs
 +++ b/gpui_platform_windows/src/graphics.rs
 @@ -48,14 +48,20 @@ impl WindowGraphics {
@@ -172,7 +172,7 @@ index 22b40cfd..b843da96 100644
      }
  }
 diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
-index 42aaa1c0..2980ef39 100644
+index 58d8465..92750c1 100644
 --- a/gpui_platform_windows/src/window.rs
 +++ b/gpui_platform_windows/src/window.rs
 @@ -242,13 +242,14 @@ impl WindowsWindowState {
@@ -191,7 +191,7 @@ index 42aaa1c0..2980ef39 100644
          let callbacks = Callbacks::default();
          let input_handler = None;
          let pending_surrogate = None;
-@@ -576,6 +577,7 @@ impl WindowsWindowInner {
+@@ -579,6 +580,7 @@ impl WindowsWindowInner {
              context.min_size,
              context.appearance,
              context.border_offset.clone(),
@@ -199,7 +199,7 @@ index 42aaa1c0..2980ef39 100644
          )?;
  
          Ok(Rc::new(Self {
-@@ -836,6 +838,8 @@ struct WindowCreateContext {
+@@ -839,6 +841,8 @@ struct WindowCreateContext {
      modal_owner: Option<HWND>,
      border_offset: WindowBorderOffset,
      restore: Option<Restore>,
@@ -208,7 +208,7 @@ index 42aaa1c0..2980ef39 100644
  }
  
  impl WindowResources {
-@@ -1005,6 +1009,7 @@ impl WindowResources {
+@@ -1013,6 +1017,7 @@ impl WindowResources {
              modal_owner,
              border_offset,
              restore,
@@ -216,7 +216,7 @@ index 42aaa1c0..2980ef39 100644
          };
          let creation_result = unsafe {
              CreateWindowExW(
-@@ -1577,6 +1582,12 @@ impl PlatformWindow for WindowsWindow {
+@@ -1600,6 +1605,12 @@ impl PlatformWindow for WindowsWindow {
          self.state.renderer.borrow().gpu_specs()
      }
  
@@ -230,10 +230,10 @@ index 42aaa1c0..2980ef39 100644
          self.state.renderer.borrow().gpu_tier()
      }
 diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
-index 71a85f12..8ca09bea 100644
+index 33d474b..1b1e49c 100644
 --- a/gpui_platform_windows/src/window/events.rs
 +++ b/gpui_platform_windows/src/window/events.rs
-@@ -1287,6 +1287,8 @@ impl WindowsWindowInner {
+@@ -1300,6 +1300,8 @@ impl WindowsWindowInner {
          self.resources
              .executor
              .spawn(async move {
@@ -242,7 +242,7 @@ index 71a85f12..8ca09bea 100644
                  if let Some(mut callback) = this.state.callbacks.display_changed.take() {
                      callback();
                      this.state.callbacks.display_changed.set(Some(callback));
-@@ -1605,6 +1607,11 @@ impl WindowsWindowInner {
+@@ -1623,6 +1625,11 @@ impl WindowsWindowInner {
          wparam: WPARAM,
          lparam: LPARAM,
      ) -> Option<isize> {
@@ -255,7 +255,7 @@ index 71a85f12..8ca09bea 100644
              self.state.click_state.system_update(wparam.0);
              self.state
 diff --git a/gpui_renderer_d3d11/Cargo.toml b/gpui_renderer_d3d11/Cargo.toml
-index c6c003aa..7afb7f13 100644
+index 0002a87..d1bbed8 100644
 --- a/gpui_renderer_d3d11/Cargo.toml
 +++ b/gpui_renderer_d3d11/Cargo.toml
 @@ -80,6 +80,7 @@ default-features = false
@@ -267,7 +267,7 @@ index c6c003aa..7afb7f13 100644
      "Win32_Graphics_Gdi",
      "Win32_Security",
 diff --git a/gpui_renderer_d3d11/build.rs b/gpui_renderer_d3d11/build.rs
-index 330229bc..3d4cc0cb 100644
+index 330229b..3d4cc0c 100644
 --- a/gpui_renderer_d3d11/build.rs
 +++ b/gpui_renderer_d3d11/build.rs
 @@ -5,7 +5,7 @@ use std::{
@@ -288,7 +288,7 @@ index 330229bc..3d4cc0cb 100644
  
  /// Pairs of (entry point suffix, compiled file suffix).
 diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
-index 6140e5d5..9dcbe86c 100644
+index 6140e5d..9dcbe86 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer.rs
 @@ -10,7 +10,7 @@ use std::{
@@ -710,7 +710,7 @@ index 6140e5d5..9dcbe86c 100644
          // The build script emits empty placeholders when it cannot run fxc.exe.
          anyhow::ensure!(
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs
-index c4108704..13cd5102 100644
+index c410870..13cd510 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop.rs
 @@ -12,6 +12,7 @@
@@ -835,7 +835,7 @@ index c4108704..13cd5102 100644
              None,
          )
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
-index 51da999c..7a388106 100644
+index 51da999..7a38810 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
 @@ -30,9 +30,10 @@ pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<D3D11Ren
@@ -862,7 +862,7 @@ index 51da999c..7a388106 100644
  }
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/hdr_display.rs b/gpui_renderer_d3d11/src/directx_renderer/hdr_display.rs
 new file mode 100644
-index 00000000..c8f7d689
+index 0000000..c8f7d68
 --- /dev/null
 +++ b/gpui_renderer_d3d11/src/directx_renderer/hdr_display.rs
 @@ -0,0 +1,201 @@
@@ -1069,7 +1069,7 @@ index 00000000..c8f7d689
 +}
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/hdr_output.rs b/gpui_renderer_d3d11/src/directx_renderer/hdr_output.rs
 new file mode 100644
-index 00000000..ca24bb1b
+index 0000000..ca24bb1
 --- /dev/null
 +++ b/gpui_renderer_d3d11/src/directx_renderer/hdr_output.rs
 @@ -0,0 +1,200 @@
@@ -1275,7 +1275,7 @@ index 00000000..ca24bb1b
 +}
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/hdr_plan.rs b/gpui_renderer_d3d11/src/directx_renderer/hdr_plan.rs
 new file mode 100644
-index 00000000..85f02574
+index 0000000..85f0257
 --- /dev/null
 +++ b/gpui_renderer_d3d11/src/directx_renderer/hdr_plan.rs
 @@ -0,0 +1,144 @@
@@ -1424,7 +1424,7 @@ index 00000000..85f02574
 +    }
 +}
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_surface.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_surface.rs
-index 1774649d..689fe0ee 100644
+index 1774649..689fe0e 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/native_view_surface.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_surface.rs
 @@ -13,7 +13,7 @@ use windows::Win32::{
@@ -1461,7 +1461,7 @@ index 1774649d..689fe0ee 100644
          let texture: ID3D11Texture2D = surface.BeginDraw(None, &mut offset)?;
          context.CopySubresourceRegion(
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
-index a22e5b48..917c7668 100644
+index a22e5b4..917c766 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 @@ -25,7 +25,7 @@ use windows::{
@@ -1483,7 +1483,7 @@ index a22e5b48..917c7668 100644
          let (_, render_target_view) = create_render_target_and_its_view(Some(&swap_chain), &devices.device, 1, 1)?;
          // SAFETY: the view is of this swap chain's current back buffer, on GPUI's device and context.
 diff --git a/gpui_renderer_d3d11/src/gpui_renderer_d3d11.rs b/gpui_renderer_d3d11/src/gpui_renderer_d3d11.rs
-index f1021ab3..626511b5 100644
+index f1021ab..626511b 100644
 --- a/gpui_renderer_d3d11/src/gpui_renderer_d3d11.rs
 +++ b/gpui_renderer_d3d11/src/gpui_renderer_d3d11.rs
 @@ -59,6 +59,7 @@ impl D3D11Session {
@@ -1503,7 +1503,7 @@ index f1021ab3..626511b5 100644
          .context("Creating DirectX renderer")
      }
 diff --git a/gpui_renderer_d3d11/src/shaders.hlsl b/gpui_renderer_d3d11/src/shaders.hlsl
-index 6ac9f1a7..d8293e59 100644
+index 6ac9f1a..d8293e5 100644
 --- a/gpui_renderer_d3d11/src/shaders.hlsl
 +++ b/gpui_renderer_d3d11/src/shaders.hlsl
 @@ -1531,3 +1531,38 @@ float4 native_view_fragment(float4 position: SV_Position): SV_Target {

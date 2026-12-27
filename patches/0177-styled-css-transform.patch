@@ -17,7 +17,7 @@ lines), gpui.rs module (2), prelude (1), div.rs two calls.
 
 Upstream could take it as is (no platform-specific behaviour). Upstream PR: not filed (filing paused, patch rule 14).
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index adc1ee5..b0a388a 100644
+index a64c8a1..288d1cd 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
 @@ -2399,7 +2399,8 @@ impl Interactivity {
@@ -30,7 +30,7 @@ index adc1ee5..b0a388a 100644
                          style.overflow_mask(bounds, window.rem_size()),
                          |window| {
                              let hitbox = if self.should_insert_hitbox(&style, window, cx) {
-@@ -2667,7 +2668,8 @@ impl Interactivity {
+@@ -2668,7 +2669,8 @@ impl Interactivity {
                      tab_group = self.tab_index;
                  }
  
@@ -41,10 +41,10 @@ index adc1ee5..b0a388a 100644
                          window.with_text_style(style.text_style().cloned(), |window| {
                              window.with_content_mask(
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index 5019dca..c80a64d 100644
+index 20b83e5..ce2a749 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
-@@ -72,6 +72,7 @@ mod shared_uri;
+@@ -73,6 +73,7 @@ mod shared_uri;
  mod spring;
  mod status_bar;
  mod style;
@@ -53,30 +53,32 @@ index 5019dca..c80a64d 100644
  mod subscription;
  mod svg_renderer;
 diff --git a/gpui/src/prelude.rs b/gpui/src/prelude.rs
-index b5185a2..c32250e 100644
+index f04eb3b..7f1f475 100644
 --- a/gpui/src/prelude.rs
 +++ b/gpui/src/prelude.rs
-@@ -5,5 +5,5 @@
+@@ -7,7 +7,7 @@ pub use crate::TestForegroundExecutorExt as _;
  pub use crate::{
-     AppContext as _, BorrowAppContext, Context, Element, InteractiveElement, IntoElement,
-     ParentElement, Refineable, Render, RenderOnce, StatefulInteractiveElement, Styled, StyledImage,
--    TaskExt as _, VisualContext, util::FluentBuilder,
-+    StyledTransform, TaskExt as _, VisualContext, util::FluentBuilder,
+     AppContext as _, BorrowAppContext, Context, Element, GlobalContext, InteractiveElement,
+     IntoElement, ParentElement, Refineable, Render, RenderOnce, StatefulInteractiveElement, Styled,
+-    StyledImage, TaskExt as _, VisualContext, WindowContext, util::FluentBuilder,
++    StyledImage, StyledTransform, TaskExt as _, VisualContext, WindowContext, util::FluentBuilder,
  };
+ #[cfg(any(test, feature = "test-support"))]
+ pub use crate::{TestBackgroundExecutorExt as _, TestEntityExt as _};
 diff --git a/gpui/src/style.rs b/gpui/src/style.rs
-index 46d33d0..7f0f819 100644
+index bebeeba..ec3f0c7 100644
 --- a/gpui/src/style.rs
 +++ b/gpui/src/style.rs
-@@ -11,7 +11,7 @@ use crate::{
+@@ -12,7 +12,7 @@ use crate::{
      PointRefinement, Rgba, SharedString, Size, SizeRefinement, StrikethroughStyle, TextAlign,
      TextRun, UnderlineStyle, black, phi, point, px, rems, size,
  };
 -use crate::{Backdrop, CornerShape};
 +use crate::{Backdrop, CornerShape, StyleTransform, StyleTransformRefinement};
- use gpui_util::{canonical_float_bits, collections::FxHashSet};
+ use gpui_util::canonical_float_bits;
  use refineable::Refineable;
  use schemars::JsonSchema;
-@@ -303,6 +303,10 @@ pub struct Style {
+@@ -311,6 +311,10 @@ pub struct Style {
      /// The opacity of this element
      pub opacity: Option<f32>,
  
@@ -87,7 +89,7 @@ index 46d33d0..7f0f819 100644
      /// The grid columns of this element
      /// Roughly equivalent to the Tailwind `grid-cols-<number>`
      pub grid_cols: Option<GridTemplate>,
-@@ -732,6 +736,7 @@ impl Default for Style {
+@@ -740,6 +744,7 @@ impl Default for Style {
              text: TextStyleRefinement::default(),
              mouse_cursor: None,
              opacity: None,

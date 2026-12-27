@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui_platform_apple"
-version = "0.3.1-gpui.20261220.ga923622"
+version = "0.3.1-gpui.20261226.gdae5f99"
 build = false
 publish = true
 autolib = false
@@ -58,14 +58,11 @@ path = "src/gpui_platform_apple.rs"
 doctest = false
 
 [dependencies.gpui]
-version = "=0.3.1-gpui.20261220.ga923622"
+version = "=0.3.1-gpui.20261226.gdae5f99"
 default-features = false
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.anyhow]
 version = "1.0.86"
-
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.async-task]
-version = "4.8.0"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.block2]
 version = "0.6"
@@ -102,7 +99,7 @@ package = "zed-font-kit"
 version = "0.3.34"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.gpui_util]
-version = "=0.3.1-gpui.20261220.ga923622"
+version = "=0.3.1-gpui.20261226.gdae5f99"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.libc]
 version = "0.2"

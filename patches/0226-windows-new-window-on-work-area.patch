@@ -15,7 +15,7 @@ hung below the taskbar, its bottom out of reach. Prism's prism-windows keeps a n
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_windows/src/display.rs b/gpui_platform_windows/src/display.rs
-index 4a30a77c..4502685e 100644
+index 4a30a77..4502685 100644
 --- a/gpui_platform_windows/src/display.rs
 +++ b/gpui_platform_windows/src/display.rs
 @@ -28,6 +28,8 @@ pub(crate) struct WindowsDisplay {
@@ -47,10 +47,10 @@ index 4a30a77c..4502685e 100644
          self.physical_bounds
      }
 diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
-index 3470f5dd..96771c22 100644
+index b581374..d9524b0 100644
 --- a/gpui_platform_windows/src/window.rs
 +++ b/gpui_platform_windows/src/window.rs
-@@ -958,9 +958,37 @@ impl WindowResources {
+@@ -966,9 +966,37 @@ impl WindowResources {
              .upgrade()
              .context("platform closed")?
              .window_appearance();
@@ -89,7 +89,7 @@ index 3470f5dd..96771c22 100644
          // The visible border can only be measured once the HWND exists, so start
          // from the usual 1px and correct the placement after creation.
          let window_rect = border_offset.window_rect_for_frame(requested_frame, 1);
-@@ -2405,6 +2433,14 @@ fn screen_rect(bounds: Bounds<DevicePixels>) -> RECT {
+@@ -2428,6 +2456,14 @@ fn screen_rect(bounds: Bounds<DevicePixels>) -> RECT {
      }
  }
  

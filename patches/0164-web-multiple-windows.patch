@@ -21,7 +21,7 @@ Why: a docs page, a homepage or a gallery shows many live GPUI views among its H
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
-index e84c7244..fbd1c649 100644
+index e84c724..fbd1c64 100644
 --- a/gpui_platform_web/src/gpui_platform_web.rs
 +++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -1,7 +1,7 @@
@@ -52,7 +52,7 @@ index e84c7244..fbd1c649 100644
 +#[cfg(target_family = "wasm")]
  pub use window::WebWindow;
 diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
-index 3382cb31..15fff52f 100644
+index 7bab6f6..c82aa08 100644
 --- a/gpui_platform_web/src/platform.rs
 +++ b/gpui_platform_web/src/platform.rs
 @@ -39,9 +39,8 @@ pub struct WebPlatform {
@@ -147,7 +147,7 @@ index 3382cb31..15fff52f 100644
                  }
              }
          });
-@@ -442,45 +452,39 @@ impl Platform for WebPlatform {
+@@ -447,45 +457,39 @@ impl Platform for WebPlatform {
              }
          }
  
@@ -211,7 +211,7 @@ index 3382cb31..15fff52f 100644
                  match window_bounds {
                      gpui::WindowBounds::Maximized(_) => window.zoom(),
                      gpui::WindowBounds::Fullscreen(_) => window.toggle_fullscreen(),
-@@ -491,7 +495,6 @@ impl Platform for WebPlatform {
+@@ -496,7 +500,6 @@ impl Platform for WebPlatform {
              Err(error) => {
                  let canvas: &web_sys::Element = canvas_for_cleanup.as_ref();
                  canvas.remove();
@@ -219,7 +219,7 @@ index 3382cb31..15fff52f 100644
                  Err(error)
              }
          }
-@@ -973,7 +976,7 @@ fn lifecycle_listeners(
+@@ -985,7 +988,7 @@ fn lifecycle_listeners(
          .collect()
  }
  
@@ -230,7 +230,7 @@ index 3382cb31..15fff52f 100644
      };
 diff --git a/gpui_platform_web/src/web_windows.rs b/gpui_platform_web/src/web_windows.rs
 new file mode 100644
-index 00000000..bf136fbb
+index 0000000..bf136fb
 --- /dev/null
 +++ b/gpui_platform_web/src/web_windows.rs
 @@ -0,0 +1,104 @@
@@ -339,7 +339,7 @@ index 00000000..bf136fbb
 +    })
 +}
 diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
-index 22df6935..a161f53b 100644
+index 632c11b..104ee9b 100644
 --- a/gpui_platform_web/src/window.rs
 +++ b/gpui_platform_web/src/window.rs
 @@ -3,8 +3,8 @@ use crate::event_translation::TouchIds;
@@ -429,7 +429,7 @@ index 22df6935..a161f53b 100644
              _raf_closure: raf_closure,
              _resize_observer: resize_observer,
              _resize_observer_closure: resize_observer_closure,
-@@ -694,8 +712,14 @@ impl Drop for WebWindow {
+@@ -696,8 +714,14 @@ impl Drop for WebWindow {
          let canvas: &web_sys::Element = self.inner.canvas.as_ref();
          canvas.remove();
          self.inner.ime_mirror.remove();

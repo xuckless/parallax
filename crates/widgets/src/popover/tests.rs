@@ -25,7 +25,7 @@ fn draw(cx: &mut VisualTestContext) {
 
 /// Lets a running open or close motion finish, then draws.
 fn settle(cx: &mut VisualTestContext) {
-    cx.executor().advance_clock(SETTLE);
+    cx.advance_clock(SETTLE);
     cx.run_until_parked();
     draw(cx);
     draw(cx);
@@ -101,23 +101,23 @@ impl Render for PopoverHarness {
 fn popover_harness(
     cx: &mut TestAppContext,
     default_open: bool,
-) -> (&mut VisualTestContext, Rc<RefCell<Vec<bool>>>) {
+) -> (VisualTestContext, Rc<RefCell<Vec<bool>>>) {
     cx.update(init_with_theme);
     let changes = Rc::new(RefCell::new(Vec::new()));
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let changes = changes.clone();
         move |_, _| PopoverHarness {
             changes,
             default_open,
         }
     });
-    draw(cx);
+    draw(&mut cx);
     (cx, changes)
 }
 
 #[gpui::test]
 fn unstyled_popover_owns_pointer_open_and_outside_dismiss(cx: &mut TestAppContext) {
-    let (cx, changes) = popover_harness(cx, false);
+    let (ref mut cx, changes) = popover_harness(cx, false);
     cx.update(|window, cx| assert!(window.focused(cx).is_none(), "nothing has focus yet"));
 
     cx.simulate_click(point(px(20.), px(10.)), Default::default());
@@ -137,7 +137,7 @@ fn unstyled_popover_owns_pointer_open_and_outside_dismiss(cx: &mut TestAppContex
 /// Touch: a tap on the trigger opens the popover, a tap outside closes it (GPUI's touch-to-mouse).
 #[gpui::test]
 fn a_tap_opens_and_a_tap_outside_dismisses(cx: &mut TestAppContext) {
-    let (cx, changes) = popover_harness(cx, false);
+    let (ref mut cx, changes) = popover_harness(cx, false);
 
     tap(cx, point(px(20.), px(10.)));
     assert!(cx.debug_bounds("base-popover-content").is_some());
@@ -154,7 +154,7 @@ fn a_tap_opens_and_a_tap_outside_dismisses(cx: &mut TestAppContext) {
 fn closing_animates_unless_motion_is_reduced(cx: &mut TestAppContext) {
     // (OS reduce motion, content still drawn the frame after closing)
     for (reduce_motion, lingers) in [(false, true), (true, false)] {
-        let (cx, _) = popover_harness(cx, false);
+        let (ref mut cx, _) = popover_harness(cx, false);
         cx.update(|_, cx| cx.set_reduce_motion(reduce_motion));
 
         cx.simulate_click(point(px(20.), px(10.)), Default::default());
@@ -208,7 +208,7 @@ impl Render for NestedPopoverHarness {
 #[gpui::test]
 fn a_press_in_a_nested_popup_keeps_the_popover_open(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(|_, _| NestedPopoverHarness);
+    let (_, ref mut cx) = cx.add_window_view(|_, _| NestedPopoverHarness);
     draw(cx);
 
     cx.simulate_click(point(px(20.), px(10.)), Default::default());
@@ -250,7 +250,7 @@ fn a_press_in_a_nested_popup_keeps_the_popover_open(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn default_open_renders_content_without_activation(cx: &mut TestAppContext) {
-    let (cx, _) = popover_harness(cx, true);
+    let (ref mut cx, _) = popover_harness(cx, true);
     draw(cx);
     assert!(cx.debug_bounds("base-popover-content").is_some());
 }
@@ -312,7 +312,7 @@ impl Render for RecordingTriggerHarness {
 fn an_open_popover_tells_its_trigger_it_is_open_not_selected(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
     let calls = Rc::new(RefCell::new(Vec::new()));
-    let (_, cx) = cx.add_window_view({
+    let (_, ref mut cx) = cx.add_window_view({
         let calls = calls.clone();
         move |_, _| RecordingTriggerHarness { calls }
     });
@@ -353,18 +353,18 @@ impl Render for KeyboardPopoverHarness {
     }
 }
 
-fn keyboard_harness(cx: &mut TestAppContext) -> (&mut VisualTestContext, FocusHandle) {
+fn keyboard_harness(cx: &mut TestAppContext) -> (VisualTestContext, FocusHandle) {
     cx.update(init_with_theme);
-    let (view, cx) = cx.add_window_view(|_, cx| KeyboardPopoverHarness {
+    let (view, mut cx) = cx.add_window_view(|_, cx| KeyboardPopoverHarness {
         trigger_focus: cx.focus_handle(),
     });
-    draw(cx);
+    draw(&mut cx);
     let trigger = cx.update(|window, cx| {
         let focus = view.read(cx).trigger_focus.clone();
         focus.focus(window, cx);
         focus
     });
-    draw(cx);
+    draw(&mut cx);
     (cx, trigger)
 }
 
@@ -373,7 +373,7 @@ fn keyboard_harness(cx: &mut TestAppContext) -> (&mut VisualTestContext, FocusHa
 #[gpui::test]
 fn keyboard_activation_opens_the_popover(cx: &mut TestAppContext) {
     for key in ["enter", "space"] {
-        let (cx, trigger) = keyboard_harness(cx);
+        let (ref mut cx, trigger) = keyboard_harness(cx);
         cx.simulate_keystrokes(key);
         draw(cx);
         assert!(
@@ -401,7 +401,7 @@ fn keyboard_activation_opens_the_popover(cx: &mut TestAppContext) {
 /// Screen readers: the trigger reads as expanded while the popover is open, and the popover as a labelled dialog.
 #[gpui::test]
 fn the_accessibility_tree_shows_the_dialog_and_the_expanded_trigger(cx: &mut TestAppContext) {
-    let (cx, _) = keyboard_harness(cx);
+    let (ref mut cx, _) = keyboard_harness(cx);
     cx.simulate_a11y_activation();
     draw(cx);
     let tree = |cx: &mut VisualTestContext| {
@@ -455,7 +455,7 @@ fn trigger_and_dialog(cx: &mut VisualTestContext) -> (gpui::accesskit::NodeId, T
 /// offers it, and each Click toggles the popover. Rows: (state before, after one Click).
 #[gpui::test]
 fn a_screen_reader_click_on_the_trigger_toggles_the_popover(cx: &mut TestAppContext) {
-    let (cx, _) = keyboard_harness(cx);
+    let (ref mut cx, _) = keyboard_harness(cx);
     cx.simulate_a11y_activation();
     draw(cx);
     let (trigger, closed) = trigger_and_dialog(cx);
@@ -513,7 +513,7 @@ fn appearance_false_drops_the_themed_surface(cx: &mut TestAppContext) {
         (false, size.overlay_offset),
     ];
     for (appearance, gap) in rows {
-        let (_, cx) = cx.add_window_view(move |_, _| AppearanceHarness { appearance });
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| AppearanceHarness { appearance });
         settle(cx);
         let panel = cx.debug_bounds("panel").expect("the popover opens");
         assert_eq!(panel.top(), px(40.) + gap, "appearance {appearance}");
@@ -567,7 +567,7 @@ fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, top) in rows {
-        let (_, cx) = cx.add_window_view(move |_, _| StyledPopover { build });
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| StyledPopover { build });
         settle(cx);
         let panel = cx.debug_bounds("panel").expect("the popover opens");
         assert_eq!(
@@ -599,7 +599,7 @@ fn a_motion_override_takes_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (build, lingers) in rows {
-        let (_, cx) = cx.add_window_view(move |_, _| StyledPopover { build });
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| StyledPopover { build });
         settle(cx);
         cx.simulate_click(point(px(600.), px(600.)), Default::default());
         settle(cx);
@@ -623,7 +623,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, build, top) in rows {
-        let (_, cx) = cx.add_window_view(move |_, _| StyledPopover { build });
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| StyledPopover { build });
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             popover: s.popover.part(PopoverPart::Surface, |s| s.pt(px(30.))),
             ..s
@@ -667,7 +667,7 @@ fn the_arrow_points_at_the_trigger_and_takes_its_part(cx: &mut TestAppContext) {
             theme.parts.arrow.size = px(arrow);
             theme.set(cx);
         });
-        let (_, cx) = cx.add_window_view(move |_, _| StyledPopover { build });
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| StyledPopover { build });
         settle(cx);
         let found = cx
             .debug_bounds("popover-arrow")
@@ -698,7 +698,7 @@ fn a_popover_grows_from_the_anchor_and_lands_at_full_size(cx: &mut TestAppContex
             theme.parts.menu_open = origin;
             theme.set(cx);
         });
-        let (_, cx) = cx.add_window_view(move |_, _| StyledPopover { build: |p| p });
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| StyledPopover { build: |p| p });
         draw(cx);
         draw(cx);
         assert!(cx.debug_bounds("panel").is_some(), "{origin:?}: opening");

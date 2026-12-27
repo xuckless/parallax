@@ -1486,8 +1486,8 @@ mod tests {
 
     type Events = Rc<RefCell<Vec<VirtualListEvent>>>;
 
-    struct Opened<'a> {
-        cx: &'a mut VisualTestContext,
+    struct Opened {
+        cx: VisualTestContext,
         state: Entity<VirtualListState>,
         built: Rc<Cell<usize>>,
         refreshes: Rc<Cell<usize>>,
@@ -1496,7 +1496,7 @@ mod tests {
         events: Events,
     }
 
-    fn open(cx: &mut TestAppContext, build: Build) -> Opened<'_> {
+    fn open(cx: &mut TestAppContext, build: Build) -> Opened {
         cx.update(init_with_theme);
         let (built, refreshes, deleted) = (
             Rc::new(Cell::new(0)),
@@ -1517,7 +1517,7 @@ mod tests {
             cx.subscribe(&state, move |_, event, _| events.borrow_mut().push(*event))
                 .detach();
         });
-        let (_, cx) = cx.add_window_view({
+        let (_, mut cx) = cx.add_window_view({
             let (state, built, refreshes) = (state.clone(), built.clone(), refreshes.clone());
             let deleted = deleted.clone();
             let moves = moves.clone();
@@ -1561,25 +1561,25 @@ mod tests {
     #[gpui::test]
     fn keys_move_choose_act_and_refresh(cx: &mut TestAppContext) {
         let Opened {
-            cx,
+            mut cx,
             state,
             refreshes,
             events,
             ..
         } = open(cx, |list| list);
-        let focus = state.read_with(cx, |state, _| state.focus.clone());
+        let focus = state.read_with(&cx, |state, _| state.focus.clone());
         cx.update(|window, cx| window.focus(&focus, cx));
         for _ in 0..4 {
-            press(cx, "down");
+            press(&mut cx, "down");
         }
         let row = RowIndex::new(1, 0);
         assert_eq!(
-            state.read_with(cx, |state, _| state.active()),
+            state.read_with(&cx, |state, _| state.active()),
             Some(row),
             "down crosses into All"
         );
-        press(cx, "enter");
-        press(cx, "space");
+        press(&mut cx, "enter");
+        press(&mut cx, "space");
         assert_eq!(
             &*events.borrow(),
             &[
@@ -1587,16 +1587,16 @@ mod tests {
                 VirtualListEvent::SelectionChange
             ]
         );
-        assert!(state.read_with(cx, |state, _| state.is_selected(row)));
-        press(cx, "ctrl-a");
+        assert!(state.read_with(&cx, |state, _| state.is_selected(row)));
+        press(&mut cx, "ctrl-a");
         assert_eq!(
-            state.read_with(cx, |state, _| state.selected().count()),
+            state.read_with(&cx, |state, _| state.selected().count()),
             203
         );
-        press(cx, "f5");
+        press(&mut cx, "f5");
         assert_eq!(refreshes.get(), 1);
 
-        let nodes = live(cx);
+        let nodes = live(&mut cx);
         let list = nodes
             .iter()
             .find(|(_, node)| node.role() == A11yRole::ListBox)
@@ -1617,37 +1617,40 @@ mod tests {
     #[gpui::test]
     fn select_all_and_the_shift_anchor(cx: &mut TestAppContext) {
         let Opened {
-            cx, state, events, ..
+            mut cx,
+            state,
+            events,
+            ..
         } = open(cx, |list| list);
-        let focus = state.read_with(cx, |state, _| state.focus.clone());
+        let focus = state.read_with(&cx, |state, _| state.focus.clone());
         cx.update(|window, cx| window.focus(&focus, cx));
-        press(cx, "ctrl-a");
-        press(cx, "ctrl-a");
+        press(&mut cx, "ctrl-a");
+        press(&mut cx, "ctrl-a");
         assert_eq!(
             &*events.borrow(),
             &[VirtualListEvent::SelectionChange],
             "a second Select All changes nothing"
         );
         let at = RowIndex::new;
-        state.update(cx, |state, cx| {
+        state.update(&mut cx, |state, cx| {
             state.pick(at(1, 2), false, cx);
             state.moved(at(1, 2), at(1, 0), cx);
         });
-        let anchor = state.read_with(cx, |state, _| (state.anchor, state.current));
+        let anchor = state.read_with(&cx, |state, _| (state.anchor, state.current));
         assert_eq!(
             anchor,
             (Some(at(1, 0)), Some(at(1, 0))),
             "follows the moved row"
         );
-        state.update(cx, |state, cx| state.set_rows([3, 200], cx));
-        let anchor = state.read_with(cx, |state, _| (state.anchor, state.current));
+        state.update(&mut cx, |state, cx| state.set_rows([3, 200], cx));
+        let anchor = state.read_with(&cx, |state, _| (state.anchor, state.current));
         assert_eq!(
             anchor,
             (Some(at(1, 0)), Some(at(1, 0))),
             "the same rows keep it"
         );
-        state.update(cx, |state, cx| state.set_rows([3, 150], cx));
-        let anchor = state.read_with(cx, |state, _| (state.anchor, state.current));
+        state.update(&mut cx, |state, cx| state.set_rows([3, 150], cx));
+        let anchor = state.read_with(&cx, |state, _| (state.anchor, state.current));
         assert_eq!(anchor, (None, None), "new data starts over");
     }
 
@@ -1656,17 +1659,20 @@ mod tests {
     #[gpui::test]
     fn shift_f10_opens_the_highlighted_rows_actions(cx: &mut TestAppContext) {
         let Opened {
-            cx, state, deleted, ..
+            mut cx,
+            state,
+            deleted,
+            ..
         } = open(cx, |list| list);
-        let focus = state.read_with(cx, |state, _| state.focus.clone());
+        let focus = state.read_with(&cx, |state, _| state.focus.clone());
         cx.update(|window, cx| window.focus(&focus, cx));
-        press(cx, "down");
-        press(cx, "shift-f10");
-        let item = live(cx)
+        press(&mut cx, "down");
+        press(&mut cx, "shift-f10");
+        let item = live(&mut cx)
             .into_iter()
             .find(|(_, node)| node.label() == Some("Delete") && node.role() == A11yRole::MenuItem);
         assert!(item.is_some(), "the menu lists the row's Delete");
-        press(cx, "enter");
+        press(&mut cx, "enter");
         assert_eq!(deleted.get(), 1);
     }
 
@@ -1674,7 +1680,10 @@ mod tests {
     #[gpui::test]
     fn a_tap_chooses_and_acts(cx: &mut TestAppContext) {
         let Opened {
-            cx, state, events, ..
+            mut cx,
+            state,
+            events,
+            ..
         } = open(cx, |list| list);
         let row = RowIndex::new(0, 1);
         let at = cx
@@ -1686,10 +1695,10 @@ mod tests {
                     .map(|bounds| bounds.center())
             })
             .expect("row 0.1 is drawn");
-        tap(cx, at);
-        assert!(state.read_with(cx, |state, _| state.is_selected(row)));
-        tap(cx, at);
-        assert!(!state.read_with(cx, |state, _| state.is_selected(row)));
+        tap(&mut cx, at);
+        assert!(state.read_with(&cx, |state, _| state.is_selected(row)));
+        tap(&mut cx, at);
+        assert!(!state.read_with(&cx, |state, _| state.is_selected(row)));
         let acted = events
             .borrow()
             .iter()
@@ -1701,7 +1710,9 @@ mod tests {
     /// Scrolled into the "All" section, its header sticks; at the top none does.
     #[gpui::test]
     fn the_current_sections_header_sticks(cx: &mut TestAppContext) {
-        let Opened { cx, state, .. } = open(cx, |list| list);
+        let Opened {
+            ref mut cx, state, ..
+        } = open(cx, |list| list);
         assert_eq!(state.read_with(cx, |state, _| state.sticky_section()), None);
         cx.simulate_event(gpui::ScrollEvent {
             position: point(px(150.), px(150.)),
@@ -1720,7 +1731,7 @@ mod tests {
     /// refresh indicator ScrollView's).
     #[gpui::test]
     fn a_root_style_takes_effect(cx: &mut TestAppContext) {
-        let Opened { cx, .. } = open(cx, |list| list.w(px(200.)));
+        let Opened { ref mut cx, .. } = open(cx, |list| list.w(px(200.)));
         let scale = cx.update(|window, _| window.scale_factor()) as f64;
         let width = live(cx)
             .iter()
@@ -1743,7 +1754,7 @@ mod tests {
             ),
         ];
         for (name, build, expected) in rows {
-            let Opened { cx, .. } = open(cx, build);
+            let Opened { ref mut cx, .. } = open(cx, build);
             redraw_with_sheet(cx, |s| crate::ThemeStyles {
                 virtual_list: s.virtual_list.part(ScrollViewPart::Root, |s| s.w(px(220.))),
                 ..s
@@ -1844,7 +1855,9 @@ mod tests {
     /// The keyboard and pointer side: typed letters find a row, Shift+Down extends, Shift+click extends.
     #[gpui::test]
     fn typing_finds_and_shift_extends(cx: &mut TestAppContext) {
-        let Opened { cx, state, .. } = open(cx, |list| list);
+        let Opened {
+            ref mut cx, state, ..
+        } = open(cx, |list| list);
         let focus = state.read_with(cx, |state, _| state.focus.clone());
         cx.update(|window, cx| window.focus(&focus, cx));
         cx.simulate_keystrokes("m a i l space 1 . 2");
@@ -1854,7 +1867,7 @@ mod tests {
             "typed Mail 1.2"
         );
         press(cx, "space");
-        cx.executor().advance_clock(Duration::from_millis(1100));
+        cx.advance_clock(Duration::from_millis(1100));
         press(cx, "space");
         for _ in 0..2 {
             press(cx, "shift-down");
@@ -1890,16 +1903,19 @@ mod tests {
     #[gpui::test]
     fn alt_arrows_move_the_highlighted_row(cx: &mut TestAppContext) {
         let Opened {
-            cx, state, moves, ..
+            mut cx,
+            state,
+            moves,
+            ..
         } = open(cx, |list| list);
-        let focus = state.read_with(cx, |state, _| state.focus.clone());
+        let focus = state.read_with(&cx, |state, _| state.focus.clone());
         cx.update(|window, cx| window.focus(&focus, cx));
-        press(cx, "down");
-        press(cx, "alt-down");
-        press(cx, "alt-down");
-        press(cx, "alt-up");
-        press(cx, "home");
-        press(cx, "alt-up");
+        press(&mut cx, "down");
+        press(&mut cx, "alt-down");
+        press(&mut cx, "alt-down");
+        press(&mut cx, "alt-up");
+        press(&mut cx, "home");
+        press(&mut cx, "alt-up");
         let at = RowIndex::new;
         assert_eq!(
             *moves.borrow(),
@@ -1910,7 +1926,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            state.read_with(cx, |state, _| state.active()),
+            state.read_with(&cx, |state, _| state.active()),
             Some(at(0, 0))
         );
     }

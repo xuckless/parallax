@@ -36,7 +36,7 @@ stays a tap, a long press held past its deadline beats the drag. Run: `scripts/p
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
-index 89b7ae5f..78125b04 100644
+index 01c0be1..6386756 100644
 --- a/gpui/src/gestures.rs
 +++ b/gpui/src/gestures.rs
 @@ -39,8 +39,8 @@ use crate::{
@@ -49,7 +49,7 @@ index 89b7ae5f..78125b04 100644
  
  const SCROLL_EVENT_SEPARATION: Duration = Duration::from_millis(28);
  
-@@ -406,7 +406,7 @@ enum TouchGestureState {
+@@ -417,7 +417,7 @@ enum TouchGestureState {
          touch: ActiveTouch,
          deadline: Instant,
          long_press_offered: bool,
@@ -58,7 +58,7 @@ index 89b7ae5f..78125b04 100644
      },
      /// The touch exceeded `touch_slop`: it is a pan until it ends, and its
      /// movement flows out as scroll events.
-@@ -419,7 +419,24 @@ enum TouchGestureState {
+@@ -430,7 +430,24 @@ enum TouchGestureState {
      /// movement, not inherited from the fling it stopped.
      Caught(ActiveTouch),
      LongPressing(ActiveTouch),
@@ -84,7 +84,7 @@ index 89b7ae5f..78125b04 100644
  }
  
  /// What a tap lands on: the bounds of the innermost hitbox under the touch
-@@ -492,9 +509,8 @@ impl TouchGestureRecognizer {
+@@ -504,9 +521,8 @@ impl TouchGestureRecognizer {
                  TouchClaim::Possible(touch.id)
              }
              TouchGestureState::Panning { touch, .. } => TouchClaim::Pan(touch.id),
@@ -96,7 +96,7 @@ index 89b7ae5f..78125b04 100644
          }
      }
  
-@@ -596,7 +612,7 @@ impl TouchGestureRecognizer {
+@@ -608,7 +624,7 @@ impl TouchGestureRecognizer {
                              touch,
                              deadline: now + self.tuning.long_press_duration,
                              long_press_offered: false,
@@ -105,7 +105,7 @@ index 89b7ae5f..78125b04 100644
                          };
                      }
                  }
-@@ -606,19 +622,47 @@ impl TouchGestureRecognizer {
+@@ -618,16 +634,44 @@ impl TouchGestureRecognizer {
                      mut touch,
                      deadline,
                      long_press_offered,
@@ -148,15 +148,12 @@ index 89b7ae5f..78125b04 100644
 +                        }));
 +                        self.state = TouchGestureState::TouchDragging { touch, start };
 +                    } else if let Some(axis) = pan_axis {
-                         // Carry the full movement so far into the first scroll
-                         // step: the content catches up to the finger instead
-                         // of losing the slop distance.
                          let mut target = event.predicted_position.unwrap_or(event.position);
 -                        let axis = dominant_axis(accumulated);
                          let mut delta = target - touch.start_position;
                          lock_delta_to_axis(&mut delta, axis);
                          touch.last_movement = accumulated;
-@@ -640,7 +684,7 @@ impl TouchGestureRecognizer {
+@@ -657,7 +701,7 @@ impl TouchGestureRecognizer {
                              touch,
                              deadline,
                              long_press_offered,
@@ -165,7 +162,7 @@ index 89b7ae5f..78125b04 100644
                          };
                      }
                  }
-@@ -698,14 +742,15 @@ impl TouchGestureRecognizer {
+@@ -715,14 +759,15 @@ impl TouchGestureRecognizer {
                      }));
                      self.state = TouchGestureState::LongPressing(touch);
                  }
@@ -183,7 +180,7 @@ index 89b7ae5f..78125b04 100644
                  }
                  other @ (TouchGestureState::Idle
                  | TouchGestureState::Pending { .. }
-@@ -836,9 +881,10 @@ impl TouchGestureRecognizer {
+@@ -853,9 +898,10 @@ impl TouchGestureRecognizer {
                          position: event.position,
                      }));
                  }
@@ -195,7 +192,7 @@ index 89b7ae5f..78125b04 100644
                          start_position: touch.start_position,
                          position: event.position,
                      }));
-@@ -868,9 +914,10 @@ impl TouchGestureRecognizer {
+@@ -885,9 +931,10 @@ impl TouchGestureRecognizer {
                          position: event.position,
                      }));
                  }
@@ -207,7 +204,7 @@ index 89b7ae5f..78125b04 100644
                          start_position: touch.start_position,
                          position: event.position,
                      }));
-@@ -968,23 +1015,39 @@ impl TouchGestureRecognizer {
+@@ -985,23 +1032,39 @@ impl TouchGestureRecognizer {
      pub(crate) fn offer_touch_drag(&mut self, id: TouchId) -> Option<RecognizedTouchGesture> {
          let TouchGestureState::Pending {
              touch,
@@ -250,7 +247,7 @@ index 89b7ae5f..78125b04 100644
      pub(crate) fn resolve_touch_drag(&mut self, claimed: bool) {
          if !claimed {
              return;
-@@ -993,9 +1056,12 @@ impl TouchGestureRecognizer {
+@@ -1010,9 +1073,12 @@ impl TouchGestureRecognizer {
          self.state = match state {
              TouchGestureState::Pending {
                  touch,
@@ -266,7 +263,7 @@ index 89b7ae5f..78125b04 100644
              | TouchGestureState::Pending { .. }
              | TouchGestureState::Panning { .. }
 diff --git a/gpui/src/gestures/recognizer_tests.rs b/gpui/src/gestures/recognizer_tests.rs
-index f8a1d4ae..6f386038 100644
+index a765743..3d6792d 100644
 --- a/gpui/src/gestures/recognizer_tests.rs
 +++ b/gpui/src/gestures/recognizer_tests.rs
 @@ -1,5 +1,5 @@
@@ -276,7 +273,7 @@ index f8a1d4ae..6f386038 100644
  // Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
  
  //! Flutter's recognizer tests as the oracle for the touch recognizer, driven
-@@ -15,8 +15,8 @@ use gpui_scheduler::Instant;
+@@ -20,8 +20,8 @@ use gpui_scheduler::Instant;
  use crate::{
      App, Bounds, Context, DispatchPhase, GestureTuning, HitboxBehavior, InputEvent as _,
      IntoElement, LongPressEvent, MouseDownEvent, Pixels, PointerDevice, Render, ScrollDelta,
@@ -287,7 +284,7 @@ index f8a1d4ae..6f386038 100644
  };
  
  use TouchPhase::{Cancelled, Ended, Moved, Started};
-@@ -59,12 +59,16 @@ use Seen::{LongPress, Scroll, Tap, TouchDrag};
+@@ -64,12 +64,16 @@ use Seen::{LongPress, Scroll, Tap, TouchDrag};
  
  /// What the element claims, standing in for the recognizer the Flutter test
  /// builds. Taps and pans are always recognized; a long press or touch drag
@@ -305,7 +302,7 @@ index f8a1d4ae..6f386038 100644
  }
  
  struct Row<'a> {
-@@ -121,28 +125,40 @@ impl Render for Recorder {
+@@ -126,28 +130,40 @@ impl Render for Recorder {
                          );
                      }
                  });
@@ -367,7 +364,7 @@ index f8a1d4ae..6f386038 100644
                  }
              },
          )
-@@ -831,6 +847,153 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
+@@ -836,6 +852,153 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              until_ms: 0,
              expected: &[(0, Tap(1))],
          },
@@ -405,7 +402,7 @@ index f8a1d4ae..6f386038 100644
 +            ],
 +            until_ms: 0,
 +            expected: &[
-+                (0, Scroll(Started, 0., 35.)),
++                (0, Scroll(Started, 0., 17.)),
 +                (0, Scroll(Moved, 0., 55.)),
 +                (0, Scroll(Ended, 0., 0.)),
 +            ],
@@ -423,7 +420,7 @@ index f8a1d4ae..6f386038 100644
 +            ],
 +            until_ms: 0,
 +            expected: &[
-+                (0, Scroll(Started, 0., 35.)),
++                (0, Scroll(Started, 0., 17.)),
 +                (0, Scroll(Moved, 0., 55.)),
 +                (0, Scroll(Ended, 0., 0.)),
 +            ],
@@ -522,10 +519,10 @@ index f8a1d4ae..6f386038 100644
          // one recognizer per window counts them per target (the innermost
          // hitbox). Two 50 px buttons side by side, taps 60 px apart.
 diff --git a/gpui/src/interactive.rs b/gpui/src/interactive.rs
-index f61fc43e..82f17292 100644
+index 4bdd364..44680f0 100644
 --- a/gpui/src/interactive.rs
 +++ b/gpui/src/interactive.rs
-@@ -96,18 +96,77 @@ pub enum TouchPhase {
+@@ -98,18 +98,77 @@ pub enum TouchPhase {
      Cancelled,
  }
  
@@ -606,10 +603,10 @@ index f61fc43e..82f17292 100644
  impl InputEvent for TouchDragEvent {
      fn to_platform_input(self) -> PlatformInput {
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 6b6696c7..0468fec1 100644
+index ec04f2f..83a3094 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -4018,6 +4018,21 @@ impl Window {
+@@ -4032,6 +4032,21 @@ impl Window {
          self.long_press_capture == Some(entity.entity_id())
      }
  

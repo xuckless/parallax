@@ -17,7 +17,7 @@ against the fork 0.7.0 shipped (0.3.16-parallax.8). With them back the sync ship
 Upstream: not for filing (compatibility for Parallax's 0.7 line only).
 
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index 89759271..35b9e997 100644
+index 598d41d..20b83e5 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
 @@ -94,6 +94,13 @@ pub mod queue;
@@ -35,10 +35,10 @@ index 89759271..35b9e997 100644
  mod bench;
  #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index acbb1c39..4caf334f 100644
+index 9191b9a..4944abd 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -2284,8 +2284,11 @@ pub trait PlatformAtlas {
+@@ -2288,8 +2288,11 @@ pub trait PlatformAtlas {
      fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize;
  
      /// Returns `true` if the atlas was cleared or any glyph tile was removed

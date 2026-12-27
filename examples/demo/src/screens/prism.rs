@@ -304,7 +304,10 @@ impl Prism {
                     .on_click(cx.listener(move |prism, _, window, cx| {
                         match action {
                             Action::Copy => {
-                                cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                                cx.write_clipboard(
+                                    parallax::gpui::ClipboardKind::Standard,
+                                    ClipboardItem::new_string(text.clone()),
+                                );
                                 state::toast("Copied to clipboard", window, cx);
                             }
                             Action::Regenerate => prism.ask(question.clone(), cx),

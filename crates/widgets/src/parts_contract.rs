@@ -31,7 +31,7 @@ fn open(
     reduce: ReduceMotion,
     parts: impl FnOnce(&mut PartTokens),
     build: impl Fn() -> AnyElement + 'static,
-) -> &mut VisualTestContext {
+) -> VisualTestContext {
     cx.update(|cx| {
         init_with_theme(cx);
         let mut theme = cx.global::<Theme>().clone();
@@ -40,7 +40,7 @@ fn open(
         theme.set(cx);
     });
     let build: Build = Rc::new(build);
-    let (_, cx) = cx.add_window_view(move |_, _| Host(build.clone()));
+    let (_, mut cx) = cx.add_window_view(move |_, _| Host(build.clone()));
     cx.simulate_resize(size(px(400.), px(300.)));
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx
@@ -52,12 +52,12 @@ fn draw(cx: &mut VisualTestContext) {
 
 /// The frames the window asks for after a press at `at`, once what the first draw started has settled.
 fn frames_after_press(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) -> usize {
-    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.advance_clock(Duration::from_secs(2));
     draw(cx);
-    cx.update(|window, cx| window.simulate_next_frame(cx));
+    cx.update(|window, cx| window.run_next_frame_callbacks(cx));
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
     draw(cx);
-    cx.update(|window, cx| window.simulate_next_frame(cx))
+    cx.update(|window, cx| window.run_next_frame_callbacks(cx))
 }
 
 fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> gpui::Bounds<gpui::Pixels> {
@@ -166,7 +166,7 @@ fn a_press_asks_for_frames_only_while_a_part_moves(cx: &mut TestAppContext) {
     // A segmented control's thumb follows a press by itself, so its rows compare with its own default's.
     let mut baseline = 0;
     for (name, parts, at, build, frames) in rows {
-        let cx = open(cx, ReduceMotion::Never, parts, build);
+        let cx = &mut open(cx, ReduceMotion::Never, parts, build);
         let asked = frames_after_press(cx, at);
         match name {
             "segmented, default" => baseline = asked,
@@ -187,22 +187,22 @@ fn a_ripple_ends_when_the_press_is_let_go_outside(cx: &mut TestAppContext) {
         ("up outside the button", point(px(150.), px(200.)), true),
     ];
     for (name, up, fades) in rows {
-        let cx = open(cx, ReduceMotion::Never, RIPPLE, button);
+        let cx = &mut open(cx, ReduceMotion::Never, RIPPLE, button);
         cx.simulate_mouse_down(
             point(px(10.), px(10.)),
             MouseButton::Left,
             Modifiers::default(),
         );
         draw(cx);
-        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.advance_clock(Duration::from_secs(2));
         draw(cx);
-        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         draw(cx);
-        let held = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let held = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(held, 0, "{name}: a held, grown ripple asks for no frame");
         cx.simulate_mouse_up(up, MouseButton::Left, Modifiers::default());
         draw(cx);
-        let after = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let after = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(
             after > 0,
             fades,
@@ -270,7 +270,7 @@ fn the_switch_thumb_takes_its_size_and_icon(cx: &mut TestAppContext) {
     ];
     let mut default_size = None;
     for (name, checked, parts, act, expected) in rows {
-        let cx = open(cx, ReduceMotion::Always, parts, switch(checked));
+        let cx = &mut open(cx, ReduceMotion::Always, parts, switch(checked));
         match act {
             1 => cx.simulate_mouse_down(
                 point(px(10.), px(10.)),
@@ -301,7 +301,7 @@ fn the_switch_thumb_takes_its_size_and_icon(cx: &mut TestAppContext) {
     );
 
     for (icon, shown) in [(false, false), (true, true)] {
-        let cx = open(
+        let cx = &mut open(
             cx,
             ReduceMotion::Always,
             move |p| p.switch_thumb.icon = icon,
@@ -326,7 +326,7 @@ fn slider(state: &gpui::Entity<SliderState>) -> impl Fn() -> AnyElement + use<> 
 fn the_slider_track_takes_its_tokens(cx: &mut TestAppContext) {
     let state = cx.new(|_| SliderState::new().min(0.).max(100.).default_value(50.));
 
-    let plain = open(cx, ReduceMotion::Always, |_| {}, slider(&state));
+    let plain = &mut open(cx, ReduceMotion::Always, |_| {}, slider(&state));
     let (fill, thumb) = (
         bounds(plain, "slider-fill"),
         bounds(plain, "slider-thumb-End"),
@@ -350,7 +350,7 @@ fn the_slider_track_takes_its_tokens(cx: &mut TestAppContext) {
     );
     let (round_width, round_height) = (thumb.size.width, thumb.size.height);
 
-    let cx = open(
+    let cx = &mut open(
         cx,
         ReduceMotion::Always,
         |p| p.track.gap = px(6.),
@@ -364,7 +364,7 @@ fn the_slider_track_takes_its_tokens(cx: &mut TestAppContext) {
     assert_eq!(thumb.left() - fill.right(), px(6.), "gap before the thumb");
     assert_eq!(piece.left() - thumb.right(), px(6.), "gap after the thumb");
 
-    let cx = open(
+    let cx = &mut open(
         cx,
         ReduceMotion::Always,
         |p| p.track.stop_size = px(4.),
@@ -376,7 +376,7 @@ fn the_slider_track_takes_its_tokens(cx: &mut TestAppContext) {
         "stop dot"
     );
 
-    let cx = open(
+    let cx = &mut open(
         cx,
         ReduceMotion::Always,
         |p| p.track.indicator_thickness = Some(px(12.)),
@@ -388,7 +388,7 @@ fn the_slider_track_takes_its_tokens(cx: &mut TestAppContext) {
         "thick indicator"
     );
 
-    let cx = open(
+    let cx = &mut open(
         cx,
         ReduceMotion::Always,
         |p| p.track.thumb_width = Some(px(4.)),
@@ -400,7 +400,7 @@ fn the_slider_track_takes_its_tokens(cx: &mut TestAppContext) {
         "bar thumb (the round one was {round_width} wide)"
     );
 
-    let cx = open(
+    let cx = &mut open(
         cx,
         ReduceMotion::Always,
         |p| p.track.inner_thumb = Some(px(8.)),
@@ -413,7 +413,7 @@ fn the_slider_track_takes_its_tokens(cx: &mut TestAppContext) {
     );
 
     for (label, shown) in [(false, false), (true, true)] {
-        let cx = open(
+        let cx = &mut open(
             cx,
             ReduceMotion::Always,
             move |p| p.track.value_label = label,
@@ -437,7 +437,7 @@ fn progress() -> AnyElement {
 /// G7: a progress bar's gap after the value, its stop and a thicker indicator.
 #[gpui::test]
 fn the_progress_track_takes_its_tokens(cx: &mut TestAppContext) {
-    let plain = open(cx, ReduceMotion::Always, |_| {}, progress);
+    let plain = &mut open(cx, ReduceMotion::Always, |_| {}, progress);
     assert!(
         plain.debug_bounds("progress-stop").is_none(),
         "default: no stop"
@@ -452,7 +452,7 @@ fn the_progress_track_takes_its_tokens(cx: &mut TestAppContext) {
         "default: the track runs under the value"
     );
 
-    let cx = open(
+    let cx = &mut open(
         cx,
         ReduceMotion::Always,
         |p| p.track.progress_gap = px(4.),
@@ -468,7 +468,7 @@ fn the_progress_track_takes_its_tokens(cx: &mut TestAppContext) {
         "gap after the value"
     );
 
-    let cx = open(
+    let cx = &mut open(
         cx,
         ReduceMotion::Always,
         |p| p.track.stop_size = px(4.),
@@ -480,7 +480,7 @@ fn the_progress_track_takes_its_tokens(cx: &mut TestAppContext) {
         "stop dot"
     );
 
-    let cx = open(
+    let cx = &mut open(
         cx,
         ReduceMotion::Always,
         |p| p.track.indicator_thickness = Some(px(10.)),
@@ -503,7 +503,7 @@ fn a_menu_row_takes_ink(cx: &mut TestAppContext) {
         ("default", (|_| {}) as fn(&mut PartTokens)),
         ("ripple", RIPPLE),
     ] {
-        let cx = open(cx, ReduceMotion::Never, parts, || {
+        let cx = &mut open(cx, ReduceMotion::Never, parts, || {
             crate::DropdownMenu::new("m")
                 .trigger(
                     Button::new("trigger")
@@ -519,7 +519,7 @@ fn a_menu_row_takes_ink(cx: &mut TestAppContext) {
         let trigger = bounds(cx, "trigger").center();
         cx.simulate_click(trigger, Modifiers::default());
         draw(cx);
-        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.advance_clock(Duration::from_secs(2));
         draw(cx);
         let row = bounds(cx, "menu-item:Cut").center();
         let asked = frames_after_press(cx, row);
@@ -540,7 +540,7 @@ fn a_list_row_takes_ink(cx: &mut TestAppContext) {
         ("ripple", RIPPLE, true),
     ];
     for (name, parts, frames) in rows {
-        let cx = open(cx, ReduceMotion::Never, parts, || {
+        let cx = &mut open(cx, ReduceMotion::Never, parts, || {
             let row = ListRow::new("r").title("Row").on_click(|_, _, _| {});
             let list = List::new("l").section(ListSection::new("s").row(row));
             div()

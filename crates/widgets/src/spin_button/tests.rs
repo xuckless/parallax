@@ -213,7 +213,7 @@ impl gpui::Render for Host {
 fn harness(
     cx: &mut TestAppContext,
 ) -> (
-    &mut VisualTestContext,
+    VisualTestContext,
     Entity<SpinButtonState>,
     Rc<RefCell<Vec<f64>>>,
 ) {
@@ -223,7 +223,7 @@ fn harness(
     });
     let seen = Rc::new(RefCell::new(Vec::new()));
     let slot: Rc<RefCell<Option<Entity<SpinButtonState>>>> = Rc::default();
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let (seen, slot) = (seen.clone(), slot.clone());
         move |window, cx| {
             let state = cx.new(|cx| {
@@ -249,7 +249,7 @@ fn harness(
 /// Steppers, keys in the entry and typed text each report a change. (name, input, value after)
 #[gpui::test]
 fn steppers_keys_and_typing_change_the_value(cx: &mut TestAppContext) {
-    let (cx, state, seen) = harness(cx);
+    let (ref mut cx, state, seen) = harness(cx);
     let plus = cx.debug_bounds("spin-button-Increase").expect("+");
     cx.simulate_click(plus.center(), Modifiers::default());
     assert_eq!(state.read_with(cx, |s, _| s.value()), 5., "+");
@@ -291,7 +291,7 @@ fn steppers_keys_and_typing_change_the_value(cx: &mut TestAppContext) {
 /// React Aria's `increment` steps from the entry's text, committed or not: type 7, press Up, get 8.
 #[gpui::test]
 fn a_step_starts_from_typed_text(cx: &mut TestAppContext) {
-    let (cx, state, seen) = harness(cx);
+    let (ref mut cx, state, seen) = harness(cx);
     let entry = cx.debug_bounds("spin-button-entry").expect("entry");
     cx.simulate_click(entry.center(), Modifiers::default());
     cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -305,7 +305,7 @@ fn a_step_starts_from_typed_text(cx: &mut TestAppContext) {
 /// precision and no change is reported.
 #[gpui::test]
 fn leaving_untouched_text_commits_nothing(cx: &mut TestAppContext) {
-    let (cx, state, seen) = harness(cx);
+    let (ref mut cx, state, seen) = harness(cx);
     // Focus and blur reach listeners only in an active window.
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
@@ -334,7 +334,7 @@ fn leaving_untouched_text_commits_nothing(cx: &mut TestAppContext) {
 /// Increment; the steppers are out of the tab order but named.
 #[gpui::test]
 fn it_is_a_spin_button(cx: &mut TestAppContext) {
-    let (cx, state, _) = harness(cx);
+    let (ref mut cx, state, _) = harness(cx);
     let node = a11y_node(cx, A11yRole::SpinButton, "Copies");
     assert_eq!(node.numeric_value(), Some(4.));
     assert_eq!(node.min_numeric_value(), Some(0.));
@@ -358,7 +358,7 @@ fn it_is_a_spin_button(cx: &mut TestAppContext) {
 /// The styling contract: (e) a theme sheet row on the entry box takes effect.
 #[gpui::test]
 fn a_theme_sheet_row_takes_effect(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx);
+    let (ref mut cx, _, _) = harness(cx);
     redraw_with_sheet(cx, |s| crate::ThemeStyles {
         spin_button: s
             .spin_button

@@ -10,10 +10,10 @@ Why: a list inside a scrolling page moved together with the page, under a wheel,
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
-index 04b78ef5..17d97898 100644
+index 050ce16..93f00df 100644
 --- a/gpui/src/elements/list.rs
 +++ b/gpui/src/elements/list.rs
-@@ -920,24 +920,28 @@ impl StateInner {
+@@ -926,24 +926,28 @@ impl StateInner {
          scroll_top.item_ix..cursor.start().count + 1
      }
  
@@ -44,7 +44,7 @@ index 04b78ef5..17d97898 100644
          let new_scroll_top = (self.scroll_top(scroll_top) - delta).clamp(px(0.), scroll_max);
          *scroll_top = self.list_offset_at_y(new_scroll_top);
  
-@@ -969,6 +973,12 @@ impl StateInner {
+@@ -975,6 +979,12 @@ impl StateInner {
          }
  
          cx.notify(current_view);
@@ -57,7 +57,7 @@ index 04b78ef5..17d97898 100644
      }
  
      fn logical_scroll_top(&self) -> ListOffset {
-@@ -1729,14 +1739,18 @@ impl Element for List {
+@@ -1736,14 +1746,18 @@ impl Element for List {
          });
          window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
              if phase == DispatchPhase::Bubble && hitbox_id.should_handle_scroll(window) {
@@ -65,8 +65,8 @@ index 04b78ef5..17d97898 100644
 +                let moved = list_state.0.borrow_mut().scroll(
                      &mut scroll_top,
                      height,
-                     event.delta.pixel_delta(px(20.)).y,
-+                    event.delta.pixel_delta(px(20.)),
+                     event.delta.pixel_delta(px(20.), viewport_size).y,
++                    event.delta.pixel_delta(px(20.), viewport_size),
                      current_view,
                      window,
                      cx,
@@ -78,7 +78,7 @@ index 04b78ef5..17d97898 100644
              }
          });
  
-@@ -2328,6 +2342,61 @@ mod test {
+@@ -2335,6 +2349,61 @@ mod test {
          assert_eq!(offset.offset_in_item, px(0.));
      }
  
@@ -106,7 +106,7 @@ index 04b78ef5..17d97898 100644
 +        }
 +        let scroll = crate::ScrollHandle::new();
 +        let state = ListState::new(5, crate::ListAlignment::Top, px(100.));
-+        let (_, cx) = cx.add_window_view(|_, _| Page {
++        let (_, ref mut cx) = cx.add_window_view(|_, _| Page {
 +            scroll: scroll.clone(),
 +            state: state.clone(),
 +        });

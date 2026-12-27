@@ -1,11 +1,12 @@
 //! What the person's mouse, wheel and keys do to a document (viewer.rs).
 
-use parallax::gpui::{Keystroke, MouseButton, Pixels, PlatformInput, Point, px};
+use parallax::gpui::{self, Keystroke, MouseButton, Pixels, PlatformInput, Point, Size, px};
 
 use crate::viewer::{Key, Order};
 
-/// What an event asks of the viewer, if anything, at the window's scale factor.
-pub fn order(input: &PlatformInput, scale: f32) -> Option<Order> {
+/// What an event asks of the viewer, if anything, for a view of `size` at the window's scale
+/// factor.
+pub fn order(input: &PlatformInput, size: Size<Pixels>, scale: f32) -> Option<Order> {
     let device =
         |at: Point<Pixels>| [at.x, at.y].map(|length| f64::from(f32::from(length) * scale));
     Some(match input {
@@ -21,14 +22,17 @@ pub fn order(input: &PlatformInput, scale: f32) -> Option<Order> {
             Order::Release(device(event.position))
         }
         PlatformInput::Scroll(event) => {
-            let delta = event.delta.pixel_delta(px(WHEEL_LINE));
             match event.modifiers.control {
                 // A wheel notch away from the person is one step closer, as in a browser.
-                true => Order::Zoom(
-                    ZOOM_STEP.powf(f64::from(f32::from(delta.y) / (3. * WHEEL_LINE))),
-                    device(event.position),
-                ),
-                false => Order::Scroll(device(-delta)),
+                true => {
+                    let notch = px(3. * WHEEL_LINE);
+                    let delta = (event.delta).pixel_delta(px(WHEEL_LINE), gpui::size(notch, notch));
+                    Order::Zoom(
+                        ZOOM_STEP.powf(f64::from(delta.y / notch)),
+                        device(event.position),
+                    )
+                }
+                false => Order::Scroll(device(-event.delta.pixel_delta(px(WHEEL_LINE), size))),
             }
         }
         PlatformInput::Pinch(event) => {

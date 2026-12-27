@@ -36,9 +36,10 @@ impl Family {
             OperatingSystem::Mac | OperatingSystem::Ios => Family::Apple,
             OperatingSystem::Android => Family::Android,
             OperatingSystem::Windows => Family::Windows,
-            OperatingSystem::Linux | OperatingSystem::FreeBsd | OperatingSystem::Unknown => {
-                Family::Linux
-            }
+            OperatingSystem::Linux
+            | OperatingSystem::FreeBsd
+            | OperatingSystem::Illumos
+            | OperatingSystem::Unknown => Family::Linux,
         }
     }
 }

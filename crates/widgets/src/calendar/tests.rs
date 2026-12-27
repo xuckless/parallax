@@ -64,17 +64,17 @@ fn harness(
 ) -> (
     Entity<EventHarness>,
     Entity<CalendarState>,
-    &mut VisualTestContext,
+    VisualTestContext,
 ) {
     cx.update(init_with_theme);
-    let (harness, cx) = cx.add_window_view(EventHarness::new);
-    let calendar = harness.read_with(cx, |h, _| h.calendar.clone());
+    let (harness, mut cx) = cx.add_window_view(EventHarness::new);
+    let calendar = harness.read_with(&cx, |h, _| h.calendar.clone());
     cx.update(|window, cx| {
         calendar.update(cx, |s, _| s.apply_date(value));
         let focus = calendar.read(cx).focus_handle.clone();
         focus.focus(window, cx);
     });
-    draw(cx);
+    draw(&mut cx);
     (harness, calendar, cx)
 }
 
@@ -93,7 +93,7 @@ fn state(cx: &mut TestAppContext, date: Date) -> Entity<CalendarState> {
 
 #[gpui::test]
 fn calendar_keyboard_moves_pages_and_selects(cx: &mut TestAppContext) {
-    let (state, cx) = cx.add_window_view(CalendarState::new);
+    let (state, ref mut cx) = cx.add_window_view(CalendarState::new);
     cx.update(|_, cx| {
         state.update(cx, |s, cx| {
             s.apply_date(Date::Single(Some(date(2026, 1, 30))));
@@ -278,7 +278,7 @@ fn day_keys_follow_the_wai_aria_table(cx: &mut TestAppContext) {
         ),
     ];
     for (name, start, keys, first_day, direction, expected) in rows {
-        let (harness, calendar, cx) = harness(cx, Date::Single(Some(start)));
+        let (harness, calendar, ref mut cx) = harness(cx, Date::Single(Some(start)));
         cx.update(|_, cx| direction.set_global(cx));
         harness.update(cx, |h, cx| {
             h.first_day = first_day;
@@ -307,7 +307,7 @@ fn day_keys_follow_the_wai_aria_table(cx: &mut TestAppContext) {
 /// The calendar is one tab stop: Tab reaches it (then the arrows move inside).
 #[gpui::test]
 fn tab_reaches_the_calendar(cx: &mut TestAppContext) {
-    let (_, calendar, cx) = harness(cx, Date::Single(Some(date(2026, 9, 7))));
+    let (_, calendar, ref mut cx) = harness(cx, Date::Single(Some(date(2026, 9, 7))));
     cx.update(|window, cx| window.blur(cx));
     cx.update(|window, cx| window.focus_next(cx));
     let focus = calendar.read_with(cx, |s, _| s.focus_handle.clone());
@@ -325,7 +325,7 @@ fn enter_and_space_select_the_keyboard_day(cx: &mut TestAppContext) {
         ("enter", date(2026, 5, 9), false), // a Saturday: disabled below
     ];
     for (key, day, selects) in rows {
-        let (harness, calendar, cx) = harness(cx, Date::Single(None));
+        let (harness, calendar, ref mut cx) = harness(cx, Date::Single(None));
         calendar.update(cx, |s, _| {
             s.disabled_matcher = Some(Rc::new(Matcher::DayOfWeek(vec![0, 6])));
             s.focus_day(day);
@@ -433,7 +433,7 @@ fn matchers_disable_dates() {
 /// button and day cell has a name in each view, and a day cell is named by its date.
 #[gpui::test]
 fn calendar_items_expose_names_in_every_view(cx: &mut TestAppContext) {
-    let (_, calendar, cx) = harness(cx, Date::Single(Some(date(2026, 9, 7))));
+    let (_, calendar, ref mut cx) = harness(cx, Date::Single(Some(date(2026, 9, 7))));
     cx.simulate_a11y_activation();
     for mode in [CalendarView::Day, CalendarView::Month, CalendarView::Year] {
         calendar.update(cx, |s, cx| {
@@ -485,7 +485,7 @@ fn node<'a>(nodes: &'a HashMap<NodeId, Node>, label: &str) -> (NodeId, &'a Node)
 #[gpui::test]
 fn the_accessibility_tree_is_a_labelled_grid(cx: &mut TestAppContext) {
     let today = jiff::ZonedDateTime::now().date();
-    let (_, calendar, cx) = harness(cx, Date::Single(Some(today)));
+    let (_, calendar, ref mut cx) = harness(cx, Date::Single(Some(today)));
     let other = if today.day() == 1 {
         today.tomorrow()
     } else {
@@ -572,7 +572,7 @@ fn clicks_and_taps_pick_days(cx: &mut TestAppContext) {
         ("click disabled", false, false),
     ];
     for (name, touch, enabled) in rows {
-        let (harness, calendar, cx) = harness(cx, Date::Single(Some(date(2026, 9, 1))));
+        let (harness, calendar, ref mut cx) = harness(cx, Date::Single(Some(date(2026, 9, 1))));
         let day = date(2026, 9, 15);
         if !enabled {
             calendar.update(cx, |s, cx| {
@@ -605,7 +605,7 @@ fn clicks_and_taps_pick_days(cx: &mut TestAppContext) {
 /// Each day's hit area is at least the theme's touch-target minimum (48 px on the test's Linux row).
 #[gpui::test]
 fn day_cells_meet_the_touch_target(cx: &mut TestAppContext) {
-    let (_, _, cx) = harness(cx, Date::Single(Some(date(2026, 9, 1))));
+    let (_, _, ref mut cx) = harness(cx, Date::Single(Some(date(2026, 9, 1))));
     let bounds = cx
         .debug_bounds("calendar-day-2026-09-15")
         .expect("the day is drawn");
@@ -619,7 +619,7 @@ fn day_cells_meet_the_touch_target(cx: &mut TestAppContext) {
 /// to the day view.
 #[gpui::test]
 fn header_buttons_page_and_switch_views(cx: &mut TestAppContext) {
-    let (_, calendar, cx) = harness(cx, Date::Single(Some(date(2026, 1, 15))));
+    let (_, calendar, ref mut cx) = harness(cx, Date::Single(Some(date(2026, 1, 15))));
     let click = |cx: &mut VisualTestContext, selector: &'static str| {
         let center = cx.debug_bounds(selector).expect(selector).center();
         cx.simulate_click(center, Modifiers::default());
@@ -646,7 +646,7 @@ fn header_buttons_page_and_switch_views(cx: &mut TestAppContext) {
 /// Range selection by pointer: the first pick starts the range, the second completes it and emits it once.
 #[gpui::test]
 fn two_clicks_pick_a_range(cx: &mut TestAppContext) {
-    let (harness, calendar, cx) = harness(cx, Date::Range(None, None));
+    let (harness, calendar, ref mut cx) = harness(cx, Date::Range(None, None));
     calendar.update(cx, |s, cx| {
         s.current_year = 2026;
         s.current_month = 9;
@@ -710,7 +710,7 @@ fn english_labels_name_months_and_weekdays() {
 
 #[gpui::test]
 fn today_follows_the_system_clock(cx: &mut TestAppContext) {
-    let (state, cx) = cx.add_window_view(CalendarState::new);
+    let (state, ref mut cx) = cx.add_window_view(CalendarState::new);
     // `today` is read from the clock rather than stored when the state is
     // created, so a calendar kept open past midnight marks the new day.
     let before = jiff::ZonedDateTime::now().date();
@@ -977,7 +977,7 @@ fn activation_emits_only_for_complete_enabled_values(cx: &mut TestAppContext) {
 /// Automation names: `Calendar::accessibility_id` names the root and derives each part's id: (id, role).
 #[gpui::test]
 fn accessibility_ids_name_every_part(cx: &mut TestAppContext) {
-    let (_, _, cx) = harness(cx, Date::Single(Some(date(2026, 9, 7))));
+    let (_, _, ref mut cx) = harness(cx, Date::Single(Some(date(2026, 9, 7))));
     cx.simulate_a11y_activation();
     draw(cx);
     let nodes = tree(cx);
@@ -1044,7 +1044,7 @@ fn a_month_or_year_pick_keeps_the_keyboard(cx: &mut TestAppContext) {
         ),
     ];
     for (name, toggle, item, after_right) in rows {
-        let (_, calendar, cx) = harness(cx, Date::Single(Some(date(2026, 1, 15))));
+        let (_, calendar, ref mut cx) = harness(cx, Date::Single(Some(date(2026, 1, 15))));
         for selector in [toggle, item] {
             let center = cx.debug_bounds(selector).expect(selector).center();
             cx.simulate_click(center, Modifiers::default());
@@ -1091,7 +1091,7 @@ impl Render for NamedHarness {
 #[gpui::test]
 fn day_name_hook_names_the_cells(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(|window, cx| {
+    let (_, ref mut cx) = cx.add_window_view(|window, cx| {
         let calendar = cx.new(|cx| {
             let mut s = CalendarState::new(window, cx);
             s.apply_date(Date::Single(Some(date(2026, 9, 7))));
@@ -1181,7 +1181,7 @@ fn bounds_stop_navigation(cx: &mut TestAppContext) {
 #[gpui::test]
 fn picker_grids_mirror_right_to_left(cx: &mut TestAppContext) {
     for (direction, january_left) in [(LayoutDirection::Ltr, true), (LayoutDirection::Rtl, false)] {
-        let (_, calendar, cx) = harness(cx, Date::Single(Some(date(2026, 1, 15))));
+        let (_, calendar, ref mut cx) = harness(cx, Date::Single(Some(date(2026, 1, 15))));
         cx.update(|_, cx| direction.set_global(cx));
         calendar.update(cx, |s, cx| {
             s.set_view(CalendarView::Month);
@@ -1199,7 +1199,7 @@ fn picker_grids_mirror_right_to_left(cx: &mut TestAppContext) {
 /// The previous button reads disabled at the bounds' first month (screen readers).
 #[gpui::test]
 fn pagers_read_disabled_at_the_bounds(cx: &mut TestAppContext) {
-    let (_, calendar, cx) = harness(cx, Date::Single(Some(date(2026, 3, 12))));
+    let (_, calendar, ref mut cx) = harness(cx, Date::Single(Some(date(2026, 3, 12))));
     calendar.update(cx, |s, cx| {
         s.set_bounds(
             DateBounds::new(Some(date(2026, 3, 1)), Some(date(2026, 4, 30))),
@@ -1233,12 +1233,9 @@ impl Render for Styled2 {
     }
 }
 
-fn styled(
-    cx: &mut TestAppContext,
-    build: Build,
-) -> (Entity<CalendarState>, &mut VisualTestContext) {
+fn styled(cx: &mut TestAppContext, build: Build) -> (Entity<CalendarState>, VisualTestContext) {
     cx.update(init_with_theme);
-    let (view, cx) = cx.add_window_view(move |window, cx| {
+    let (view, mut cx) = cx.add_window_view(move |window, cx| {
         let calendar = cx.new(|cx| {
             let mut s = CalendarState::new(window, cx);
             s.apply_date(Date::Single(Some(date(2026, 9, 7))));
@@ -1246,8 +1243,8 @@ fn styled(
         });
         Styled2 { calendar, build }
     });
-    draw(cx);
-    let calendar = view.read_with(cx, |v, _| v.calendar.clone());
+    draw(&mut cx);
+    let calendar = view.read_with(&cx, |v, _| v.calendar.clone());
     (calendar, cx)
 }
 
@@ -1294,7 +1291,7 @@ fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, selector, width) in rows {
-        let (_, cx) = styled(cx, build);
+        let (_, ref mut cx) = styled(cx, build);
         let bounds = cx.debug_bounds(selector).expect(selector);
         assert_eq!(bounds.size.width, gpui::px(width), "{name}");
     }
@@ -1319,18 +1316,17 @@ fn a_page_motion_override_takes_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, animating) in rows {
-        let (calendar, cx) = styled(cx, build);
+        let (calendar, ref mut cx) = styled(cx, build);
         calendar.update(cx, |s, cx| {
             s.next_month();
             cx.notify();
         });
         draw(cx);
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(300));
+        cx.advance_clock(std::time::Duration::from_millis(300));
         draw(cx);
-        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         draw(cx);
-        let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames > 0, animating, "{name}");
     }
 }
@@ -1338,7 +1334,7 @@ fn a_page_motion_override_takes_effect(cx: &mut TestAppContext) {
 /// The day slot draws each cell's content; the cell keeps its name and selection.
 #[gpui::test]
 fn the_day_slot_draws_cells(cx: &mut TestAppContext) {
-    let (_, cx) = styled(cx, |c| {
+    let (_, ref mut cx) = styled(cx, |c| {
         c.accessibility_id("cal").day(|cell, _, _| {
             div()
                 .debug_selector(move || format!("mark-{}", cell.date))
@@ -1474,7 +1470,7 @@ fn enter_picks_in_the_pickers(cx: &mut TestAppContext) {
 /// view it is left to the popover (here: nothing above the calendar takes it).
 #[gpui::test]
 fn escape_steps_back_to_the_day_view(cx: &mut TestAppContext) {
-    let (_, calendar, cx) = harness(cx, Date::Single(Some(date(2026, 1, 15))));
+    let (_, calendar, ref mut cx) = harness(cx, Date::Single(Some(date(2026, 1, 15))));
     for view in [CalendarView::Month, CalendarView::Year] {
         calendar.update(cx, |s, cx| {
             s.set_view(view);
@@ -1495,7 +1491,7 @@ fn escape_steps_back_to_the_day_view(cx: &mut TestAppContext) {
 /// grid, the arrows move, Enter picks.
 #[gpui::test]
 fn the_toggle_hands_the_keyboard_to_the_picker(cx: &mut TestAppContext) {
-    let (_, calendar, cx) = harness(cx, Date::Single(Some(date(2026, 1, 15))));
+    let (_, calendar, ref mut cx) = harness(cx, Date::Single(Some(date(2026, 1, 15))));
     let center = cx
         .debug_bounds("calendar-MonthToggle")
         .expect("drawn")
@@ -1523,7 +1519,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, build, width) in rows {
-        let (_, cx) = styled(cx, build);
+        let (_, ref mut cx) = styled(cx, build);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             calendar: s
                 .calendar

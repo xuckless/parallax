@@ -637,7 +637,10 @@ impl Element for TextElement {
             Some((engine, overlay)) => (
                 overlay.handles,
                 overlay.toolbar.map_or_else(Vec::new, |anchors| {
-                    let clipboard = match cx.read_from_clipboard().and_then(|item| item.text()) {
+                    let clipboard = match cx
+                        .read_clipboard(gpui::ClipboardKind::Standard)
+                        .and_then(|item| item.text())
+                    {
                         Some(_) => Clipboard::Pasteable,
                         None => Clipboard::NotPasteable,
                     };

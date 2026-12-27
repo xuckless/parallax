@@ -55,10 +55,10 @@ fn open(
     cx: &mut TestAppContext,
     selected: Option<usize>,
     build: fn(SegmentedControl) -> SegmentedControl,
-) -> (&mut VisualTestContext, Rc<RefCell<Vec<usize>>>) {
+) -> (VisualTestContext, Rc<RefCell<Vec<usize>>>) {
     cx.update(init_with_theme);
     let changes: Rc<RefCell<Vec<usize>>> = Rc::default();
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let changes = changes.clone();
         move |_, _| Harness {
             selected,
@@ -67,7 +67,7 @@ fn open(
         }
     });
     cx.simulate_a11y_activation();
-    settle(cx);
+    settle(&mut cx);
     (cx, changes)
 }
 
@@ -134,7 +134,7 @@ fn every_arrow_moves_and_selects(cx: &mut TestAppContext) {
         ),
     ];
     for (name, rtl, selected, keys, focused, expected) in rows {
-        let (cx, seen) = open(cx, Some(selected), |s| s);
+        let (ref mut cx, seen) = open(cx, Some(selected), |s| s);
         let direction = if rtl {
             crate::LayoutDirection::Rtl
         } else {
@@ -156,7 +156,7 @@ fn every_arrow_moves_and_selects(cx: &mut TestAppContext) {
 /// Right to left mirrors the segments: the first sits at the right (UIKit).
 #[gpui::test]
 fn right_to_left_mirrors_the_segments(cx: &mut TestAppContext) {
-    let (cx, _) = open(cx, Some(0), |s| s);
+    let (ref mut cx, _) = open(cx, Some(0), |s| s);
     cx.update(|_, cx| crate::LayoutDirection::Rtl.set_global(cx));
     settle(cx);
     let tree = Tree::last(cx);
@@ -184,7 +184,7 @@ fn a_click_or_tap_selects(cx: &mut TestAppContext) {
         ),
     ];
     for (name, finger, segment, expected) in rows {
-        let (cx, seen) = open(cx, Some(0), |s| s);
+        let (ref mut cx, seen) = open(cx, Some(0), |s| s);
         let at = Tree::last(cx).bounds(segment).center();
         match finger {
             true => tap(cx, at),
@@ -199,7 +199,7 @@ fn a_click_or_tap_selects(cx: &mut TestAppContext) {
 /// the thumb appears on that segment, not one further on.
 #[gpui::test]
 fn a_press_with_no_selection_picks_the_segment_under_it(cx: &mut TestAppContext) {
-    let (cx, seen) = open(cx, None, |s| s);
+    let (ref mut cx, seen) = open(cx, None, |s| s);
     let at = Tree::last(cx).bounds("s-segment-1").center();
     cx.simulate_click(at, Modifiers::none());
     settle(cx);
@@ -243,7 +243,7 @@ fn a_drag_across_segments_moves_the_thumb_and_selects_where_it_lifts(cx: &mut Te
         ),
     ];
     for (name, finger, path, expected) in rows {
-        let (cx, seen) = open(cx, Some(0), |s| s);
+        let (ref mut cx, seen) = open(cx, Some(0), |s| s);
         let tree = Tree::last(cx);
         let points: Vec<_> = path.iter().map(|id| tree.bounds(id).center()).collect();
         let (first, last) = (points[0], points[points.len() - 1]);
@@ -362,7 +362,7 @@ fn drag_steps() {
 /// The radio group in the tree: (id, toggled on, disabled, offers Click).
 #[gpui::test]
 fn the_tree_is_a_radio_group(cx: &mut TestAppContext) {
-    let (cx, _) = open(cx, Some(1), |s| s);
+    let (ref mut cx, _) = open(cx, Some(1), |s| s);
     let tree = Tree::last(cx);
     let group = tree.node("s");
     assert_eq!(group.role(), AxRole::RadioGroup);
@@ -404,7 +404,7 @@ fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, id, width) in rows {
-        let (cx, _) = open(cx, Some(0), build);
+        let (ref mut cx, _) = open(cx, Some(0), build);
         assert_eq!(Tree::last(cx).bounds(id).size.width, px(width), "{name}");
         if name.starts_with("a selected") {
             assert_eq!(
@@ -435,11 +435,11 @@ fn a_motion_override_takes_effect(cx: &mut TestAppContext) {
         ),
     ];
     for (name, build, moving) in rows {
-        let (cx, _) = open(cx, Some(0), build);
+        let (ref mut cx, _) = open(cx, Some(0), build);
         let at = Tree::last(cx).bounds("s-segment-3").center();
         cx.simulate_click(at, Modifiers::none());
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.advance_clock(Duration::from_millis(300));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let thumb = cx.debug_bounds("segmented-thumb").expect("a thumb");
         let landed =
@@ -461,7 +461,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, build, width) in rows {
-        let (cx, _) = open(cx, Some(0), build);
+        let (ref mut cx, _) = open(cx, Some(0), build);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             segmented: s
                 .segmented
@@ -502,7 +502,7 @@ fn label_and_icon_parts_take_their_styles(cx: &mut TestAppContext) {
     let rows = [("label alone", false, 40.), ("icon and label", true, 78.)];
     for (name, icon, width) in rows {
         cx.update(init_with_theme);
-        let (_, cx) = cx.add_window_view(move |_, _| Icons { icon });
+        let (_, ref mut cx) = cx.add_window_view(move |_, _| Icons { icon });
         cx.simulate_a11y_activation();
         settle(cx);
         assert_eq!(

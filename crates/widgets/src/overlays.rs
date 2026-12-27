@@ -2086,7 +2086,9 @@ impl RenderOnce for ElasticOverlay {
                                 && hitbox.is_hovered(window)
                                 && matches!(kind, OverlayKind::AppBar | OverlayKind::BottomAppBar)
                             {
-                                let dy = f32::from(event.delta.pixel_delta(px(16.)).y);
+                                let dy = f32::from(
+                                    event.delta.pixel_delta(px(16.), hitbox.bounds.size).y,
+                                );
                                 scroll.update(cx, |s, cx| {
                                     let at = s.scroll_at;
                                     s.scroll_at = (at - dy).max(0.);

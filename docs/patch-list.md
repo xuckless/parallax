@@ -50,7 +50,7 @@ accessibility (0047–0095): [patch-list-native-a11y.md](patch-list-native-a11y.
 | [0044](../patches/0044-touch-drag-offer.patch) | `Window::compete_for_touch_drag`: a touch drag won past its slop (Flutter's tap-and-drag recognizers), `TouchDragEvent::start`, `TouchDragKind`, with `tap_and_drag_test.dart` rows ([touch-drag.md](touch-drag.md)) |
 | [0045](../patches/0045-pan-follows-scroll-axes.patch) | the touch pan accepts on a one-axis scroll container's axis only (monodrag.dart; divs and `list()` report their axes), and taps and long presses reject past the touch slop (`PressSlop`) ([touch-drag.md](touch-drag.md)) |
 | [0046](../patches/0046-web-ime-mirror-os.patch) | web: the browser's OS read once per window; the IME mirror lets clicks through (`pointer-events: none`) ([web-text-input.md](web-text-input.md)) |
-| [0230](../patches/0230-headless-renderer-gpu-tier.patch) | a headless renderer reports its device's `GpuTier` (`PlatformHeadlessRenderer::gpu_tier`), and a `HeadlessAppContext` window reports it unless a test set one, so a twin draws glass and custom materials ([material.md](material.md)) |
+| [0230](../patches/0230-headless-renderer-gpu-tier.patch) | a headless renderer reports its device's `GpuTier` (`PlatformHeadlessRenderer::gpu_tier`), and a headless test window reports it unless a test set one, so a twin draws glass and custom materials ([material.md](material.md)) |
 | [0234](../patches/0234-owned-display-handle.patch) | `Window::owned_display_handle()`: the Wayland or X11 connection as a clonable `OwnedDisplayHandle` that keeps it open after the window ([native-view-wayland.md](native-view-wayland.md#using-it)) |
 | [0235](../patches/0235-paint-animation-places.patch) | a paint animation (0132) holds its draw orders in the finished scene, so a present repaints it alone, with no view rendered and nothing replayed; `Window::paint_animation_in(bounds, ..)` says where it paints ([widgets-feedback.md](widgets-feedback.md)) |
 | [0233](../patches/0233-coalesced-touch-samples.patch) | iOS and web: a move delivers every sample the system merged into it, oldest first (`coalescedTouchesForTouch:`, `getCoalescedEvents()`; [touch-time-stamps.md](touch-time-stamps.md#every-sample)) |
@@ -58,6 +58,7 @@ accessibility (0047–0095): [patch-list-native-a11y.md](patch-list-native-a11y.
 | [0237](../patches/0237-window-request-close.patch) | `Window::request_close(cx)`: closes the window only if `on_window_should_close`'s callback agrees, for a close button the app draws ([widgets-scaffold-chrome.md](widgets-scaffold-chrome.md)) |
 | [0238](../patches/0238-d3d11-tests-bgra-image.patch) | Direct3D 11: the backdrop and material tests (0153, 0154) build against `b3503fc` (`BgraImage`, an `Rc` atlas); test code only |
 | [0229](../patches/0229-reexport-parallax-items.patch) | `gpui.rs` re-exports the public items of the modules our patches add or grow (upstream lists its own by name since `b3503fc`), and the backends reach each other's items by path ([upstream-notes-2.md](upstream-notes-2.md)) |
+| [0239](../patches/0239-scheduler-async-task.patch) | the scheduler carries async-task with `WeakWaker` as a private module, because GPUI depends on an unreleased git fork of it; delete once a release has it ([ledger](../third_party/async-task/PORTED.md)) |
 
 ---
 *Last updated: 2026-12-23 · Audited for Parallax 0.10.x*

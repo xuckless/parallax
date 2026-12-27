@@ -41,10 +41,10 @@ highlight recoloured, one caret and one highlight show (the smoke test checks th
 Upstream PR: not filed yet.
 
 diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
-index c5c3e319..fc278da1 100644
+index 0af6cf3..3881e10 100644
 --- a/gpui_platform_ios/Cargo.toml
 +++ b/gpui_platform_ios/Cargo.toml
-@@ -158,6 +158,7 @@ features = [
+@@ -162,6 +162,7 @@ features = [
      "UIGestureRecognizer",
      "UIPanGestureRecognizer",
      "UIScreenEdgePanGestureRecognizer",
@@ -52,7 +52,7 @@ index c5c3e319..fc278da1 100644
      "UIInterface",
      "UIKey",
      "UIKeyConstants",
-@@ -174,6 +175,9 @@ features = [
+@@ -178,6 +179,9 @@ features = [
      "UIScreen",
      "UITextInput",
      "UITextInputTraits",
@@ -63,7 +63,7 @@ index c5c3e319..fc278da1 100644
      "UITraitCollection",
      "UIView",
 diff --git a/gpui_platform_ios/src/ios/text_input.rs b/gpui_platform_ios/src/ios/text_input.rs
-index fc707874..9484d807 100644
+index fc70787..9484d80 100644
 --- a/gpui_platform_ios/src/ios/text_input.rs
 +++ b/gpui_platform_ios/src/ios/text_input.rs
 @@ -9,7 +9,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_clas
@@ -343,10 +343,10 @@ index fc707874..9484d807 100644
              !view.ivars().keyboard_desired.get(),
              "native resignation must cancel the outstanding keyboard request"
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 5ff64dc6..1f5ba0b6 100644
+index d494cfc..7a20fa2 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
-@@ -487,12 +487,14 @@ impl IosWindow {
+@@ -491,12 +491,14 @@ impl IosWindow {
          // Make the window visible
          window.makeKeyAndVisible();
  

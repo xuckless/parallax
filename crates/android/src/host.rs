@@ -1014,6 +1014,8 @@ extern "system" fn host_view_focused(
         });
         let active = host.shell.is_active(window);
         if was_active != active {
+            // Hover follows activation, first, so what observes activation sees both (as gpui_platform_ios).
+            (window.callbacks.hover_status).with(|callback| callback(active));
             (window.callbacks.active_status).with(|callback| callback(active));
         }
     });
@@ -1449,6 +1451,10 @@ impl Shell {
                 window.haptics.borrow_mut().clear();
             }
             if was_active != active && window.focus_owner.get() == FocusOwner::Window {
+                window
+                    .callbacks
+                    .hover_status
+                    .with(|callback| callback(active));
                 window
                     .callbacks
                     .active_status

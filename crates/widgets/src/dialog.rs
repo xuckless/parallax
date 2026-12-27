@@ -2108,7 +2108,9 @@ impl LayerView {
                     }
                     let now = cx.background_executor().now();
                     let slop = window.gesture_tuning().touch_slop;
-                    let delta = event.delta.pixel_delta(window.line_height());
+                    let delta = event
+                        .delta
+                        .pixel_delta(window.line_height(), window.viewport_size());
                     let phase = event.touch_phase;
                     let start = event.position;
                     let input = move |layer: &Layer| {

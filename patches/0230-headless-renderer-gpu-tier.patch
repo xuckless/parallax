@@ -11,10 +11,10 @@ Only `TestAppContext` could set a tier, by hand. Found by an app (Seesaw) whose 
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index d7cb566f..92109578 100644
+index 3dd065b..d7ba3d3 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -1897,6 +1897,11 @@ pub trait PlatformHeadlessRenderer {
+@@ -1901,6 +1901,11 @@ pub trait PlatformHeadlessRenderer {
      /// Returns the sprite atlas used by this renderer.
      fn sprite_atlas(&self) -> Rc<dyn PlatformAtlas>;
  
@@ -27,10 +27,10 @@ index d7cb566f..92109578 100644
      /// finish, then returns their GPU statistics. Fails with [`GpuStatsUnsupported`]
      /// when this renderer can't measure GPU work.
 diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index 48a823e1..bb019320 100644
+index 055106b..203113a 100644
 --- a/gpui/src/platform/test/window.rs
 +++ b/gpui/src/platform/test/window.rs
-@@ -78,7 +78,8 @@ pub(crate) struct TestWindowState {
+@@ -86,7 +86,8 @@ pub(super) struct TestWindowState {
      external_drag_files: Vec<(PathBuf, bool)>,
      start_external_drag_result: bool,
      pub(crate) a11y: super::a11y::TestA11y,
@@ -40,7 +40,7 @@ index 48a823e1..bb019320 100644
      gpu_frame_time: Option<std::time::Duration>,
      dynamic_range: DynamicRange,
      display_headroom: f32,
-@@ -165,7 +166,7 @@ impl TestWindow {
+@@ -197,7 +198,7 @@ impl TestWindow {
              insets_callback: None,
              virtual_keyboard_requests: 0,
              haptics: Vec::new(),
@@ -49,20 +49,7 @@ index 48a823e1..bb019320 100644
              gpu_frame_time: None,
              dynamic_range: params.dynamic_range,
              display_headroom: 1.0,
-@@ -290,9 +291,10 @@ impl TestWindow {
-         self.0.lock().virtual_keyboard_dismissals
-     }
- 
--    /// Makes the window report `gpu_tier` from the next draw on, as a renderer that draws backdrops would.
-+    /// Makes the window report `gpu_tier` from the next draw on, as a renderer that draws backdrops would, whatever
-+    /// its headless renderer draws.
-     pub fn set_gpu_tier(&self, gpu_tier: GpuTier) {
--        self.0.lock().gpu_tier = gpu_tier;
-+        self.0.lock().gpu_tier = Some(gpu_tier);
-     }
- 
-     /// Makes the window's display report `headroom` (1.0 = SDR, the default), as an EDR or HDR display would.
-@@ -1074,7 +1076,11 @@ impl PlatformWindow for TestWindow {
+@@ -858,7 +859,11 @@ impl PlatformWindow for TestWindow {
      }
  
      fn gpu_tier(&self) -> GpuTier {
@@ -75,8 +62,25 @@ index 48a823e1..bb019320 100644
      }
  
      fn gpu_frame_time(&self) -> Option<std::time::Duration> {
+diff --git a/gpui/src/platform/test/window/simulation.rs b/gpui/src/platform/test/window/simulation.rs
+index b306f4f..ae72e32 100644
+--- a/gpui/src/platform/test/window/simulation.rs
++++ b/gpui/src/platform/test/window/simulation.rs
+@@ -182,9 +182,10 @@ impl TestWindow {
+         self.0.lock().appearance_change_callback = Some(callback);
+     }
+ 
+-    /// Makes the window report `gpu_tier` from the next draw on, as a renderer that draws backdrops would.
++    /// Makes the window report `gpu_tier` from the next draw on, as a renderer that draws backdrops would, whatever
++    /// its headless renderer draws.
+     pub fn set_gpu_tier(&self, gpu_tier: crate::GpuTier) {
+-        self.0.lock().gpu_tier = gpu_tier;
++        self.0.lock().gpu_tier = Some(gpu_tier);
+     }
+ 
+     /// Makes the window report `gpu_frame_time` for every frame from the next draw on, as a renderer timing its
 diff --git a/gpui_renderer_d3d11/src/headless.rs b/gpui_renderer_d3d11/src/headless.rs
-index c366e844..fc5a472a 100644
+index c366e84..fc5a472 100644
 --- a/gpui_renderer_d3d11/src/headless.rs
 +++ b/gpui_renderer_d3d11/src/headless.rs
 @@ -89,6 +89,10 @@ impl gpui::PlatformHeadlessRenderer for D3D11HeadlessRenderer {
@@ -91,7 +95,7 @@ index c366e844..fc5a472a 100644
      fn take_gpu_stats(&mut self) -> Result<gpui::GpuStats> {
          let stats = self.gpu_frame_profiler.take_stats()?;
 diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
-index 9fd93059..a8494c1b 100644
+index 9fd9305..a8494c1 100644
 --- a/gpui_renderer_metal/src/metal_renderer.rs
 +++ b/gpui_renderer_metal/src/metal_renderer.rs
 @@ -1995,6 +1995,10 @@ impl gpui::PlatformHeadlessRenderer for MetalHeadlessRenderer {
@@ -106,10 +110,10 @@ index 9fd93059..a8494c1b 100644
      fn take_gpu_stats(&mut self) -> Result<gpui::GpuStats> {
          for command_buffer in &self.pending_frames {
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
-index 545760e5..a66957b7 100644
+index 087e38c..9b545e2 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
-@@ -3377,6 +3377,11 @@ impl gpui::PlatformHeadlessRenderer for WgpuHeadlessRenderer {
+@@ -3456,6 +3456,11 @@ impl gpui::PlatformHeadlessRenderer for WgpuHeadlessRenderer {
          self.core.atlas.clone()
      }
  

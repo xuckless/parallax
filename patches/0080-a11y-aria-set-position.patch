@@ -19,7 +19,7 @@ point).
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index bd7a2871..7138d5a8 100644
+index 496a94f..10247c2 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
 @@ -1582,8 +1582,8 @@ pub trait StatefulInteractiveElement: InteractiveElement {
@@ -34,7 +34,7 @@ index bd7a2871..7138d5a8 100644
          self.interactivity().aria_mut().size_of_set = Some(size);
          self
 diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
-index 07c75eb9..4ce1a2a4 100644
+index 07c75eb..4ce1a2a 100644
 --- a/gpui/src/window/a11y.rs
 +++ b/gpui/src/window/a11y.rs
 @@ -101,6 +101,7 @@
@@ -59,7 +59,7 @@ index 07c75eb9..4ce1a2a4 100644
          }
 diff --git a/gpui/src/window/a11y/aria_sets.rs b/gpui/src/window/a11y/aria_sets.rs
 new file mode 100644
-index 00000000..c4108c07
+index 0000000..c4108c0
 --- /dev/null
 +++ b/gpui/src/window/a11y/aria_sets.rs
 @@ -0,0 +1,78 @@

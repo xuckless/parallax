@@ -38,7 +38,7 @@ hooks into upstream functions are a line or two each.
 Needs patches 0150 to 0154. Upstream: not filed (patch rule 14). Docs: docs/corner-shapes.md.
 
 diff --git a/gpui/src/material.rs b/gpui/src/material.rs
-index a9a8563d..42170e03 100644
+index a9a8563..42170e0 100644
 --- a/gpui/src/material.rs
 +++ b/gpui/src/material.rs
 @@ -192,6 +192,10 @@ pub enum CornerShape {
@@ -53,7 +53,7 @@ index a9a8563d..42170e03 100644
  
  /// How much of a backdrop material a window draws, lowest first.
 diff --git a/gpui/src/material_goldens.rs b/gpui/src/material_goldens.rs
-index a92b7eb4..fb8948bf 100644
+index a92b7eb..fb8948b 100644
 --- a/gpui/src/material_goldens.rs
 +++ b/gpui/src/material_goldens.rs
 @@ -3,10 +3,10 @@
@@ -216,7 +216,7 @@ index a92b7eb4..fb8948bf 100644
      }
  }
 diff --git a/gpui/src/material_prelude.wgsl b/gpui/src/material_prelude.wgsl
-index b460979a..3ba813ef 100644
+index b460979..3ba813e 100644
 --- a/gpui/src/material_prelude.wgsl
 +++ b/gpui/src/material_prelude.wgsl
 @@ -30,6 +30,20 @@ fn sd_rounded_rect(p: vec2<f32>, half_size: vec2<f32>, radius: f32) -> f32 {
@@ -251,7 +251,7 @@ index b460979a..3ba813ef 100644
      // Origin and size, device pixels.
      bounds: vec4<f32>,
 diff --git a/gpui/src/material_shader.rs b/gpui/src/material_shader.rs
-index 4ee69dfe..d66df0ab 100644
+index 4ee69df..d66df0a 100644
 --- a/gpui/src/material_shader.rs
 +++ b/gpui/src/material_shader.rs
 @@ -290,7 +290,8 @@ pub const MATERIAL_BINDINGS: [MaterialBinding; 3] = [
@@ -300,7 +300,7 @@ index 4ee69dfe..d66df0ab 100644
 +    }
  }
 diff --git a/gpui/src/material_stage.wgsl b/gpui/src/material_stage.wgsl
-index c34e64c9..85c7717d 100644
+index c34e64c..85c7717 100644
 --- a/gpui/src/material_stage.wgsl
 +++ b/gpui/src/material_stage.wgsl
 @@ -26,6 +26,14 @@ fn prelude_corner_radius(p: vec2<f32>, radii: vec4<f32>) -> f32 {
@@ -341,10 +341,18 @@ index c34e64c9..85c7717d 100644
      let length_squared = dot(gradient, gradient);
  
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 17bfe925..f82e5f75 100644
+index 5db4db5..8c3f15e 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -5584,11 +5584,14 @@ impl Window {
+@@ -1919,6 +1919,7 @@ impl Window {
+                 show,
+                 display_id,
+                 window_min_size,
++                window_background,
+                 app_id: app_id.clone(),
+                 icon,
+                 #[cfg(target_os = "macos")]
+@@ -5591,11 +5592,14 @@ impl Window {
      /// z-index. Inset shadows are skipped; paint those with [`Self::paint_inset_shadows`]
      /// after the element's background so they layer on top of the fill.
      ///
@@ -359,16 +367,16 @@ index 17bfe925..f82e5f75 100644
          shadows: &[BoxShadow],
      ) {
          self.invalidator.debug_assert_paint();
-@@ -5617,7 +5620,7 @@ impl Window {
-                 shape_bounds,
-                 shape_corner_radii: corner_radii.scale(scale_factor),
+@@ -5626,7 +5630,7 @@ impl Window {
+                     .map(|radius| spread_corner_radius(*radius, shadow.spread_radius))
+                     .scale(scale_factor),
                  inset: false.into(),
 -                corner_shape: CornerShape::Circular,
 +                corner_shape,
                  pad: 0,
              });
          }
-@@ -5626,10 +5629,12 @@ impl Window {
+@@ -5635,10 +5639,12 @@ impl Window {
      /// Paint the inset shadows from `shadows` into the scene at the current z-index. Should
      /// be called after the element's background so the shadow layers on top of the fill.
      /// Drop shadows are skipped; paint those with [`Self::paint_drop_shadows`] before the background.
@@ -381,7 +389,7 @@ index 17bfe925..f82e5f75 100644
          shadows: &[BoxShadow],
      ) {
          self.invalidator.debug_assert_paint();
-@@ -5663,7 +5668,7 @@ impl Window {
+@@ -5665,7 +5671,7 @@ impl Window {
                  shape_bounds: self.cover_bounds(hole),
                  shape_corner_radii: hole_corner_radii.scale(scale_factor),
                  inset: true.into(),
@@ -390,7 +398,7 @@ index 17bfe925..f82e5f75 100644
                  pad: 0,
              });
          }
-@@ -12789,6 +12794,7 @@ mod tests {
+@@ -12849,6 +12855,7 @@ mod tests {
                      window.paint_drop_shadows(
                          bounds,
                          Default::default(),
@@ -398,7 +406,7 @@ index 17bfe925..f82e5f75 100644
                          std::slice::from_ref(&shadow),
                      );
                      assert_eq!(
-@@ -12805,11 +12811,21 @@ mod tests {
+@@ -12865,11 +12872,21 @@ mod tests {
              let shape_bounds =
                  (bounds + collapsed_shadow.offset).dilate(collapsed_shadow.spread_radius);
              let count = window.flatten_painted_scene().len();
@@ -422,7 +430,7 @@ index 17bfe925..f82e5f75 100644
              assert_eq!(window.flatten_painted_scene().len(), count + 1);
          });
      }
-@@ -12827,7 +12843,12 @@ mod tests {
+@@ -12887,7 +12904,12 @@ mod tests {
                          .spread_radius(spread_radius)
                          .inset();
                      window.clear_painted_scene();
@@ -436,8 +444,26 @@ index 17bfe925..f82e5f75 100644
                      let scale = window.scale_factor();
                      let shadows = &window.flatten_painted_scene().shadows;
                      assert_eq!(shadows.len(), 1);
+@@ -12921,10 +12943,16 @@ mod tests {
+                 let radii = Corners::all(radius);
+                 let shadow = crate::BoxShadow::new(px(0.), px(0.), crate::red());
+                 window.clear_painted_scene();
+-                window.paint_drop_shadows(bounds, radii, &[shadow.clone().spread_radius(outward)]);
++                window.paint_drop_shadows(
++                    bounds,
++                    radii,
++                    crate::CornerShape::Circular,
++                    &[shadow.clone().spread_radius(outward)],
++                );
+                 window.paint_inset_shadows(
+                     bounds,
+                     radii,
++                    crate::CornerShape::Circular,
+                     &[shadow.spread_radius(-outward).inset()],
+                 );
+                 let scale = window.scale_factor();
 diff --git a/gpui/src/window/style.rs b/gpui/src/window/style.rs
-index 8f6eec8b..391284d2 100644
+index 8f6eec8..391284d 100644
 --- a/gpui/src/window/style.rs
 +++ b/gpui/src/window/style.rs
 @@ -36,7 +36,7 @@ impl Style {
@@ -459,7 +485,7 @@ index 8f6eec8b..391284d2 100644
          continuation(window, cx);
  
 diff --git a/gpui_platform/benches/primitives.rs b/gpui_platform/benches/primitives.rs
-index dd401b99..1db9575d 100644
+index dd401b9..1db9575 100644
 --- a/gpui_platform/benches/primitives.rs
 +++ b/gpui_platform/benches/primitives.rs
 @@ -345,6 +345,7 @@ fn paint(rectangle: &Rectangle, window: &mut Window, cx: &mut App) {
@@ -471,7 +497,7 @@ index dd401b99..1db9575d 100644
                  color: rectangle.color,
                  offset: point(px(0.), px(2.)),
 diff --git a/gpui_renderer_d3d11/src/material.hlsl b/gpui_renderer_d3d11/src/material.hlsl
-index abd57bbd..a9e7a6f1 100644
+index abd57bb..a9e7a6f 100644
 --- a/gpui_renderer_d3d11/src/material.hlsl
 +++ b/gpui_renderer_d3d11/src/material.hlsl
 @@ -97,13 +97,17 @@ float2 glass_grain(float2 p) {
@@ -506,7 +532,7 @@ index abd57bbd..a9e7a6f1 100644
      float2 g = dg.yz;
      float cov = saturate(0.5 - d);
 diff --git a/gpui_renderer_d3d11/src/shaders.hlsl b/gpui_renderer_d3d11/src/shaders.hlsl
-index 44c482e0..14575901 100644
+index 44c482e..1457590 100644
 --- a/gpui_renderer_d3d11/src/shaders.hlsl
 +++ b/gpui_renderer_d3d11/src/shaders.hlsl
 @@ -302,14 +302,49 @@ float quad_sdf_impl(float2 corner_center_to_point, float corner_radius) {
@@ -708,7 +734,7 @@ index 44c482e0..14575901 100644
      return color;
  }
 diff --git a/gpui_renderer_metal/build.rs b/gpui_renderer_metal/build.rs
-index 20698fff..36daba82 100644
+index 20698ff..36daba8 100644
 --- a/gpui_renderer_metal/build.rs
 +++ b/gpui_renderer_metal/build.rs
 @@ -259,7 +259,6 @@ fn generate_shader_bindings(crate_dir: &Path, out_dir: &Path) -> PathBuf {
@@ -743,7 +769,7 @@ index 20698fff..36daba82 100644
  
      // Source files from this crate
 diff --git a/gpui_renderer_metal/src/material.metal b/gpui_renderer_metal/src/material.metal
-index d05f9e03..50128e4a 100644
+index d05f9e0..50128e4 100644
 --- a/gpui_renderer_metal/src/material.metal
 +++ b/gpui_renderer_metal/src/material.metal
 @@ -86,12 +86,16 @@ vertex BackdropFragmentInput backdrop_material_vertex(
@@ -777,7 +803,7 @@ index d05f9e03..50128e4a 100644
    float2 g = dg.yz;
    float cov = clamp(.5 - d, 0., 1.);
 diff --git a/gpui_renderer_metal/src/shaders.metal b/gpui_renderer_metal/src/shaders.metal
-index 3e3ffe02..6f890b65 100644
+index 3e3ffe0..6f890b6 100644
 --- a/gpui_renderer_metal/src/shaders.metal
 +++ b/gpui_renderer_metal/src/shaders.metal
 @@ -38,8 +38,15 @@ float dash_alpha(float t, float period, float length, float dash_velocity,
@@ -975,7 +1001,7 @@ index 3e3ffe02..6f890b65 100644
                             Bounds_ScaledPixels mask) {
    float2 bounds_origin = float2(bounds.origin.x, bounds.origin.y);
 diff --git a/gpui_renderer_wgpu/src/shaders.wgsl b/gpui_renderer_wgpu/src/shaders.wgsl
-index 9fb2bd6d..a50d2230 100644
+index 9fb2bd6..a50d223 100644
 --- a/gpui_renderer_wgpu/src/shaders.wgsl
 +++ b/gpui_renderer_wgpu/src/shaders.wgsl
 @@ -367,14 +367,15 @@ fn pick_corner_radius(center_to_point: vec2<f32>, radii: Corners) -> f32 {
@@ -1218,7 +1244,7 @@ index 9fb2bd6d..a50d2230 100644
  }
  
 diff --git a/gpui_renderer_wgpu/src/shaders_material.wgsl b/gpui_renderer_wgpu/src/shaders_material.wgsl
-index a8c73720..bf0df529 100644
+index a8c7372..bf0df52 100644
 --- a/gpui_renderer_wgpu/src/shaders_material.wgsl
 +++ b/gpui_renderer_wgpu/src/shaders_material.wgsl
 @@ -73,7 +73,8 @@ struct BackdropVarying {
@@ -1276,7 +1302,7 @@ index a8c73720..bf0df529 100644
          // light across its whole width. A squircle, y = (1 - (1 - x)^4)^(1/4), stays nearly flat for most of the
          // bezel and turns only at the very edge, so the lensing reads as a thin line.
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
-index ed24160a..75fcedca 100644
+index ed24160..75fcedc 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
 @@ -1,10 +1,10 @@

@@ -29,7 +29,7 @@ Google Inc., Apache-2.0.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
-index f8aa69ae..55374bce 100644
+index f8aa69a..55374bc 100644
 --- a/gpui_platform_web/src/gpui_platform_web.rs
 +++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -28,8 +28,12 @@ mod ime_mirror;
@@ -47,7 +47,7 @@ index f8aa69ae..55374bce 100644
  mod run_replacements;
 diff --git a/gpui_platform_web/src/keyboard_inset.rs b/gpui_platform_web/src/keyboard_inset.rs
 new file mode 100644
-index 00000000..b4d989e3
+index 0000000..b4d989e
 --- /dev/null
 +++ b/gpui_platform_web/src/keyboard_inset.rs
 @@ -0,0 +1,136 @@
@@ -189,7 +189,7 @@ index 00000000..b4d989e3
 +}
 diff --git a/gpui_platform_web/src/page_lifecycle.rs b/gpui_platform_web/src/page_lifecycle.rs
 new file mode 100644
-index 00000000..0f0e2373
+index 0000000..0f0e237
 --- /dev/null
 +++ b/gpui_platform_web/src/page_lifecycle.rs
 @@ -0,0 +1,339 @@
@@ -533,7 +533,7 @@ index 00000000..0f0e2373
 +    }
 +}
 diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
-index f7767b64..650cf216 100644
+index 2d88c88..8711b7a 100644
 --- a/gpui_platform_web/src/platform.rs
 +++ b/gpui_platform_web/src/platform.rs
 @@ -46,6 +46,8 @@ pub struct WebPlatform {
@@ -557,7 +557,7 @@ index f7767b64..650cf216 100644
  
          Self {
              browser_window,
-@@ -504,6 +511,12 @@ impl Platform for WebPlatform {
+@@ -509,6 +516,12 @@ impl Platform for WebPlatform {
          self.callbacks.borrow_mut().reopen = Some(callback);
      }
  
@@ -570,7 +570,7 @@ index f7767b64..650cf216 100644
      fn prevent_app_nap(&self, _reason: &str) -> ActivityGuard {
          ActivityGuard::noop()
      }
-@@ -794,6 +807,87 @@ fn cursor_restore_listeners(
+@@ -806,6 +819,87 @@ fn cursor_restore_listeners(
      handles
  }
  
@@ -659,7 +659,7 @@ index f7767b64..650cf216 100644
      let Some(document) = browser_window.document() else {
          return;
 diff --git a/gpui_platform_web/src/viewport.rs b/gpui_platform_web/src/viewport.rs
-index fad0e2c0..aeb435ff 100644
+index fad0e2c..aeb435f 100644
 --- a/gpui_platform_web/src/viewport.rs
 +++ b/gpui_platform_web/src/viewport.rs
 @@ -7,6 +7,8 @@
@@ -719,7 +719,7 @@ index fad0e2c0..aeb435ff 100644
          };
          let changed = self.visible_bounds != visible_bounds || self.insets != insets;
 diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
-index 6d2d6ca4..42451abb 100644
+index 4355bd6..dbcd55f 100644
 --- a/gpui_platform_web/src/window.rs
 +++ b/gpui_platform_web/src/window.rs
 @@ -26,6 +26,7 @@ pub(crate) struct WebWindowCallbacks {
@@ -770,7 +770,7 @@ index 6d2d6ca4..42451abb 100644
              state: RefCell::new(mutable_state),
              callbacks: RefCell::new(WebWindowCallbacks::default()),
              click_state: RefCell::new(ClickState::default()),
-@@ -409,11 +418,14 @@ impl WebWindow {
+@@ -410,11 +419,14 @@ impl WebWindow {
  
  impl WebWindowInner {
      fn sample_viewport(&self) -> bool {
@@ -790,7 +790,7 @@ index 6d2d6ca4..42451abb 100644
              Ok(changed) => changed,
              Err(error) => {
                  log::warn!("Failed to update browser viewport: {error:#}");
-@@ -423,6 +435,19 @@ impl WebWindowInner {
+@@ -424,6 +436,19 @@ impl WebWindowInner {
      }
  
      pub(crate) fn notify_viewport_changed(&self) {
@@ -810,7 +810,7 @@ index 6d2d6ca4..42451abb 100644
          self.with_callback(
              |callbacks| &mut callbacks.visual_viewport_changed,
              |callback| callback(),
-@@ -659,7 +684,7 @@ fn current_appearance(browser_window: &web_sys::Window) -> WindowAppearance {
+@@ -661,7 +686,7 @@ fn current_appearance(browser_window: &web_sys::Window) -> WindowAppearance {
  
  /// The Page Visibility API: `hidden` when the tab is in the background or the
  /// browser window is minimized. A missing document reads as visible.
@@ -819,7 +819,7 @@ index 6d2d6ca4..42451abb 100644
      let is_visible = browser_window
          .document()
          .and_then(|document| js_sys::Reflect::get(&document, &"visibilityState".into()).ok())
-@@ -892,6 +917,10 @@ impl PlatformWindow for WebWindow {
+@@ -894,6 +919,10 @@ impl PlatformWindow for WebWindow {
          self.inner.viewport.borrow().insets.clone()
      }
  

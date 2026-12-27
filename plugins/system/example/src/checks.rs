@@ -33,8 +33,8 @@ type Step = fn(&mut VisualTestContext, &[Value]);
 const STEPS: [(&str, Step); 7] = [
     ("settle", |cx, _| {
         for _ in 0..SETTLE.as_millis() / 16 {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            cx.run_until_parked();
+            cx.advance_clock(Duration::from_millis(16));
+            cx.run_until_parked_with_frame();
             cx.update(|window, cx| window.draw(cx).clear(cx));
         }
     }),
@@ -46,8 +46,8 @@ const STEPS: [(&str, Step); 7] = [
         let at = Tree::last(cx).bounds(text(args)).center();
         for phase in [TouchPhase::Started, TouchPhase::Ended] {
             cx.simulate_event(TouchEvent::new(TouchId(0), phase, at));
-            cx.executor().advance_clock(Duration::from_millis(16));
-            cx.run_until_parked();
+            cx.advance_clock(Duration::from_millis(16));
+            cx.run_until_parked_with_frame();
         }
     }),
     ("key", |cx, args| {
@@ -67,7 +67,7 @@ const STEPS: [(&str, Step); 7] = [
     }),
     // The status node shows the line.
     ("result", |cx, args| {
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         cx.update(|window, cx| window.draw(cx).clear(cx));
         Tree::last(cx).check(
             &json!({"id": "system-status", "name": text(args)}),
@@ -83,7 +83,7 @@ fn text(args: &[Value]) -> &str {
 }
 
 /// The routes table's name for a target.
-fn open(cx: &mut TestAppContext) -> &mut VisualTestContext {
+fn open(cx: &mut TestAppContext) -> VisualTestContext {
     let row = *behaviour(Some(Target::Linux)).expect("every target has a behaviour row");
     cx.update(|cx| {
         launch(cx);
@@ -95,7 +95,7 @@ fn open(cx: &mut TestAppContext) -> &mut VisualTestContext {
             let _ = window.update(cx, |_, window, _| window.remove_window());
         }
     });
-    let (_, cx) = cx.add_window_view(|window, cx| {
+    let (_, mut cx) = cx.add_window_view(|window, cx| {
         let demo = cx.new(Demo::new);
         Root::new(demo, window, cx)
     });
@@ -126,7 +126,7 @@ fn runs_here(table: &Value, row: &Value) -> bool {
 #[parallax::gpui::test]
 fn the_nodes_match(cx: &mut TestAppContext) {
     let table = table();
-    let cx = open(cx);
+    let cx = &mut open(cx);
     let tree = Tree::last(cx);
     for row in table["nodes"].as_array().expect("nodes is a list") {
         tree.check(row, "nodes");
@@ -159,7 +159,7 @@ fn every_check_row_passes(cx: &mut TestAppContext) {
     for row in rows {
         let case = format!("{} by {}: {}", row["widget"], row["input"], row["name"]);
         eprintln!("row: {case}");
-        let cx = open(cx);
+        let cx = &mut open(cx);
         for step in row["steps"].as_array().into_iter().flatten() {
             let step = step.as_array().expect("a step is [verb, args…]");
             let (_, perform) = STEPS
@@ -167,7 +167,7 @@ fn every_check_row_passes(cx: &mut TestAppContext) {
                 .find(|(verb, _)| step[0] == *verb)
                 .unwrap_or_else(|| panic!("{case}: no step verb {}", step[0]));
             perform(cx, &step[1..]);
-            cx.run_until_parked();
+            cx.run_until_parked_with_frame();
         }
         let tree = Tree::last(cx);
         for expected in row["expect"].as_array().into_iter().flatten() {
@@ -184,19 +184,21 @@ fn every_check_row_passes(cx: &mut TestAppContext) {
 #[parallax::gpui::test]
 fn save_file_writes_where_the_dialog_says(cx: &mut TestAppContext) {
     let file = std::env::temp_dir().join(format!("system-save-{}.txt", std::process::id()));
-    let cx = open(cx);
+    let cx = &mut open(cx);
     let at = Tree::last(cx).bounds("open-save").center();
     cx.simulate_click(at, Modifiers::none());
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     let filters: Vec<String> = cx
+        .platform()
         .path_prompt_filters()
         .iter()
         .map(|f| f.name.to_string())
         .collect();
     assert_eq!(filters, ["Text"], "the save dialog's filters");
     let chosen = file.clone();
-    cx.simulate_new_path_selection(move |_| Some(chosen));
-    cx.run_until_parked();
+    cx.platform()
+        .simulate_new_path_selection(move |_| Some(chosen));
+    cx.run_until_parked_with_frame();
     let name = file
         .file_name()
         .and_then(|n| n.to_str())
@@ -413,11 +415,11 @@ fn every_presentation_ends(cx: &mut TestAppContext) {
         if parallax_system::route(item) != Route::Fallback && !matches!(end, End::Nothing) {
             continue;
         }
-        let cx = open(cx);
+        let cx = &mut open(cx);
         let answered = Answered::default();
         let cell = answered.clone();
         cx.update(|window, cx| present(window, cx, cell));
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         match end {
             End::AppClosesDialogs => cx.update(|window, cx| {
                 Modals::close_all(window, cx).expect("the window's root is a widgets Root")
@@ -425,7 +427,7 @@ fn every_presentation_ends(cx: &mut TestAppContext) {
             End::WindowCloses => cx.update(|window, _| window.remove_window()),
             End::Nothing => {}
         }
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         assert_eq!(answered.borrow().as_deref(), Some(want), "{name}");
     }
 }

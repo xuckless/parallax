@@ -7,7 +7,7 @@ What: a new `PathFilter { name, extensions, mime }` (`#[non_exhaustive]`, built 
 the dialogs that show filters as a dropdown) and two `App` methods taking `Vec<PathFilter>` beside the existing
 prompts. `Platform` gets `prompt_for_paths_filtered` / `prompt_for_new_path_filtered`, defaulted to the unfiltered
 prompts, so a platform that cannot filter shows every file. The test platform records the latest path prompt's
-filters, read by `TestAppContext::path_prompt_filters`. gpui_apple gets `path_filter_types` (filters → UTTypes, any
+filters, read by `TestPlatform::path_prompt_filters` (`cx.platform()`). gpui_apple gets `path_filter_types` (filters → UTTypes, any
 item when none resolves), shared by macOS's panels (0140) and iOS's document picker (0130); it is here, not in 0140,
 because 0130 applies before 0140. Its wildcard MIME table ("image/*" → public.image) is ported from
 expo-document-picker's `toUTType`.
@@ -27,10 +27,10 @@ Test: `path_filter_builds_and_globs`, `dropdowns_get_all_supported_first` (core)
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/app.rs b/gpui/src/app.rs
-index 6ff9101..82a323c 100644
+index fc80f35..02f8493 100644
 --- a/gpui/src/app.rs
 +++ b/gpui/src/app.rs
-@@ -2457,6 +2457,29 @@ impl App {
+@@ -2381,6 +2381,29 @@ impl App {
          self.platform.prompt_for_new_path(directory, suggested_name)
      }
  
@@ -61,22 +61,10 @@ index 6ff9101..82a323c 100644
      pub fn reveal_path(&self, path: &Path) {
          self.platform.reveal_path(path)
 diff --git a/gpui/src/app/test_context.rs b/gpui/src/app/test_context.rs
-index dbe7f91..6ec4347 100644
+index 6c87991..d634cea 100644
 --- a/gpui/src/app/test_context.rs
 +++ b/gpui/src/app/test_context.rs
-@@ -402,6 +402,11 @@ impl TestAppContext {
-             .simulate_path_prompt_response(select_paths);
-     }
- 
-+    /// The filters the latest `prompt_for_paths*` or `prompt_for_new_path*` call was given (empty when unfiltered).
-+    pub fn path_prompt_filters(&self) -> Vec<crate::PathFilter> {
-+        self.test_platform.path_prompt_filters()
-+    }
-+
-     /// Returns true if there's a path selection dialog pending.
-     pub fn did_prompt_for_paths(&self) -> bool {
-         self.test_platform.did_prompt_for_paths()
-@@ -1281,7 +1286,7 @@ mod tests {
+@@ -785,7 +785,7 @@ mod tests {
      use futures::{FutureExt as _, StreamExt as _, stream::FusedStream as _};
      use std::cell::{Cell, RefCell};
      use std::mem::DropGuard;
@@ -85,7 +73,7 @@ index dbe7f91..6ec4347 100644
      use std::rc::Rc;
  
      struct StreamEmitter;
-@@ -1861,4 +1866,53 @@ mod tests {
+@@ -1604,4 +1604,53 @@ mod tests {
          let response = receiver.await.unwrap().unwrap();
          assert_eq!(response, None);
      }
@@ -135,12 +123,12 @@ index dbe7f91..6ec4347 100644
 +                }
 +                (true, None) => drop(cx.prompt_for_new_path(Path::new("/"), None)),
 +            });
-+            assert_eq!(cx.path_prompt_filters(), seen, "{name}");
++            assert_eq!(cx.platform().path_prompt_filters(), seen, "{name}");
 +        }
 +    }
  }
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index 31ffb0f..cbd1d39 100644
+index 1e5bc70..bae25ed 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
 @@ -2,6 +2,7 @@ mod app_menu;
@@ -151,15 +139,15 @@ index 31ffb0f..cbd1d39 100644
  mod platform_info;
  
  cfg_select! {
-@@ -107,6 +108,7 @@ use uuid::Uuid;
- pub use app_menu::*;
+@@ -69,6 +70,7 @@ pub use app_menu::*;
+ pub use headless::HeadlessWindows;
  pub use keyboard::*;
  pub use keystroke::*;
 +pub use path_filter::*;
- 
- /// Whether the platform is presenting a window's frames.
- ///
-@@ -496,6 +498,25 @@ pub trait Platform: 'static {
+ pub use platform_info::{OperatingSystem, PlatformInfo, PlatformTarget};
+ #[cfg(all(feature = "bench-support", not(any(test, feature = "test-support"))))]
+ pub(crate) use test::TestPlatform;
+@@ -499,6 +501,25 @@ pub trait Platform: 'static {
          directory: &Path,
          suggested_name: Option<&str>,
      ) -> oneshot::Receiver<Result<Option<PathBuf>>>;
@@ -336,31 +324,10 @@ index 0000000..27b4cce
 +    }
 +}
 diff --git a/gpui/src/platform/test/platform.rs b/gpui/src/platform/test/platform.rs
-index 0aa9edf..28aac70 100644
+index 6bea832..bdeae89 100644
 --- a/gpui/src/platform/test/platform.rs
 +++ b/gpui/src/platform/test/platform.rs
-@@ -92,6 +92,8 @@ pub(crate) struct TestPrompts {
-         PathPromptOptions,
-         oneshot::Sender<Result<Option<Vec<PathBuf>>>>,
-     )>,
-+    /// The filters the latest path prompt was given (empty for an unfiltered one).
-+    filters: Vec<crate::PathFilter>,
- }
- 
- impl TestPlatform {
-@@ -276,6 +278,11 @@ impl TestPlatform {
-         tx.send(Ok(selection)).ok();
-     }
- 
-+    #[cfg(any(test, feature = "test-support"))]
-+    pub(crate) fn path_prompt_filters(&self) -> Vec<crate::PathFilter> {
-+        self.prompts.borrow().filters.clone()
-+    }
-+
-     #[cfg(any(test, feature = "test-support"))]
-     pub(crate) fn did_prompt_for_paths(&self) -> bool {
-         !self.prompts.borrow().paths.is_empty()
-@@ -660,7 +667,22 @@ impl Platform for TestPlatform {
+@@ -431,7 +431,22 @@ impl Platform for TestPlatform {
          options: crate::PathPromptOptions,
      ) -> oneshot::Receiver<Result<Option<Vec<std::path::PathBuf>>>> {
          let (tx, rx) = oneshot::channel();
@@ -372,7 +339,7 @@ index 0aa9edf..28aac70 100644
 +    }
 +
 +    /// Queues the prompt like [`Self::prompt_for_paths`] and records its filters for
-+    /// `TestAppContext::path_prompt_filters`.
++    /// [`Self::path_prompt_filters`].
 +    #[cfg(any(test, feature = "test-support"))]
 +    fn prompt_for_paths_filtered(
 +        &self,
@@ -384,7 +351,7 @@ index 0aa9edf..28aac70 100644
          rx
      }
  
-@@ -685,10 +707,23 @@ impl Platform for TestPlatform {
+@@ -456,10 +471,23 @@ impl Platform for TestPlatform {
          _suggested_name: Option<&str>,
      ) -> oneshot::Receiver<Result<Option<std::path::PathBuf>>> {
          let (tx, rx) = oneshot::channel();
@@ -399,7 +366,7 @@ index 0aa9edf..28aac70 100644
 +    }
 +
 +    /// Queues the prompt like [`Self::prompt_for_new_path`] and records its filters for
-+    /// `TestAppContext::path_prompt_filters`.
++    /// [`Self::path_prompt_filters`].
 +    #[cfg(any(test, feature = "test-support"))]
 +    fn prompt_for_new_path_filtered(
 +        &self,
@@ -412,11 +379,36 @@ index 0aa9edf..28aac70 100644
          rx
      }
  
+diff --git a/gpui/src/platform/test/platform/simulation.rs b/gpui/src/platform/test/platform/simulation.rs
+index 206c09b..5c86835 100644
+--- a/gpui/src/platform/test/platform/simulation.rs
++++ b/gpui/src/platform/test/platform/simulation.rs
+@@ -26,6 +26,8 @@ pub(super) struct TestPrompts {
+         PathPromptOptions,
+         oneshot::Sender<Result<Option<Vec<PathBuf>>>>,
+     )>,
++    /// The filters the latest path prompt was given (empty for an unfiltered one).
++    pub(super) filters: Vec<crate::PathFilter>,
+ }
+ 
+ impl TestPlatform {
+@@ -157,6 +159,11 @@ impl TestPlatform {
+         tx.send(Ok(selection)).ok();
+     }
+ 
++    /// The filters the latest `prompt_for_paths*` or `prompt_for_new_path*` call was given (empty when unfiltered).
++    pub fn path_prompt_filters(&self) -> Vec<crate::PathFilter> {
++        self.prompts.borrow().filters.clone()
++    }
++
+     /// Returns whether an open dialog is pending.
+     pub fn did_prompt_for_paths(&self) -> bool {
+         !self.prompts.borrow().paths.is_empty()
 diff --git a/gpui_platform_apple/Cargo.toml b/gpui_platform_apple/Cargo.toml
-index 7b3f5c4..1a4144a 100644
+index 3faec5a..8ba12dd 100644
 --- a/gpui_platform_apple/Cargo.toml
 +++ b/gpui_platform_apple/Cargo.toml
-@@ -194,6 +194,14 @@ features = [
+@@ -191,6 +191,14 @@ features = [
  ]
  default-features = false
  

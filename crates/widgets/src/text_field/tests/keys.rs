@@ -69,7 +69,7 @@ fn every_binding_on_every_family(cx: &mut TestAppContext) {
             if !hosts.contains(&family) {
                 continue;
             }
-            let (form, cx) = open(cx, |field| {
+            let (form, ref mut cx) = open(cx, |field| {
                 field.multi_line(1, None, Some(Chord::Secondary))
             });
             cx.update(|_, cx| {
@@ -83,7 +83,10 @@ fn every_binding_on_every_family(cx: &mut TestAppContext) {
                     field.set_selection(Selection::collapsed(7), window, cx)
                 })
             });
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string("X".into()));
+            cx.update(|_, cx| {
+                let item = gpui::ClipboardItem::new_string("X".into());
+                cx.write_clipboard(gpui::ClipboardKind::Standard, item)
+            });
             cx.run_until_parked();
             cx.simulate_keystrokes(keys);
             let found = field.read_with(cx, |field, _| (field.content.clone(), field.selection));
@@ -189,22 +192,19 @@ fn hosts_pick_their_family() {
 }
 
 /// A multi-line field holding `text` with the caret at `caret`, its keys bound for `family`.
-fn field_at<'a>(
-    cx: &'a mut TestAppContext,
+fn field_at(
+    cx: &mut TestAppContext,
     family: Family,
     text: &'static str,
     caret: usize,
-) -> (
-    gpui::Entity<super::TextField>,
-    &'a mut gpui::VisualTestContext,
-) {
-    let (form, cx) = open(cx, |field| field.multi_line(1, None, None));
+) -> (gpui::Entity<super::TextField>, gpui::VisualTestContext) {
+    let (form, mut cx) = open(cx, |field| field.multi_line(1, None, None));
     cx.update(|_, cx| {
         cx.clear_key_bindings();
         super::super::keys::bind(family, cx);
     });
-    run(&form, cx, &[Step::Set(text)]);
-    let field = field(&form, cx);
+    run(&form, &mut cx, &[Step::Set(text)]);
+    let field = field(&form, &mut cx);
     cx.update(|window, cx| {
         field.update(cx, |field, cx| {
             field.set_selection(Selection::collapsed(caret), window, cx)
@@ -320,7 +320,7 @@ fn paragraph_keys_beside_wide_characters(cx: &mut TestAppContext) {
         ),
     ];
     for (name, family, text, caret, keys, expected, (base, extent)) in rows {
-        let (field, cx) = field_at(cx, family, text, caret);
+        let (field, ref mut cx) = field_at(cx, family, text, caret);
         cx.simulate_keystrokes(keys);
         let found = field.read_with(cx, |field, _| (field.content.clone(), field.selection));
         assert_eq!(
@@ -366,7 +366,7 @@ fn units_keep_grapheme_boundaries_in_every_script(cx: &mut TestAppContext) {
     };
     for (script, text) in scripts {
         for secure in [false, true] {
-            let (field, cx) = field_at(cx, Family::Linux, text, 0);
+            let (field, ref mut cx) = field_at(cx, Family::Linux, text, 0);
             cx.update(|window, cx| {
                 field.update(cx, |field, cx| field.set_secure(secure, window, cx))
             });

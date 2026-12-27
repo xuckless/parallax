@@ -21,18 +21,16 @@ element again after it moves to another parent or another page; an id the app pi
 Upstream could take it as is (no platform code). Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 17daf41d..272a3e35 100644
+index 39264a3..d05aa03 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -78,6 +78,7 @@ use std::{
- use uuid::Uuid;
- 
+@@ -1,4 +1,5 @@
  pub(crate) mod a11y;
 +mod bounds_history;
  mod dispatch;
  mod focus;
  mod frame_records;
-@@ -899,6 +900,8 @@ pub(crate) struct Frame {
+@@ -900,6 +901,8 @@ pub(crate) struct Frame {
      #[cfg(any(feature = "inspector", debug_assertions))]
      inspector_hitboxes: FxHashMap<HitboxId, crate::InspectorElementId>,
      tab_stops: TabStopMap,
@@ -41,7 +39,7 @@ index 17daf41d..272a3e35 100644
  }
  
  #[cfg(test)]
-@@ -921,6 +924,7 @@ struct PrepaintCheckpoint {
+@@ -922,6 +925,7 @@ struct PrepaintCheckpoint {
      active_deferred_draws: usize,
      focus: Option<FocusId>,
      line_layout_index: LineLayoutIndex,
@@ -49,7 +47,7 @@ index 17daf41d..272a3e35 100644
      a11y: Option<a11y::A11yCheckpoint>,
  }
  
-@@ -932,6 +936,7 @@ impl PrepaintCheckpoint {
+@@ -933,6 +937,7 @@ impl PrepaintCheckpoint {
              active_deferred_draws: window.rendered_frame.active_deferred_draws.len(),
              focus: window.rendered_frame.focus,
              line_layout_index: window.text_system.layout_index(),
@@ -57,7 +55,7 @@ index 17daf41d..272a3e35 100644
              a11y: window
                  .a11y
                  .is_active()
-@@ -946,6 +951,7 @@ impl PrepaintCheckpoint {
+@@ -947,6 +952,7 @@ impl PrepaintCheckpoint {
              active_deferred_draws,
              focus,
              line_layout_index,
@@ -65,7 +63,7 @@ index 17daf41d..272a3e35 100644
              a11y,
          } = self;
          if let Some(checkpoint) = a11y {
-@@ -960,6 +966,10 @@ impl PrepaintCheckpoint {
+@@ -961,6 +967,10 @@ impl PrepaintCheckpoint {
          }
  
          let freed = window.rendered_frame.records.rollback_checkpoint(records);
@@ -76,7 +74,7 @@ index 17daf41d..272a3e35 100644
          window
              .rendered_frame
              .dispatch_tree
-@@ -1062,6 +1072,7 @@ impl Frame {
+@@ -1063,6 +1073,7 @@ impl Frame {
              #[cfg(any(feature = "inspector", debug_assertions))]
              inspector_hitboxes: FxHashMap::default(),
              tab_stops: TabStopMap::default(),
@@ -84,23 +82,23 @@ index 17daf41d..272a3e35 100644
          }
      }
  
-@@ -4236,6 +4247,7 @@ impl Window {
+@@ -4250,6 +4261,7 @@ impl Window {
  
-         let full_refresh = self.refreshing || cx.mode.skip_drawing();
+         let full_refresh = self.refreshing;
          let prev_root = self.rendered_frame.records.begin_frame();
 +        self.rendered_frame.bounds_history.begin_frame();
          self.rendered_frame.active_deferred_draws.clear();
          self.freed_records.clear();
          self.rendered_frame.dispatch_tree.deactivate();
-@@ -4262,6 +4274,7 @@ impl Window {
-         }
+@@ -4274,6 +4286,7 @@ impl Window {
+         self.draw_roots(cx);
  
          self.sweep_freed_records(prev_root);
 +        self.rendered_frame.bounds_history.end_frame();
  
          self.dirty_views.clear();
          self.rendered_frame.window_active = self.active.get();
-@@ -4798,6 +4811,7 @@ impl Window {
+@@ -4805,6 +4818,7 @@ impl Window {
                      let parent_node = deferred_draw.parent_node;
                      cx.replay_accessed_entities(&deferred_draw.accessed_entities);
                      self.rendered_frame.records.mark_used(record_id);
@@ -108,7 +106,7 @@ index 17daf41d..272a3e35 100644
                      self.attach_reused_prepaint_subtree(record_id, Some(parent_node));
                  }
              }
-@@ -4911,6 +4925,7 @@ impl Window {
+@@ -4918,6 +4932,7 @@ impl Window {
  
      pub(super) fn reuse_prepaint_record(&mut self, id: FrameRecordId) {
          self.rendered_frame.records.reuse_prepaint(id);
@@ -116,7 +114,7 @@ index 17daf41d..272a3e35 100644
          let parent = self.rendered_frame.dispatch_tree.active_node_id();
          self.attach_reused_prepaint_subtree(id, parent);
      }
-@@ -8775,6 +8790,7 @@ impl Window {
+@@ -8813,6 +8828,7 @@ impl Window {
          self.rendered_frame.focus = None;
  
          let prev_root = self.rendered_frame.records.begin_frame();
@@ -124,7 +122,7 @@ index 17daf41d..272a3e35 100644
          self.rendered_frame.active_deferred_draws.clear();
          self.freed_records.clear();
          self.rendered_frame.dispatch_tree.deactivate();
-@@ -8797,6 +8813,7 @@ impl Window {
+@@ -8835,6 +8851,7 @@ impl Window {
              .replay_tab_stops(&mut self.rendered_frame.tab_stops);
  
          self.sweep_freed_records(prev_root);
@@ -134,7 +132,7 @@ index 17daf41d..272a3e35 100644
          self.text_system().finish_frame();
 diff --git a/gpui/src/window/bounds_history.rs b/gpui/src/window/bounds_history.rs
 new file mode 100644
-index 00000000..505048fe
+index 0000000..505048f
 --- /dev/null
 +++ b/gpui/src/window/bounds_history.rs
 @@ -0,0 +1,501 @@
@@ -640,7 +638,7 @@ index 00000000..505048fe
 +    }
 +}
 diff --git a/gpui/src/window/focus.rs b/gpui/src/window/focus.rs
-index 8f111dbb..f298063f 100644
+index 8f111db..f298063 100644
 --- a/gpui/src/window/focus.rs
 +++ b/gpui/src/window/focus.rs
 @@ -209,6 +209,7 @@ impl Window {
@@ -652,14 +650,14 @@ index 8f111dbb..f298063f 100644
          self.sync_native_view_focus();
          self.refresh();
 diff --git a/gpui/src/window/frame_records.rs b/gpui/src/window/frame_records.rs
-index 72c5c0e6..4620794f 100644
+index e7a716f..e12b907 100644
 --- a/gpui/src/window/frame_records.rs
 +++ b/gpui/src/window/frame_records.rs
 @@ -13,10 +13,8 @@ use super::{
      TooltipRequest,
      tab_stop::{TabStopMap, TabStopOperation},
  };
--#[cfg(any(test, feature = "test-support"))]
+-#[cfg(any(test, all(debug_assertions, feature = "test-support")))]
 -use crate::{Bounds, Pixels};
  use crate::{
 -    MonochromeSprite, NativeViewId, Scene, SharedString, WindowControlArea,
@@ -682,7 +680,7 @@ index 72c5c0e6..4620794f 100644
 +    /// [`super::Window::record_bounds`] records, kept per record so a reused cached view carries its own
 +    /// over (Parallax patch 0096).
 +    bounds_records: SparseMap<Vec<(ElementId, Bounds<Pixels>)>>,
-     #[cfg(any(test, feature = "test-support"))]
+     #[cfg(any(test, all(debug_assertions, feature = "test-support")))]
      debug_bounds: SparseMap<Vec<(String, Bounds<Pixels>)>>,
  }
 @@ -212,6 +214,7 @@ impl Default for FrameRecords {
@@ -690,7 +688,7 @@ index 72c5c0e6..4620794f 100644
              native_view_hitboxes: SparseMap::with_hasher(FxBuildHasher),
              outer_groups: SparseMap::with_hasher(FxBuildHasher),
 +            bounds_records: SparseMap::with_hasher(FxBuildHasher),
-             #[cfg(any(test, feature = "test-support"))]
+             #[cfg(any(test, all(debug_assertions, feature = "test-support")))]
              debug_bounds: SparseMap::with_hasher(FxBuildHasher),
          }
 @@ -571,6 +574,9 @@ impl FrameRecords {

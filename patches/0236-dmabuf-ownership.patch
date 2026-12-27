@@ -41,7 +41,7 @@ index 1644e87..e7ba57f 100644
          Self {
              size: dmabuf.size,
 diff --git a/gpui_renderer_wgpu/src/wgpu_context.rs b/gpui_renderer_wgpu/src/wgpu_context.rs
-index a6da6ae..8fc3591 100644
+index e6aedfe..de7d285 100644
 --- a/gpui_renderer_wgpu/src/wgpu_context.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_context.rs
 @@ -9,6 +9,9 @@ use std::sync::Arc;
@@ -143,10 +143,10 @@ index 0000000..b4920c6
 +    unsafe { adapter.create_device_from_hal::<Vulkan>(device, &descriptor) }.ok()
 +}
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
-index a66957b..c746a9c 100644
+index 9b545e2..0a8e2db 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
-@@ -2066,9 +2066,9 @@ impl WgpuRendererCore {
+@@ -2119,9 +2119,9 @@ impl WgpuRendererCore {
              timer.end(&mut encoder);
          }
  

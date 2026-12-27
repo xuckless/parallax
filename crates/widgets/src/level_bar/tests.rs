@@ -75,7 +75,7 @@ fn discrete_blocks_count_units_of_the_range() {
 /// A meter with its value, minimum, maximum and value text; discrete mode draws the blocks.
 #[gpui::test]
 fn it_is_a_meter_and_draws_blocks(cx: &mut TestAppContext) {
-    let cx = harness(cx, || {
+    let cx = &mut harness(cx, || {
         LevelBar::new("battery")
             .accessibility_label("Battery")
             .range(0., 5.)
@@ -104,7 +104,7 @@ fn odd_bounds_draw(cx: &mut TestAppContext) {
         ("a maximum under the minimum", 4., 1., Some(4.)),
     ];
     for (name, min, max, read) in rows {
-        let cx = harness(cx, move || {
+        let cx = &mut harness(cx, move || {
             LevelBar::new("odd")
                 .accessibility_label("Odd")
                 .range(min, max)
@@ -120,7 +120,7 @@ fn odd_bounds_draw(cx: &mut TestAppContext) {
 /// The styling contract: (a) root, (b) part, and (e) a theme sheet row with the app's row beating it.
 #[gpui::test]
 fn root_part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
-    let cx_ = harness(cx, || {
+    let cx_ = &mut harness(cx, || {
         LevelBar::new("bar")
             .value(0.5)
             .h(px(12.))
@@ -144,7 +144,7 @@ fn root_part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
         ("the app's row beats it", true, px(8.)),
     ];
     for (name, own, height) in rows {
-        let cx = harness(cx, move || {
+        let cx = &mut harness(cx, move || {
             LevelBar::new("bar")
                 .value(0.5)
                 .when(own, |bar| bar.part(LevelBarPart::Fill, |s| s.h(px(8.))))

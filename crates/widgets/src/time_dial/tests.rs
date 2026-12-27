@@ -652,14 +652,14 @@ type Seen = Rc<RefCell<Vec<TimeDialEvent>>>;
 fn harness(
     cx: &mut TestAppContext,
     face: Option<Pixels>,
-) -> (&mut VisualTestContext, Entity<TimeDialState>, Seen) {
+) -> (VisualTestContext, Entity<TimeDialState>, Seen) {
     cx.update(|cx| {
         init_with_theme(cx);
         cx.set_reduce_motion(true);
     });
     let seen = Seen::default();
     let slot: Rc<RefCell<Option<Entity<TimeDialState>>>> = Rc::default();
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let (seen, slot) = (seen.clone(), slot.clone());
         move |_, cx| {
             let state =
@@ -674,8 +674,8 @@ fn harness(
     });
     cx.simulate_resize(size(px(400.), px(600.)));
     cx.simulate_a11y_activation();
-    draw(cx);
-    draw(cx);
+    draw(&mut cx);
+    draw(&mut cx);
     let state = slot.borrow().clone().expect("the state");
     (cx, state, seen)
 }
@@ -693,7 +693,7 @@ fn click(cx: &mut VisualTestContext, at: Point<Pixels>) {
 /// switch modes and AM/PM flips the period.
 #[gpui::test]
 fn taps_drags_keys_and_toggles_pick_the_time(cx: &mut TestAppContext) {
-    let (cx, state, seen) = harness(cx, None);
+    let (ref mut cx, state, seen) = harness(cx, None);
     let face = cx.debug_bounds("time-dial-face").expect("the face");
     assert_eq!(face.size.width, px(DIAL_SIZE), "M3's 256 dial");
     let c = face.center();
@@ -755,7 +755,7 @@ fn taps_drags_keys_and_toggles_pick_the_time(cx: &mut TestAppContext) {
 /// A finger drag on the face moves the hand (the face claims the touch, so the page does not scroll from it).
 #[gpui::test]
 fn a_touch_drag_moves_the_hand(cx: &mut TestAppContext) {
-    let (cx, state, _) = harness(cx, None);
+    let (ref mut cx, state, _) = harness(cx, None);
     let c = cx
         .debug_bounds("time-dial-face")
         .expect("the face")
@@ -795,7 +795,7 @@ fn a_press_lifted_off_the_face_lets_go(cx: &mut TestAppContext) {
         ),
     ];
     for (name, (dx, dy), after) in rows {
-        let (cx, state, _) = harness(cx, None);
+        let (ref mut cx, state, _) = harness(cx, None);
         let c = cx
             .debug_bounds("time-dial-face")
             .expect("the face")
@@ -825,7 +825,7 @@ fn a_press_lifted_off_the_face_lets_go(cx: &mut TestAppContext) {
 /// what they show; AM and PM are toggle buttons; the face is a slider in the current mode.
 #[gpui::test]
 fn its_nodes_follow_flutters_semantics(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx, None);
+    let (ref mut cx, _, _) = harness(cx, None);
     let update = cx.a11y_tree_updates().pop().expect("a tree update");
     let find = |role, label: &str| {
         update
@@ -878,7 +878,7 @@ fn part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
         ("the app's row beats it", Some(px(220.)), px(220.)),
     ];
     for (name, own, width) in rows {
-        let (cx, _, _) = harness(cx, own);
+        let (ref mut cx, _, _) = harness(cx, own);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             time_dial: s.time_dial.part(TimeDialPart::Face, |s| s.size(px(200.))),
             ..s

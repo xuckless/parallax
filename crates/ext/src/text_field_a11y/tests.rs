@@ -206,14 +206,9 @@ impl Render for Field {
     }
 }
 
-fn open<'a>(
-    cx: &'a mut TestAppContext,
-    value: &str,
-    secure: bool,
-    editing: Editing,
-) -> &'a mut VisualTestContext {
+fn open(cx: &mut TestAppContext, value: &str, secure: bool, editing: Editing) -> VisualTestContext {
     let value = value.to_string();
-    let (_, cx) = cx.add_window_view(move |_, cx| Field {
+    let (_, mut cx) = cx.add_window_view(move |_, cx| Field {
         selection: value.len()..value.len(),
         text: value,
         secure,
@@ -246,7 +241,7 @@ fn act(cx: &mut VisualTestContext, action: Action, target: NodeId, data: ActionD
 /// The field's node: role, value, run and caret; then each editing action through the input handler.
 #[gpui::test]
 fn a_field_is_screen_reader_editable(cx: &mut TestAppContext) {
-    let cx = open(cx, "hello", false, Editing::Editable);
+    let cx = &mut open(cx, "hello", false, Editing::Editable);
     let ((id, node), (run_id, run)) = field(cx);
     assert_eq!(
         (node.role(), node.label(), node.value(), run.value()),
@@ -333,7 +328,7 @@ fn a_field_is_screen_reader_editable(cx: &mut TestAppContext) {
 /// A password field's node never holds its text (GPUI masks it, patch 0081), yet still takes a new value.
 #[gpui::test]
 fn a_password_never_exposes_its_text(cx: &mut TestAppContext) {
-    let cx = open(cx, "secret", true, Editing::Editable);
+    let cx = &mut open(cx, "secret", true, Editing::Editable);
     let ((id, node), (_, run)) = field(cx);
     let masked: String = std::iter::repeat_n(PASSWORD_MASKING_CHARACTER, 6).collect();
     assert_eq!(
@@ -400,7 +395,7 @@ fn editing_states_say_what_the_field_takes(cx: &mut TestAppContext) {
         ),
     ];
     for (name, editing, flags, offered, refused) in rows {
-        let cx = open(cx, "hello", false, editing);
+        let cx = &mut open(cx, "hello", false, editing);
         let ((_, node), _) = field(cx);
         assert_eq!((node.is_read_only(), node.is_disabled()), flags, "{name}");
         for action in offered {

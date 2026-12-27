@@ -21,7 +21,7 @@ notifications, iOS).
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui_platform_apple/src/process_info.rs b/gpui_platform_apple/src/process_info.rs
-index e0763ca4..d3ea1dbc 100644
+index 42071bc..bab563c 100644
 --- a/gpui_platform_apple/src/process_info.rs
 +++ b/gpui_platform_apple/src/process_info.rs
 @@ -1,7 +1,10 @@
@@ -91,14 +91,14 @@ index e0763ca4..d3ea1dbc 100644
              center.clone(),
              name,
 +            Some(&NSProcessInfo::processInfo()),
-             &cx.foreground_executor,
+             cx.foreground_executor(),
              Box::new({
                  let calls = calls.clone();
 diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
-index fc278da1..d79666e2 100644
+index 3881e10..99f5fb9 100644
 --- a/gpui_platform_ios/Cargo.toml
 +++ b/gpui_platform_ios/Cargo.toml
-@@ -144,6 +144,7 @@ features = [
+@@ -148,6 +148,7 @@ features = [
      "objc2-quartz-core",
      "objc2-core-foundation",
      "NSText",
@@ -107,10 +107,10 @@ index fc278da1..d79666e2 100644
      "UICommand",
      "UICornerConfiguration",
 diff --git a/gpui_platform_ios/src/ios/platform.rs b/gpui_platform_ios/src/ios/platform.rs
-index 01c2ce0c..851e2205 100644
+index fc23059..d1488fe 100644
 --- a/gpui_platform_ios/src/ios/platform.rs
 +++ b/gpui_platform_ios/src/ios/platform.rs
-@@ -30,9 +30,11 @@ use objc2_foundation::{
+@@ -31,9 +31,11 @@ use objc2_foundation::{
      NSBundle, NSDictionary, NSNotification, NSNotificationCenter, NSObjectProtocol, NSString, NSURL,
  };
  use objc2_ui_kit::{
@@ -125,7 +125,7 @@ index 01c2ce0c..851e2205 100644
  };
  #[allow(deprecated)]
  // Match UIScreen enumeration, including displays without a connected scene.
-@@ -52,6 +54,8 @@ pub(crate) struct IosPlatformState {
+@@ -53,6 +55,8 @@ pub(crate) struct IosPlatformState {
      text_system: Arc<dyn PlatformTextSystem>,
      thermal_observer: RefCell<Option<ProcessInfoObserver>>,
      power_mode_observer: RefCell<Option<ProcessInfoObserver>>,
@@ -134,7 +134,7 @@ index 01c2ce0c..851e2205 100644
      display_observers: RefCell<Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
      display_task: RefCell<Option<Task<()>>>,
      displays_changed_callback: CallbackSlot<Box<dyn FnMut()>>,
-@@ -78,6 +82,7 @@ impl IosPlatform {
+@@ -79,6 +83,7 @@ impl IosPlatform {
              text_system,
              thermal_observer: RefCell::new(None),
              power_mode_observer: RefCell::new(None),
@@ -142,7 +142,7 @@ index 01c2ce0c..851e2205 100644
              display_observers: RefCell::new(Vec::new()),
              display_task: RefCell::new(None),
              displays_changed_callback: CallbackSlot::default(),
-@@ -447,6 +452,39 @@ impl Platform for IosPlatform {
+@@ -455,6 +460,39 @@ impl Platform for IosPlatform {
              .spawn(async move { Ok(keychain::delete_credentials(&url)?) })
      }
  
@@ -182,7 +182,7 @@ index 01c2ce0c..851e2205 100644
      fn on_keyboard_layout_change(&self, callback: Box<dyn FnMut()>) {
          // The user switching keyboard (another layout or language, from the globe key or a hardware keyboard's
          // shortcut) posts UIKit's input-mode notification. It can arrive inside a UIKit text callback, so GPUI runs
-@@ -497,6 +535,17 @@ impl Platform for IosPlatform {
+@@ -505,6 +543,17 @@ impl Platform for IosPlatform {
      }
  }
  
@@ -201,7 +201,7 @@ index 01c2ce0c..851e2205 100644
      fn drop(&mut self) {
          for observer in self
 diff --git a/gpui_platform_macos/Cargo.toml b/gpui_platform_macos/Cargo.toml
-index 28b181ff..3c2a3bcb 100644
+index 693b23d..314a7ad 100644
 --- a/gpui_platform_macos/Cargo.toml
 +++ b/gpui_platform_macos/Cargo.toml
 @@ -135,6 +135,7 @@ version = "0.6"
@@ -213,10 +213,10 @@ index 28b181ff..3c2a3bcb 100644
      "NSAppearance",
      "NSApplication",
 diff --git a/gpui_platform_macos/src/platform.rs b/gpui_platform_macos/src/platform.rs
-index d35c7681..76a5a566 100644
+index c7c1a85..22bd70d 100644
 --- a/gpui_platform_macos/src/platform.rs
 +++ b/gpui_platform_macos/src/platform.rs
-@@ -237,6 +237,7 @@ pub(crate) struct MacPlatformState {
+@@ -242,6 +242,7 @@ pub(crate) struct MacPlatformState {
      on_keyboard_layout_change: Option<Box<dyn FnMut()>>,
      thermal_observer: Option<ProcessInfoObserver>,
      power_mode_observer: Option<ProcessInfoObserver>,
@@ -224,7 +224,7 @@ index d35c7681..76a5a566 100644
      on_displays_changed: Option<Box<dyn FnMut()>>,
      on_system_sleep: Option<Box<dyn FnMut()>>,
      on_system_wake: Option<Box<dyn FnMut()>>,
-@@ -311,6 +312,7 @@ impl MacPlatform {
+@@ -324,6 +325,7 @@ impl MacPlatform {
              on_keyboard_layout_change: None,
              thermal_observer: None,
              power_mode_observer: None,
@@ -232,7 +232,7 @@ index d35c7681..76a5a566 100644
              on_displays_changed: None,
              on_system_sleep: None,
              on_system_wake: None,
-@@ -1069,6 +1071,26 @@ impl Platform for MacPlatform {
+@@ -1113,6 +1115,26 @@ impl Platform for MacPlatform {
          self.0.lock().power_mode_observer = Some(observer);
      }
  
@@ -259,7 +259,7 @@ index d35c7681..76a5a566 100644
      fn on_system_wake(&self, callback: Box<dyn FnMut()>) {
          self.0.lock().on_system_wake = Some(callback);
          self.ensure_system_power_observers();
-@@ -1399,6 +1421,15 @@ extern "C-unwind" fn did_finish_launching(this: &AnyObject, _: Sel, _: *mut AnyO
+@@ -1438,6 +1460,15 @@ extern "C-unwind" fn did_finish_launching(this: &AnyObject, _: Sel, _: *mut AnyO
      }
  }
  

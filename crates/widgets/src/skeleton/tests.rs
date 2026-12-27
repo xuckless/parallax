@@ -25,13 +25,10 @@ impl Render for Host {
     }
 }
 
-fn harness(
-    cx: &mut TestAppContext,
-    build: impl Fn() -> AnyElement + 'static,
-) -> &mut VisualTestContext {
+fn harness(cx: &mut TestAppContext, build: impl Fn() -> AnyElement + 'static) -> VisualTestContext {
     cx.update(init_with_theme);
     let build: Build = Rc::new(build);
-    let (_, cx) = cx.add_window_view(move |_, _| Host(build.clone()));
+    let (_, mut cx) = cx.add_window_view(move |_, _| Host(build.clone()));
     cx.simulate_resize(size(px(400.), px(300.)));
     cx.simulate_a11y_activation();
     cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -87,7 +84,7 @@ fn each_effect_looks_as_its_source() {
 fn shapes_lay_out_their_bones(cx: &mut TestAppContext) {
     assert_eq!(bones(SkeletonShape::Text { lines: 3 }), vec![1., 1., 0.6]);
     assert_eq!(bones(SkeletonShape::Text { lines: 1 }), vec![1.]);
-    let cx = harness(cx, || {
+    let cx = &mut harness(cx, || {
         div()
             .flex()
             .flex_col()
@@ -103,7 +100,7 @@ fn shapes_lay_out_their_bones(cx: &mut TestAppContext) {
 /// Screen readers: the shapes are hidden; the group around them is a busy group with its label.
 #[gpui::test]
 fn skeletons_are_hidden_inside_a_busy_group(cx: &mut TestAppContext) {
-    let cx = harness(cx, || {
+    let cx = &mut harness(cx, || {
         SkeletonGroup::new("card")
             .accessibility_label("Loading profile")
             .child(Skeleton::new("avatar").shape(SkeletonShape::Circle))
@@ -131,7 +128,7 @@ fn skeletons_are_hidden_inside_a_busy_group(cx: &mut TestAppContext) {
 fn reduced_motion_skeleton_is_still(cx: &mut TestAppContext) {
     for effect in [SkeletonEffect::Pulse, SkeletonEffect::Shimmer] {
         for (reduce, paints) in [(false, true), (true, false)] {
-            let cx = harness(cx, move || {
+            let cx = &mut harness(cx, move || {
                 Skeleton::new("bone").effect(effect).into_any_element()
             });
             cx.update(|_, cx| cx.set_reduce_motion(reduce));
@@ -150,7 +147,7 @@ fn reduced_motion_skeleton_is_still(cx: &mut TestAppContext) {
 /// busy), (d) a slower cycle leaves the shimmer band further back.
 #[gpui::test]
 fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
-    let cx = harness(cx, || {
+    let cx = &mut harness(cx, || {
         Skeleton::new("styled")
             .w(px(100.))
             .part(SkeletonPart::Bone, |s| s.h(px(20.)))
@@ -196,7 +193,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ("the app's row beats it", true, px(30.)),
     ];
     for (name, own, height) in rows {
-        let cx = harness(cx, move || {
+        let cx = &mut harness(cx, move || {
             Skeleton::new("styled")
                 .w(px(100.))
                 .when(own, |s| s.part(SkeletonPart::Bone, |s| s.h(px(30.))))

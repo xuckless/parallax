@@ -393,7 +393,7 @@ mod tests {
     #[gpui::test]
     fn a_synced_theme_follows_the_os_appearance(cx: &mut gpui::TestAppContext) {
         let row = *behaviour(Some(Target::Linux)).expect("linux row");
-        let (_, cx) = cx.add_window_view(|_, _| Empty);
+        let (_, ref mut cx) = cx.add_window_view(|_, _| Empty);
         let sync = cx.update(|window, cx| {
             Theme::sync_system_appearance(window, cx, move |appearance| {
                 Theme::neutral(appearance, &row)

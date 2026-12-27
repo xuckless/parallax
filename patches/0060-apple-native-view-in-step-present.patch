@@ -23,7 +23,7 @@ Tests: 0059's `plan_layout` table also checks `places_views()` on every row.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui_platform_apple/src/native_view_placement.rs b/gpui_platform_apple/src/native_view_placement.rs
-index a679e637..16ca7a75 100644
+index a679e63..16ca7a7 100644
 --- a/gpui_platform_apple/src/native_view_placement.rs
 +++ b/gpui_platform_apple/src/native_view_placement.rs
 @@ -70,6 +70,14 @@ pub struct Layout {
@@ -50,10 +50,10 @@ index a679e637..16ca7a75 100644
              assert_eq!(layout.stacking, restacked, "{name}");
          }
 diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
-index 51f638f0..24f2e443 100644
+index 400613b..45b7b06 100644
 --- a/gpui_platform_macos/src/window.rs
 +++ b/gpui_platform_macos/src/window.rs
-@@ -2405,14 +2405,25 @@ impl PlatformWindow for MacWindow {
+@@ -2409,14 +2409,25 @@ impl PlatformWindow for MacWindow {
          let native_view_layout = native_views::plan_layout(&this, scene);
          native_views::update_background(&mut this, scene);
          native_views::scene_drawn(&mut this, scene);
@@ -86,7 +86,7 @@ index 51f638f0..24f2e443 100644
      }
  
 diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
-index 0ad5f4ba..1229f179 100644
+index 0ad5f4b..1229f17 100644
 --- a/gpui_platform_macos/src/window/native_views.rs
 +++ b/gpui_platform_macos/src/window/native_views.rs
 @@ -291,8 +291,9 @@ extern "C" fn container_perform_key_equivalent(_: &AnyObject, _: Sel, _: *mut An
@@ -102,7 +102,7 @@ index 0ad5f4ba..1229f179 100644
  /// The color stays until a scene without native views is drawn. The last
  /// view's opening is still on screen when the view goes, and would show the
 diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
-index 9228303d..d8585087 100644
+index 9228303..d858508 100644
 --- a/gpui_renderer_metal/src/metal_renderer.rs
 +++ b/gpui_renderer_metal/src/metal_renderer.rs
 @@ -463,23 +463,30 @@ impl MetalRenderer {

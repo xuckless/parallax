@@ -28,7 +28,7 @@ every frame.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 1f5ba0b6..3cd7ed06 100644
+index 7a20fa2..c5dcf86 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
 @@ -10,6 +10,8 @@
@@ -40,7 +40,7 @@ index 1f5ba0b6..3cd7ed06 100644
  use super::keyboard::{KeyResponder, Press, PressPhase, Primary};
  use super::keyboard_inset::{
      InsetSample, KeyboardInsetAction, KeyboardInsetManager, KeyboardNotification, KeyboardSpring,
-@@ -370,6 +372,8 @@ pub(crate) struct IosWindowState {
+@@ -374,6 +376,8 @@ pub(crate) struct IosWindowState {
      /// Fires the held key's repeats while `key_responder` has a key that repeats.
      key_repeat_timer: RefCell<Option<Retained<objc2_foundation::NSTimer>>>,
      renderer: Mutex<MetalRenderer>,
@@ -49,7 +49,7 @@ index 1f5ba0b6..3cd7ed06 100644
  }
  
  impl IosWindow {
-@@ -538,6 +542,7 @@ impl IosWindow {
+@@ -543,6 +547,7 @@ impl IosWindow {
              key_responder: RefCell::default(),
              key_repeat_timer: RefCell::default(),
              renderer: Mutex::new(renderer),
@@ -57,7 +57,7 @@ index 1f5ba0b6..3cd7ed06 100644
          };
  
          Ok(Self {
-@@ -1348,10 +1353,24 @@ impl PlatformWindow for IosWindow {
+@@ -1368,10 +1373,24 @@ impl PlatformWindow for IosWindow {
      }
  
      fn draw(&self, scene: &Scene) -> gpui::DrawOutcome {
@@ -80,12 +80,12 @@ index 1f5ba0b6..3cd7ed06 100644
 +        gpui::NativeViewInput::Window
 +    }
 +
-     fn sprite_atlas(&self) -> Rc<dyn PlatformAtlas> {
-         self.renderer.lock().sprite_atlas().clone()
-     }
+     #[cfg(feature = "test-support")]
+     fn render_to_image(&self, scene: &Scene) -> anyhow::Result<gpui::BgraImage> {
+         self.renderer.lock().render_to_image(scene)
 diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
 new file mode 100644
-index 00000000..655b1ba1
+index 0000000..655b1ba
 --- /dev/null
 +++ b/gpui_platform_ios/src/ios/window/native_views.rs
 @@ -0,0 +1,227 @@

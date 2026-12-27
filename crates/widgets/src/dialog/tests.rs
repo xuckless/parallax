@@ -66,7 +66,7 @@ type Events = Rc<RefCell<Vec<CloseReason>>>;
 fn harness(
     cx: &mut TestAppContext,
     configure: impl Fn(Dialog, Events) -> Dialog + 'static,
-) -> (&mut VisualTestContext, FocusHandle, Events) {
+) -> (VisualTestContext, FocusHandle, Events) {
     cx.update(init_with_theme);
     let opener = cx.update(|cx| cx.focus_handle());
     let events: Events = Rc::default();
@@ -74,7 +74,7 @@ fn harness(
         let events = events.clone();
         Rc::new(move |dialog| configure(dialog, events.clone()))
     };
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let opener = opener.clone();
         move |window, cx| {
             let content = cx.new(|_| Content { opener, configure });
@@ -82,7 +82,7 @@ fn harness(
         }
     });
     cx.simulate_resize(size(px(800.), px(600.)));
-    draw(cx);
+    draw(&mut cx);
     (cx, opener, events)
 }
 
@@ -106,7 +106,7 @@ fn recorded(dialog: Dialog, events: Events) -> Dialog {
 }
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
@@ -114,7 +114,7 @@ fn draw(cx: &mut VisualTestContext) {
 /// measures its content over its first frames.
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..30 {
-        cx.executor().advance_clock(Duration::from_millis(50));
+        cx.advance_clock(Duration::from_millis(50));
         draw(cx);
     }
 }
@@ -136,7 +136,7 @@ fn shown(cx: &mut VisualTestContext) -> bool {
 /// gpui-base `a_dialog_takes_an_accessible_name`, plus its description, id and the modal flag.
 #[gpui::test]
 fn a_dialog_takes_an_accessible_name(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx, recorded);
+    let (ref mut cx, _, _) = harness(cx, recorded);
     cx.simulate_a11y_activation();
     open(cx);
     let update = cx.a11y_tree_updates().pop().expect("a tree update");
@@ -157,7 +157,7 @@ fn a_dialog_takes_an_accessible_name(cx: &mut TestAppContext) {
 fn close_trigger_activates_once_and_respects_cancel_veto(cx: &mut TestAppContext) {
     let attempts = Rc::new(std::cell::Cell::new(0));
     let counted = attempts.clone();
-    let (cx, _, events) = harness(cx, move |dialog, events| {
+    let (ref mut cx, _, events) = harness(cx, move |dialog, events| {
         let attempts = counted.clone();
         recorded(dialog, events).on_cancel(move |_, _| {
             attempts.set(attempts.get() + 1);
@@ -179,7 +179,7 @@ fn close_trigger_activates_once_and_respects_cancel_veto(cx: &mut TestAppContext
 /// gpui-base `trigger_opens_shared_handle_and_reports_reason`: each way out reports its reason once.
 #[gpui::test]
 fn each_way_out_reports_its_reason(cx: &mut TestAppContext) {
-    let (cx, _, events) = harness(cx, recorded);
+    let (ref mut cx, _, events) = harness(cx, recorded);
     // (how it closes, reason)
     let rows: [(&str, CloseReason); 3] = [
         ("escape", CloseReason::Cancel),
@@ -204,7 +204,7 @@ fn each_way_out_reports_its_reason(cx: &mut TestAppContext) {
 /// gpui-base `the_backdrop_fills_the_host`: the scrim covers the window.
 #[gpui::test]
 fn the_backdrop_fills_the_host(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx, recorded);
+    let (ref mut cx, _, _) = harness(cx, recorded);
     open(cx);
     let viewport = cx.update(|window, _| window.viewport_size());
     assert_eq!(bounds(cx, "scrim-0").size, viewport);
@@ -213,7 +213,7 @@ fn the_backdrop_fills_the_host(cx: &mut TestAppContext) {
 /// gpui-base `pressing_the_popup_does_not_dismiss`.
 #[gpui::test]
 fn pressing_the_popup_does_not_dismiss(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx, recorded);
+    let (ref mut cx, _, _) = harness(cx, recorded);
     open(cx);
     let surface = bounds(cx, "dialog-0");
     cx.simulate_click(surface.origin + point(px(4.), px(4.)), Modifiers::default());
@@ -227,7 +227,7 @@ fn pressing_the_popup_does_not_dismiss(cx: &mut TestAppContext) {
 /// gpui-base `the_popup_is_centered_by_default`.
 #[gpui::test]
 fn the_popup_is_centered_by_default(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx, recorded);
+    let (ref mut cx, _, _) = harness(cx, recorded);
     open(cx);
     let center = bounds(cx, "dialog-0").center();
     let off = (center - point(px(400.), px(300.))).map(|d| d.abs());
@@ -240,7 +240,7 @@ fn the_popup_is_centered_by_default(cx: &mut TestAppContext) {
 /// gpui-base alert_dialog.rs `backdrop_is_not_closable_by_default`, and the alert role.
 #[gpui::test]
 fn backdrop_is_not_closable_by_default(cx: &mut TestAppContext) {
-    let (cx, _, events) = harness(cx, |dialog, events| recorded(dialog, events).alert());
+    let (ref mut cx, _, events) = harness(cx, |dialog, events| recorded(dialog, events).alert());
     cx.simulate_a11y_activation();
     open(cx);
     cx.simulate_click(point(px(5.), px(5.)), Modifiers::default());
@@ -263,7 +263,7 @@ fn backdrop_is_not_closable_by_default(cx: &mut TestAppContext) {
 /// An alert with nothing to press gets an OK, so a pointer alone can answer it, as Enter does.
 #[gpui::test]
 fn a_footerless_alert_closes_by_pointer(cx: &mut TestAppContext) {
-    let (cx, _, events) = harness(cx, |dialog, events| {
+    let (ref mut cx, _, events) = harness(cx, |dialog, events| {
         dialog
             .alert()
             .title("Delete post?")
@@ -286,7 +286,7 @@ fn a_footerless_alert_closes_by_pointer(cx: &mut TestAppContext) {
 /// back to the opener. gpui-base sheet.rs `escape_uses_the_same_close_order_and_registers_focus_trap`.
 #[gpui::test]
 fn focus_moves_in_stays_in_and_returns(cx: &mut TestAppContext) {
-    let (cx, opener, _) = harness(cx, recorded);
+    let (ref mut cx, opener, _) = harness(cx, recorded);
     cx.update(|window, cx| {
         opener.focus(window, cx);
         window.draw(cx).clear(cx);
@@ -325,7 +325,7 @@ fn focus_moves_in_stays_in_and_returns(cx: &mut TestAppContext) {
 /// Touch: a tap opens it, a tap on the scrim closes it.
 #[gpui::test]
 fn taps_open_and_dismiss(cx: &mut TestAppContext) {
-    let (cx, _, events) = harness(cx, recorded);
+    let (ref mut cx, _, events) = harness(cx, recorded);
     let at = bounds(cx, "open").center();
     tap(cx, at);
     settle(cx);
@@ -339,7 +339,7 @@ fn taps_open_and_dismiss(cx: &mut TestAppContext) {
 /// A dialog opened from a dialog is the modal one; closing it leaves the first open, modal again.
 #[gpui::test]
 fn only_the_topmost_dialog_is_modal(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx, recorded);
+    let (ref mut cx, _, _) = harness(cx, recorded);
     cx.simulate_a11y_activation();
     open(cx);
     cx.update(|window, cx| {
@@ -365,7 +365,7 @@ fn only_the_topmost_dialog_is_modal(cx: &mut TestAppContext) {
 #[gpui::test]
 fn reduced_motion_closes_in_one_frame(cx: &mut TestAppContext) {
     for (reduce_motion, lingers) in [(false, true), (true, false)] {
-        let (cx, _, _) = harness(cx, recorded);
+        let (ref mut cx, _, _) = harness(cx, recorded);
         cx.update(|_, cx| cx.set_reduce_motion(reduce_motion));
         open(cx);
         cx.simulate_keystrokes("escape");
@@ -390,7 +390,7 @@ fn sheets_sit_along_their_edge(cx: &mut TestAppContext) {
         (Placement::Right, true, "left"),
     ];
     for (edge, rtl, side) in rows {
-        let (cx, _, _) = harness(cx, move |dialog, events| {
+        let (ref mut cx, _, _) = harness(cx, move |dialog, events| {
             recorded(dialog, events).sheet(edge)
         });
         cx.update(|_, cx| {
@@ -418,7 +418,7 @@ fn sheets_sit_along_their_edge(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_sheet_closes_from_its_scrim_unless_it_is_an_alert(cx: &mut TestAppContext) {
     for (alert, closes) in [(false, true), (true, false)] {
-        let (cx, _, events) = harness(cx, move |dialog, events| {
+        let (ref mut cx, _, events) = harness(cx, move |dialog, events| {
             let dialog = recorded(dialog, events).sheet(Placement::Right);
             if alert { dialog.alert() } else { dialog }
         });
@@ -436,7 +436,7 @@ fn a_sheet_closes_from_its_scrim_unless_it_is_an_alert(cx: &mut TestAppContext) 
 }
 
 fn touch(cx: &mut VisualTestContext, phase: TouchPhase, position: Point<Pixels>, after: Duration) {
-    cx.executor().advance_clock(after);
+    cx.advance_clock(after);
     cx.simulate_event(TouchEvent::new(TouchId(3), phase, position));
     draw(cx);
 }
@@ -471,7 +471,7 @@ fn a_bottom_sheet_follows_a_drag(cx: &mut TestAppContext) {
         ),
     ];
     for (name, fraction, steps, step_ms, flick_closes) in rows {
-        let (cx, _, events) = harness(cx, |dialog, events| {
+        let (ref mut cx, _, events) = harness(cx, |dialog, events| {
             recorded(dialog, events).sheet(Placement::Bottom)
         });
         open(cx);
@@ -512,7 +512,7 @@ fn a_bottom_sheet_follows_a_drag(cx: &mut TestAppContext) {
 /// A mouse drags the handle the same way.
 #[gpui::test]
 fn a_mouse_drags_a_bottom_sheet_closed(cx: &mut TestAppContext) {
-    let (cx, _, events) = harness(cx, |dialog, events| {
+    let (ref mut cx, _, events) = harness(cx, |dialog, events| {
         recorded(dialog, events).sheet(Placement::Bottom)
     });
     open(cx);
@@ -521,7 +521,7 @@ fn a_mouse_drags_a_bottom_sheet_closed(cx: &mut TestAppContext) {
     cx.simulate_mouse_down(start, gpui::MouseButton::Left, Modifiers::default());
     draw(cx);
     for step in 1..=10 {
-        cx.executor().advance_clock(Duration::from_millis(50));
+        cx.advance_clock(Duration::from_millis(50));
         let at = start + point(px(0.), height * 0.08 * step as f32);
         cx.simulate_mouse_move(at, Some(gpui::MouseButton::Left), Modifiers::default());
         draw(cx);
@@ -582,7 +582,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ("the app's row beats the sheet", every, true, 360.),
     ];
     for (name, sheet, own, width) in rows {
-        let (cx, _, _) = harness(cx, move |dialog, events| {
+        let (ref mut cx, _, _) = harness(cx, move |dialog, events| {
             let dialog = recorded(dialog, events);
             match own {
                 true => dialog.part(DialogPart::Surface, |s| s.w(px(360.))),

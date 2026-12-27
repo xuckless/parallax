@@ -19,7 +19,7 @@ rest: idle, the timer parks; a click, a spinner and an animation still draw.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui_platform_linux/src/linux/x11.rs b/gpui_platform_linux/src/linux/x11.rs
-index f9b97273..9fa1d479 100644
+index f9b9727..9fa1d47 100644
 --- a/gpui_platform_linux/src/linux/x11.rs
 +++ b/gpui_platform_linux/src/linux/x11.rs
 @@ -2,6 +2,7 @@ mod client;
@@ -38,7 +38,7 @@ index f9b97273..9fa1d479 100644
  pub(crate) use window::*;
  pub(crate) use xim_handler::*;
 diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
-index 38f85206..3b3ba03b 100644
+index 34b5c10..97887f7 100644
 --- a/gpui_platform_linux/src/linux/x11/client.rs
 +++ b/gpui_platform_linux/src/linux/x11/client.rs
 @@ -3,6 +3,7 @@ use ashpd::WindowIdentifier;
@@ -48,7 +48,7 @@ index 38f85206..3b3ba03b 100644
 +    ping::{Ping, PingSource},
  };
  use core::str;
- use gpui::{Capslock, GraphicalEnvironment};
+ use gpui::{Capslock, ClipboardKind, GraphicalEnvironment};
 @@ -45,8 +46,8 @@ use xkbcommon::xkb::{self as xkbc, STATE_LAYOUT_EFFECTIVE};
  use crate::linux::clock::Clock;
  
@@ -126,7 +126,7 @@ index 38f85206..3b3ba03b 100644
          let xcb_connection = self.0.borrow().xcb_connection.clone();
  
          // Safety: Safe if xcb::Connection always returns a valid fd
-@@ -1775,6 +1798,7 @@ impl X11Client {
+@@ -1763,6 +1786,7 @@ impl X11Client {
              parent_window,
              xinput_version,
              is_bgr,
@@ -134,7 +134,7 @@ index 38f85206..3b3ba03b 100644
          )?;
          check_reply(
              || "Failed to set XdndAware property",
-@@ -2027,9 +2051,14 @@ impl X11ClientState {
+@@ -1990,9 +2014,14 @@ impl X11ClientState {
          match (is_visible, window_ref.refresh_state.take()) {
              (false, refresh_state @ Some(RefreshState::Hidden { .. }))
              | (false, refresh_state @ None)
@@ -150,15 +150,15 @@ index 38f85206..3b3ba03b 100644
              (
                  false,
                  Some(RefreshState::PeriodicRefresh {
-@@ -2118,6 +2147,7 @@ impl X11ClientState {
+@@ -2081,6 +2110,7 @@ impl X11ClientState {
                          if let Some(window) = state.windows.get_mut(&x_window) {
                              let window = window.window.clone();
                              drop(state);
 +                            window.frames.begin_frame();
                              window.refresh(RequestFrameOptions {
+                                 bypass_inactive_throttling: false,
                                  require_presentation: false,
-                                 force_render: false,
-@@ -2128,6 +2158,9 @@ impl X11ClientState {
+@@ -2092,6 +2122,9 @@ impl X11ClientState {
                          xcb_connection
                      };
                      client.process_x11_events(&xcb_connection).log_err();
@@ -168,7 +168,7 @@ index 38f85206..3b3ba03b 100644
  
                      // Take into account that some frames have been skipped
                      let now = Instant::now();
-@@ -2140,6 +2173,50 @@ impl X11ClientState {
+@@ -2104,6 +2137,50 @@ impl X11ClientState {
              .expect("Failed to initialize window refresh timer")
      }
  
@@ -221,7 +221,7 @@ index 38f85206..3b3ba03b 100644
              return *cursor;
 diff --git a/gpui_platform_linux/src/linux/x11/frame_demand.rs b/gpui_platform_linux/src/linux/x11/frame_demand.rs
 new file mode 100644
-index 00000000..97ecdde6
+index 0000000..97ecdde
 --- /dev/null
 +++ b/gpui_platform_linux/src/linux/x11/frame_demand.rs
 @@ -0,0 +1,148 @@
@@ -374,7 +374,7 @@ index 00000000..97ecdde6
 +    }
 +}
 diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
-index d978c34c..da6060ef 100644
+index cc445fc..f53d70a 100644
 --- a/gpui_platform_linux/src/linux/x11/window.rs
 +++ b/gpui_platform_linux/src/linux/x11/window.rs
 @@ -30,7 +30,7 @@ use x11rb::{
@@ -432,6 +432,6 @@ index d978c34c..da6060ef 100644
 +        Some(Rc::new(move || frames.wake()))
 +    }
 +
-     fn sprite_atlas(&self) -> Rc<dyn PlatformAtlas> {
-         self.0
-             .state
+     #[cfg(feature = "test-support")]
+     fn render_to_image(&self, scene: &Scene) -> anyhow::Result<gpui::BgraImage> {
+         let mut state = self.0.state.borrow_mut();

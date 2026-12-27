@@ -48,11 +48,11 @@ fn harness(
     cx: &mut TestAppContext,
     state: CheckboxState,
     disabled: bool,
-) -> (&mut VisualTestContext, Changes, Rc<RefCell<usize>>) {
+) -> (VisualTestContext, Changes, Rc<RefCell<usize>>) {
     cx.update(init_with_theme);
     let changes = Changes::default();
     let parent_clicks = Rc::new(RefCell::new(0));
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let (changes, parent_clicks) = (changes.clone(), parent_clicks.clone());
         move |_, _| Harness {
             state,
@@ -81,7 +81,7 @@ fn activation_emits_the_next_state_once(cx: &mut TestAppContext) {
         (CheckboxState::Indeterminate, "tap", CheckboxState::Checked),
     ];
     for (state, input, next) in rows {
-        let (cx, changes, _) = harness(cx, state, false);
+        let (ref mut cx, changes, _) = harness(cx, state, false);
         let at = point(px(10.), px(10.));
         match input {
             "click" => cx.simulate_click(at, Modifiers::default()),
@@ -94,7 +94,7 @@ fn activation_emits_the_next_state_once(cx: &mut TestAppContext) {
 /// gpui-base's `enter_and_space_each_emit_once`.
 #[gpui::test]
 fn enter_and_space_each_emit_once(cx: &mut TestAppContext) {
-    let (cx, changes, _) = harness(cx, CheckboxState::Checked, false);
+    let (ref mut cx, changes, _) = harness(cx, CheckboxState::Checked, false);
     cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
     changes.borrow_mut().clear();
     for key in ["enter", "space"] {
@@ -110,7 +110,7 @@ fn enter_and_space_each_emit_once(cx: &mut TestAppContext) {
 /// controls: disabled takes nothing (click, tap, keys, screen reader) and keeps the press from its parent too.
 #[gpui::test]
 fn disabled_checkbox_is_inert(cx: &mut TestAppContext) {
-    let (cx, changes, parent_clicks) = harness(cx, CheckboxState::Unchecked, true);
+    let (ref mut cx, changes, parent_clicks) = harness(cx, CheckboxState::Unchecked, true);
     cx.simulate_a11y_activation();
     cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
     tap(cx, point(px(10.), px(10.)));
@@ -151,7 +151,7 @@ impl Render for Probe {
 #[gpui::test]
 fn accessibility_exposes_role_label_and_all_toggle_states(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(|_, _| Probe);
+    let (_, ref mut cx) = cx.add_window_view(|_, _| Probe);
     cx.simulate_a11y_activation();
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let rows = [
@@ -176,7 +176,7 @@ fn accessibility_exposes_role_label_and_all_toggle_states(cx: &mut TestAppContex
 /// A screen reader's Click toggles like a tap.
 #[gpui::test]
 fn screen_reader_click_reports_the_next_state(cx: &mut TestAppContext) {
-    let (cx, changes, _) = harness(cx, CheckboxState::Indeterminate, false);
+    let (ref mut cx, changes, _) = harness(cx, CheckboxState::Indeterminate, false);
     cx.simulate_a11y_activation();
     act(cx, "Remember me", Action::Click, None);
     assert_eq!(&*changes.borrow(), &[CheckboxState::Checked]);
@@ -221,7 +221,7 @@ impl Render for Sized {
 #[gpui::test]
 fn the_hit_area_is_at_least_the_touch_target(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(|_, _| Sized);
+    let (_, ref mut cx) = cx.add_window_view(|_, _| Sized);
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let bounds = cx.debug_bounds("checkbox").expect("checkbox bounds");
     assert!(bounds.size.width >= px(48.), "{bounds:?}");
@@ -250,9 +250,9 @@ fn styled(
     cx: &mut TestAppContext,
     state: CheckboxState,
     configure: fn(Checkbox) -> Checkbox,
-) -> (&mut VisualTestContext, Entity<Restyled>) {
+) -> (VisualTestContext, Entity<Restyled>) {
     cx.update(init_with_theme);
-    let (view, cx) = cx.add_window_view(move |_, _| Restyled { state, configure });
+    let (view, mut cx) = cx.add_window_view(move |_, _| Restyled { state, configure });
     cx.update(|window, cx| window.draw(cx).clear(cx));
     (cx, view)
 }
@@ -293,7 +293,7 @@ fn styles_refine_the_root_and_parts(cx: &mut TestAppContext) {
         ),
     ];
     for (row, state, configure, selector, height) in rows {
-        let (cx, _) = styled(cx, state, configure);
+        let (ref mut cx, _) = styled(cx, state, configure);
         let bounds = cx.debug_bounds(selector).expect(selector);
         assert_eq!(bounds.size.height, px(height), "{row}");
     }
@@ -318,14 +318,13 @@ fn the_check_motion_can_be_overridden(cx: &mut TestAppContext) {
         ),
     ];
     for (configure, still_drawn) in rows {
-        let (cx, view) = styled(cx, CheckboxState::Checked, configure);
+        let (ref mut cx, view) = styled(cx, CheckboxState::Checked, configure);
         view.update(cx, |view, cx| {
             view.state = CheckboxState::Unchecked;
             cx.notify();
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(400));
+        cx.advance_clock(std::time::Duration::from_millis(400));
         cx.run_until_parked();
         cx.update(|window, cx| window.draw(cx).clear(cx));
         assert_eq!(cx.debug_bounds("checkbox-mark").is_some(), still_drawn);
@@ -335,7 +334,7 @@ fn the_check_motion_can_be_overridden(cx: &mut TestAppContext) {
 /// `invalid` and `required` reach screen readers (patch 0108), and a slot replaces the tick.
 #[gpui::test]
 fn invalid_required_and_the_mark_slot(cx: &mut TestAppContext) {
-    let (cx, _) = styled(cx, CheckboxState::Checked, |c| {
+    let (ref mut cx, _) = styled(cx, CheckboxState::Checked, |c| {
         c.invalid(true).required(true).slot(|_| {
             div()
                 .debug_selector(|| "custom-mark".into())
@@ -367,7 +366,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (row, configure, height) in rows {
-        let (cx, _) = styled(cx, CheckboxState::Unchecked, configure);
+        let (ref mut cx, _) = styled(cx, CheckboxState::Unchecked, configure);
         redraw_with_sheet(cx, |s| ThemeStyles {
             checkbox: s.checkbox.part(TogglePart::Indicator, |s| s.size(px(30.))),
             ..s

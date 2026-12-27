@@ -58,7 +58,7 @@ fn render(look: usize, appearance: Appearance) -> Image {
         .position(|s| s.tab == "tab-gallery")
         .expect("the Gallery is a screen");
     let window = cx
-        .open_window(size(px(WINDOW.0), px(WINDOW.1)), |window, cx| {
+        .open_headless_window(size(px(WINDOW.0), px(WINDOW.1)), |window, cx| {
             let demo = cx.new(|cx| {
                 let mut demo = Demo::new(row, options, window, cx);
                 demo.shown = gallery;

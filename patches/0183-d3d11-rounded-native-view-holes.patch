@@ -10,7 +10,7 @@ Why a patch: the hole is drawn inside GPUI's renderer.
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_renderer_d3d11/build.rs b/gpui_renderer_d3d11/build.rs
-index 3d4cc0cb..1eea2ab6 100644
+index 3d4cc0c..1eea2ab 100644
 --- a/gpui_renderer_d3d11/build.rs
 +++ b/gpui_renderer_d3d11/build.rs
 @@ -5,7 +5,7 @@ use std::{
@@ -31,7 +31,7 @@ index 3d4cc0cb..1eea2ab6 100644
      "backdrop_pyramid",
      "hdr_output",
 diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
-index 9dcbe86c..787ff7e7 100644
+index 9dcbe86..787ff7e 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer.rs
 @@ -68,7 +68,7 @@ use windows::{
@@ -92,7 +92,7 @@ index 9dcbe86c..787ff7e7 100644
                  compiled_shader!("backdrop_material_vs")
              }
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
-index 917c7668..17c5f512 100644
+index 917c766..17c5f51 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 @@ -11,10 +11,16 @@ use std::{cell::RefCell, ops::Range, rc::Rc};
@@ -243,7 +243,7 @@ index 917c7668..17c5f512 100644
      }
  }
 diff --git a/gpui_renderer_d3d11/src/shaders.hlsl b/gpui_renderer_d3d11/src/shaders.hlsl
-index 3c702855..a1a58b78 100644
+index 3c70285..a1a58b7 100644
 --- a/gpui_renderer_d3d11/src/shaders.hlsl
 +++ b/gpui_renderer_d3d11/src/shaders.hlsl
 @@ -1595,26 +1595,43 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe

@@ -19,7 +19,7 @@ Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_web/src/focus_registry.rs b/gpui_platform_web/src/focus_registry.rs
 new file mode 100644
-index 00000000..398a0f21
+index 0000000..398a0f2
 --- /dev/null
 +++ b/gpui_platform_web/src/focus_registry.rs
 @@ -0,0 +1,120 @@
@@ -144,7 +144,7 @@ index 00000000..398a0f21
 +    }
 +}
 diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
-index 76d7be8f..d30c1cde 100644
+index 76d7be8..d30c1cd 100644
 --- a/gpui_platform_web/src/gpui_platform_web.rs
 +++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -23,6 +23,8 @@ mod display;
@@ -166,7 +166,7 @@ index 76d7be8f..d30c1cde 100644
  #[cfg(target_family = "wasm")]
  mod window;
 diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
-index 1084cfa7..efd0ba78 100644
+index e15d7c4..668c297 100644
 --- a/gpui_platform_web/src/platform.rs
 +++ b/gpui_platform_web/src/platform.rs
 @@ -35,7 +35,8 @@ pub struct WebPlatform {
@@ -188,7 +188,7 @@ index 1084cfa7..efd0ba78 100644
              active_display,
              callbacks: RefCell::new(WebPlatformCallbacks::default()),
              backend_preference,
-@@ -430,7 +431,7 @@ impl Platform for WebPlatform {
+@@ -435,7 +436,7 @@ impl Platform for WebPlatform {
      fn on_displays_changed(&self, _callback: Box<dyn FnMut()>) {}
  
      fn active_window(&self) -> Option<AnyWindowHandle> {
@@ -197,7 +197,7 @@ index 1084cfa7..efd0ba78 100644
      }
  
      fn open_window(
-@@ -480,7 +481,7 @@ impl Platform for WebPlatform {
+@@ -485,7 +486,7 @@ impl Platform for WebPlatform {
              canvas,
              surface,
              self.browser_window.clone(),
@@ -207,7 +207,7 @@ index 1084cfa7..efd0ba78 100644
          );
          match window {
 diff --git a/gpui_platform_web/src/sight_watch.rs b/gpui_platform_web/src/sight_watch.rs
-index 24cfb8b2..9959488c 100644
+index 3789a7a..5141106 100644
 --- a/gpui_platform_web/src/sight_watch.rs
 +++ b/gpui_platform_web/src/sight_watch.rs
 @@ -4,6 +4,7 @@
@@ -218,7 +218,7 @@ index 24cfb8b2..9959488c 100644
  use crate::window_sight::{FrameAction, SightEvent, View, next, reports, status};
  use gpui::{FrameRequestSource, RequestFrameOptions};
  use std::rc::Rc;
-@@ -95,7 +96,11 @@ impl WebWindowInner {
+@@ -96,7 +97,11 @@ impl WebWindowInner {
  
      /// The view the window shows GPUI now.
      pub(crate) fn view(&self) -> View {
@@ -232,7 +232,7 @@ index 24cfb8b2..9959488c 100644
  
      /// Tells GPUI what changed between the view it last heard and the view now ([`reports`]).
 diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
-index 723435db..20bfe5a4 100644
+index a3b5f54..bad3ca2 100644
 --- a/gpui_platform_web/src/window.rs
 +++ b/gpui_platform_web/src/window.rs
 @@ -1,11 +1,13 @@
@@ -346,7 +346,7 @@ index 723435db..20bfe5a4 100644
              _raf_closure: raf_closure,
              _resize_observer: resize_observer,
              _resize_observer_closure: resize_observer_closure,
-@@ -695,9 +714,8 @@ impl Drop for WebWindow {
+@@ -696,9 +715,8 @@ impl Drop for WebWindow {
          let canvas: &web_sys::Element = self.inner.canvas.as_ref();
          canvas.remove();
          self.inner.ime_mirror.remove();
@@ -358,7 +358,7 @@ index 723435db..20bfe5a4 100644
          // A context of its own goes back to the browser, after the renderer drawing with it.
          if self.own_context.take().is_some() {
              self.inner.state.borrow_mut().renderer.destroy();
-@@ -1014,7 +1032,8 @@ impl PlatformWindow for WebWindow {
+@@ -1015,7 +1033,8 @@ impl PlatformWindow for WebWindow {
      }
  
      fn activate(&self) {
@@ -370,7 +370,7 @@ index 723435db..20bfe5a4 100644
      fn is_active(&self) -> bool {
 diff --git a/gpui_platform_web/src/window_focus.rs b/gpui_platform_web/src/window_focus.rs
 new file mode 100644
-index 00000000..34e97c3a
+index 0000000..34e97c3
 --- /dev/null
 +++ b/gpui_platform_web/src/window_focus.rs
 @@ -0,0 +1,96 @@

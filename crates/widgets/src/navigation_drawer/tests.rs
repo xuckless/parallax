@@ -60,14 +60,10 @@ fn open(
     cx: &mut TestAppContext,
     selected: Option<usize>,
     build: Build,
-) -> (
-    &mut VisualTestContext,
-    Entity<Harness>,
-    Rc<RefCell<Vec<usize>>>,
-) {
+) -> (VisualTestContext, Entity<Harness>, Rc<RefCell<Vec<usize>>>) {
     cx.update(init_with_theme);
     let selects: Rc<RefCell<Vec<usize>>> = Rc::default();
-    let (view, cx) = cx.add_window_view({
+    let (view, mut cx) = cx.add_window_view({
         let selects = selects.clone();
         move |_, _| Harness {
             selected,
@@ -76,7 +72,7 @@ fn open(
         }
     });
     cx.simulate_a11y_activation();
-    settle(cx);
+    settle(&mut cx);
     (cx, view, selects)
 }
 
@@ -143,7 +139,7 @@ fn the_keyboard_moves_focus_and_enter_or_space_selects(cx: &mut TestAppContext) 
         ),
     ];
     for (name, selected, keys, focused, expected) in rows {
-        let (cx, _, selects) = open(cx, selected, |d| d);
+        let (ref mut cx, _, selects) = open(cx, selected, |d| d);
         cx.update(|window, cx| window.focus_next(cx));
         settle(cx);
         for key in keys {
@@ -166,7 +162,7 @@ fn clicks_and_taps_select_by_destination_index(cx: &mut TestAppContext) {
         ("the disabled item ignores a click", false, "nav-2", &[]),
     ];
     for (name, finger, item, expected) in rows {
-        let (cx, _, selects) = open(cx, Some(0), |d| d);
+        let (ref mut cx, _, selects) = open(cx, Some(0), |d| d);
         let at = Tree::last(cx).bounds(item).center();
         match finger {
             true => tap(cx, at),
@@ -182,7 +178,7 @@ fn clicks_and_taps_select_by_destination_index(cx: &mut TestAppContext) {
 /// position over all destinations and badge.
 #[gpui::test]
 fn the_tree_is_a_navigation_landmark_of_tabs(cx: &mut TestAppContext) {
-    let (cx, _, _) = open(cx, Some(1), |d| d);
+    let (ref mut cx, _, _) = open(cx, Some(1), |d| d);
     let tree = Tree::last(cx);
     let nav = tree.node("nav");
     assert_eq!(nav.role(), AxRole::Navigation);
@@ -288,7 +284,7 @@ fn part_and_state_styles_take_effect(cx: &mut TestAppContext) {
         ("and not on another", SELECTED_WIDER, "nav-3", 150.),
     ];
     for (name, build, id, width) in rows {
-        let (cx, _, _) = open(cx, Some(1), build);
+        let (ref mut cx, _, _) = open(cx, Some(1), build);
         assert_eq!(Tree::last(cx).bounds(id).size.width, px(width), "{name}");
     }
 }
@@ -335,7 +331,7 @@ fn the_pill_and_divider_draw_and_take_their_rows(cx: &mut TestAppContext) {
         ),
     ];
     for (name, selected, build, selector, height) in rows {
-        let (cx, _, _) = open(cx, selected, build);
+        let (ref mut cx, _, _) = open(cx, selected, build);
         assert_eq!(
             cx.debug_bounds(selector).map(|b| b.size.height),
             height.map(px),
@@ -357,7 +353,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         ),
     ];
     for (name, build, width) in rows {
-        let (cx, _, _) = open(cx, Some(0), build);
+        let (ref mut cx, _, _) = open(cx, Some(0), build);
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             navigation_drawer: s
                 .navigation_drawer

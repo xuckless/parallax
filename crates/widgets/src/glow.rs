@@ -364,13 +364,12 @@ mod tests {
     fn frames_asked(cx: &mut gpui::TestAppContext, glass: bool) -> [usize; 3] {
         use gpui::Modifiers;
         cx.update(crate::test_support::init_with_theme);
-        let (_, cx) = cx.add_window_view(|_, _| Glassy(glass));
+        let (_, ref mut cx) = cx.add_window_view(|_, _| Glassy(glass));
         let frames = |cx: &mut gpui::VisualTestContext| {
-            cx.executor()
-                .advance_clock(std::time::Duration::from_millis(16));
+            cx.advance_clock(std::time::Duration::from_millis(16));
             cx.update(|window, cx| {
                 window.draw(cx).clear(cx);
-                window.simulate_next_frame(cx)
+                window.run_next_frame_callbacks(cx)
             })
         };
         let rest = (0..4).map(|_| frames(cx)).last().unwrap_or_default();

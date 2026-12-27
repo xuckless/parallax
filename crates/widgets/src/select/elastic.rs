@@ -12,9 +12,9 @@
 use gpui::{
     App, AppContext as _, Bounds, ContentMask, Context, Entity, EventEmitter, FocusHandle, Font,
     Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, ParentElement as _, Pixels, Point, RenderOnce, ScrollDelta, ScrollEvent,
-    SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas,
-    deferred, div, point, px, size,
+    MouseMoveEvent, ParentElement as _, Pixels, Point, RenderOnce, ScrollEvent, SharedString,
+    StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas, deferred, div, point,
+    px, size,
 };
 use std::rc::Rc;
 
@@ -1563,10 +1563,9 @@ impl RenderOnce for ElasticSelect {
                         let state = paint_state.clone();
                         window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
                             if phase.bubble() && panel_bounds.contains(&event.position) {
-                                let dy = match event.delta {
-                                    ScrollDelta::Pixels(d) => -f32::from(d.y),
-                                    ScrollDelta::Lines(d) => -d.y * 20.,
-                                };
+                                let dy = -f32::from(
+                                    event.delta.pixel_delta(px(20.), panel_bounds.size).y,
+                                );
                                 state.update(cx, |s, cx| {
                                     let t = s.clock.now();
                                     s.model.apply(Timed {
@@ -1741,10 +1740,7 @@ pub(crate) fn list_canvas(
             window.on_mouse_event(
                 move |event: &gpui::ScrollEvent, phase: gpui::DispatchPhase, _, cx| {
                     if phase.bubble() && panel.contains(&event.position) {
-                        let dy = match event.delta {
-                            ScrollDelta::Pixels(d) => -f32::from(d.y),
-                            ScrollDelta::Lines(d) => -d.y * 20.,
-                        };
+                        let dy = -f32::from(event.delta.pixel_delta(px(20.), panel.size).y);
                         wheel(dy, cx);
                     }
                 },

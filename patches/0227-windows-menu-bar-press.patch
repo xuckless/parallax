@@ -10,10 +10,10 @@ subclass in front of GPUI to pass such presses on; the fix belongs here (docs/up
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
-index 8ca09bea..ac601999 100644
+index 1b1e49c..105eb23 100644
 --- a/gpui_platform_windows/src/window/events.rs
 +++ b/gpui_platform_windows/src/window/events.rs
-@@ -1517,6 +1517,11 @@ impl WindowsWindowInner {
+@@ -1535,6 +1535,11 @@ impl WindowsWindowInner {
              false
          };
  

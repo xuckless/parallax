@@ -21,10 +21,10 @@ clamp their output at white (a no-op on 8-bit targets), so glass looks the same 
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/color.rs b/gpui/src/color.rs
-index fa70995..c35d91d 100644
+index 36dbf1c..5294e81 100644
 --- a/gpui/src/color.rs
 +++ b/gpui/src/color.rs
-@@ -785,8 +785,14 @@ pub struct Background {
+@@ -783,8 +783,14 @@ pub struct Background {
      pub(crate) solid: Hsla,
      pub(crate) gradient_angle_or_pattern_height: f32,
      pub(crate) colors: [LinearColorStop; 2],
@@ -41,7 +41,7 @@ index fa70995..c35d91d 100644
  }
  
  impl std::fmt::Debug for Background {
-@@ -820,7 +826,7 @@ impl PartialEq for Background {
+@@ -818,7 +824,7 @@ impl PartialEq for Background {
              solid,
              gradient_angle_or_pattern_height,
              colors,
@@ -50,7 +50,7 @@ index fa70995..c35d91d 100644
          } = self;
          *tag == other.tag
              && *color_space == other.color_space
-@@ -828,7 +834,7 @@ impl PartialEq for Background {
+@@ -826,7 +832,7 @@ impl PartialEq for Background {
              && canonical_float_bits(*gradient_angle_or_pattern_height)
                  == canonical_float_bits(other.gradient_angle_or_pattern_height)
              && *colors == other.colors
@@ -59,7 +59,7 @@ index fa70995..c35d91d 100644
      }
  }
  
-@@ -841,7 +847,7 @@ impl Default for Background {
+@@ -839,7 +845,7 @@ impl Default for Background {
              color_space: ColorSpace::default(),
              gradient_angle_or_pattern_height: 0.0,
              colors: [LinearColorStop::default(), LinearColorStop::default()],
@@ -68,7 +68,7 @@ index fa70995..c35d91d 100644
          }
      }
  }
-@@ -961,6 +967,15 @@ impl Background {
+@@ -959,6 +965,15 @@ impl Background {
          self
      }
  
@@ -85,10 +85,10 @@ index fa70995..c35d91d 100644
      pub fn opacity(&self, factor: f32) -> Self {
          let mut background = *self;
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index d76d9fb..785fd23 100644
+index 9ef3f33..4691b7e 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
-@@ -49,6 +49,7 @@ mod executor;
+@@ -50,6 +50,7 @@ mod executor;
  mod file_system;
  mod focus;
  mod geometry;
@@ -98,7 +98,7 @@ index d76d9fb..785fd23 100644
  mod image_format;
 diff --git a/gpui/src/hdr.rs b/gpui/src/hdr.rs
 new file mode 100644
-index 0000000..e1136e7
+index 0000000..a59cc9e
 --- /dev/null
 +++ b/gpui/src/hdr.rs
 @@ -0,0 +1,146 @@
@@ -174,9 +174,9 @@ index 0000000..e1136e7
 +                dynamic_range,
 +                ..Default::default()
 +            };
-+            let window = cx
-+                .update(|cx| cx.open_window_sync(options, |_, cx| cx.new(|_| Empty)))
-+                .unwrap();
++            let opening = cx.update(|cx| cx.open_window(options, |_, cx| cx.new(|_| Empty)));
++            cx.run_until_parked();
++            let window = futures::FutureExt::now_or_never(opening).unwrap().unwrap();
 +            cx.test_window(window.into()).set_display_headroom(display);
 +            let headroom = window
 +                .update(cx, |_, window, _| window.hdr_headroom())
@@ -249,10 +249,10 @@ index 0000000..e1136e7
 +    }
 +}
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index bfc0185..ba476dd 100644
+index 94e708e..b0e4371 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -1554,6 +1554,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1557,6 +1557,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
          false
      }
  
@@ -265,7 +265,7 @@ index bfc0185..ba476dd 100644
      fn update_ime_position(&self, _bounds: Bounds<Pixels>);
      fn play_system_bell(&self) {}
  
-@@ -3367,6 +3373,9 @@ pub struct WindowOptions {
+@@ -3358,6 +3364,9 @@ pub struct WindowOptions {
  
      /// Whether to render the window using the Display P3 color space on macOS.
      pub use_display_p3: bool,
@@ -275,7 +275,7 @@ index bfc0185..ba476dd 100644
  }
  
  /// The variables that can be configured when creating a new window
-@@ -3438,6 +3447,9 @@ pub struct WindowParams {
+@@ -3429,6 +3438,9 @@ pub struct WindowParams {
      #[cfg(target_os = "macos")]
      pub use_display_p3: bool,
  
@@ -285,7 +285,7 @@ index bfc0185..ba476dd 100644
      /// The tuning the window's gesture recognizer runs with ([`crate::App::gesture_tuning`]).
      /// A backend that mirrors a recognizer rule, such as the web's tap slop, reads it here.
      pub gesture_tuning: GestureTuning,
-@@ -3509,6 +3521,7 @@ impl Default for WindowOptions {
+@@ -3500,6 +3512,7 @@ impl Default for WindowOptions {
              window_decorations: None,
              tabbing_identifier: None,
              use_display_p3: false,
@@ -294,19 +294,19 @@ index bfc0185..ba476dd 100644
      }
  }
 diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index 93c0ad2..182e8b2 100644
+index 1027c8d..7ed232d 100644
 --- a/gpui/src/platform/test/window.rs
 +++ b/gpui/src/platform/test/window.rs
-@@ -10,7 +10,7 @@ use crate::{
-     TextInputStateChange, WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowInsets,
-     WindowParams, WindowVisibility, platform::test::TestPlatform,
+@@ -6,7 +6,7 @@ use crate::{
+     TextInputStateChange, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
+     WindowControlArea, WindowInsets, WindowParams, WindowVisibility, platform::test::TestPlatform,
  };
 -use crate::{GpuTier, PaintBackdrop, PaintCustomMaterial};
 +use crate::{DynamicRange, GpuTier, PaintBackdrop, PaintCustomMaterial};
  use gpui_util::ResultExt as _;
  use parking_lot::Mutex;
  use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-@@ -79,6 +79,8 @@ pub(super) struct TestWindowState {
+@@ -86,6 +86,8 @@ pub(super) struct TestWindowState {
      pub(crate) a11y: super::a11y::TestA11y,
      gpu_tier: GpuTier,
      gpu_frame_time: Option<std::time::Duration>,
@@ -315,7 +315,7 @@ index 93c0ad2..182e8b2 100644
      backdrops: Vec<PaintBackdrop>,
      custom_materials: Vec<PaintCustomMaterial>,
  }
-@@ -204,6 +206,8 @@ impl TestWindow {
+@@ -195,6 +197,8 @@ impl TestWindow {
              haptics: Vec::new(),
              gpu_tier: GpuTier::None,
              gpu_frame_time: None,
@@ -324,19 +324,7 @@ index 93c0ad2..182e8b2 100644
              backdrops: Vec::new(),
              custom_materials: Vec::new(),
              virtual_keyboard_dismissals: 0,
-@@ -352,6 +356,11 @@ impl TestWindow {
-         self.0.lock().gpu_tier = gpu_tier;
-     }
- 
-+    /// Makes the window's display report `headroom` (1.0 = SDR, the default), as an EDR or HDR display would.
-+    pub fn set_display_headroom(&self, headroom: f32) {
-+        self.0.lock().display_headroom = headroom;
-+    }
-+
-     /// Makes the window report `gpu_frame_time` for every frame from the next draw on, as a renderer timing its
-     /// frames would.
-     pub fn set_gpu_frame_time(&self, gpu_frame_time: Option<std::time::Duration>) {
-@@ -1123,6 +1132,11 @@ impl PlatformWindow for TestWindow {
+@@ -850,6 +854,11 @@ impl PlatformWindow for TestWindow {
          self.0.lock().gpu_frame_time
      }
  
@@ -348,11 +336,27 @@ index 93c0ad2..182e8b2 100644
      fn window_decorations(&self) -> Decorations {
          self.0.lock().decorations
      }
+diff --git a/gpui/src/platform/test/window/simulation.rs b/gpui/src/platform/test/window/simulation.rs
+index 671d17d..8d2ddd2 100644
+--- a/gpui/src/platform/test/window/simulation.rs
++++ b/gpui/src/platform/test/window/simulation.rs
+@@ -202,6 +202,11 @@ impl TestWindow {
+         self.0.lock().custom_materials.clone()
+     }
+ 
++    /// Makes the window's display report `headroom` (1.0 = SDR, the default), as an EDR or HDR display would.
++    pub fn set_display_headroom(&self, headroom: f32) {
++        self.0.lock().display_headroom = headroom;
++    }
++
+     /// Returns how many times [`PlatformWindow::draw`] has been called on this window.
+     pub fn draw_count(&self) -> usize {
+         self.0.lock().draw_count
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 509ce12..0765929 100644
+index 8567c66..f354e0e 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -1874,6 +1874,7 @@ impl Window {
+@@ -1885,6 +1885,7 @@ impl Window {
              tabbing_identifier,
              #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
              use_display_p3,
@@ -360,7 +364,7 @@ index 509ce12..0765929 100644
          } = options;
  
          let initial_window_title = titlebar
-@@ -1920,6 +1921,7 @@ impl Window {
+@@ -1932,6 +1933,7 @@ impl Window {
                  tabbing_identifier,
                  #[cfg(target_os = "macos")]
                  use_display_p3,
@@ -369,10 +373,10 @@ index 509ce12..0765929 100644
              },
          )?;
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 51d9ed3..0160176 100644
+index 4cf4add..153dc47 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
-@@ -430,7 +430,7 @@ impl IosWindow {
+@@ -421,7 +421,7 @@ impl IosWindow {
      #[allow(deprecated)] // Window construction can precede scene connection.
      pub(super) fn new(
          _handle: AnyWindowHandle,
@@ -381,7 +385,7 @@ index 51d9ed3..0160176 100644
          platform: &Rc<IosPlatformState>,
      ) -> anyhow::Result<Self> {
          // Create the window on the main screen
-@@ -466,6 +466,7 @@ impl IosWindow {
+@@ -457,6 +457,7 @@ impl IosWindow {
                  .downcast_ref::<CAMetalLayer>()
                  .ok_or_else(|| anyhow::anyhow!("UIKit view must have a CAMetalLayer"))?,
              false,
@@ -389,7 +393,7 @@ index 51d9ed3..0160176 100644
          )?;
          let pixel_w = (screen_bounds_cg.size.width * scale) as i32;
          let pixel_h = (screen_bounds_cg.size.height * scale) as i32;
-@@ -1454,6 +1455,12 @@ impl PlatformWindow for IosWindow {
+@@ -1466,6 +1467,12 @@ impl PlatformWindow for IosWindow {
          self.renderer.lock().gpu_frame_time()
      }
  
@@ -403,10 +407,10 @@ index 51d9ed3..0160176 100644
          // iOS handles IME positioning automatically
      }
 diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
-index 2b16947..92f5da5 100644
+index 9bb84a9..2d4377f 100644
 --- a/gpui_platform_macos/src/window.rs
 +++ b/gpui_platform_macos/src/window.rs
-@@ -1055,6 +1055,7 @@ impl MacWindow {
+@@ -1059,6 +1059,7 @@ impl MacWindow {
              window_min_size,
              tabbing_identifier,
              use_display_p3,
@@ -414,7 +418,7 @@ index 2b16947..92f5da5 100644
              ..
          }: WindowParams,
          cursor_visible: Arc<AtomicBool>,
-@@ -1064,7 +1065,8 @@ impl MacWindow {
+@@ -1068,7 +1069,8 @@ impl MacWindow {
      ) -> Result<Self> {
          let bounds = window_bounds.get_bounds();
          autoreleasepool(|_| unsafe {
@@ -424,7 +428,7 @@ index 2b16947..92f5da5 100644
              let allows_automatic_window_tabbing = tabbing_identifier.is_some();
              if allows_automatic_window_tabbing {
                  let () = msg_send![class!(NSWindow), setAllowsAutomaticWindowTabbing: Bool::YES];
-@@ -2492,6 +2494,21 @@ impl PlatformWindow for MacWindow {
+@@ -2496,6 +2498,21 @@ impl PlatformWindow for MacWindow {
          self.0.lock().renderer.gpu_frame_time()
      }
  

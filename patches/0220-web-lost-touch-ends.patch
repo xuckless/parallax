@@ -12,12 +12,12 @@ Tests: `browser_pointer_id_reuse_gets_a_new_touch_id`, its calls given the posit
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_web/src/event_translation.rs b/gpui_platform_web/src/event_translation.rs
-index 8c2829be..2cae4292 100644
+index 26db5a5..939c861 100644
 --- a/gpui_platform_web/src/event_translation.rs
 +++ b/gpui_platform_web/src/event_translation.rs
 @@ -1,28 +1,75 @@
--use gpui::{Modifiers, TouchId};
-+use gpui::{Modifiers, Pixels, Point, TouchId};
+-use gpui::{Modifiers, ScrollDelta, TouchId, point, px};
++use gpui::{Modifiers, Pixels, Point, ScrollDelta, TouchId, point, px};
  use gpui_util::collections::FxHashMap;
  
 +/// A finger that is down.
@@ -97,7 +97,7 @@ index 8c2829be..2cae4292 100644
  }
  
  /// Drops Shift from symbol keystrokes, as GPUI's Linux platform does.
-@@ -44,15 +91,15 @@ mod tests {
+@@ -57,15 +104,15 @@ mod tests {
      #[test]
      fn browser_pointer_id_reuse_gets_a_new_touch_id() {
          let mut touch_ids = TouchIds::default();
@@ -118,7 +118,7 @@ index 8c2829be..2cae4292 100644
          assert_ne!(reused, concurrent);
      }
 diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
-index 92207089..0d1ba5c6 100644
+index 89846f8..4e41936 100644
 --- a/gpui_platform_web/src/events.rs
 +++ b/gpui_platform_web/src/events.rs
 @@ -246,6 +246,18 @@ impl WebWindowInner {
@@ -249,7 +249,7 @@ index 92207089..0d1ba5c6 100644
                      TouchEvent::new(touch_id, TouchPhase::Moved, position)
                          .with_predicted_position(predicted_pointer_position(&event, position))
 diff --git a/gpui_platform_web/src/native_views/shared_input.rs b/gpui_platform_web/src/native_views/shared_input.rs
-index 3dbf139b..452aae08 100644
+index 3dbf139..452aae0 100644
 --- a/gpui_platform_web/src/native_views/shared_input.rs
 +++ b/gpui_platform_web/src/native_views/shared_input.rs
 @@ -65,6 +65,7 @@ impl WebWindowInner {
@@ -285,7 +285,7 @@ index 3dbf139b..452aae08 100644
          let Some(touch) = touch else {
              return;
 diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
-index 529fee3b..293f8acb 100644
+index 5ef3137..186f45b 100644
 --- a/gpui_platform_web/src/window.rs
 +++ b/gpui_platform_web/src/window.rs
 @@ -85,12 +85,6 @@ pub(crate) struct WebWindowInner {

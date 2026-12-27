@@ -266,14 +266,14 @@ impl Render for Harness {
 fn harness(
     cx: &mut TestAppContext,
 ) -> (
-    &mut VisualTestContext,
+    VisualTestContext,
     FocusHandle,
     Rc<RefCell<Vec<&'static str>>>,
 ) {
     cx.update(init_with_theme);
     let trigger = cx.update(|cx| cx.focus_handle());
     let chosen = Rc::new(RefCell::new(Vec::new()));
-    let (_, cx) = cx.add_window_view({
+    let (_, mut cx) = cx.add_window_view({
         let (trigger, chosen) = (trigger.clone(), chosen.clone());
         move |_, cx| Harness {
             trigger,
@@ -283,17 +283,19 @@ fn harness(
         }
     });
     cx.simulate_resize(gpui::size(px(800.), px(600.)));
-    draw(cx);
+    draw(&mut cx);
     (cx, trigger, chosen)
 }
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.run_until_parked();
+    cx.run_until_parked_with_frame();
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
 fn settle(cx: &mut VisualTestContext) {
-    cx.executor().advance_clock(Duration::from_millis(400));
+    // The frame that starts a motion, then those after its time.
+    draw(cx);
+    cx.advance_clock(Duration::from_millis(400));
     draw(cx);
     draw(cx);
 }
@@ -317,7 +319,7 @@ fn focus_trigger(cx: &mut VisualTestContext, trigger: &FocusHandle) {
 /// closes one level, then the menu, and focus returns to the button.
 #[gpui::test]
 fn keyboard_walks_the_menu_and_its_submenu(cx: &mut TestAppContext) {
-    let (cx, trigger, chosen) = harness(cx);
+    let (ref mut cx, trigger, chosen) = harness(cx);
     focus_trigger(cx, &trigger);
 
     let steps: [(&str, &[&str], Option<&'static str>); 8] = [
@@ -387,7 +389,7 @@ fn keyboard_walks_the_menu_and_its_submenu(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn typing_moves_to_a_matching_row(cx: &mut TestAppContext) {
-    let (cx, trigger, chosen) = harness(cx);
+    let (ref mut cx, trigger, chosen) = harness(cx);
     focus_trigger(cx, &trigger);
     cx.simulate_keystrokes("down p enter");
     settle(cx);
@@ -396,7 +398,7 @@ fn typing_moves_to_a_matching_row(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn right_to_left_mirrors_the_submenu_keys(cx: &mut TestAppContext) {
-    let (cx, trigger, chosen) = harness(cx);
+    let (ref mut cx, trigger, chosen) = harness(cx);
     cx.update(|_, cx| LayoutDirection::Rtl.set_global(cx));
     focus_trigger(cx, &trigger);
     cx.simulate_keystrokes("up right");
@@ -417,7 +419,7 @@ fn right_to_left_mirrors_the_submenu_keys(cx: &mut TestAppContext) {
 /// Mouse: a click opens, hovering a submenu row opens it, a click chooses, a press outside closes.
 #[gpui::test]
 fn the_mouse_opens_chooses_and_dismisses(cx: &mut TestAppContext) {
-    let (cx, _, chosen) = harness(cx);
+    let (ref mut cx, _, chosen) = harness(cx);
     let button = center(cx, "edit-button");
     cx.simulate_click(button, Modifiers::default());
     settle(cx);
@@ -452,7 +454,7 @@ fn the_mouse_opens_chooses_and_dismisses(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn taps_open_and_choose(cx: &mut TestAppContext) {
-    let (cx, _, chosen) = harness(cx);
+    let (ref mut cx, _, chosen) = harness(cx);
     let at = center(cx, "edit-button");
     tap(cx, at);
     settle(cx);
@@ -467,7 +469,7 @@ fn taps_open_and_choose(cx: &mut TestAppContext) {
 /// Context menu: a right click opens it at the pointer, a long press at the finger, Shift+F10 from the keyboard.
 #[gpui::test]
 fn the_context_menu_opens_by_right_click_long_press_and_shift_f10(cx: &mut TestAppContext) {
-    let (cx, _, chosen) = harness(cx);
+    let (ref mut cx, _, chosen) = harness(cx);
     let region_focus = cx.update(|window, cx| {
         let view = window.root::<Harness>().flatten().expect("the harness");
         view.read(cx).region.clone()
@@ -492,8 +494,8 @@ fn the_context_menu_opens_by_right_click_long_press_and_shift_f10(cx: &mut TestA
         cx.simulate_event(TouchEvent::new(TouchId(7), phase, region));
     };
     touch(cx, TouchPhase::Started);
-    cx.executor().advance_clock(Duration::from_millis(600));
-    cx.run_until_parked();
+    cx.advance_clock(Duration::from_millis(600));
+    cx.run_until_parked_with_frame();
     touch(cx, TouchPhase::Ended);
     settle(cx);
     assert!(path(cx, "menu-level-0"), "a long press opens it");
@@ -528,7 +530,7 @@ fn the_context_menu_opens_by_right_click_long_press_and_shift_f10(cx: &mut TestA
 /// Screen readers: the menu and its rows with their roles, a check row's state, the expanded submenu row and button.
 #[gpui::test]
 fn the_accessibility_tree_shows_the_menu(cx: &mut TestAppContext) {
-    let (cx, trigger, _) = harness(cx);
+    let (ref mut cx, trigger, _) = harness(cx);
     cx.simulate_a11y_activation();
     focus_trigger(cx, &trigger);
     cx.simulate_keystrokes("up right");
@@ -584,7 +586,7 @@ fn the_accessibility_tree_shows_the_menu(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn reduced_motion_opens_and_closes_in_one_frame(cx: &mut TestAppContext) {
-    let (cx, trigger, _) = harness(cx);
+    let (ref mut cx, trigger, _) = harness(cx);
     cx.update(|_, cx| cx.set_reduce_motion(true));
     focus_trigger(cx, &trigger);
     cx.simulate_keystrokes("down");
@@ -953,12 +955,12 @@ impl Render for Scene {
 fn scene(
     cx: &mut TestAppContext,
     build: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,
-) -> &mut VisualTestContext {
+) -> VisualTestContext {
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(move |_, _| Scene(Rc::new(build)));
+    let (_, mut cx) = cx.add_window_view(move |_, _| Scene(Rc::new(build)));
     cx.simulate_resize(gpui::size(px(800.), px(600.)));
     cx.update(|window, _| window.activate_window());
-    draw(cx);
+    draw(&mut cx);
     cx
 }
 
@@ -983,8 +985,8 @@ fn long_press(cx: &mut VisualTestContext, at: Point<Pixels>) {
         cx.simulate_event(TouchEvent::new(TouchId(9), phase, at));
     };
     touch(cx, TouchPhase::Started);
-    cx.executor().advance_clock(Duration::from_millis(600));
-    cx.run_until_parked();
+    cx.advance_clock(Duration::from_millis(600));
+    cx.run_until_parked_with_frame();
     touch(cx, TouchPhase::Ended);
     settle(cx);
 }
@@ -1025,7 +1027,7 @@ fn in_view(outer: Bounds<Pixels>, inner: Bounds<Pixels>) -> bool {
 
 #[gpui::test]
 fn a_long_menu_scrolls_and_keeps_the_highlight_in_view(cx: &mut TestAppContext) {
-    let cx = scene(cx, |_, _| div().child(long_menu(None)).into_any_element());
+    let cx = &mut scene(cx, |_, _| div().child(long_menu(None)).into_any_element());
     click(cx, "long-button");
     let menu = bounds_of(cx, "menu-level-0");
     assert!(menu.size.height < px(260.), "capped near max_h: {menu:?}");
@@ -1056,7 +1058,7 @@ fn a_long_menu_scrolls_and_keeps_the_highlight_in_view(cx: &mut TestAppContext) 
 /// gpui-kit popup_menu.rs `scrollable_menu_that_fits_has_nothing_to_scroll`.
 #[gpui::test]
 fn scrollable_menu_that_fits_has_nothing_to_scroll(cx: &mut TestAppContext) {
-    let (cx, trigger, _) = harness(cx);
+    let (ref mut cx, trigger, _) = harness(cx);
     focus_trigger(cx, &trigger);
     cx.simulate_keystrokes("end");
     settle(cx);
@@ -1070,7 +1072,7 @@ fn scrollable_menu_that_fits_has_nothing_to_scroll(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn opening_scrolls_to_the_checked_row(cx: &mut TestAppContext) {
-    let cx = scene(cx, |_, _| {
+    let cx = &mut scene(cx, |_, _| {
         div().child(long_menu(Some(30))).into_any_element()
     });
     click(cx, "long-button");
@@ -1088,7 +1090,7 @@ fn opening_scrolls_to_the_checked_row(cx: &mut TestAppContext) {
 /// A dropdown near the window's bottom opens above its button; a long one is capped at the room it has there.
 #[gpui::test]
 fn a_dropdown_near_the_bottom_flips_and_fits(cx: &mut TestAppContext) {
-    let cx = scene(cx, |_, _| {
+    let cx = &mut scene(cx, |_, _| {
         div()
             .size_full()
             .flex()
@@ -1114,7 +1116,7 @@ fn a_dropdown_near_the_bottom_flips_and_fits(cx: &mut TestAppContext) {
 fn long_menu_item_labels_stay_within_max_width(cx: &mut TestAppContext) {
     const LONG: &str = "A label far too long for any menu, going on past every edge of the window and well \
         beyond it, so it must be cut short with an ellipsis instead of widening the menu without bound";
-    let cx = scene(cx, |_, _| {
+    let cx = &mut scene(cx, |_, _| {
         div()
             .child(
                 DropdownMenu::new("wide")
@@ -1143,7 +1145,7 @@ actions!(menu_test, [Rename]);
 fn an_action_row_shows_its_binding_and_dispatches_it(cx: &mut TestAppContext) {
     let renamed = Rc::new(Cell::new(0));
     let editor = cx.update(|cx| cx.focus_handle());
-    let cx = scene(cx, {
+    let cx = &mut scene(cx, {
         let (renamed, editor) = (renamed.clone(), editor.clone());
         move |_, _| {
             let renamed = renamed.clone();
@@ -1187,7 +1189,7 @@ fn an_action_row_shows_its_binding_and_dispatches_it(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_row_can_stay_open_on_select(cx: &mut TestAppContext) {
     let flips = Rc::new(Cell::new(0));
-    let cx = scene(cx, {
+    let cx = &mut scene(cx, {
         let flips = flips.clone();
         move |_, _| {
             let flips = flips.clone();
@@ -1220,7 +1222,7 @@ fn a_row_can_stay_open_on_select(cx: &mut TestAppContext) {
 fn on_open_change_reports_and_open_controls(cx: &mut TestAppContext) {
     let changes = Rc::new(RefCell::new(Vec::new()));
     let want = Rc::new(Cell::new(false));
-    let cx = scene(cx, {
+    let cx = &mut scene(cx, {
         let (changes, want) = (changes.clone(), want.clone());
         move |_, _| {
             let (changes, follow) = (changes.clone(), want.clone());
@@ -1262,7 +1264,7 @@ fn on_open_change_reports_and_open_controls(cx: &mut TestAppContext) {
 /// element is painted, not at the window's corner on the first frame.
 #[gpui::test]
 fn a_context_menu_mounted_open_opens_at_its_element(cx: &mut TestAppContext) {
-    let cx = scene(cx, |_, _| {
+    let cx = &mut scene(cx, |_, _| {
         div()
             .pl(px(300.))
             .pt(px(300.))
@@ -1290,7 +1292,7 @@ fn a_context_menu_mounted_open_opens_at_its_element(cx: &mut TestAppContext) {
 #[gpui::test]
 fn an_empty_menu_leaves_focus_where_it_was(cx: &mut TestAppContext) {
     let focus = cx.update(|cx| cx.focus_handle());
-    let cx = scene(cx, {
+    let cx = &mut scene(cx, {
         let focus = focus.clone();
         move |_, _| {
             div()
@@ -1317,7 +1319,7 @@ fn an_empty_menu_leaves_focus_where_it_was(cx: &mut TestAppContext) {
 fn the_innermost_context_menu_with_rows_opens(cx: &mut TestAppContext) {
     let inner_items = Rc::new(Cell::new(true));
     let inner_focus = cx.update(|cx| cx.focus_handle());
-    let cx = scene(cx, {
+    let cx = &mut scene(cx, {
         let (inner_items, inner_focus) = (inner_items.clone(), inner_focus.clone());
         move |_, _| {
             let inner = ContextMenu::new("inner")
@@ -1383,7 +1385,7 @@ fn the_innermost_context_menu_with_rows_opens(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_long_press_claimed_by_a_text_field_or_covered_opens_nothing(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(|_, cx| {
+    let (_, ref mut cx) = cx.add_window_view(|_, cx| {
         let field = cx.new(|cx| crate::text_field::TextField::new("field", cx));
         Scene(Rc::new(move |_, _| {
             div()
@@ -1439,7 +1441,7 @@ fn a_long_press_claimed_by_a_text_field_or_covered_opens_nothing(cx: &mut TestAp
 #[gpui::test]
 fn tab_closes_the_menu_and_moves_on(cx: &mut TestAppContext) {
     let (first, second) = cx.update(|cx| (cx.focus_handle(), cx.focus_handle()));
-    let cx = scene(cx, {
+    let cx = &mut scene(cx, {
         let (first, second) = (first.clone(), second.clone());
         move |_, _| {
             div()
@@ -1468,7 +1470,7 @@ fn tab_closes_the_menu_and_moves_on(cx: &mut TestAppContext) {
 /// give back (gpui-kit `preserves_action_context_while_switching_menus`).
 #[gpui::test]
 fn the_keyboard_opens_a_context_menu_at_the_start_corner(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx);
+    let (ref mut cx, _, _) = harness(cx);
     let region_focus = cx.update(|window, cx| {
         let view = window.root::<Harness>().flatten().expect("the harness");
         view.read(cx).region.clone()
@@ -1529,7 +1531,7 @@ fn focus_label(cx: &mut VisualTestContext) -> Option<String> {
 
 #[gpui::test]
 fn the_highlight_leaves_with_the_pointer(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx);
+    let (ref mut cx, _, _) = harness(cx);
     cx.simulate_a11y_activation();
     click(cx, "edit-button");
     let cut = center(cx, "menu-item:Cut");
@@ -1552,7 +1554,7 @@ fn the_highlight_leaves_with_the_pointer(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_pointer_crosses_rows_on_the_way_to_a_submenu(cx: &mut TestAppContext) {
-    let cx = scene(cx, |_, _| {
+    let cx = &mut scene(cx, |_, _| {
         div()
             .child(
                 DropdownMenu::new("nested")
@@ -1584,7 +1586,7 @@ fn the_pointer_crosses_rows_on_the_way_to_a_submenu(cx: &mut TestAppContext) {
         path(cx, "menu-item:Inside"),
         "a row on the way does not close the submenu"
     );
-    cx.executor().advance_clock(Duration::from_millis(400));
+    cx.advance_clock(Duration::from_millis(400));
     cx.simulate_mouse_move(below.center(), None, Modifiers::default());
     settle(cx);
     assert!(
@@ -1595,7 +1597,7 @@ fn the_pointer_crosses_rows_on_the_way_to_a_submenu(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn right_to_left_rows_are_mirrored(cx: &mut TestAppContext) {
-    let (cx, trigger, _) = harness(cx);
+    let (ref mut cx, trigger, _) = harness(cx);
     for direction in [LayoutDirection::Ltr, LayoutDirection::Rtl] {
         cx.update(|_, cx| direction.set_global(cx));
         focus_trigger(cx, &trigger);
@@ -1621,7 +1623,7 @@ fn right_to_left_rows_are_mirrored(cx: &mut TestAppContext) {
 #[gpui::test]
 fn custom_rows_draw_their_elements_and_keep_the_label(cx: &mut TestAppContext) {
     let chosen = Rc::new(Cell::new(false));
-    let cx = scene(cx, {
+    let cx = &mut scene(cx, {
         let chosen = chosen.clone();
         move |_, _| {
             let chosen = chosen.clone();
@@ -1664,7 +1666,7 @@ fn custom_rows_draw_their_elements_and_keep_the_label(cx: &mut TestAppContext) {
 /// and announcing it opens a menu (gpui-kit popup_menu.rs set position and submenu label).
 #[gpui::test]
 fn the_accessibility_tree_numbers_rows_and_names_groups(cx: &mut TestAppContext) {
-    let (cx, trigger, _) = harness(cx);
+    let (ref mut cx, trigger, _) = harness(cx);
     cx.simulate_a11y_activation();
     focus_trigger(cx, &trigger);
     cx.simulate_keystrokes("up right");
@@ -1727,7 +1729,7 @@ fn the_accessibility_tree_numbers_rows_and_names_groups(cx: &mut TestAppContext)
 #[gpui::test]
 fn opening_the_menu_hides_the_triggers_managed_tooltip(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(|window, cx| {
+    let (_, ref mut cx) = cx.add_window_view(|window, cx| {
         let content = cx.new(|_| {
             Scene(Rc::new(|_, _| {
                 div()
@@ -1759,7 +1761,7 @@ fn opening_the_menu_hides_the_triggers_managed_tooltip(cx: &mut TestAppContext) 
     };
     let at = center(cx, "tipped");
     cx.simulate_mouse_move(at, None, Modifiers::default());
-    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.advance_clock(Duration::from_secs(2));
     draw(cx);
     assert!(shown(cx).is_some(), "hovering shows the tooltip");
     right_click(cx, at);
@@ -1824,8 +1826,8 @@ fn root_part_and_state_styles_take_effect(_: &mut TestAppContext) {
         ),
     ];
     for (name, style, check) in rows {
-        let mut cx = TestAppContext::single();
-        let cx = scene(&mut cx, styled_menu(style));
+        let cx = &mut TestAppContext::single();
+        let cx = &mut scene(cx, styled_menu(style));
         click(cx, "styled-button");
         assert!(check(cx), "{name}");
     }
@@ -1841,8 +1843,8 @@ fn a_motion_override_takes_effect(_: &mut TestAppContext) {
         ("a five-second close is still fading", Some(slow), true),
     ];
     for (name, close, drawn) in rows {
-        let mut cx = TestAppContext::single();
-        let cx = scene(&mut cx, move |_, _| {
+        let cx = &mut TestAppContext::single();
+        let cx = &mut scene(cx, move |_, _| {
             let menu = DropdownMenu::new("moving")
                 .trigger(button("moving-button", "Moving"))
                 .items([MenuItem::new("One")]);
@@ -1874,8 +1876,8 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(_: &mut TestAppContext
         ),
     ];
     for (name, style, height) in rows {
-        let mut cx = TestAppContext::single();
-        let cx = scene(&mut cx, styled_menu(style));
+        let cx = &mut TestAppContext::single();
+        let cx = &mut scene(cx, styled_menu(style));
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
             menu: s.menu.part(MenuPart::Item, |style| style.min_h(px(70.))),
             ..s
@@ -1901,7 +1903,7 @@ fn a_checked_row_shows_the_pill_and_the_menu_grows_from_its_anchor(cx: &mut Test
         ("both", true, true, 1),
     ];
     for (name, pill, grows, pills) in rows {
-        let cx = scene(cx, |_, _| {
+        let cx = &mut scene(cx, |_, _| {
             div().child(long_menu(Some(1))).into_any_element()
         });
         cx.update(|window, cx| {

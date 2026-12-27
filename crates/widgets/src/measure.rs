@@ -54,7 +54,7 @@ mod tests {
     #[gpui::test]
     fn new_bounds_ask_for_one_frame(cx: &mut TestAppContext) {
         let seen = Rc::new(Cell::new(Bounds::default()));
-        let (host, cx) = cx.add_window_view({
+        let (host, ref mut cx) = cx.add_window_view({
             let seen = seen.clone();
             move |_, _| Host { width: 100., seen }
         });
@@ -70,7 +70,7 @@ mod tests {
                 cx.notify();
             });
             cx.update(|window, cx| window.draw(cx).clear(cx));
-            let frames = cx.update(|window, cx| window.simulate_next_frame(cx));
+            let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
             assert_eq!(frames, asked, "{name}");
         }
     }

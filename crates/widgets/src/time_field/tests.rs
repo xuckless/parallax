@@ -443,9 +443,9 @@ impl Render for Fields {
     }
 }
 
-fn fields(cx: &mut TestAppContext) -> (Entity<Fields>, &mut VisualTestContext) {
+fn fields(cx: &mut TestAppContext) -> (Entity<Fields>, VisualTestContext) {
     cx.update(init_with_theme);
-    let (view, cx) = cx.add_window_view(|window, cx| {
+    let (view, mut cx) = cx.add_window_view(|window, cx| {
         let time = cx.new(|cx| TimeFieldState::new(window, cx).hour_cycle(HourCycle::H12, cx));
         let date = cx.new(|cx| DateFieldState::new(window, cx));
         let (times, dates) = (Rc::new(RefCell::new(vec![])), Rc::new(RefCell::new(vec![])));
@@ -498,7 +498,7 @@ fn by_id<'a>(nodes: &'a HashMap<NodeId, Node>, id: &str) -> &'a Node {
 /// segments and then leaves for the date field, where typing completes a date.
 #[gpui::test]
 fn the_keyboard_types_steps_and_walks(cx: &mut TestAppContext) {
-    let (view, cx) = fields(cx);
+    let (view, ref mut cx) = fields(cx);
     cx.update(|window, cx| window.focus_next(cx));
     draw(cx);
     cx.simulate_input("0945");
@@ -546,7 +546,7 @@ fn the_keyboard_types_steps_and_walks(cx: &mut TestAppContext) {
 /// is the focused node. An empty date segment reads "Empty".
 #[gpui::test]
 fn segments_are_spin_buttons(cx: &mut TestAppContext) {
-    let (view, cx) = fields(cx);
+    let (view, ref mut cx) = fields(cx);
     view.update(cx, |v, cx| {
         v.time.update(cx, |t, cx| {
             let segments = t.segments.clone();
@@ -602,7 +602,7 @@ fn segments_are_spin_buttons(cx: &mut TestAppContext) {
 /// Mouse and touch: a press on a segment focuses the field and selects it; a second press on AM/PM toggles it.
 #[gpui::test]
 fn presses_select_segments_and_toggle_the_period(cx: &mut TestAppContext) {
-    let (view, cx) = fields(cx);
+    let (view, ref mut cx) = fields(cx);
     let centre = |cx: &mut VisualTestContext, selector: &'static str| {
         cx.debug_bounds(selector).expect(selector).center()
     };
@@ -627,7 +627,7 @@ fn presses_select_segments_and_toggle_the_period(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_separator_is_a_colon_unless_set(cx: &mut TestAppContext) {
-    let cx = cx.add_empty_window();
+    let cx = &mut cx.add_empty_window();
     let state = cx.update(|window, cx| cx.new(|cx| TimeFieldState::new(window, cx)));
     assert_eq!(
         TimeField::new("time", &state).look.separator,
@@ -686,7 +686,7 @@ fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
     ];
     for (name, build, selector, width) in rows {
         cx.update(init_with_theme);
-        let (view, cx) = cx.add_window_view(move |window, cx| StyledField {
+        let (view, ref mut cx) = cx.add_window_view(move |window, cx| StyledField {
             time: cx.new(|cx| TimeFieldState::new(window, cx)),
             build,
         });
@@ -716,7 +716,7 @@ fn the_box_takes_the_focused_and_hovered_rows(cx: &mut TestAppContext) {
     ];
     for (name, focused, hovered, width) in rows {
         cx.update(init_with_theme);
-        let (view, cx) = cx.add_window_view(|window, cx| StyledField {
+        let (view, ref mut cx) = cx.add_window_view(|window, cx| StyledField {
             time: cx.new(|cx| TimeFieldState::new(window, cx)),
             build: |f| {
                 f.part_state(FieldPart::Field, State::Focused, |s| s.w(px(220.)))
@@ -745,7 +745,7 @@ fn the_box_takes_the_focused_and_hovered_rows(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_segment_slot_draws_segments(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
-    let (_, cx) = cx.add_window_view(|window, cx| StyledField {
+    let (_, ref mut cx) = cx.add_window_view(|window, cx| StyledField {
         time: cx.new(|cx| TimeFieldState::new(window, cx)),
         build: |f| {
             f.accessibility_id("start").render_segment(|cell, _, _| {
@@ -770,7 +770,7 @@ type Build = fn(TimeField) -> TimeField;
 /// an empty one, so typed digits reach them (they read none before, and every digit was dropped on iOS).
 #[gpui::test]
 fn segments_report_an_empty_document(cx: &mut TestAppContext) {
-    let (view, cx) = fields(cx);
+    let (view, ref mut cx) = fields(cx);
     let segments = view.read_with(cx, |v, cx| v.time.read(cx).segments.clone());
     let length =
         cx.update(|window, cx| segments.update(cx, |s, cx| s.text_length_utf16(window, cx)));
@@ -808,7 +808,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
     ];
     for (name, date_field, own, width) in rows {
         cx.update(init_with_theme);
-        let (_, cx) = cx.add_window_view(move |window, cx| Sheeted {
+        let (_, ref mut cx) = cx.add_window_view(move |window, cx| Sheeted {
             time: cx.new(|cx| TimeFieldState::new(window, cx)),
             date: cx.new(|cx| DateFieldState::new(window, cx)),
             date_field,
@@ -830,7 +830,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
 #[gpui::test]
 fn the_stepper_steps_the_selected_segment(cx: &mut TestAppContext) {
     for (name, on, buttons) in [("default: none", false, 0), ("stepper", true, 2)] {
-        let (view, cx) = fields(cx);
+        let (view, ref mut cx) = fields(cx);
         cx.update(|window, cx| {
             let mut theme = cx.theme().clone();
             theme.parts.stepper.enabled = on;
@@ -906,7 +906,7 @@ fn the_stepper_steps_the_selected_segment(cx: &mut TestAppContext) {
 /// G22: the part takes its style (the sheet's width on the stepper box).
 #[gpui::test]
 fn the_stepper_part_takes_its_style(cx: &mut TestAppContext) {
-    let (_, cx) = fields(cx);
+    let (_, ref mut cx) = fields(cx);
     cx.update(|window, cx| {
         let mut theme = cx.theme().clone();
         theme.parts.stepper.enabled = true;

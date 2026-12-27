@@ -14,10 +14,10 @@ cached-view tests keep passing.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index c1683061..4f256aa6 100644
+index 50a6501..61550d6 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -660,6 +660,9 @@ pub struct Hitbox {
+@@ -661,6 +661,9 @@ pub struct Hitbox {
      pub content_mask: ContentMask<Pixels>,
      /// Flags that specify hitbox behavior.
      pub behavior: HitboxBehavior,
@@ -27,7 +27,7 @@ index c1683061..4f256aa6 100644
  }
  
  impl Hitbox {
-@@ -6364,6 +6367,8 @@ impl Window {
+@@ -6367,6 +6370,8 @@ impl Window {
              bounds,
              content_mask,
              behavior,
