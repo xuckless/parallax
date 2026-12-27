@@ -52,6 +52,7 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0242](../patches/0242-last-a11y-trees.patch) | `Window::a11y_tree_updates`, debug builds: the last frame's trees, the window's own and those grafted for native views |
 | [0243](../patches/0243-capture-frame.patch) | `Window::capture_frame`, debug builds: the last frame as a picture on every platform; on the web once the GPU is done |
 | [0244](../patches/0244-rounded-content-masks.patch) | Content masks with corner radii: a rounded element with hidden overflow clips its children to its shape, on every renderer ([rounded-clipping.md](rounded-clipping.md)) |
+| [0245](../patches/0245-web-entry-per-page-history.patch) | `Window::follow_route_information` and `set_route_information`; on the web an entry and an address per page (Flutter's `MultiEntriesBrowserHistory`), for an app with a router ([web-history.md](web-history.md)) |
 
 ---
 *Last updated: 2026-12-23 · Audited for Parallax 0.10.x*

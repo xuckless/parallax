@@ -1,0 +1,519 @@
+Web: an entry in the browser's history for each page of an app with a router (Flutter's multi-entries history).
+
+What:
+- core: `Window::follow_route_information` and `Window::set_route_information` with `RouteInformation` (Flutter's
+  `SystemNavigator.selectMultiEntryHistory`, `routeInformationUpdated` and `pushRouteInformation`), over two
+  `PlatformWindow` methods that do nothing by default.
+- gpui_platform_web: `MultiEntriesBrowserHistory` beside patch 0101's single-entry one (browser_history.rs), and the
+  browser's side of it, `PathUrlStrategy` (url_strategy.rs): the address is the `<base href>`'s path and the page's.
+  The window holds one `BrowserHistory`: none, the trap, or an entry per page. An app that never calls
+  `follow_route_information` keeps 0101's history unchanged; one that does gets no trap, and a trap already set goes.
+- A page without a `<base>` gets one, its own directory: the address now changes with the app's pages, and relative
+  links (`./pkg/`, pictures) must not follow it.
+
+Ported from flutter/flutter 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7), Copyright 2014 The Flutter Authors,
+BSD-3-Clause: engine/src/flutter/lib/web_ui/lib/src/engine/navigation/history.dart (`MultiEntriesBrowserHistory`) and
+packages/flutter_web_plugins/lib/src/navigation/url_strategy.dart (`PathUrlStrategy`). Different here: the app's state is
+one string; `/index.html` is the app's first page. Dropped: `tearDown` (a page keeps its router), `HashUrlStrategy`.
+
+Why a patch: the window's history is gpui_platform_web's (0101 installs it from `set_framework_handles_back`), so only it
+can choose between the two; and the window is the one way from app code to its platform window, as in 0100.
+
+Test: headless Chromium on examples/router (docs/web-history.md): a link into the app, push, back, forward, reload, under
+`/` and under `/app/`; scripts/web-back-check.mjs on examples/motion for the app without a router.
+
+Depends on: 0100, 0101.
+
+Upstream PR: not filed (filing paused, patch rule 14).
+
+diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
+index 27b1b45..8efd5c0 100644
+--- a/gpui/src/gpui.rs
++++ b/gpui/src/gpui.rs
+@@ -282,7 +282,7 @@ pub use platform::{
+     OperatingSystem, OsAction, OsMenu, PathPromptOptions, Platform, PlatformAtlas, PlatformDisplay,
+     PlatformFrameSignal, PlatformInfo, PlatformInputHandler, PlatformKeyboardLayout,
+     PlatformKeyboardMapper, PlatformTarget, PlatformTextSystem, PlatformWindow, PowerMode,
+-    PromptButton, PromptLevel, RequestFrameOptions, ResizeEdge, SystemMenuType, SystemNotification,
++    PromptButton, PromptLevel, RequestFrameOptions, ResizeEdge, RouteInformation, SystemMenuType, SystemNotification,
+     SystemNotificationAction, SystemNotificationResponse, TextInputAction, TextInputConfiguration,
+     TextInputStateChange, TextRenderingMode, ThermalState, Tiling, TitlebarOptions, UTF16Selection,
+     WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowButton, WindowButtonLayout,
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index 77a5ac8..8fad36c 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -1409,6 +1409,16 @@ pub enum DrawOutcome {
+     Deferred,
+ }
+ 
++/// Where the app is, as the platform's address shows it (Flutter's `RouteInformation`).
++#[derive(Clone, Debug, Default, PartialEq, Eq)]
++pub struct RouteInformation {
++    /// The page's path and query under the address the app is served at: `/notes/3?edit=true`.
++    pub location: String,
++    /// What the app keeps with this entry of the platform's history. The user's machine holds it between runs, so
++    /// read it as untrusted input.
++    pub state: Option<String>,
++}
++
+ #[expect(missing_docs)]
+ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     // region: Shared
+@@ -1606,6 +1616,19 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     /// whose edge swipe the app claims per gesture) need no notice.
+     fn set_framework_handles_back(&self, _framework_handles_back: bool) {}
+ 
++    /// The app has a router: `callback` hears where the user moves in the platform's own history
++    /// ([`Window::follow_route_information`](crate::Window::follow_route_information)). Answers where
++    /// the platform shows the app now; `None`, the default, where it has no addresses.
++    fn follow_route_information(
++        &self,
++        _callback: Box<dyn FnMut(RouteInformation)>,
++    ) -> Option<RouteInformation> {
++        None
++    }
++
++    /// The app moved ([`Window::set_route_information`](crate::Window::set_route_information)).
++    fn set_route_information(&self, _route: &RouteInformation, _replace: bool) {}
++
+     /// Initialize the accessibility adapter with callbacks.
+     fn a11y_init(&self, _callbacks: A11yCallbacks) {}
+ 
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 43a48d4..69f142d 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -65,7 +65,7 @@ use crate::{
+     MouseUpEvent, NativeViewId, PaintedPath, Path, Pixels, PlatformAtlas, PlatformDisplay,
+     PlatformInput, PlatformInputHandler, PlatformWindow, Point, PolychromeSprite, Priority,
+     PromptButton, PromptLevel, Quad, Rems, Render, RenderGlyphParams, RenderImage, RenderSvgParams,
+-    ResizeEdge, RoundedMask, SMOOTH_SVG_SCALE_FACTOR, SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y, ScaledPixels,
++    ResizeEdge, RoundedMask, RouteInformation, SMOOTH_SVG_SCALE_FACTOR, SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y, ScaledPixels,
+     Scene, Shadow, SharedString, Size, SpriteAnimationId, StrikethroughStyle, Style,
+     SubpixelSprite, Subscription, Task, TextInputConfiguration, TextInputStateChange,
+     TextRenderingMode, TextStyle, TextStyleRefinement, ThermalState, TransformationMatrix,
+@@ -4498,6 +4498,31 @@ impl Window {
+         self.framework_handles_back.sent
+     }
+ 
++    /// For an app with a router: from now on the platform keeps one entry in its own history for each page the app
++    /// reports with [`Window::set_route_information`], and `callback` hears where the user moves in it (the browser's
++    /// back and forward, an edited address). The web then traps no back button
++    /// ([`Window::set_framework_handles_back`]). Answers where the platform shows the app now, `None` where it has
++    /// no addresses (every target but the web).
++    pub fn follow_route_information(
++        &self,
++        cx: &App,
++        callback: impl Fn(RouteInformation, &mut Window, &mut App) + 'static,
++    ) -> Option<RouteInformation> {
++        let mut cx = self.to_async(cx);
++        self.platform_window
++            .follow_route_information(Box::new(move |route| {
++                // Fails only once the window is closed; then nobody follows.
++                cx.update(|window, cx| callback(route, window, cx)).ok();
++            }))
++    }
++
++    /// Tells the platform where the app is now: a new entry in its history, or with `replace` the current entry
++    /// changed (Flutter's `SystemNavigator.routeInformationUpdated`). Does nothing before
++    /// [`Window::follow_route_information`].
++    pub fn set_route_information(&self, route: &RouteInformation, replace: bool) {
++        self.platform_window.set_route_information(route, replace);
++    }
++
+     /// Ends a draw's [`Window::set_framework_handles_back`] answer: the platform hears it if it
+     /// changed, and the next draw starts from `false`.
+     fn send_framework_handles_back(&mut self) {
+diff --git a/gpui_platform_web/src/browser_history.rs b/gpui_platform_web/src/browser_history.rs
+index 061d964..e938759 100644
+--- a/gpui_platform_web/src/browser_history.rs
++++ b/gpui_platform_web/src/browser_history.rs
+@@ -1,19 +1,22 @@
+ // Ported from flutter/flutter @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7):
+-// engine/src/flutter/lib/web_ui/lib/src/engine/navigation/history.dart (`SingleEntryBrowserHistory`, and
+-// `BrowserHistory`'s `exit`, `dispose` and `tearDown`), with its tests from
++// engine/src/flutter/lib/web_ui/lib/src/engine/navigation/history.dart (`SingleEntryBrowserHistory`,
++// `MultiEntriesBrowserHistory`, and `BrowserHistory`'s `exit`, `dispose` and `tearDown`), with its tests from
+ // engine/src/flutter/lib/web_ui/test/engine/history_test.dart.
+ // Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
+ // Parallax changes: `popRoute` is answered synchronously (GPUI dispatches the back press at once), so an unhandled
+ // back exits from the origin entry instead of pushing the flutter entry again and tearing it down; the route name
+ // never changes (no `setRouteName`, no `pushRoute`: the page stack has no named routes on the web), so the flutter
+-// entry keeps the page's URL. Dropped: `MultiEntriesBrowserHistory` (the Router's history),
+-// `createHistoryForExistingState`, the URL strategies.
++// entry keeps the page's URL. Dropped: `createHistoryForExistingState`; `MultiEntriesBrowserHistory.tearDown` (a page
++// keeps its router). `location_under` is packages/flutter_web_plugins/lib/src/navigation/url_strategy.dart's
++// `PathUrlStrategy.getPath`.
+ 
+ //! Flutter's single-entry browser history: one "flutter" entry pushed on top of the entry the page landed on (the
+ //! "origin"), so the browser's back button lands on the origin with a `popstate` the app hears. The app's answer
+ //! decides: it went back, so the flutter entry is pushed again (the trap is set for the next back); or it had
+ //! nothing to pop, so the history is restored and the browser goes back for real.
+ 
++use std::cell::Cell;
++
+ /// What a history entry's state says it is (`_isOriginEntry`, `_isFlutterEntry`).
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub(crate) enum EntryKind {
+@@ -109,6 +112,80 @@ pub(crate) fn run(
+     }
+ }
+ 
++/// The browser's history as `MultiEntriesBrowserHistory` needs it: entries whose state is
++/// `{serialCount, state: <the app's>}`. The browser's is in url_strategy.rs.
++pub(crate) trait EntriesStrategy {
++    /// `_currentSerialCount`, or `None` when the current entry has none (`_hasSerialCount`).
++    fn serial_count(&self) -> Option<u32>;
++    /// `replaceState(_tagWithSerialCount(currentState, serial_count), 'flutter', currentPath)`.
++    fn tag_entry(&self, serial_count: u32);
++    fn push_state(&self, serial_count: u32, location: &str, state: Option<&str>);
++    fn replace_state(&self, serial_count: u32, location: &str, state: Option<&str>);
++}
++
++/// Flutter's `MultiEntriesBrowserHistory`, for an app with a router: every page is an entry of its own, numbered as it
++/// is made, and the browser moves between them.
++pub(crate) struct MultiEntriesBrowserHistory {
++    last_seen_serial_count: Cell<u32>,
++}
++
++impl MultiEntriesBrowserHistory {
++    /// The constructor. If we restore from a page refresh, the entry's serial count may not be 0.
++    pub(crate) fn new(strategy: &impl EntriesStrategy) -> Self {
++        if strategy.serial_count().is_none() {
++            strategy.tag_entry(0);
++        }
++        Self {
++            last_seen_serial_count: Cell::new(strategy.serial_count().unwrap_or(0)),
++        }
++    }
++
++    pub(crate) fn set_route_name(
++        &self,
++        strategy: &impl EntriesStrategy,
++        location: &str,
++        state: Option<&str>,
++        replace: bool,
++    ) {
++        let last_seen = self.last_seen_serial_count.get();
++        if replace {
++            strategy.replace_state(last_seen, location, state);
++        } else {
++            self.last_seen_serial_count.set(last_seen.saturating_add(1));
++            strategy.push_state(self.last_seen_serial_count.get(), location, state);
++        }
++    }
++
++    /// The browser moved to another entry, which the app then hears of (`pushRouteInformation`, url_strategy.rs).
++    pub(crate) fn on_pop_state(&self, strategy: &impl EntriesStrategy) {
++        // May be a result of direct url access while the flutter application is already running. In this case we
++        // assume this will be the next history entry from the last seen entry.
++        if strategy.serial_count().is_none() {
++            strategy.tag_entry(self.last_seen_serial_count.get().saturating_add(1));
++        }
++        self.last_seen_serial_count
++            .set(strategy.serial_count().unwrap_or(0));
++    }
++}
++
++/// `PathUrlStrategy.getPath`: the page's location under `base_path` (no slash at its end), from the address's
++/// `path` and `search`. Ours: the page's own file is the app's first page.
++pub(crate) fn location_under(base_path: &str, path: &str, search: &str) -> String {
++    let path = path
++        .strip_prefix(base_path)
++        .filter(|rest| rest.is_empty() || rest.starts_with('/'))
++        .unwrap_or(path);
++    match path {
++        "" | "/index.html" => format!("/{search}"),
++        path => format!("{path}{search}"),
++    }
++}
++
++/// The directory of a page's path, as a browser resolves relative links against it: `/app/index.html` → `/app/`.
++pub(crate) fn directory(path: &str) -> &str {
++    path.rfind('/').map_or("/", |slash| &path[..=slash])
++}
++
+ #[cfg(test)]
+ mod tests {
+     use std::cell::RefCell;
+diff --git a/gpui_platform_web/src/url_strategy.rs b/gpui_platform_web/src/url_strategy.rs
+index 32e2633..e4a41ec 100644
+--- a/gpui_platform_web/src/url_strategy.rs
++++ b/gpui_platform_web/src/url_strategy.rs
+@@ -3,18 +3,23 @@
+ //! back. Installed when the app first says it handles back (`PlatformWindow::set_framework_handles_back`, as
+ //! Flutter's Navigator selects the single-entry history), or at once when the page loads on its flutter entry (a
+ //! reload); then kept until an exit that could not leave the page, after which the app's next `true` installs it
+-//! again.
++//! again. An app with a router (`PlatformWindow::follow_route_information`) has the multi-entries history instead.
+ 
+ use std::{
+-    cell::{Cell, RefCell},
++    cell::{Cell, OnceCell, RefCell},
+     rc::Rc,
+ };
+ 
+-use gpui::{BackGestureEvent, BackGesturePhase, BackGestureSource, PlatformInput};
++use gpui::{
++    BackGestureEvent, BackGesturePhase, BackGestureSource, PlatformInput, RouteInformation,
++};
+ use wasm_bindgen::{JsCast, JsValue};
+ 
+ use crate::{
+-    browser_history::{self, EntryKind, UrlStrategy},
++    browser_history::{
++        self, EntriesStrategy, EntryKind, MultiEntriesBrowserHistory, UrlStrategy, directory,
++        location_under,
++    },
+     events::EventListenerHandle,
+     window::WebWindowInner,
+ };
+@@ -23,6 +28,96 @@ use crate::{
+ const FLUTTER_TAG: &str = "flutter";
+ const ORIGIN_TAG: &str = "origin";
+ 
++/// `serialCount` and `state`: `MultiEntriesBrowserHistory`'s entries.
++const SERIAL_COUNT: &str = "serialCount";
++const STATE: &str = "state";
++
++/// Which of Flutter's histories the window keeps (`debugInitializeHistory`'s choice).
++#[derive(Default)]
++pub(crate) enum BrowserHistory {
++    /// The browser's history is untouched.
++    #[default]
++    None,
++    /// The back button's trap, once the app handles back.
++    SingleEntry(Rc<BrowserUrlStrategy>),
++    /// An entry per page, for an app with a router; never left again.
++    MultiEntries(Rc<PathUrlStrategy>),
++}
++
++/// Flutter's `PathUrlStrategy` (flutter_web_plugins, url_strategy.dart @ 3.50.1) with the history it feeds: the
++/// address is `base_path` and the page's location.
++pub(crate) struct PathUrlStrategy {
++    history: web_sys::History,
++    location: web_sys::Location,
++    /// The path the app is served under, without the slash at its end.
++    base_path: String,
++    entries: OnceCell<MultiEntriesBrowserHistory>,
++    listener: OnceCell<EventListenerHandle>,
++}
++
++impl PathUrlStrategy {
++    /// `_tagWithSerialCount`.
++    fn tagged(serial_count: u32, state: &JsValue) -> JsValue {
++        let object = js_sys::Object::new();
++        js_sys::Reflect::set(&object, &SERIAL_COUNT.into(), &serial_count.into()).ok();
++        js_sys::Reflect::set(&object, &STATE.into(), state).ok();
++        object.into()
++    }
++
++    /// A field of the current entry's state, `undefined` when it is no object.
++    fn field(&self, name: &str) -> JsValue {
++        let state = self.history.state().unwrap_or(JsValue::NULL);
++        match state.is_object() {
++            true => js_sys::Reflect::get(&state, &name.into()).unwrap_or(JsValue::UNDEFINED),
++            false => JsValue::UNDEFINED,
++        }
++    }
++
++    fn route_information(&self) -> RouteInformation {
++        let path = self.location.pathname().unwrap_or_default();
++        let search = self.location.search().unwrap_or_default();
++        RouteInformation {
++            location: location_under(&self.base_path, &path, &search),
++            state: self.field(STATE).as_string(),
++        }
++    }
++
++    /// `prepareExternalUrl`.
++    fn external_url(&self, location: &str) -> String {
++        format!("{}{location}", self.base_path)
++    }
++}
++
++impl EntriesStrategy for PathUrlStrategy {
++    fn serial_count(&self) -> Option<u32> {
++        // A page's script can write any number there: the cast holds it in range.
++        self.field(SERIAL_COUNT).as_f64().map(|count| count as u32)
++    }
++
++    fn tag_entry(&self, serial_count: u32) {
++        let state = self.history.state().unwrap_or(JsValue::NULL);
++        self.history
++            .replace_state(&Self::tagged(serial_count, &state), "flutter")
++            .ok();
++    }
++
++    fn push_state(&self, serial_count: u32, location: &str, state: Option<&str>) {
++        let state = Self::tagged(serial_count, &state.map_or(JsValue::NULL, JsValue::from_str));
++        let url = self.external_url(location);
++        if let Err(error) = self.history.push_state_with_url(&state, "flutter", Some(&url)) {
++            log::error!("the browser's history does not take {url}: {error:?}");
++        }
++    }
++
++    fn replace_state(&self, serial_count: u32, location: &str, state: Option<&str>) {
++        let state = Self::tagged(serial_count, &state.map_or(JsValue::NULL, JsValue::from_str));
++        let url = self.external_url(location);
++        if let Err(error) = self.history.replace_state_with_url(&state, "flutter", Some(&url)) {
++            log::error!("the browser's history does not take {url}: {error:?}");
++        }
++    }
++}
++
+ pub(crate) struct BrowserUrlStrategy {
+     history: web_sys::History,
+     /// Cleared by `dispose`. A flag rather than removing the listener: `dispose` runs inside it. A disposed
+@@ -93,13 +188,10 @@ impl WebWindowInner {
+     /// Sets the trap (`SingleEntryBrowserHistory`'s constructor) unless one listens already: after an exit (the
+     /// app had nothing to pop) the old one is disposed, and if the page could not leave, the next push sets it again.
+     pub(crate) fn install_browser_history(self: &Rc<Self>) {
+-        if self
+-            .browser_history
+-            .borrow()
+-            .as_ref()
+-            .is_some_and(|strategy| strategy.listening.get())
+-        {
+-            return;
++        match &*self.browser_history.borrow() {
++            BrowserHistory::SingleEntry(strategy) if strategy.listening.get() => return,
++            BrowserHistory::MultiEntries(_) => return,
++            BrowserHistory::None | BrowserHistory::SingleEntry(_) => {}
+         }
+         let Ok(history) = self.browser_window.history() else {
+             return;
+@@ -130,7 +222,80 @@ impl WebWindowInner {
+         *strategy.listener.borrow_mut() = Some(listener);
+         let calls = browser_history::setup(entry_kind(&strategy.state()));
+         browser_history::run(calls, &*strategy, &mut || false);
+-        *self.browser_history.borrow_mut() = Some(strategy);
++        *self.browser_history.borrow_mut() = BrowserHistory::SingleEntry(strategy);
++    }
++
++    /// An entry per page from now on (`MultiEntriesBrowserHistory`'s constructor), for the life of the page; `callback`
++    /// hears the browser move between them (`pushRouteInformation`). Answers where the page is. A second call only
++    /// answers: a page has one address, so one router.
++    pub(crate) fn follow_route_information(
++        self: &Rc<Self>,
++        mut callback: Box<dyn FnMut(RouteInformation)>,
++    ) -> Option<RouteInformation> {
++        if let BrowserHistory::MultiEntries(strategy) = &*self.browser_history.borrow() {
++            return Some(strategy.route_information());
++        }
++        let location = self.browser_window.location();
++        let strategy = Rc::new(PathUrlStrategy {
++            history: self.browser_window.history().ok()?,
++            base_path: self.base_path(&location)?,
++            location,
++            entries: OnceCell::new(),
++            listener: OnceCell::new(),
++        });
++        strategy
++            .entries
++            .get_or_init(|| MultiEntriesBrowserHistory::new(&*strategy));
++        // Weak: the window owns the strategy, which owns the listener.
++        let weak_strategy = Rc::downgrade(&strategy);
++        strategy.listener.get_or_init(|| {
++            EventListenerHandle::add(self.browser_window.as_ref(), "popstate", move |_| {
++                let Some(strategy) = weak_strategy.upgrade() else {
++                    return;
++                };
++                if let Some(entries) = strategy.entries.get() {
++                    entries.on_pop_state(&*strategy);
++                }
++                callback(strategy.route_information());
++            })
++        });
++        let route = strategy.route_information();
++        // A trap set before (a reload on its entry) goes, and its listener with it.
++        *self.browser_history.borrow_mut() = BrowserHistory::MultiEntries(strategy);
++        Some(route)
++    }
++
++    /// The path the app is served under: its `<base href>`'s. A page without one was loaded from its own directory,
++    /// which becomes its `<base>`: the address changes with the app's pages from now on, and the page's relative links
++    /// (its pictures, `pkg/`) must not.
++    fn base_path(&self, location: &web_sys::Location) -> Option<String> {
++        let document = self.browser_window.document()?;
++        let base = match document.query_selector("base[href]").ok()? {
++            Some(_) => {
++                let uri = document.base_uri().ok()??;
++                let origin = location.origin().ok()?;
++                // A base on another host serves the page's files, not its pages.
++                directory(uri.strip_prefix(&origin).unwrap_or("/")).to_string()
++            }
++            None => {
++                let path = location.pathname().ok()?;
++                let base = document.create_element("base").ok()?;
++                base.set_attribute("href", directory(&path)).ok()?;
++                let head = document.query_selector("head").ok()??;
++                head.prepend_with_node_1(&base).ok()?;
++                directory(&path).to_string()
++            }
++        };
++        Some(base.trim_end_matches('/').to_string())
++    }
++
++    pub(crate) fn set_route_information(&self, route: &RouteInformation, replace: bool) {
++        if let BrowserHistory::MultiEntries(strategy) = &*self.browser_history.borrow()
++            && let Some(entries) = strategy.entries.get()
++        {
++            let state = route.state.as_deref();
++            entries.set_route_name(&**strategy, &route.location, state, replace);
++        }
+     }
+ 
+     /// A page that loads on its flutter entry (a reload) gets the trap at once, before the app says it handles back,
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
+index e5a1139..afab924 100644
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
+@@ -15,7 +15,7 @@ use gpui::{
+     AnyWindowHandle, Bounds, Capslock, Decorations, DevicePixels, DispatchEventResult,
+     FrameRequestSource, GpuSpecs, InputTime, Instant, Modifiers, MouseButton, Pixels, PlatformAtlas, PlatformDisplay,
+     PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton, PromptLevel,
+-    RequestFrameOptions, ResizeEdge, Scene, Size, TextInputConfiguration, TextInputStateChange,
++    RequestFrameOptions, ResizeEdge, RouteInformation, Scene, Size, TextInputConfiguration, TextInputStateChange,
+     WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowControls, WindowInsets,
+     WindowParams, WindowVisibility, px,
+ };
+@@ -95,8 +95,8 @@ pub(crate) struct WebWindowInner {
+     pub(crate) gestures_shared_with_page: crate::gestures_shared_with_page::GesturesSharedWithPage,
+     /// DOM elements shown under the canvas (`NativeView`).
+     pub(crate) native_views: NativeViews,
+-    /// The browser's back button trap, once the app handles back (url_strategy.rs).
+-    pub(crate) browser_history: RefCell<Option<Rc<crate::url_strategy::BrowserUrlStrategy>>>,
++    /// Which history the app keeps in the browser's (url_strategy.rs).
++    pub(crate) browser_history: RefCell<crate::url_strategy::BrowserHistory>,
+     mql_handle: RefCell<Option<MqlHandle>>,
+     /// The canvas against the viewport (window_sight.rs).
+     pub(crate) sight: Cell<Sight>,
+@@ -272,7 +272,7 @@ impl WebWindow {
+             touch_slop: Cell::new(params.gesture_tuning.touch_slop),
+             gestures_shared_with_page: Default::default(),
+             native_views: NativeViews::default(),
+-            browser_history: RefCell::new(None),
++            browser_history: Default::default(),
+             mql_handle: RefCell::new(None),
+             sight: Cell::new(Sight::InView),
+             handle,
+@@ -971,6 +971,17 @@ impl PlatformWindow for WebWindow {
+         }
+     }
+ 
++    fn follow_route_information(
++        &self,
++        callback: Box<dyn FnMut(RouteInformation)>,
++    ) -> Option<RouteInformation> {
++        self.inner.follow_route_information(callback)
++    }
++
++    fn set_route_information(&self, route: &RouteInformation, replace: bool) {
++        self.inner.set_route_information(route, replace);
++    }
++
+     fn visual_viewport_bounds(&self) -> Bounds<Pixels> {
+         self.inner.viewport.borrow().visible_bounds
+     }

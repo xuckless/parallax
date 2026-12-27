@@ -1,7 +1,8 @@
-# Web: the browser's back button
+# Web: the browser's history
 
-How the browser's back button goes back in a GPUI app's page stack: Flutter's single-entry browser history, ported
-into gpui_platform_web by [patch 0101](../patches/0101-web-browser-history.patch). Ledger row:
+How the browser's back button goes back in a GPUI app's page stack. An app without a router gets Flutter's single-entry
+history ([patch 0101](../patches/0101-web-browser-history.patch), the trap below); one with the [router](router.md) an entry
+and an address per page ([patch 0245](../patches/0245-web-entry-per-page-history.patch), last section). Ledger row:
 [PORTED.md](../third_party/flutter/PORTED.md). The navigator side: [motion-navigator.md](motion-navigator-back.md).
 
 ## How it works
@@ -21,14 +22,25 @@ into gpui_platform_web by [patch 0101](../patches/0101-web-browser-history.patch
   goes back for real, leaving the app.
 - **A user-made entry** (the user edits the URL's hash): removed with `history.back()`, back to the flutter entry.
 - **In-app pops** need no history change: there is one entry whatever the stack's depth, so forward never returns to
-  a popped page. The URL does not follow the route (no route names on the web yet).
+  a popped page. The URL does not follow the pages; with the router it does.
 
 Behaviour as data: `setup` and `on_pop_state` return `HistoryCall` lists, one `run` executes them against a
 `UrlStrategy` (the browser's, or the tests' port of Flutter's `TestUrlStrategy`). To change a reaction: its row in
 `on_pop_state` and in `browser_history::tests`.
 
+## An entry per page: the router
+
+`Window::follow_route_information` (the router calls it) puts Flutter's `MultiEntriesBrowserHistory` in the trap's place for
+good; a trap already set is taken down. `Window::set_route_information` then writes the page's address and state, as a new
+entry or over the current one. The entry's state is `{serialCount, state}`; when the browser moves to another entry, the
+app is told its address and state, and an entry without a serial count (an address the person typed after `#`) gets the
+next one. The address is `<base href>`'s path and the page's, `/index.html` is `/`. A host page without a `<base>` gets one,
+the directory it was loaded from, since `./pkg/` must not follow the address.
+
 ## Checking it
 
+- The router by hand on [examples/router](../examples/router/src/lib.rs), `cargo parallax run web`: open `/notes/3`, push, back,
+  forward, reload, then the same with `base = "/app/"` under `[web]`.
 - `scripts/patch-test.sh browser_history`: one row per Flutter `SingleEntryBrowserHistory` test (route names dropped).
 - [web-back-check.mjs](../scripts/web-back-check.mjs) in headless Chromium: serve the demo
   (`cargo parallax build web` in `examples/motion`, then any static server on `target/parallax/web/motion`), start
@@ -45,8 +57,6 @@ Behaviour as data: `setup` and `on_pop_state` return `HistoryCall` lists, one `r
 
 ## Not yet
 
-- The URL following the route (Flutter's `setRouteName`, the Router's multi-entry history) and typed URLs opening a
-  route (`pushRoute`).
 - Same-document entries below the origin (an earlier hash change on the page) are walked back one by one on exit,
   each a back press of its own; Flutter's single-entry history does the same.
 
