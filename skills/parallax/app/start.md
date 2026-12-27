@@ -17,10 +17,14 @@ web fallback font and shows your view as the scrolling body of a `Scaffold` with
 ([facade-app.md](../../../docs/facade-app.md)). A view whose root is a `NavigationShell` or `Split` (anything
 full-height that scrolls its own parts) starts with `parallax::app_fixed` / `android_app_fixed!` instead: a fixed
 body, no outer scroll. With `parallax::run` instead: `parallax::widgets::init(cx)`, then set
-a theme (none is chosen for you), and wrap the screen in `Scaffold::new("home").app_bar(..).bottom_bar(..)
+a theme (none is chosen for you), put `Root::new(view, window, cx)` around the window's view, and wrap the screen in `Scaffold::new("home").app_bar(..).bottom_bar(..)
 .drawer(..).child(..)` for ground, insets, keyboard avoidance and a scrolling body (`.fixed()` for full-height
 layouts) ([widgets-scaffold.md](../../../docs/widgets-scaffold.md)). Opening a window yourself: `cx.open_window(..)`
 returns a task (from 0.7); `.detach_and_log_err(cx)` it, or await it for the handle
 ([migrations/0.7.md](../../../docs/migrations/0.7.md)).
 
-**Web** needs embedded fonts (`cx.text_system().add_fonts`); `parallax::app` loads a fallback one for you.
+**`cargo parallax new`** puts the app in `src/app.rs`, a module of the binary, so [`dev`](../../../docs/cli-dev.md)
+hot-patches it, and keeps the page inside `window.insets().safe_area`; a screen with no `Scaffold` does the same.
+
+**Web** needs embedded fonts (`cx.text_system().add_fonts`); `parallax::app` loads a fallback one for you, and with
+`run` you call `parallax::load_web_fallback_font(cx)`.

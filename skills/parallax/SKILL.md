@@ -6,7 +6,7 @@ description: Build, theme, animate and ship apps with Parallax, a Rust UI framew
 # Parallax
 
 A UI framework in Rust: one app on Android, iOS, the web, macOS, Windows and Linux. GPUI is the engine inside. Version
-line 0.10.
+line 0.11.
 
 It is made for *making* interface; it is not a box of finished widgets. The ready-made ones are built from the same
 public parts you have. When a design asks for something we don't ship, build it; don't settle for the nearest match.
@@ -56,7 +56,7 @@ As MCP tools: `cargo parallax inspect --mcp`. What can't be told on a target is 
 3. **Theme, never numbers**: no hex colour, font size or pixel gap in a widget. [Layout](app/layout.md)
 4. **You keep the state**: a widget shows your value and reports changes; what you don't store springs back.
    [State](app/state.md)
-5. **Overlays need `Root`** around the window's view (`parallax::app` does it).
+5. **Overlays need `Root`** around the window's view (`parallax::app` and `new`'s template have it).
 6. **Label everything**: `.accessibility_label(..)` on widgets, `.role(..)` and `.aria_label(..)` on your own elements.
 7. **No `unwrap` or `panic!` in library code**; errors are typed.
 8. **Never invent API.** Check the [exact names](reference/find.md) first.
@@ -70,9 +70,9 @@ As MCP tools: `cargo parallax inspect --mcp`. What can't be told on a target is 
 | build a form, a grid, tabs or a sidebar | [app/structure](app/structure.md) | [navigation shell](../../docs/widgets-navigation-shell.md) |
 | use a ready-made widget | [app/widgets](app/widgets.md) | its guide page |
 | hold state, open a dialog, label things | [app/state](app/state.md) | [accessibility](../../guide/accessibility.md) |
-| draw an icon | [app/icons](app/icons.md) | [icons](../../guide/icons.md) |
+| draw an icon or an animated SVG | [app/icons](app/icons.md) | [icons](../../guide/icons.md), [SVG](../../docs/animated-svg.md) |
 | make a widget | [make/widget](make/widget.md) | [whole example](../../guide/make-a-widget.md) |
-| write a shader, glass, HDR, 3D | [make/shader](make/shader.md) | [glass](../../guide/glass.md), [HDR](../../guide/hdr.md), [3D](../../guide/3d.md) |
+| write a shader or your own wgpu; glass, HDR, 3D models | [make/shader](make/shader.md) | [glass](../../guide/glass.md), [HDR](../../guide/hdr.md), [3D](../../guide/3d.md) |
 | restyle ours | [make/restyle](make/restyle.md) | [every number](../../docs/hackable-widgets.md) |
 | translate CSS, Tailwind or Framer Motion | [style/css-to-parallax](style/css-to-parallax.md) | its recipe notes, [motion](../../guide/motion.md) |
 | animate a press, hover or toggle | [style/recipes-state](style/recipes-state.md) | |

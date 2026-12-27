@@ -34,8 +34,9 @@ thing will do, one command to every target. GPUI is the engine inside, as our pa
 ## Before you finish a change
 
 `cargo fmt --all`, `cargo clippy --workspace --all-targets`, `scripts/ci-docs-check.py`. A test your change breaks is
-fixed with it; write new tests, or run whole suites, only when the owner asks (CI runs them). One concern per commit,
-imperative subject. Build with `CARGO_BUILD_JOBS=6`, at most two emulators at once, and shut down what you started.
+fixed with it; write new tests, or run whole suites, only when the owner asks, and by hand: CI runs none. Its seven jobs
+build for each target, open an app there and package the crates ([CI](docs/ci.md)). One concern per commit, imperative
+subject. Build with `CARGO_BUILD_JOBS=6`, at most two emulators at once, and shut down what you started.
 Pushing, merging and releasing wait for the owner. [Workflow](docs/rules/workflow.md)
 
 ## Find what you need

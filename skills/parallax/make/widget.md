@@ -12,7 +12,7 @@ keeps the value; the widget shows it and reports changes.
 | 3. Motion | style changes: `.transition(Props::.., Spring::..)` (`parallax-style`), last in the chain. One number: `window.animated(key, target, transition, cx)`. A finger: `Motion<T>` with `track` and `release` | a timer loop; an animation's end deciding what happens |
 | 4. Theme | `cx.theme().colors`, `.radius`, `.size`; `Space::Group.px(window, cx)`; `Text::body(..)` | a hex colour or font size in the widget |
 | 5. Surface | `.bg(..)`; glass `.backdrop(BackdropMaterial::glass())`; your WGSL `.backdrop(CustomMaterial::new(id, fallback))` | a shader without a fallback colour |
-| 6. Input | `.on_click` (mouse, tap, Enter, Space). A hold or drag: `.on_mouse_down`, `_up`, `_up_out` **and** `.on_touch` (a tap reaches the mouse handlers only once the finger leaves) | hover as the only way in |
+| 6. Input | `.on_click` (mouse, tap, Enter, Space). A hold or drag: `.on_mouse_down`, `_up`, `_up_out` **and** `.on_touch` (a tap reaches the mouse handlers only once the finger leaves). A [pen](../../../docs/pen-input.md) is a touch with `force` and angles | hover as the only way in |
 | 7. Access | `.role(..)`, `.aria_label(..)`, state (`.aria_toggled`, `.aria_selected`), `.tab_index(0)`, `.focus_visible(..)` | an icon button without a label |
 
 ```rust
@@ -53,7 +53,7 @@ Rating { id: "stars".into(), value: self.stars, on_change: Rc::new(move |stars, 
     this.update(cx, |this, cx| { this.stars = stars; cx.notify() })) }
 ```
 
-It needs `parallax-style = "0.11"` for `.transition(..)`.
+It needs `parallax-style = "0.11"` for `.transition(..)`. Painting by hand, a clip is `ContentMask::rect(bounds)`.
 
 A complete one with its own state, a timer, a shader, touch, keys and a screen-reader action: the hold-to-delete button
 in [make-a-widget](../../../guide/make-a-widget.md). Read it before writing a widget that a finger holds or drags.

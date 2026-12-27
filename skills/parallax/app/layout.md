@@ -4,7 +4,9 @@ Up: [SKILL.md](../SKILL.md) · See also: [forms, grids, navigation](structure.md
 
 **Theme through data**: `Theme::neutral(appearance, &row).set(cx)` or a look,
 `Look::X.theme(appearance, &row).set(cx)`. Never hard-code a colour or size in a widget; change a token, or
-restyle a part with `.part(...)`.
+restyle a part with `.part(...)`. Controls are [32 px under a mouse](../../../docs/widgets-sizing.md);
+`Theme::neutral_sized(appearance, &row, &Sizing::design(&row))` keeps 0.10's sizes (`parallax::widgets::Sizing`).
+A rounded element with `overflow_hidden` clips to its corners.
 
 **Text and spacing by role**: `Heading::h1("…")`, `Text::body` / `muted` / `caption` / `mono`, `Prose::new([..])`
 set size, line height, colour and the OS text scale for you (no `text_size(px(..) * scale)`); gaps and padding
@@ -27,5 +29,5 @@ controls: `Card::new("c").content(|tier, _, _| Switch::new("s", on).tier(tier))`
 ([widgets-surface.md](../../../docs/widgets-surface.md)).
 
 **Check a layout by eye**: in a debug build press Ctrl/Cmd+Shift+I (Alt+Shift+I on the web) in any `Root`
-window: padding, gaps, baselines, small tap targets, low contrast and overflowing children are painted live
+window, then **Pick an element**: padding, gaps, baselines, small tap targets, low contrast and overflow are painted
 ([inspector.md](../../../docs/inspector.md)).

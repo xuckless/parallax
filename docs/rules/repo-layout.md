@@ -27,11 +27,14 @@ crates/
   widget-harness/ dev-only: the generic widgets on a blueprint canvas (Linux desktop)
   shot-diff/   dev-only: screenshot measures for the OS-look checks
 plugins/       plugin crates on the facade: inlay (the engine) and inlay-* (its views), system (OS dialogs), passkeys,
-               looks (OS looks), style (CSS-style motion), 3d, animated-svg, the 0.10 services (tray-icon, ...); native-ui and presets are 0.9's shims for the old names
+               looks (OS looks), style (CSS-style motion), 3d, animated-svg, the 0.10 services (tray-icon, ...) and ready-made
+               parts (data-table, charts, ...); native-ui and presets are 0.9's shims for the old names
 examples/      built for every target: hello (the main app), hello-app (`parallax::app`), router, motion, widgets, native-view,
                demo (Paraphrase, a whole product-like app), native-islands (Parallax in a SwiftUI and a Compose app),
-               inlay-wheel (an app's own inlay), plugin-hello (a sample plugin crate and its example app)
-api/           public API snapshots, one per published crate (api-checks)
+               inlay-wheel (an app's own inlay), services-demo (the services), plugin-hello (a sample plugin crate and its app)
+api/           public API snapshots, one per Tier A crate (api-checks)
+goldens/       committed pixel goldens
+assets/        brand files
 refapps/       the OS's own widget catalogues the looks are measured against
 site/, guide/  the website (homepage, docs pages built from guide/) and its live demos
 skills/        the agent skill: SKILL.md and the notes it links to, served as skill.md and skill/ on the site
@@ -45,5 +48,5 @@ third_party/
 ```
 
 ---
-*Last updated: 2026-12-12 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -34,7 +34,7 @@ Example: [services-demo](../../../examples/services-demo/src/lib.rs).
 
 **Ready-made parts**, each its own crate with `init(cx)`: `parallax-data-table`, `-charts`, `-command-palette`, `-dock-panels`,
 `-code-editor`, `-rich-text`, `-diff-viewer`; the tree is `parallax::widgets::tree`. Code colours need the `tree-sitter` (plus a
-language) or `syntect` feature.
+language) or `syntect` feature. `parallax-tray-icon`'s `Tray::set_menu` returns a `Result`.
 
 **Ship.** `cargo parallax new <name>` (an app; `new --plugin <name>` a plugin); `cargo parallax doctor` lists missing tools with the fix ([cli-doctor.md](../../../docs/cli-doctor.md)); languages are features
 (`language-de`, `all-languages`) and `Language::choose`; `cargo parallax package windows|linux|macos`;

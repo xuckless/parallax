@@ -1,6 +1,6 @@
 # Parallax
 
-> Parallax is a UI framework in Rust: build your own widgets from springs, themes and shaders, set the OS's own views into them as inlays, and run one app on Android, iOS, the web, macOS, Windows and Linux. Add the `parallax` crate and build with `cargo parallax`. Current line: 0.10, on GPUI from `zed-industries/gpui`.
+> Parallax is a UI framework in Rust: build your own widgets from springs, themes and shaders, set the OS's own views into them as inlays, and run one app on Android, iOS, the web, macOS, Windows and Linux. Add the `parallax` crate and build with `cargo parallax`. Current line: 0.11, on GPUI from `zed-industries/gpui`.
 
 ## Agent skill (read first)
 
@@ -14,6 +14,8 @@
 - [Install and first app](https://parallaxrs.dev/docs/install.html): toolchain, `cargo-parallax`, the files of an app
 - [The facade and its three tiers](https://parallaxrs.dev/docs/facade.html): Core, Essentials, Plugins
 - [Platforms](https://parallaxrs.dev/docs/platforms.html): `cargo parallax run` and `build` per target
+- [`cargo parallax dev`](https://github.com/xuckless/parallax/blob/main/docs/cli-dev.md): each save shown in the running app
+- [`cargo parallax inspect`](https://github.com/xuckless/parallax/blob/main/docs/cli-inspect.md): see and drive a debug build, also as an MCP server (`--mcp`)
 - [Things that trip people up](https://parallaxrs.dev/docs/pitfalls.html): the Android emulator, Windows notifications and console, islands that won't let the page scroll
 
 ## Make your own
@@ -70,6 +72,8 @@
 - [api/parallax.txt](https://github.com/xuckless/parallax/blob/main/api/parallax.txt): the facade, one line per public item
 - [api/parallax-widgets.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-widgets.txt)
 - [api/parallax-motion.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-motion.txt)
+- [api/parallax-router.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-router.txt)
+- [api/parallax-style.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-style.txt)
 - [api/parallax-platform.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-platform.txt)
 - [api/parallax-icons.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-icons.txt)
 - [api/parallax-looks.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-looks.txt)
@@ -80,7 +84,7 @@
 
 - [Internals](https://parallaxrs.dev/docs/internals.html): how the code works, for contributors
 - [CHANGELOG](https://github.com/xuckless/parallax/blob/main/CHANGELOG.md)
-- [Migrating to 0.9](https://github.com/xuckless/parallax/blob/main/docs/migrations/0.9.md): old and new names, who gets the pointer over a native view
+- [Migrating to 0.11](https://github.com/xuckless/parallax/blob/main/docs/migrations/0.11.md): what changed since 0.10; older lines are beside it
 - [llms-full.txt](https://parallaxrs.dev/llms-full.txt): every page above in one file
 
 <!-- For the site build: llms-full.txt is the guide pages concatenated in the order of the lists above, each separated

@@ -34,4 +34,4 @@ transition::{Props, TransitionExt}, variants::VariantsExt};`, plus `parallax::gp
 | `motion-safe:` / `motion-reduce:` / `prefers-reduced-motion` | `.motion_safe(cx, ..)` / `.motion_reduce(cx, ..)`; chains, transitions and morphs already jump under reduce motion |
 
 `.rotate(degrees(12.))`, `.skew_x(..)`, `.scale_xy(..)`, `.transform_origin(..)` work on every element; clicks follow the
-transform, layout doesn't move. Limits: no blur or filter animation, no gradient transitions.
+transform, layout doesn't move. `overflow_hidden` on a rounded element clips to its corners. Limits: no blur or filter animation, no gradient transitions.

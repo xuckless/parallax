@@ -16,3 +16,6 @@ el.backdrop(CustomMaterial::new(id, fallback_colour).param(0, [r, g, b, 1.]).par
 The input has `local`, `size`, `sdf`, `normal`, `time`, `scale`, `params` (8 vec4s); `backdrop(pos, blur)` reads what is
 behind (then set `.reach(px)`). Where shaders can't run the fallback colour draws
 ([material-shaders.md](../../../docs/material-shaders.md)).
+
+More than an element's fill: [your own wgpu on GPUI's device](../../../docs/gpu-textures.md) (feature `gpu-textures`,
+not on Windows) or [glTF models](../../../docs/plugin-3d-models.md) (`parallax-3d`).
