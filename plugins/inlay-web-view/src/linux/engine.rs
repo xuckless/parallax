@@ -27,8 +27,15 @@ use crate::{
     WebSessionProps,
 };
 
-/// `window.parallax.postMessage(text)`, as wry adds `window.ipc`.
-const BRIDGE: &str = "Object.defineProperty(window, 'parallax', { value: Object.freeze({ postMessage: s => window.webkit.messageHandlers.parallax.postMessage(s) }) });";
+/// The script world that alone has the message handlers. WebKit names no sender frame, and a handler of the page's own
+/// world would be there for frames of other sites too.
+const WORLD: &CStr = c"parallax";
+/// `window.parallax.postMessage(text)`, as wry adds `window.ipc`, said to [`RELAY`] as an event of the page's window,
+/// which a frame of another site cannot reach. It waits where `RELAY` does not listen yet: WebKit orders no scripts of
+/// two worlds.
+const BRIDGE: &str = "(() => { const waiting = []; const send = text => !dispatchEvent(new CustomEvent('parallax-message', { cancelable: true, detail: text })); addEventListener('parallax-listening', () => waiting.splice(0).forEach(send)); Object.defineProperty(window, 'parallax', { value: Object.freeze({ postMessage: s => { const text = String(s); if (!send(text)) waiting.push(text); } }) }); })();";
+/// Hands [`BRIDGE`]'s messages to the handler, in [`WORLD`].
+const RELAY: &str = "addEventListener('parallax-message', e => { e.preventDefault(); window.webkit.messageHandlers.parallax.postMessage(e.detail); }); dispatchEvent(new Event('parallax-listening'));";
 
 /// What the engine's thread does next.
 pub enum Order {
@@ -731,7 +738,7 @@ fn open_page(
             (api.webkit_user_content_manager_register_script_message_handler)(
                 content,
                 channel.as_ptr(),
-                std::ptr::null(),
+                WORLD.as_ptr(),
             );
         }
         let view = (api.webkit_web_view_get_wpe_view)(web);
@@ -805,16 +812,32 @@ fn add_scripts(id: u32) {
     unsafe {
         let content = (api.webkit_web_view_get_user_content_manager)(web);
         (api.webkit_user_content_manager_remove_all_scripts)(content);
-        let own = [BRIDGE, session::scrollable_edges_script()];
-        for source in own.into_iter().chain(scripts.iter().map(AsRef::as_ref)) {
+        let own = [
+            (RELAY, Some(WORLD)),
+            (session::scrollable_edges_script(), Some(WORLD)),
+            (BRIDGE, None),
+        ];
+        // The app's run in the page's own world.
+        let apps = scripts.iter().map(|script| (script.as_ref(), None));
+        for (source, world) in own.into_iter().chain(apps) {
             let source = c(source);
-            let script = (api.webkit_user_script_new)(
+            let (source, frames, time) = (
                 source.as_ptr(),
                 api::WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
                 api::WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START,
-                std::ptr::null(),
-                std::ptr::null(),
             );
+            let (allowed, blocked) = (std::ptr::null(), std::ptr::null());
+            let script = match world {
+                Some(world) => (api.webkit_user_script_new_for_world)(
+                    source,
+                    frames,
+                    time,
+                    world.as_ptr(),
+                    allowed,
+                    blocked,
+                ),
+                None => (api.webkit_user_script_new)(source, frames, time, allowed, blocked),
+            };
             (api.webkit_user_content_manager_add_script)(content, script);
             (api.webkit_user_script_unref)(script);
         }

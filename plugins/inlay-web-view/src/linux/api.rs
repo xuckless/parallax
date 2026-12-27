@@ -215,6 +215,7 @@ parallax_inlay::system_library! {
     webkit_user_content_manager_add_script: unsafe extern "C" fn(Ptr, Ptr);
     webkit_user_content_manager_remove_all_scripts: unsafe extern "C" fn(Ptr);
     webkit_user_script_new: unsafe extern "C" fn(*const c_char, u32, u32, *const *const c_char, *const *const c_char) -> Ptr;
+    webkit_user_script_new_for_world: unsafe extern "C" fn(*const c_char, u32, u32, *const c_char, *const *const c_char, *const *const c_char) -> Ptr;
     webkit_user_script_unref: unsafe extern "C" fn(Ptr);
     webkit_policy_decision_ignore: unsafe extern "C" fn(Ptr);
     webkit_navigation_policy_decision_get_navigation_action: unsafe extern "C" fn(Ptr) -> Ptr;
