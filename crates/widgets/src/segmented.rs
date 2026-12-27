@@ -375,6 +375,10 @@ impl RenderOnce for SegmentedControl {
             },
         );
         let (track, thumb, drag) = state.update(cx, |state, cx| {
+            // A disabled control has no drag layer, so no release would end a drag it was disabled during.
+            if self.disabled {
+                state.drag = Drag::Idle;
+            }
             let shown = match state.drag {
                 Drag::Dragging { over, .. } => Some(over),
                 Drag::Idle | Drag::TouchOffered => self.selected,
