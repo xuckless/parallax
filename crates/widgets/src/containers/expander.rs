@@ -482,7 +482,9 @@ impl RenderOnce for ElasticExpander {
             .h(px(m.header + body_px))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 let own = key_state.read(cx).model.key(event.keystroke.key.as_str());
-                if let Some(own) = own {
+                if let Some(own) = own
+                    && !key_state.read(cx).disabled
+                {
                     key_state.update(cx, |s, cx| s.send(Act::Own(own), cx));
                     cx.stop_propagation();
                 }

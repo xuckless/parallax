@@ -561,7 +561,7 @@ pub fn bind_pointer<M: Motion>(
             let d = event.delta.pixel_delta(px(16.), hitbox.bounds.size);
             let (dx, dy) = (f32::from(d.x), f32::from(d.y));
             let scrolls = s.update(cx, |s, cx| {
-                let free = s.touch.is_free(window);
+                let free = !s.disabled && s.touch.is_free(window);
                 let scrolls = free && s.model.wheel_scrolls(dy);
                 if free {
                     s.send(Act::Ptr(Ptr::Wheel(dx, dy)), cx)

@@ -578,7 +578,9 @@ impl RenderOnce for ElasticCarousel {
             .h(px(m.view_h + m.dots_h))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 let own = key_state.read(cx).model.key(event.keystroke.key.as_str());
-                if let Some(own) = own {
+                if let Some(own) = own
+                    && !key_state.read(cx).disabled
+                {
                     key_state.update(cx, |s, cx| s.send(Act::Own(own), cx));
                     cx.stop_propagation();
                 }
