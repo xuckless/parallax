@@ -790,6 +790,8 @@ impl TextField {
                 .x
         });
         match command {
+            // History is a way to change the text too: a field that refuses edits refuses it.
+            Command::Undo | Command::Redo if !self.editing.edits() => {}
             // A selection collapses to its edge in that direction on a character move (Flutter's
             // `collapseSelection` with a non-collapsed selection).
             Command::Move {
