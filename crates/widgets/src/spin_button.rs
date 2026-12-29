@@ -480,7 +480,7 @@ impl RenderOnce for SpinButton {
                 .when(stacked, |b| {
                     b.min_h(px(0.))
                         .parts(StyleSheet::default().part(ButtonPart::Surface, |s| {
-                            s.min_h(px(0.)).h(metrics.height / 2.).px(px(4.))
+                            s.min_h(px(0.)).h(metrics.height / 2.).px(metrics.gap / 2.)
                         }))
                         .child(icon(in_stack).size(metrics.icon_size * STACKED_MARK))
                 })
