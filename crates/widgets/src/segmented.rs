@@ -357,6 +357,13 @@ impl RenderOnce for SegmentedControl {
             window,
             cx,
         );
+        let land = glass_transition(
+            moving_material,
+            |glass| glass.close,
+            press.clone(),
+            window,
+            cx,
+        );
         let motion = match self.motion {
             Some(build) => build(motion),
             None => motion,
@@ -424,10 +431,24 @@ impl RenderOnce for SegmentedControl {
             // The thumb swells about where it is as it turns into the lens.
             let up = lens.is_some()
                 && (matches!(state.drag, Drag::Dragging { .. }) || state.thumb.travels());
-            let lift = state
-                .lift
-                .sample(if up { 1. } else { 0. }, Some(press), window, cx);
-            let thumb = thumb.map(|bounds| {
+            let (to, by) = if up { (1., press) } else { (0., land) };
+            let lift = state.lift.sample(to, Some(by), window, cx);
+            // Its bounce stays on the track: past the first or the last segment there is nothing to slide on.
+            let origin = state.track.bounds().origin.x;
+            let segments = state.segments(self.segments.len());
+            let first = segments
+                .iter()
+                .map(|s| s.left() - origin)
+                .reduce(Pixels::min);
+            let last = segments
+                .iter()
+                .map(|s| s.right() - origin)
+                .reduce(Pixels::max);
+            let thumb = thumb.map(|mut bounds| {
+                if let (Some(first), Some(last)) = (first, last) {
+                    let end = (last - bounds.size.width).max(first);
+                    bounds.origin.x = bounds.origin.x.clamp(first, end);
+                }
                 bounds.dilate(press_growth(bounds.size.width.max(bounds.size.height)) * lift)
             });
             (state.track.clone(), thumb, lift.clamp(0., 1.), state.drag)
