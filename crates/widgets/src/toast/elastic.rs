@@ -23,7 +23,7 @@ use crate::feedback::{
     contrast, dev, even, even_const, fill_part, frame_of, ink_on, keep_moving, mix, on_surface,
     paint_cap, paint_named, rect, rule, shape, spring_for, tol_half,
 };
-use crate::fluid::fitted_line;
+use crate::fluid::Ruler;
 use crate::icons::feedback::status_icon;
 use crate::sizing::step;
 use crate::slider::elastic::elastic_font;
@@ -814,14 +814,11 @@ impl RenderOnce for ElasticToast {
                         let (was, now, k) = Paints::of_model(cx, &model, disabled, &metrics);
                         // The card keeps its size, so a longer message ends in an ellipsis.
                         let room = metrics.width - 3. * metrics.inset - metrics.row;
-                        let font = elastic_font(window, cx);
-                        let message =
-                            fitted_line(window, &message, &font, metrics.base.font, now.ink, room)
-                                .text;
-                        let line = shape(window, cx, &message, metrics.base.font, now.ink);
+                        let ruler = Ruler::new(elastic_font(window, cx));
+                        let message = ruler.cut(window, &message, metrics.base.font, room);
                         let frame = Frame {
                             origin: bounds.origin,
-                            text_width: f32::from(line.width),
+                            text_width: ruler.width(window, &message, metrics.base.font),
                             cap: crate::feedback::cap_height(window, cx, metrics.base.font),
                             ring: crate::part_draw::ring_visible(&ring_focus, window, cx),
                             scale: s,

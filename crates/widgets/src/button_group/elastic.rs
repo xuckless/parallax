@@ -22,7 +22,7 @@ use crate::choice_kit::{
     ChoiceBase, ChoiceState, Motion, hitbox, ink_at, logical, marked, paint_corners,
     paint_ring_corners, paint_text, rows, shape, wire,
 };
-use crate::fluid::{fitted_line, shared_cap};
+use crate::fluid::{Ruler, shared_cap};
 use crate::radio::elastic::MAX;
 use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, rect, spring_for,
@@ -634,9 +634,10 @@ impl RenderOnce for ElasticButtonGroup {
         let font = elastic_font(window, cx);
         let (labels, on_parts) = (self.labels.clone(), self.on_parts);
         let scale = window.scale_factor();
+        let ruler = Ruler::new(font.clone());
         let widths: Vec<f32> = labels
             .iter()
-            .map(|l| f32::from(shape(window, l, metrics.font, paints.label, &font).width))
+            .map(|l| ruler.width(window, l, metrics.font))
             .collect();
         let hug = {
             let boxes = button_widths(n, &widths, &metrics, scale);
@@ -715,15 +716,11 @@ impl RenderOnce for ElasticButtonGroup {
                         let room = label_room(&widths, width, &metrics, s);
                         let labels: Vec<SharedString> = labels
                             .iter()
-                            .map(|l| {
-                                fitted_line(window, l, &font, metrics.font, paints.label, room).text
-                            })
+                            .map(|l| ruler.cut(window, l, metrics.font, room))
                             .collect();
                         let widths: Vec<f32> = labels
                             .iter()
-                            .map(|l| {
-                                f32::from(shape(window, l, metrics.font, paints.label, &font).width)
-                            })
+                            .map(|l| ruler.width(window, l, metrics.font))
                             .collect();
                         let mark = crate::part_draw::focus_visible(&focus, window);
                         let model = paint_state.read(cx).model.clone();

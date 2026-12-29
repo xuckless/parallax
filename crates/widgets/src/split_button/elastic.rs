@@ -27,7 +27,7 @@ use crate::choice_kit::{
     ChoiceBase, ChoiceState, Motion, hitbox, ink_at, logical, marked, paint_corners, paint_icon,
     paint_ring_corners, paint_text, rows, shape, wire,
 };
-use crate::fluid::fitted_line;
+use crate::fluid::Ruler;
 use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, rect, spring_for,
 };
@@ -489,7 +489,8 @@ impl RenderOnce for ElasticSplitButton {
         let font = elastic_font(window, cx);
         let (label, on_parts) = (self.label.clone(), self.on_parts);
         let scale = window.scale_factor();
-        let whole = f32::from(shape(window, &label, g.font, paints.label, &font).width);
+        let ruler = Ruler::new(font.clone());
+        let whole = ruler.width(window, &label, g.font);
         let main_w = metrics.main_w(whole, scale) / scale;
         let hug = main_w + metrics.beside(scale) / scale;
         let width = self.width.unwrap_or(hug);
@@ -547,10 +548,8 @@ impl RenderOnce for ElasticSplitButton {
                             all if all <= width * s + 1. => f32::INFINITY,
                             _ => width - (metrics.beside(s) + 2.) / s - 2. * g.pad,
                         };
-                        let label =
-                            fitted_line(window, &label, &font, g.font, paints.label, room).text;
-                        let line_width =
-                            f32::from(shape(window, &label, g.font, paints.label, &font).width);
+                        let label = ruler.cut(window, &label, g.font, room);
+                        let line_width = ruler.width(window, &label, g.font);
                         let mark = crate::part_draw::focus_visible(&focus, window);
                         let model = paint_state.read(cx).model.clone();
                         let frame = Frame {

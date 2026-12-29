@@ -21,7 +21,7 @@ use crate::choice_kit::{
     ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_fill, paint_ring, paint_text, rows,
     shape, wire,
 };
-use crate::fluid::fitted_line;
+use crate::fluid::Ruler;
 use crate::radio::elastic::MAX;
 use crate::sizing::step;
 use crate::slider::elastic::{
@@ -582,9 +582,10 @@ impl RenderOnce for ElasticSegmented {
         };
         let font = elastic_font(window, cx);
         let (labels, on_parts) = (self.labels.clone(), self.on_parts);
+        let ruler = Ruler::new(font.clone());
         let widest = labels
             .iter()
-            .map(|l| f32::from(shape(window, l, metrics.font, text_off, &font).width))
+            .map(|l| ruler.width(window, l, metrics.font))
             .fold(0., f32::max);
         let metrics = metrics.fitted(widest, window.scale_factor());
         let (hug, height) = metrics.size(n);
@@ -634,15 +635,11 @@ impl RenderOnce for ElasticSegmented {
                         let room = metrics.label_room().max(0.);
                         let labels: Vec<SharedString> = labels
                             .iter()
-                            .map(|l| {
-                                fitted_line(window, l, &font, metrics.font, text_off, room).text
-                            })
+                            .map(|l| ruler.cut(window, l, metrics.font, room))
                             .collect();
                         let widths: Vec<f32> = labels
                             .iter()
-                            .map(|l| {
-                                f32::from(shape(window, l, metrics.font, text_off, &font).width)
-                            })
+                            .map(|l| ruler.width(window, l, metrics.font))
                             .collect();
                         let model = paint_state.read(cx).model.clone();
                         let frame = Frame {
