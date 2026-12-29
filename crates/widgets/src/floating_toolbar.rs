@@ -298,6 +298,8 @@ impl RenderOnce for FloatingToolbar {
                 this.style().flex_direction = Some(direction);
                 this
             })
+            // Gone before the closing edge reaches them.
+            .opacity((progress * 2. - 1.).max(0.))
             .children(buttons)
             .child(measure(record));
         let key_handler = move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
@@ -322,6 +324,8 @@ impl RenderOnce for FloatingToolbar {
             .rounded(full)
             .material(bar)
             .shadow(shadow)
+            // Its last sliver melts into the FAB.
+            .opacity((progress * 4.).min(1.))
             .map(|this| match (axis, clipped) {
                 (Axis::Horizontal, true) => this.h(metrics.thickness).w(extent * progress),
                 (Axis::Horizontal, false) => this.min_h(metrics.thickness),
