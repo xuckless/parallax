@@ -232,6 +232,10 @@ pub enum WebSessionEvent {
     LinkSentToApp(gpui::SharedString),
     JavascriptEvaluated(JavascriptResult),
     LoadingFailed(gpui::SharedString),
+    /// This device's web view can't tell the page from the frames in it, so `page_message_received` never comes and
+    /// `window.parallax` is missing: why. Only Android has such web views, on devices whose Android System WebView
+    /// was not updated for years.
+    PageMessagesUnavailable(gpui::SharedString),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -336,6 +340,9 @@ impl inlay::InlayKind for WebSession {
                 from,
             )?)),
             5 => Some(WebSessionEvent::LoadingFailed(WireValue::read_from(from)?)),
+            6 => Some(WebSessionEvent::PageMessagesUnavailable(
+                WireValue::read_from(from)?,
+            )),
             _ => None,
         }
     }
@@ -348,6 +355,7 @@ impl inlay::InlayKind for WebSession {
             WebSessionEvent::LinkSentToApp(ref value) => false,
             WebSessionEvent::JavascriptEvaluated(ref value) => false,
             WebSessionEvent::LoadingFailed(ref value) => false,
+            WebSessionEvent::PageMessagesUnavailable(ref value) => false,
         }
     }
 
@@ -480,6 +488,10 @@ impl WebSessionEvent {
             WebSessionEvent::LoadingFailed(ref value) => {
                 WireValue::write_to(value, &mut out);
                 5
+            }
+            WebSessionEvent::PageMessagesUnavailable(ref value) => {
+                WireValue::write_to(value, &mut out);
+                6
             }
         };
         sender.send_event(index, out);
