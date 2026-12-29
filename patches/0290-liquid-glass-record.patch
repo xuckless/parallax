@@ -128,17 +128,18 @@ index 40e094d..112defa 100644
      }
  
      /// Light from within, entering at `at` (from the element's top-left corner) and spreading `radius`, at
-@@ -282,6 +353,9 @@ impl BackdropMaterial {
+@@ -282,6 +353,10 @@ impl BackdropMaterial {
              mask_start_y: self.mask_start_y * factor,
              mask_end_x: self.mask_end_x * factor,
              mask_end_y: self.mask_end_y * factor,
 +            band: self.band * factor,
 +            line_at: self.line_at * factor,
 +            hairline: self.hairline * factor,
++            shade: crate::material_liquid::outline_shade(self.shade, self.hairline, factor),
              ..self
          }
      }
-@@ -1314,16 +1388,19 @@ mod tests {
+@@ -1314,16 +1389,19 @@ mod tests {
  
      #[test]
      fn the_gpu_layout_is_rows_of_four() {
@@ -167,7 +168,7 @@ new file mode 100644
 index 0000000..ddcaafe
 --- /dev/null
 +++ b/gpui/src/material_liquid.rs
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,171 @@
 +// Ported from Liquid Glass UI (https://github.com/bilalgursen/liquid-glass) @ 64e8148 (its clear, tinted and frosted
 +// faces and their busy values), MIT, Copyright (c) 2026 Bilal Abdullah Gürşen; second source
 +// https://github.com/unzoid/GPUI-Glass @ d061267, MIT, Copyright (c) 2026 unzoid. The frosted finish is the owner's
@@ -329,6 +330,15 @@ index 0000000..ddcaafe
 +            busy.milk(BUSY.0)
 +        }
 +    }
++}
++
++/// `shade` for a screen of `factor` device pixels a logical one, so the outline's outermost pixel is as dark as at 2. That
++/// pixel is read at its middle, which on a coarser screen is further in, where the outline has already faded.
++pub(crate) fn outline_shade(shade: f32, hairline: f32, factor: f32) -> f32 {
++    if hairline <= 0. {
++        return shade;
++    }
++    (shade * ((0.5 / factor - 0.25) / hairline).max(0.).exp()).min(1.)
 +}
 diff --git a/gpui_renderer_d3d11/src/material.hlsl b/gpui_renderer_d3d11/src/material.hlsl
 index ae01c30..5f77c75 100644

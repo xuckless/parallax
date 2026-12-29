@@ -23,7 +23,7 @@ new file mode 100644
 index 0000000..71a89e9
 --- /dev/null
 +++ b/gpui_renderer_d3d11/src/liquid.hlsl
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,197 @@
 +// Liquid glass (patch 0293).
 +//
 +// Ported from Liquid Glass UI (https://github.com/bilalgursen/liquid-glass) @ 64e8148 (`engine.ts`: the edge that bends
@@ -207,6 +207,8 @@ index 0000000..71a89e9
 +    c = lerp(c, tint, m.absorb.w);
 +    c = lerp(c, tint, m.show.x);
 +
++    // The owner's touch light: evenly inside the glass, and most of it out through the light line.
++    c += (1.0 - c) * (0.2 * min(bloom, 1.0));
 +    // The edge as a border: a dark outline, fainter towards the light, and a light line that follows the light.
 +    float depth = max(-d, 0.0);
 +    float hairline = max(m.lines.w, 1e-3);
@@ -216,10 +218,7 @@ index 0000000..71a89e9
 +    c *= 1.0 - refracts * shade;
 +    float off = (depth - m.lines.z) * 1.273 / hairline;
 +    float lobe = 0.3 + 0.7 * facing * facing * (facing > 0.0 ? 1.0 : 0.75);
-+    c += (1.0 - c) * (refracts * m.lines.y * lobe * exp(-off * off));
-+    // Light inside the glass: the owner's tap pulse, which leaves through the edge.
-+    c += bloom * (0.2 + 0.75 * float3(pow(u, 2.0 - 0.9 * BACKDROP_GLOW_SPECTRUM), u * u,
-+        pow(u, 2.0 + 0.9 * BACKDROP_GLOW_SPECTRUM)));
++    c += (1.0 - c) * (refracts * min(m.lines.y * lobe + 0.75 * bloom, 1.0) * exp(-off * off));
 +    return float4(saturate(c), cov * m.surface.w * shown);
 +}
 diff --git a/gpui_renderer_d3d11/src/material.hlsl b/gpui_renderer_d3d11/src/material.hlsl

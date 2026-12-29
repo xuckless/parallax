@@ -14,7 +14,7 @@ new file mode 100644
 index 0000000..c2b4ac2
 --- /dev/null
 +++ b/gpui_renderer_wgpu/src/shaders_liquid.wgsl
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,211 @@
 +// --- liquid glass --- //
 +
 +// Liquid glass (patch 0291).
@@ -211,6 +211,8 @@ index 0000000..c2b4ac2
 +    c = mix(c, tint, absorb.w);
 +    c = mix(c, tint, show.x);
 +
++    // The owner's touch light: evenly inside the glass, and most of it out through the light line.
++    c += (1.0 - c) * (0.2 * min(bloom, 1.0));
 +    // The edge as a border: a dark outline, fainter towards the light, and a light line that follows the light.
 +    let depth = max(-d, 0.0);
 +    let hairline = max(lines.w, 1e-3);
@@ -220,10 +222,7 @@ index 0000000..c2b4ac2
 +    c *= 1.0 - refract * shade;
 +    let off = (depth - lines.z) * 1.273 / hairline;
 +    let lobe = 0.3 + 0.7 * facing * facing * select(0.75, 1.0, facing > 0.0);
-+    c += (1.0 - c) * (refract * lines.y * lobe * exp(-off * off));
-+    // Light inside the glass: the owner's tap pulse, which leaves through the edge.
-+    let rim_light = vec3<f32>(pow(u, 2.0 - 0.9 * GLOW_SPECTRUM), u * u, pow(u, 2.0 + 0.9 * GLOW_SPECTRUM));
-+    c += bloom * (0.2 + 0.75 * rim_light);
++    c += (1.0 - c) * (refract * min(lines.y * lobe + 0.75 * bloom, 1.0) * exp(-off * off));
 +
 +    return blend_color(vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0), cov * finish.w * shown);
 +}

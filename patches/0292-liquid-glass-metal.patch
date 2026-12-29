@@ -195,6 +195,8 @@ index 0000000..a19f23a
 +  c = mix(c, tint, absorb.w);
 +  c = mix(c, tint, show.x);
 +
++  // The owner's touch light: evenly inside the glass, and most of it out through the light line.
++  c += (1. - c) * (.2 * min(bloom, 1.f));
 +  // The edge as a border: a dark outline, fainter towards the light, and a light line that follows the light.
 +  float depth = max(-d, 0.), hairline = max(lines.w, 1e-3);
 +  float facing = dot(g, normalize(float2(u->light[0], u->light[1])));
@@ -202,9 +204,7 @@ index 0000000..a19f23a
 +  c *= 1. - refracts * shade;
 +  float off = (depth - lines.z) * 1.273 / hairline;
 +  float lobe = .3 + .7 * facing * facing * (facing > 0. ? 1. : .75);
-+  c += (1. - c) * (refracts * lines.y * lobe * exp(-off * off));
-+  // Light inside the glass: the owner's tap pulse, which leaves through the edge.
-+  c += bloom * (.2 + .75 * float3(pow(e, 2. - .9 * BACKDROP_GLOW_SPECTRUM), e * e, pow(e, 2. + .9 * BACKDROP_GLOW_SPECTRUM)));
++  c += (1. - c) * (refracts * min(lines.y * lobe + .75f * bloom, 1.f) * exp(-off * off));
 +  return float4(saturate(c), cov * surface.w * shown);
 +}
 diff --git a/gpui_renderer_metal/src/material.metal b/gpui_renderer_metal/src/material.metal
