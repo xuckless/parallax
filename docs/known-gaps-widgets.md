@@ -1,8 +1,8 @@
 # Known gaps: widgets
 
-What the widgets still get wrong, seen on screen before 0.11.1. The rest: [known-gaps.md](known-gaps.md).
+What the widgets still get wrong, as seen on screen. The rest: [known-gaps.md](known-gaps.md).
 
-- A button disabled while held keeps its pressed fill once enabled again, until the next click.
+None known.
 
 ---
 *Last updated: 2026-12-28 · Audited for Parallax 0.11.x*
