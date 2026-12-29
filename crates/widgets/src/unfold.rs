@@ -24,8 +24,8 @@ const SURFACE: (f32, f32) = (0.1, 0.35);
 /// room round them, so the moving edge cuts none. A large one has more of it, a share of what it grows by.
 const CLEAR: (Pixels, f32) = (px(16.), 0.15);
 /// How a panel takes its width, then its height: the share of the way by which it has it, and how much it leads.
-const WIDTH: (f32, f32) = (0.42, 2.);
-const HEIGHT: (f32, f32) = (1., 1.3);
+pub(crate) const WIDTH: (f32, f32) = (0.42, 2.);
+pub(crate) const HEIGHT: (f32, f32) = (1., 1.3);
 /// As `HEIGHT`, for a panel whose content comes in one piece: that has to wait for the whole of it.
 const HEIGHT_OF_ONE: (f32, f32) = (0.75, 1.3);
 /// How far inside the edge a row is wholly there.
@@ -262,7 +262,7 @@ fn share(t: f32, (a, b): (f32, f32)) -> f32 {
 }
 
 /// How much of a length is there `t` of the way, which has all of it `by` a share of that and `leads` before.
-fn ahead(t: f32, (by, leads): (f32, f32)) -> f32 {
+pub(crate) fn ahead(t: f32, (by, leads): (f32, f32)) -> f32 {
     1. - (1. - (t / by).min(1.)).powf(leads)
 }
 

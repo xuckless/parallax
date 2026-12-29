@@ -41,6 +41,7 @@ pub use crate::slider::elastic::{
 use crate::slider::elastic::{dev, even, even_const, rect, rule};
 use crate::switch::elastic::{contrast, mix};
 use crate::text_scale::AtTextScale as _;
+use crate::unfold::{HEIGHT, WIDTH, ahead};
 use crate::{DeferredPopover, GlobalState, Placement};
 use crate::{TouchHold, TouchPointer, on_touch_pointer};
 
@@ -495,6 +496,29 @@ impl Travel {
     }
 }
 
+/// Paints `shadows` under a surface at `b`, `shown` of them.
+pub(crate) fn paint_lift(
+    window: &mut Window,
+    shadows: &[gpui::BoxShadow],
+    b: Bounds<Pixels>,
+    radius: Pixels,
+    shown: f32,
+) {
+    let shadows: Vec<gpui::BoxShadow> = shadows
+        .iter()
+        .map(|shadow| gpui::BoxShadow {
+            color: shadow.color.opacity(shown),
+            ..*shadow
+        })
+        .collect();
+    window.paint_drop_shadows(
+        b,
+        gpui::Corners::all(radius),
+        gpui::CornerShape::default(),
+        &shadows,
+    );
+}
+
 /// Fades what lies on a growing surface as the surface's edge nears it, so no word or box is ever cut: out at the edge,
 /// whole `soft` device px inside it, or as far inside as it is once the surface has its `full` size.
 pub(crate) fn clear_edges(
@@ -845,6 +869,18 @@ pub fn grow(from: &Bounds<f32>, to: &Bounds<f32>, e: f32) -> Bounds<f32> {
         ),
     );
     rect(l, t, r - l, bt - t)
+}
+
+/// As [`grow`], a panel of rows out of its trigger: its width leads its height, so the rows need not wait for it.
+pub(crate) fn unfolds(from: &Bounds<f32>, to: &Bounds<f32>, e: f32) -> Bounds<f32> {
+    let across = grow(from, to, ahead(e, WIDTH));
+    let down = grow(from, to, ahead(e, HEIGHT));
+    rect(
+        across.origin.x,
+        down.origin.y,
+        across.size.width,
+        down.size.height,
+    )
 }
 
 /// Moves `b` by `(dx, dy)` device px.
@@ -2011,19 +2047,7 @@ pub fn paint_pieces(
                     Lift::Md => &shadows.md,
                     Lift::Lg | Lift::Flat => &shadows.lg,
                 };
-                let faded: Vec<gpui::BoxShadow> = set
-                    .iter()
-                    .map(|b| gpui::BoxShadow {
-                        color: b.color.opacity(o),
-                        ..*b
-                    })
-                    .collect();
-                window.paint_drop_shadows(
-                    b,
-                    gpui::Corners::all(px(radius / s)),
-                    gpui::CornerShape::default(),
-                    &faded,
-                );
+                paint_lift(window, set, b, px(radius / s), o);
             }
             match &piece.look {
                 Look::Fill(radius, tone, to) => {

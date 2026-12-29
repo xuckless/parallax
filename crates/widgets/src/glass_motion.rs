@@ -138,6 +138,13 @@ pub(crate) fn press_growth(length: Pixels) -> Pixels {
     growth(length, PRESS.0)
 }
 
+/// `by`, which a thing grows to each of its sides, on whole device px: layout puts each edge on one by itself, and the
+/// thing would leave its middle by one.
+pub(crate) fn whole_sides(by: Pixels, window: &Window) -> Pixels {
+    let scale = window.scale_factor();
+    (by * scale).round() / scale
+}
+
 /// How much a thumb of `length` grows on each side as it turns into a lens.
 pub(crate) fn held_growth(length: Pixels) -> Pixels {
     growth(length, HELD_THUMB)

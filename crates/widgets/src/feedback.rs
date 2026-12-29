@@ -12,12 +12,14 @@ use gpui::{
 
 use crate::ActiveTheme as _;
 use crate::TouchHold;
+use crate::icons::feedback::status_icon;
 pub use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, elastic_font, kick_for, measure,
     spring_for,
 };
 pub(crate) use crate::slider::elastic::{dev, even, even_const, rect, rule};
 pub use crate::switch::elastic::{contrast, mix};
+use crate::theme_feedback::Status;
 
 /// A feedback widget's motion: a pure model advanced to a clock time and fed timed inputs, so a harness can replay
 /// recorded input at any time. Clone it to replay from a point.
@@ -288,6 +290,23 @@ pub fn paint_named(
         ..theme.style
     };
     parallax_icons::paint_paths(paths, logical(b, s), &style, color, window);
+}
+
+/// The status icon `was` on its way to `now`, `t` of it, in the slot [`paint_named`] fills.
+pub(crate) fn paint_status_change(
+    window: &mut Window,
+    cx: &App,
+    (was, now, t): (Status, Status, f32),
+    b: &Bounds<f32>,
+    s: f32,
+    color: Hsla,
+) {
+    let style = parallax_icons::IconStyle {
+        size: px(b.size.width / s),
+        ..cx.theme().parts.icons.style
+    };
+    let (was, now) = (status_icon(was), status_icon(now));
+    parallax_icons::paint_morph(was, now, t, logical(b, s), &style, color, window, cx);
 }
 
 /// The exit's length for an enter of `dur`: 20% shorter (the owner's Encouraged #1: exits about 20% faster).

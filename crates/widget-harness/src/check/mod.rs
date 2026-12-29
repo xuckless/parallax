@@ -385,6 +385,16 @@ fn check_plate(
             ..Look::LIGHT
         };
         findings.extend(motion::aligned(lab, plate, finger)?);
+        for scale in [1., 1.5] {
+            findings.extend(motion::centred(
+                lab,
+                plate,
+                Look {
+                    scale,
+                    ..Look::LIGHT
+                },
+            )?);
+        }
     }
     for mut finding in findings {
         if let Some((_, _, why)) = plate.excused.iter().find(|(rule, words, _)| {

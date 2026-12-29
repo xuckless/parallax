@@ -39,7 +39,7 @@ use crate::{
     ValueMapping,
     a11y_disabled::A11yDisabledExt as _,
     glass::{held_material, held_shadows},
-    glass_motion::{draws_glass, glass_transition, held_growth},
+    glass_motion::{draws_glass, glass_transition, held_growth, whole_sides},
     part_style::{Pointer, PointerStyle, apply_part, bare},
     pointer::{Holder, hover_by_touch},
     theme_text::Typeset as _,
@@ -1450,7 +1450,8 @@ impl RenderOnce for Slider {
                 Thumb::End => (at[1], lit[1], grown[1]),
             };
             // Held, it grows about its centre; its outline gives way to the lens's own edge.
-            let grown = held_growth(t.slider_thumb) * (lit.max(0.) * 2.) + px(larger);
+            let grown = held_growth(t.slider_thumb) * lit.max(0.) + px(larger) / 2.;
+            let grown = whole_sides(grown, window) * 2.;
             let (along, width) = (along + grown, t.slider_thumb + grown);
             let (cross, half) = ((t.slider_track - width) / 2., -(along / 2.));
             let shown = lit.clamp(0., 1.);

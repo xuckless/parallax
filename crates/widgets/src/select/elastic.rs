@@ -1,7 +1,7 @@
 // Ported from the owner's design: overlays.css `.ur-o-surface` menu items (40 px rows, 12 px side padding, a 9 px item
 // radius, a highlight under hover or focus) and overlays.tsx `Cards` (one ring glides between the cards, a shared
 // element). Changed ("calmer", owner, 2026-12-04): the closed field becomes its own list (one surface grows
-// downwards, the label and value stay put), rows arrive 30 ms apart and rise two pixels, the highlight and the check
+// downwards, the label and value stay put), each row shows as the edge passes it, the highlight and the check
 // are single shared elements that travel between rows, filtered rows shrink away and the rest slide up; every number
 // is a derived, cited field ([`list_geometry`]). Behaviour (keys, type-ahead, the open/close table) is the existing
 // [`SelectState`]'s through its `ListOwner::apply`.
@@ -9,6 +9,7 @@
 //! The elastic select list and select: a list model ([`ListModel`]) whose rows, highlight, check and scroll are
 //! springs, the pure parts function ([`list_parts`]), and the select that morphs its closed field into that list.
 
+use crate::overlays::paint_lift;
 use gpui::{
     App, AppContext as _, Bounds, ContentMask, Context, Entity, EventEmitter, FocusHandle, Font,
     Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
@@ -51,7 +52,7 @@ pub struct ListBase {
     pub open_time: f32,
     /// A row's grow or shrink, the highlight's and check's slide and the scroll, s (Material short 200 ms).
     pub row_time: f32,
-    /// Stagger between rows as the list opens, s (the owner's 30 ms).
+    /// Not used: a row shows as the list's edge passes it.
     pub row_delay: f32,
 }
 
@@ -126,7 +127,7 @@ pub struct ListTuning {
     pub open: InOut,
     /// A row growing or shrinking, the highlight and check sliding, the scroll.
     pub row: InOut,
-    /// Rows' stagger as a fraction of the opening.
+    /// Not used: a row shows as the list's edge passes it.
     pub delay: f32,
 }
 
@@ -420,21 +421,42 @@ pub struct ListFrame {
     pub head: f32,
 }
 
-/// Device-px geometry of the rows: each row's top and its reveal 0..1 as the list opens.
+/// The list's bottom edge `opened` of the way, device px.
+fn list_end(model: &ListModel, f: &ListFrame, opened: f32) -> f32 {
+    let (s, m) = (f.scale, model.metrics);
+    let (_, view) = model.extent();
+    dev(f32::from(f.origin.y) * s) + even(f.head * s) + even(opened * (2. * m.inset + view) * s)
+}
+
+/// How much shows of what ends at `end` while the list's edge is on its way past it: all, a moment behind the edge, or
+/// as the edge lands. What the edge cuts at rest comes at the end of the way.
+fn behind(model: &ListModel, f: &ListFrame, end: f32) -> f32 {
+    let opened = model.opened();
+    let room = list_end(model, f, 1.) - end;
+    match (opened < 1., room < 0.) {
+        (false, _) => 1.,
+        (true, true) => ((opened - 0.85) / 0.15).max(0.),
+        (true, false) => {
+            let soft = room.min(28. * f.scale).max(1.);
+            ((list_end(model, f, opened) - end) / soft).clamp(0., 1.)
+        }
+    }
+}
+
+/// Device-px geometry of the rows: each row's top, and how much of it shows, 0..1: while the list opens or closes its
+/// edge cuts no word, a row's come once they are inside. At rest a scrolled list is cut as any.
 pub fn row_layout(model: &ListModel, f: &ListFrame) -> Vec<(f32, f32)> {
     let (s, m) = (f.scale, model.metrics);
     let oy = dev(f32::from(f.origin.y) * s);
     let top = oy + even(f.head * s) + dev(m.inset * s);
     let (ys, _) = tops(&model.rows, m.row_h);
-    let o = model.opened();
+    // The room round a row's words.
+    let room = (even(m.row_h * s) - even(m.field.value_row * s)) / 2.;
     ys.iter()
-        .enumerate()
-        .map(|(i, y)| {
-            let n = (i as f32).min(m.max_rows - 1.);
-            let reveal = ((o - n * model.tuning.delay)
-                / (1. - (m.max_rows - 1.) * model.tuning.delay))
-                .clamp(0., 1.);
-            (top + dev((y - model.scroll.x) * s), reveal)
+        .map(|y| {
+            let at = top + dev((y - model.scroll.x) * s);
+            let end = at + even(m.row_h * s);
+            (at, behind(model, f, end - room))
         })
         .collect()
 }
@@ -455,7 +477,11 @@ pub fn list_parts(model: &ListModel, f: &ListFrame) -> Vec<Part> {
     let row = even(m.row_h * s);
     let list_top = oy + head + inset;
     let rows = row_layout(model, f);
-    let open = model.opened().clamp(0., 1.);
+    // A row's box is there once the edge is past it: it is cut by no more than the rows' inset, hardly seen.
+    let shown = |at: f32| {
+        let end = list_top + dev((at - model.scroll.x) * s) + row;
+        behind(model, f, end - inset)
+    };
     let trow = even(m.field.value_row * s);
     let check = even(m.check * s);
     let text0 = rows.first().map_or(list_top, |r| r.0) + (row - trow) / 2.;
@@ -473,7 +499,7 @@ pub fn list_parts(model: &ListModel, f: &ListFrame) -> Vec<Part> {
                 w - 2. * inset,
                 row,
             ),
-            opacity: open * (model.hl_on.x / UNIT).clamp(0., 1.),
+            opacity: shown(model.hl.x) * (model.hl_on.x / UNIT).clamp(0., 1.),
         },
         Part {
             name: "selected",
@@ -483,7 +509,7 @@ pub fn list_parts(model: &ListModel, f: &ListFrame) -> Vec<Part> {
                 w - 2. * inset,
                 row,
             ),
-            opacity: open * (model.check_on.x / UNIT).clamp(0., 1.),
+            opacity: shown(model.check.x) * (model.check_on.x / UNIT).clamp(0., 1.),
         },
         Part {
             name: "check",
@@ -493,7 +519,7 @@ pub fn list_parts(model: &ListModel, f: &ListFrame) -> Vec<Part> {
                 check,
                 check,
             ),
-            opacity: open * (model.check_on.x / UNIT).clamp(0., 1.),
+            opacity: shown(model.check.x) * (model.check_on.x / UNIT).clamp(0., 1.),
         },
         Part {
             name: "text0",
@@ -671,15 +697,6 @@ pub fn list_geometry(m: &ListMetrics, t: &ListTuning) -> Vec<Rule> {
         ),
         rule(
             "motion",
-            "row stagger",
-            b.row_delay,
-            "30 ms per row",
-            "The owner's staggers are 30–120 ms: the body (surface) moves first, the rows (details) settle a beat later. Each rises 2 px as it arrives.",
-            When::Spec,
-            Measure::None,
-        ),
-        rule(
-            "motion",
             "morph, never teleport",
             0.,
             "surface, rows, highlight, check, scroll are springs",
@@ -835,22 +852,14 @@ pub(crate) fn paint_list(
             }
         }
         let chosen = part("selected").map(|p| (p.bounds.origin.y, p.opacity));
-        for (i, (row, (top, reveal))) in rows.iter().zip(&tracks).enumerate() {
-            // While the panel opens or closes its edge cuts no word: a row's come once they are inside. At rest a
-            // scrolled list is cut as any.
-            let room = (row_h - trow) / 2.;
-            let inside = match model.opened() < 1. {
-                true => ((area.bottom() - (top + room + trow)) / room.max(1.)).clamp(0., 1.),
-                false => 1.,
-            };
-            let alpha = inside * reveal * model.rows.get(i).map_or(1., |r| r.x / UNIT);
+        for (i, (row, (top, shows))) in rows.iter().zip(&tracks).enumerate() {
+            let alpha = shows * model.rows.get(i).map_or(1., |r| r.x / UNIT);
             if alpha <= 0. {
                 continue;
             }
-            let rise = (1. - reveal) * m.base.field.u * s;
             let at = point(
                 px((panel.origin.x + pad) / s),
-                px((top + (row_h - trow) / 2. + rise) / s),
+                px((top + (row_h - trow) / 2.) / s),
             );
             // The text turns on-primary as the chosen box slides under its row (a fraction of the row covered).
             let covered = chosen.map_or(0., |(y, on)| {
@@ -1389,6 +1398,13 @@ impl RenderOnce for ElasticSelect {
                     };
                     // The one surface: the field's own height, growing downwards.
                     if let Some(p) = part("panel") {
+                        // Lifted off the page once it is a list, as any popup.
+                        let shadows = cx.theme().shadow.md.clone();
+                        let shown = model.list.opened().clamp(0., 1.);
+                        if shown > 0. {
+                            let panel = logical(&p.bounds, s);
+                            paint_lift(window, &shadows, panel, px(fm.radius), shown);
+                        }
                         window.paint_quad(
                             gpui::fill(
                                 logical(&p.bounds, s),
@@ -1709,6 +1725,15 @@ pub(crate) fn list_canvas(
             let parts = list_parts(&model, &lf);
             let panel = parts.iter().find(|p| p.name == "panel" && p.opacity > 0.);
             if let Some(p) = panel {
+                let shadows = cx.theme().shadow.md.clone();
+                let shown = model.opened().clamp(0., 1.);
+                paint_lift(
+                    window,
+                    &shadows,
+                    logical(&p.bounds, s),
+                    px(fm.radius),
+                    shown,
+                );
                 window.paint_quad(
                     gpui::fill(logical(&p.bounds, s), paints.fill)
                         .corner_radii(gpui::Corners::all(px(fm.radius))),

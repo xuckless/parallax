@@ -109,6 +109,8 @@ pub struct Drawn {
     /// Its colour; None for a gradient, an image or glass.
     pub fill: Option<Rgba>,
     pub border: Option<Rgba>,
+    /// It has a border on some sides only and no fill: a line, not a box with corners.
+    pub line: bool,
     /// A shadow's Gaussian sigma.
     pub sigma: f32,
     pub inset: bool,
@@ -251,6 +253,7 @@ fn frame(scene: &Scene) -> Frame {
         radii: [0.; 4],
         fill: None,
         border: None,
+        line: false,
         sigma: 0.,
         inset: false,
         frost: 0.,
@@ -275,9 +278,11 @@ fn frame(scene: &Scene) -> Frame {
     }));
     items.extend(scene.quads.iter().map(|q| {
         let widths = widths(q.border_widths);
+        let fill = q.background.as_solid().map(|c| c.to_rgb());
         Drawn {
             radii: radii(q.corner_radii),
-            fill: q.background.as_solid().map(|c| c.to_rgb()),
+            line: widths.contains(&0.) && fill.is_some_and(|f| f.a < 0.01),
+            fill,
             border: widths
                 .iter()
                 .any(|w| *w > 0.)

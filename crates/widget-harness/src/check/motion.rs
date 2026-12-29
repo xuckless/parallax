@@ -74,14 +74,14 @@ pub fn runs(
     if let Some(mut stage) = alone(lab, plate, look)? {
         let scripts = stage.subject.as_ref().map_or(&[][..], |s| s.scripts());
         for (name, _) in scripts {
-            if let Some(run) = scripted(&mut stage, name)? {
+            if let Some(run) = scripted(&mut stage, name, true)? {
                 each(run)?;
             }
         }
     }
     for motion in plate.moves {
         let mut stage = lab.open(plate, Ask::default(), look)?;
-        each(driven(&mut stage, plate.room, motion)?)?;
+        each(driven(&mut stage, plate.room, motion, true)?)?;
     }
     Ok(())
 }
@@ -220,7 +220,7 @@ fn replay(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Replay>> {
     }))
 }
 
-fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
+fn scripted(stage: &mut Stage, name: &str, filmed: bool) -> anyhow::Result<Option<Run>> {
     let Some(Replay {
         rec,
         held,
@@ -285,7 +285,7 @@ fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
     }
     let mut pictures = Vec::new();
     let mut tier = MaterialTier::Full;
-    for m in models.iter().step_by(4) {
+    for m in models.iter().step_by(4).filter(|_| filmed) {
         stage.show(m)?;
         let (picture, drawn) = stage.picture()?;
         tier = lower(tier, drawn);
@@ -307,7 +307,7 @@ pub fn lower(a: MaterialTier, b: MaterialTier) -> MaterialTier {
     if (b as u8) < a as u8 { b } else { a }
 }
 
-fn driven(stage: &mut Stage, room: (f32, f32), motion: &Move) -> anyhow::Result<Run> {
+fn driven(stage: &mut Stage, room: (f32, f32), motion: &Move, filmed: bool) -> anyhow::Result<Run> {
     stage.settle(0.5);
     let last = motion.steps.last().map_or(0., |s| s.0);
     let end = last + TAIL;
@@ -325,7 +325,7 @@ fn driven(stage: &mut Stage, room: (f32, f32), motion: &Move) -> anyhow::Result<
         // The input and the frame it asked for are drawn at this sample's own time.
         stage.step(0.);
         follow.add(&stage.frame(), room, stage.look.scale, i);
-        if i % 4 == 0 {
+        if filmed && i % 4 == 0 {
             let last = pictures
                 .last()
                 .filter(|_| stage.presented() == shown)
@@ -516,8 +516,142 @@ fn still_from(track: &Track, span: std::ops::Range<usize>) -> usize {
         .map_or(span.start, |i| i + 1)
 }
 
-pub fn judge(run: &Run, plate: &Plate, look: Look) -> Vec<Finding> {
+/// The largest thing that is a sign's shape (a button, a thumb), and the largest sign, logical px.
+const SHAPE: f32 = 64.;
+const SIGN: f32 = 40.;
+
+/// How far what has a centre leaves it on the way, device px: a shape that grows or shrinks round its own middle, and a
+/// sign that begins and ends on the middle of the shape round it. Across and down each by itself. An icon is all the
+/// paths in its shape; a line drawn along itself has no middle until it is there.
+pub fn drifts(run: &Run, plate: &Plate, look: Look) -> Vec<Finding> {
+    let limit = find("motion.centre").limit;
+    if run.held || plate.is(Trait::Loops) {
+        return Vec::new();
+    }
+    type Span = std::ops::Range<usize>;
+    let near = |a: f32, b: f32| (a - b).abs() * look.scale <= limit + 0.01;
+    let centre = |v: &Values, a: usize| v[a] + v[a + 2] / 2.;
+    let marks = run.inputs.iter().map(|t| (t * RATE).round() as usize);
+    let marks: Vec<usize> = marks.collect();
+    let ends = |span: &Span| {
+        let mut cuts = vec![span.start, span.end];
+        cuts.extend(marks.iter().filter(|m| span.contains(m)));
+        cuts.sort_unstable();
+        cuts.windows(2).map(|w| w[0]..w[1]).collect::<Vec<_>>()
+    };
+    let mut worst: Vec<(f32, String)> = Vec::new();
+    // The furthest `off` of a span, logical px.
+    let mut note = |span: &Span, off: &dyn Fn(usize) -> Option<f32>, who: String| {
+        let far = (span.clone()).filter_map(|i| Some((off(i)? * look.scale, i)));
+        if let Some((got, i)) = far.max_by(|a, b| a.0.total_cmp(&b.0))
+            && got > limit + 0.01
+        {
+            worst.push((got, format!("{who}, at {:.3} s", at(i))));
+        }
+    };
+    let tracks = || run.tracks.iter().filter(|t| !t.alike && !t.outline);
+    for track in tracks() {
+        for span in spans(track).iter().flat_map(ends).filter(|s| s.len() > 3) {
+            let v = |i: usize| track.values[i].unwrap_or_default();
+            let (from, to) = (v(span.start), v(span.end - 1));
+            for (a, axis) in ["across", "down"].into_iter().enumerate() {
+                let grows = span.clone().any(|i| !near(v(i)[a + 2], to[a + 2]));
+                // One edge holds: it grows from there, not from its middle.
+                let stays = |e: usize| span.clone().all(|i| near(edge(&v(i), e), edge(&to, e)));
+                let hangs = (stays(a) || stays(a + 2))
+                    && (span.clone()).any(|i| (v(i)[a + 2] - to[a + 2]).abs() * look.scale > 2.);
+                let path = track.kind == Some(Kind::Path);
+                if grows && !hangs && !path && near(centre(&from, a), centre(&to, a)) {
+                    let off = |i: usize| Some((centre(&v(i), a) - centre(&to, a)).abs());
+                    note(
+                        &span,
+                        &off,
+                        format!("{} leaves its middle {axis}", track.name),
+                    );
+                }
+                // The sign on it.
+                if path || to[2].max(to[3]) > SHAPE || from[2].max(from[3]) > SHAPE {
+                    continue;
+                }
+                let on = |t: &&Track| {
+                    let there = |i: usize, o: &Values| {
+                        t.values.get(i).copied().flatten().is_none_or(|v| {
+                            (0..2).all(|b| {
+                                o[b] <= v[b] + 0.1 && o[b] + o[b + 2] >= v[b] + v[b + 2] - 0.1
+                            }) && v[2] * v[3] * 1.1 < o[2] * o[3]
+                        })
+                    };
+                    let seen = |i: usize| t.values.get(i).copied().flatten().is_some();
+                    (seen(span.start) || seen(span.end - 1))
+                        && there(span.start, &from)
+                        && there(span.end - 1, &to)
+                };
+                let signs: Vec<&Track> = tracks()
+                    .filter(|t| !std::ptr::eq(*t, track))
+                    .filter(on)
+                    .collect();
+                let (icon, shapes): (Vec<&Track>, Vec<&Track>) =
+                    signs.into_iter().partition(|t| t.kind == Some(Kind::Path));
+                let signs = shapes.into_iter().map(|t| vec![t]);
+                for sign in signs.chain([icon]).filter(|sign| !sign.is_empty()) {
+                    // Its near and far edge along this axis.
+                    let extent = |i: usize| {
+                        (sign.iter())
+                            .filter_map(|t| t.values.get(i).copied().flatten())
+                            .filter(|v| v[OPACITY] > 0.1)
+                            .map(|v| (v[a], v[a] + v[a + 2]))
+                            .reduce(|x, y| (x.0.min(y.0), x.1.max(y.1)))
+                    };
+                    let off = |i: usize| {
+                        let (near, far) = extent(i)?;
+                        Some(((near + far) / 2. - centre(&v(i), a)).abs())
+                    };
+                    let small = |i: usize| extent(i).is_some_and(|(a, b)| b - a <= SIGN);
+                    let sits = |i: usize| small(i) && off(i).is_some_and(|off| near(off, 0.));
+                    if sits(span.start) && sits(span.end - 1) {
+                        let who = format!(
+                            "{} is off the middle of {} {axis}",
+                            sign[0].name, track.name
+                        );
+                        note(&span, &off, who);
+                    }
+                }
+            }
+        }
+    }
+    worst.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let finding = |(got, what)| Finding {
+        rule: find("motion.centre"),
+        state: run.name.clone(),
+        look: look.name(),
+        what,
+        got,
+        limit,
+    };
+    worst.into_iter().take(4).map(finding).collect()
+}
+
+/// [`drifts`] of every motion at `look`, without pictures: for the scales the motions are not recorded at.
+pub fn centred(lab: &Lab, plate: &Plate, look: Look) -> anyhow::Result<Vec<Finding>> {
     let mut out = Vec::new();
+    if let Some(mut stage) = alone(lab, plate, look)? {
+        let scripts = stage.subject.as_ref().map_or(&[][..], |s| s.scripts());
+        for (name, _) in scripts {
+            if let Some(run) = scripted(&mut stage, name, false)? {
+                out.extend(drifts(&run, plate, look));
+            }
+        }
+    }
+    for motion in plate.moves {
+        let mut stage = lab.open(plate, Ask::default(), look)?;
+        let run = driven(&mut stage, plate.room, motion, false)?;
+        out.extend(drifts(&run, plate, look));
+    }
+    Ok(out)
+}
+
+pub fn judge(run: &Run, plate: &Plate, look: Look) -> Vec<Finding> {
+    let mut out = drifts(run, plate, look);
     let mut say = |rule: &str, got: f32, limit: f32, what: String| {
         // What lies on a panel moves with it: the panel, which comes first, tells for all.
         let when = |t: &str| t.rsplit(" at ").next().map(String::from);

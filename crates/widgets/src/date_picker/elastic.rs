@@ -15,10 +15,11 @@ use crate::pickers::{
     Colour, Draw, Frame, Look, Over, PickerBase, PickerTokens, Ptr, Role, Subject, go, rests,
 };
 use crate::slider::elastic::{
-    Measure, Rule, STEP, Side, Timed, When, dev, even, even_const, rect, rule, spring_for,
+    Measure, Rule, STEP, Side, Timed, When, dev, even, rect, rule, spring_for,
 };
 use crate::text_field::elastic::RAISED;
 use crate::time_field::elastic::{FieldInput, FieldMetrics, FieldModel, FieldTuning};
+use crate::unfold::{HEIGHT, WIDTH, ahead};
 
 /// Sizes, logical px, derived from [`PickerBase`]; the formula and reason of each is its row in [`geometry`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,7 +34,7 @@ pub struct DatePickerMetrics {
     pub pad: f32,
     /// The gap between the field row and the calendar: u = 2.
     pub gap: f32,
-    /// How far the calendar settles in from above: even(T/φ) = 28 (the weekday row's height, one row of travel).
+    /// How far the calendar settles in from above: 0, it stands in its place and shows as the surface's edge passes it.
     pub travel: f32,
 }
 
@@ -46,7 +47,7 @@ impl DatePickerMetrics {
             calendar: CalendarMetrics::derive(b),
             pad: 2. * b.u,
             gap: b.u,
-            travel: even_const(b.target / b.phi),
+            travel: 0.,
         }
     }
 
@@ -243,8 +244,8 @@ pub fn geometry(m: &DatePickerMetrics, t: &DatePickerTuning) -> Vec<Rule> {
             "card",
             "calendar travel",
             m.travel,
-            "travel = even(T / φ) = 28",
-            "The calendar settles in from one weekday row above its place, a beat after the surface: Overlap, revealed by the growing surface's clip, never by opacity.",
+            "0",
+            "The calendar stands in its place; each row shows as the growing surface's edge passes it.",
             When::Spec,
             Measure::None,
         ),
@@ -379,19 +380,17 @@ impl DatePickerModel {
         while self.time + STEP <= t + 1e-9 {
             let (dt, tu) = (STEP as f32, self.tuning);
             let to = self.target();
-            // Opening, the surface leads and the calendar follows it. Closing takes the exits' share of the time: the
-            // calendar leaves first, in a third of it, and the surface follows once hardly any of it is seen.
-            let exit = OverlayBase::DEFAULT.surface_out / 3.;
-            let quick = |n: f32| (tu.settle.0 / (n * n), tu.settle.1 / n);
-            let (grow, grow_to, detail, detail_to) = match self.open {
-                true => (tu.settle, to, tu.detail, self.grow.x),
+            // Closing takes the exits' share of the time.
+            let exit = OverlayBase::DEFAULT.surface_out;
+            let (grow, detail) = match self.open {
+                true => (tu.settle, tu.detail),
                 false => {
-                    let stay = f32::from(u8::from(self.detail.x > 0.25));
-                    (quick(2. * exit), stay, quick(exit), to)
+                    let quick = (tu.settle.0 / (exit * exit), tu.settle.1 / exit);
+                    (quick, quick)
                 }
             };
-            go(&mut self.detail, detail_to, detail, dt);
-            go(&mut self.grow, grow_to, grow, dt);
+            go(&mut self.detail, self.grow.x, detail, dt);
+            go(&mut self.grow, to, grow, dt);
             self.time += STEP;
         }
         self.field.advance_to(t);
@@ -543,11 +542,12 @@ impl Subject for DatePickerModel {
         );
         let k = self.grow.x.clamp(0., 1.);
         let lerp = |a: f32, b: f32| a + (b - a) * k;
+        let of = |a: f32, b: f32, pace| a + (b - a) * ahead(k, pace);
         // The closed width is the field's own (its layout); the rest are logical numbers.
         let (field_w, _) = self.field.layout(&m.field, f);
         let (w, h) = (
-            dev(lerp(field_w, even(m.open_w() * s))),
-            even(lerp(even(m.field.height * s), even(m.open_h() * s))),
+            dev(of(field_w, even(m.open_w() * s), WIDTH)),
+            even(of(even(m.field.height * s), even(m.open_h() * s), HEIGHT)),
         );
         let radius = dev(lerp(m.field.radius(), m.open_radius()) * s);
         let card = rect(ox, oy, w, h);
@@ -589,14 +589,14 @@ impl Subject for DatePickerModel {
                 })
                 .map(|d| d.clipped(card)),
         );
-        // The calendar settles in a beat later, from one row above its place, revealed by the surface.
+        // The calendar is in its place, revealed by the surface (from `travel` above it, a beat later, if there is any).
         let d = self.detail.x.clamp(0., 1.);
         let cal = Frame {
             origin: at(m.pad, m.pad + m.field.height + m.gap - m.travel * (1. - d)),
             width: m.cal_w(),
             ..*f
         };
-        let visible = k > 0. && d > 0.;
+        let visible = k > 0.;
         // Never over the field row: under it, down to the surface's edge.
         let under = dev((m.pad * k + m.field.height) * s);
         let area = rect(ox, oy + under, w, (h - under).max(0.));
@@ -606,8 +606,8 @@ impl Subject for DatePickerModel {
             even(m.open_w() * s),
             even(m.open_h() * s) - dev((m.pad + m.field.height) * s),
         );
-        // It leaves before the edge comes, and nothing at the edge is ever cut.
-        let shown = f32::from(u8::from(visible)) * d * d;
+        // Nothing at the edge is ever cut: what it nears has gone.
+        let shown = f32::from(u8::from(visible));
         out.extend(
             self.calendar
                 .draws(&m.calendar, &cal)
@@ -616,7 +616,7 @@ impl Subject for DatePickerModel {
                     d.clip = Some(meet(area, d.clip.unwrap_or(area)));
                     if d.look != Look::Bare {
                         d.part.opacity *=
-                            shown * clear_of(&d.part.bounds, &area, &full, 8. * m.base.u * s);
+                            shown * clear_of(&d.part.bounds, &area, &full, 14. * m.base.u * s);
                     }
                     d
                 }),

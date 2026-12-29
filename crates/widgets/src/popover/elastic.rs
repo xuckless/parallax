@@ -2,7 +2,7 @@
 // `.ur-o-popover` (a 260 px surface of 16 px padding and 14 px radius that opens from its trigger in 200 ms ease-out,
 // leaves in 160 ms, its rows arriving 40 ms later and 30 ms apart). Changed ("calmer"): the surface does not scale
 // from .95 around a point, it grows edge by edge out of the trigger's own rectangle, so it never starts from nothing
-// that was on screen; the rows rise 4 px, not by a transform on a faded layer. Added: fixed-step clock, whole-pixel
+// that was on screen; the words stand still and show as its edge passes them. Added: fixed-step clock, whole-pixel
 // edges, derived sizes ([`PopoverModel::rules`]), keyboard and focus ring.
 
 //! The generic popover: a trigger and a non-modal surface that grows out of it. Escape, a press outside or the action
@@ -10,8 +10,7 @@
 
 use crate::overlays::{
     Content, Frame, Hang, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
-    PresenceTuning, Rule, Side, Tone, When, Words, clear_edges, grow, grown, hold, lerp, moved,
-    row,
+    PresenceTuning, Rule, Side, Tone, When, Words, clear_edges, grown, hold, lerp, row, unfolds,
 };
 use crate::sizing::{at_font, step};
 use gpui::SharedString;
@@ -224,20 +223,19 @@ impl PopoverModel {
         let top = m.anchor_h + m.gap + by.y;
         let px_ = (m.frame_w - m.panel_w) / 2. + by.x;
         let full = f.rect(px_, top, m.panel_w, hang.h);
-        let panel = grow(&anchor, &full, e);
+        let panel = unfolds(&anchor, &full, e);
         let radius = lerp(m.anchor_r, m.panel_r, e) * s;
         let inner = px_ + m.pad;
-        let rise = |r: f32| f.len(2. * m.base.u * (1. - r));
         let mut y = top + m.pad - hang.at;
         let title_y = y + row_h / 2.;
         y += row_h + m.title_gap;
         let body_y = [y + row_h / 2., y + row_h * 1.5];
         y += 2. * row_h + m.action_gap;
         let action = f.rect(inner, y, m.action_w, m.base.target);
-        let r = |i| self.presence.row(i, now);
-        let text = |name, l, cy, t: &SharedString, tone, i| {
-            let b = f.line(l, cy, t, size, row_h);
-            Piece::text(name, moved(&b, 0., -rise(r(i))), t, size, tone, r(i))
+        // The words stand in their place from the start and show as the surface's edge passes them (`clear_edges`).
+        let there = f32::from(u8::from(e > 0.));
+        let text = |name, l, cy, t: &SharedString, tone| {
+            Piece::text(name, f.line(l, cy, t, size, row_h), t, size, tone, there)
         };
         let line = |i: usize| content.lines.get(i).cloned().unwrap_or_default();
         let lead = SharedString::from(content.action.to_string());
@@ -255,14 +253,12 @@ impl PopoverModel {
                 Tone::OnSecondary,
                 1.,
             ),
-            text("title", inner, title_y, &content.title, Tone::Text, 0),
-            text("body-1", inner, body_y[0], &line(0), Tone::Muted, 1),
-            text("body-2", inner, body_y[1], &line(1), Tone::Muted, 1),
+            text("title", inner, title_y, &content.title, Tone::Text),
+            text("body-1", inner, body_y[0], &line(0), Tone::Muted),
+            text("body-2", inner, body_y[1], &line(1), Tone::Muted),
         ];
-        let moved_action = moved(&action, 0., -rise(r(2)));
         out.push(
-            Piece::fill("action", moved_action, m.anchor_r * s, Tone::Primary, r(2))
-                .hit(Hit::Item(0)),
+            Piece::fill("action", action, m.anchor_r * s, Tone::Primary, there).hit(Hit::Item(0)),
         );
         let label = f.centred(
             inner + m.action_w / 2.,
@@ -273,15 +269,15 @@ impl PopoverModel {
         );
         out.push(Piece::text(
             "action-label",
-            moved(&label, 0., -rise(r(2))),
+            label,
             &lead,
             size,
             Tone::OnPrimary,
-            r(2),
+            there,
         ));
         let (target, radius) = match self.focus {
             Focus::Trigger => (anchor, m.anchor_r),
-            Focus::Action => (moved_action, m.anchor_r),
+            Focus::Action => (action, m.anchor_r),
         };
         let ring = f.len(2. * m.base.u + m.ring_w);
         out.push(Piece::ring(
@@ -289,7 +285,7 @@ impl PopoverModel {
             radius * s + ring,
             f.ring && (self.focus == Focus::Trigger || e >= 1.),
         ));
-        clear_edges(&mut out, &panel, &full, f.len(8. * m.base.u));
+        clear_edges(&mut out, &panel, &full, f.len(14. * m.base.u));
         out
     }
 }
@@ -485,24 +481,6 @@ impl Motion for PopoverModel {
                 t.exit,
                 "enter × 0.8 = .16 s",
                 "Encouraged #1: exits about 20% faster (the owner's .16 s), on the entrance's curve.",
-                When::Spec,
-                Measure::None,
-            ),
-            row(
-                "motion",
-                "row delay",
-                t.delay,
-                "40 ms",
-                "Overlap: the body moves first, details settle a beat later (the owner's 40 ms).",
-                When::Spec,
-                Measure::None,
-            ),
-            row(
-                "motion",
-                "row stagger",
-                t.stagger,
-                "30 ms",
-                "Overlap: the owner's 30 ms between rows.",
                 When::Spec,
                 Measure::None,
             ),

@@ -17,11 +17,12 @@
 //! showing the position. See docs/widgets-expander-carousel.md.
 
 use gpui::{
-    AnyElement, App, Context, ElementId, Entity, EventEmitter, FocusHandle,
-    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent, ParentElement,
-    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase, Window, canvas, div,
-    prelude::FluentBuilder as _, px, relative,
+    AnyElement, App, Bounds, BoxShadow, ContentMask, Context, Element, ElementId, Entity,
+    EventEmitter, FocusHandle, GlobalElementId, InspectorElementId, InteractiveElement as _,
+    IntoElement, KeyDownEvent, LayoutId, MouseButton, MouseMoveEvent, Overflow, ParentElement,
+    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Style,
+    StyleRefinement, Styled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase, Window,
+    canvas, div, point, prelude::FluentBuilder as _, px, relative, size,
 };
 use parallax_motion::{Motion, Release, Transition};
 
@@ -413,6 +414,25 @@ impl RenderOnce for Carousel {
         );
         let (snap_up, snap_out, snap_keys, snap_touch) =
             (snap.clone(), snap.clone(), snap.clone(), snap.clone());
+        // Round corners need the viewport's own clip.
+        let round = {
+            let own = parts.resolve(CarouselPart::Viewport, &states);
+            [&own, &self.style].iter().any(|style| {
+                let radii = &style.corner_radii;
+                [
+                    &radii.top_left,
+                    &radii.top_right,
+                    &radii.bottom_left,
+                    &radii.bottom_right,
+                ]
+                .iter()
+                .any(|radius| radius.is_some())
+            })
+        };
+        let room = match round {
+            true => Pixels::ZERO,
+            false => reach_of(&cx.theme().shadow.sm),
+        };
         let viewport = div()
             .id(self.id.clone())
             .debug_selector(|| "carousel".into())
@@ -420,10 +440,15 @@ impl RenderOnce for Carousel {
             .when_some(self.label, |this, label| this.aria_label(label))
             .track_focus(&focus.clone().tab_index(0).tab_stop(true))
             .relative()
-            .overflow_hidden()
+            .min_w_0()
+            .min_h_0()
+            .when(round, |this| this.overflow_hidden())
             .w_full()
             .h_full()
-            .child(strip)
+            .child(Cropped {
+                strip: strip.into_any_element(),
+                room,
+            })
             .child(measure(move |bounds, _, cx| {
                 record.update(cx, |s, _| {
                     let changed = s.width != Some(bounds.size.width);
@@ -484,6 +509,81 @@ impl RenderOnce for Carousel {
             window,
             cx,
         )
+    }
+}
+
+/// How far `shadows` show past what they lie under.
+fn reach_of(shadows: &[BoxShadow]) -> Pixels {
+    shadows.iter().fold(Pixels::ZERO, |most, shadow| {
+        let offset = shadow.offset.x.abs().max(shadow.offset.y.abs());
+        most.max(offset + shadow.blur_radius + shadow.spread_radius)
+    })
+}
+
+/// The strip of pages, cut `room` outside the viewport: a raised page keeps its shadow. In layout it is as wide as the
+/// viewport, whatever its pages are.
+struct Cropped {
+    strip: AnyElement,
+    room: Pixels,
+}
+
+impl Cropped {
+    fn mask(&self, bounds: Bounds<Pixels>) -> Option<ContentMask<Pixels>> {
+        Some(ContentMask::rect(bounds.dilate(self.room)))
+    }
+}
+
+impl Element for Cropped {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let strip = self.strip.request_layout(window, cx);
+        let style = Style {
+            size: size(relative(1.).into(), relative(1.).into()),
+            overflow: point(Overflow::Hidden, Overflow::Hidden),
+            ..Style::default()
+        };
+        (window.request_layout(style, [strip], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        window.with_content_mask(self.mask(bounds), |window| self.strip.prepaint(window, cx));
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        window.with_content_mask(self.mask(bounds), |window| self.strip.paint(window, cx));
     }
 }
 

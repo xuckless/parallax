@@ -20,9 +20,8 @@ use crate::ActiveTheme as _;
 use crate::feedback::{
     EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, cap_box,
     contrast, dev, even, even_const, fill_part, frame_of, ink_on, keep_moving, paint_cap,
-    paint_named, rect, rule, shape, spring_for, steps, tol_half,
+    paint_named, paint_status_change, rect, rule, shape, spring_for, steps, tol_half,
 };
-use crate::icons::feedback::status_icon;
 use crate::theme_feedback::Status;
 
 /// The base numbers.
@@ -793,19 +792,9 @@ impl RenderOnce for ElasticBanner {
                                 c
                             };
                             if let Some((b, a)) = get("icon").filter(|(_, o)| *o > 0.) {
-                                // Both icons share the one slot and crossfade in it.
-                                let k = model.swap.frac(model.time);
-                                if k < 1. {
-                                    paint_named(
-                                        window,
-                                        cx,
-                                        status_icon(model.was),
-                                        &b,
-                                        s,
-                                        ink(a * (1. - k)),
-                                    );
-                                }
-                                paint_named(window, cx, status_icon(model.kind), &b, s, ink(a * k));
+                                // One status mark becomes the other in the one slot.
+                                let change = (model.was, model.kind, model.swap.frac(model.time));
+                                paint_status_change(window, cx, change, &b, s, ink(a));
                             }
                             if let Some((b, a)) = get("text").filter(|(_, o)| *o > 0.) {
                                 let line = shape(window, cx, &message, metrics.font, ink(a));

@@ -272,6 +272,22 @@ pub fn init(cx: &mut App) {
     parallax_rich_text::init(cx);
 }
 
+/// A panel's rows show as its edge passes them, in one frame if it is that fast.
+const BY_EDGE: Excuse = (
+    "motion.jump",
+    "opacity moves",
+    "a row shows as fast as the panel's edge passes it",
+);
+const ROWS: &[Excuse] = &[BY_EDGE];
+const MENU_ROWS: &[Excuse] = &[
+    BY_EDGE,
+    (
+        "motion.pops",
+        "goes at",
+        "the highlight leaves a row at once and lights the next one up",
+    ),
+];
+
 const FRUIT: [&str; 4] = ["Apple", "Banana", "Cherry", "Grape"];
 
 /// Every plate, in the order they are listed and run.
@@ -413,7 +429,14 @@ pub const PLATES: &[Plate] = &[
         at: (0.25, 0.5),
         traits: &[Trait::Control, Trait::Joined(1.), Trait::Focusable],
         states: PRESSABLE,
-        moves: BUTTON,
+        moves: &[
+            HOVERS,
+            PRESSES,
+            Move {
+                name: "open",
+                steps: &[(0.1, Step::ClickAt(0.85, 0.5)), (0.9, Step::Key("escape"))],
+            },
+        ],
         ..BASE
     },
     Plate {
@@ -735,6 +758,7 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "select/themed",
+        excused: ROWS,
         make: Make::Build(|a, window, cx| {
             let state = window.use_keyed_state("select", cx, |_, cx| {
                 SelectState::new(FRUIT.map(SelectItem::new).to_vec(), Some(1), cx)
@@ -759,12 +783,38 @@ pub const PLATES: &[Plate] = &[
         ..BASE
     },
     Plate {
+        id: "select-described/themed",
+        excused: ROWS,
+        make: Make::Build(|_, window, cx| {
+            let state = window.use_keyed_state("select", cx, |_, cx| {
+                let items = ["Typography", "Paragraph", "Legibility"]
+                    .map(|name| SelectItem::new(name).description("Ragged, justly gripping"));
+                SelectState::new(items.to_vec(), Some(1), cx)
+            });
+            Select::new("se", &state).label("Text").into_any_element()
+        }),
+        width: Some(240.),
+        room: (440., 420.),
+        at: (0.5, 0.75),
+        traits: &[
+            Trait::Edged,
+            Trait::Fills,
+            Trait::Loose,
+            Trait::Raised(Level::Medium),
+        ],
+        states: OPEN_ONLY,
+        ..BASE
+    },
+    Plate {
         id: "select/generic",
-        excused: &[(
-            "geometry.table",
-            "indicator flush",
-            "the closed field's row: open, the line rides the list's lower edge",
-        )],
+        excused: &[
+            BY_EDGE,
+            (
+                "geometry.table",
+                "indicator flush",
+                "the closed field's row: open, the line rides the list's lower edge",
+            ),
+        ],
         make: Make::Build(|a, window, cx| {
             let on = kept(window, cx, Some(1usize));
             generic::Select::new("se", *on.read(cx), FRUIT)
@@ -797,6 +847,7 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "combobox/themed",
+        excused: ROWS,
         make: Make::Build(|a, window, cx| {
             let state = window.use_keyed_state("combo", cx, |window, cx| {
                 ComboboxState::new(
@@ -829,6 +880,7 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "combobox/generic",
+        excused: ROWS,
         make: Make::Build(|a, window, cx| {
             let on = kept(window, cx, Some(1usize));
             generic::Combobox::new("co", *on.read(cx), FRUIT)
@@ -854,6 +906,7 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "menu/themed",
+        excused: ROWS,
         make: Make::Build(|a, _, _| {
             DropdownMenu::new("me")
                 .accessibility_label("Edit")
@@ -884,6 +937,7 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "submenu/themed",
+        excused: MENU_ROWS,
         make: Make::Build(|_, _, _| {
             DropdownMenu::new("me")
                 .accessibility_label("Edit")
@@ -927,7 +981,46 @@ pub const PLATES: &[Plate] = &[
         ..BASE
     },
     Plate {
+        id: "submenu-next/themed",
+        excused: MENU_ROWS,
+        make: Make::Build(|_, _, _| {
+            DropdownMenu::new("me")
+                .accessibility_label("Edit")
+                .trigger(
+                    Button::new("me-b")
+                        .variant(ButtonVariant::Secondary)
+                        .child("Edit"),
+                )
+                .items([
+                    MenuItem::submenu(
+                        "Paste as",
+                        ["Plain text", "Quotation", "Link"].map(MenuItem::new),
+                    ),
+                    MenuItem::submenu(
+                        "Move to",
+                        ["Inbox", "Archive", "Drafts", "A new folder"].map(MenuItem::new),
+                    ),
+                    MenuItem::new("Delete").danger(),
+                ])
+                .into_any_element()
+        }),
+        room: (440., 380.),
+        at: (0.3, 0.4),
+        traits: &[Trait::Centred, Trait::Raised(Level::Medium)],
+        moves: &[Move {
+            name: "next",
+            steps: &[
+                (0.1, Step::Click),
+                (0.6, Step::ClickAt(0.5, 1.8)),
+                (1.2, Step::ClickAt(0.5, 2.9)),
+                (1.8, Step::ClickAt(0.5, 1.8)),
+            ],
+        }],
+        ..BASE
+    },
+    Plate {
         id: "menu/generic",
+        excused: ROWS,
         make: Make::Build(|a, window, cx| {
             let on = kept(window, cx, 0usize);
             generic::Menu::new("me", *on.read(cx), FRUIT)
@@ -960,7 +1053,14 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "popover/themed",
-        excused: TRIGGER,
+        excused: &[
+            TRIGGER[0],
+            (
+                "motion.exit",
+                "",
+                "its box is there early, for its words, which come in one piece",
+            ),
+        ],
         make: Make::Build(|a, _, _| {
             Popover::new("po")
                 .accessibility_label("Details")
@@ -984,6 +1084,7 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "popover/generic",
+        excused: ROWS,
         make: Make::Build(|a, w, cx| overlay(OverlayKind::Popover, a, w, cx)),
         traits: &[Trait::Raised(Level::Medium), Trait::Focusable],
         states: OPENS,
@@ -1023,7 +1124,19 @@ pub const PLATES: &[Plate] = &[
         room: (720., 460.),
         traits: &[Trait::Focusable, Trait::Raised(Level::Large)],
         states: OPEN_ONLY,
-        moves: POPUP,
+        // By a key it comes up where it stands, whatever the pointer rests on.
+        moves: &[
+            OPENS_CLOSES,
+            OPENS_TURNS,
+            Move {
+                name: "key",
+                steps: &[
+                    (0.1, Step::Focus),
+                    (0.2, Step::Hover),
+                    (0.4, Step::Key("enter")),
+                ],
+            },
+        ],
         ..BASE
     },
     Plate {
@@ -1741,6 +1854,7 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "date-picker/themed",
+        excused: ROWS,
         make: Make::Build(|_, window, cx| {
             let state = window.use_keyed_state("picker", cx, |window, cx| {
                 let mut picker = DatePickerState::new(window, cx);
@@ -1764,12 +1878,47 @@ pub const PLATES: &[Plate] = &[
         ..BASE
     },
     Plate {
+        id: "date-picker-weeks/themed",
+        excused: ROWS,
+        make: Make::Build(|_, window, cx| {
+            let state = window.use_keyed_state("picker", cx, |window, cx| {
+                let mut picker = DatePickerState::new(window, cx);
+                picker.set_date(date(2026, 9, 7), window, cx);
+                picker
+            });
+            DatePicker::new("dp", &state)
+                .label("Due date")
+                .into_any_element()
+        }),
+        room: (520., 520.),
+        at: (0.5, 0.75),
+        traits: &[
+            Trait::Focusable,
+            Trait::Edged,
+            Trait::Loose,
+            Trait::Raised(Level::Medium),
+        ],
+        states: &[REST, HOVER, FOCUS, OPEN],
+        moves: &[Move {
+            name: "weeks",
+            steps: &[
+                (0.1, Step::Click),
+                (0.6, Step::Key("pageup")),
+                (1.2, Step::Key("pagedown")),
+            ],
+        }],
+        ..BASE
+    },
+    Plate {
         id: "date-picker/generic",
-        excused: &[(
-            "geometry.table",
-            "indicator diameter",
-            "the row is a day's; over months and years the mark is a pill",
-        )],
+        excused: &[
+            BY_EDGE,
+            (
+                "geometry.table",
+                "indicator diameter",
+                "the row is a day's; over months and years the mark is a pill",
+            ),
+        ],
         states: SCRIPTED_OPEN,
         make: Make::Subject(subjects::date_picker::new),
         room: (560., 560.),
@@ -1845,6 +1994,11 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "color-picker/themed",
+        excused: &[(
+            "shadow.border",
+            "quad 14x14",
+            "the thumb's white rim; the shadow's ring sets it off from the area's white corner",
+        )],
         make: Make::Build(|_, window, cx| {
             let state =
                 window.use_keyed_state("colour", cx, |_, cx| ColorPickerState::new("cp", cx));
@@ -1960,6 +2114,11 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "data-table/plugin",
+        excused: &[(
+            "centre.y",
+            "",
+            "a row's line is its last px: the words are in the middle of what is over it",
+        )],
         make: Make::Build(|_, window, cx| {
             let state =
                 window.use_keyed_state("table", cx, |window, cx| TableState::new(Rows, window, cx));

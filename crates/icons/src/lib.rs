@@ -20,7 +20,9 @@ mod style;
 mod svg;
 
 pub use between::IconMorph;
-pub use element::{Icon, IconMotion, IconTheme, icon, paint_paths, paint_paths_on_grid};
+pub use element::{
+    Icon, IconMotion, IconTheme, icon, paint_morph, paint_paths, paint_paths_on_grid,
+};
 pub use lucide::{ALIASES, ICONS, LUCIDE_TAG};
 pub use morph::{MORPHS, MorphPair, morph};
 pub use names::PARALLAX_NAMES;

@@ -21,10 +21,9 @@ use crate::ActiveTheme as _;
 use crate::feedback::{
     EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, STEP, Side, Timed, When, cap_box,
     contrast, dev, even, even_const, fill_part, frame_of, ink_on, keep_moving, mix, on_surface,
-    paint_cap, paint_named, rect, rule, shape, spring_for, tol_half,
+    paint_cap, paint_status_change, rect, rule, shape, spring_for, tol_half,
 };
 use crate::fluid::Ruler;
-use crate::icons::feedback::status_icon;
 use crate::sizing::{at_font, step};
 use crate::slider::elastic::elastic_font;
 use crate::text_scale::AtTextScale as _;
@@ -269,7 +268,7 @@ pub fn geometry(m: &ToastMetrics, t: &ToastTuning) -> Vec<Rule> {
             "icon slot centre constant",
             0.,
             "icon_cy − toast_cy = 0",
-            "The status icons share one slot and crossfade in it.",
+            "The status icons share one slot, and one becomes the other in it.",
             When::Always,
             Measure::Distance(("toast", Side::CentreY), ("icon", Side::CentreY)),
         ),
@@ -852,26 +851,10 @@ impl RenderOnce for ElasticToast {
                                 mix(was.fill, now.fill, k),
                             );
                             if let Some(b) = get("icon") {
-                                // Both status icons share the one slot and crossfade in it.
-                                let tone = |c: Hsla, a: f32| Hsla { a: c.a * a, ..c };
-                                if k < 1. {
-                                    paint_named(
-                                        window,
-                                        cx,
-                                        status_icon(model.was),
-                                        &b,
-                                        s,
-                                        tone(was.icon, 1. - k),
-                                    );
-                                }
-                                paint_named(
-                                    window,
-                                    cx,
-                                    status_icon(model.kind),
-                                    &b,
-                                    s,
-                                    tone(now.icon, k),
-                                );
+                                // One status mark becomes the other in the one slot.
+                                let change = (model.was, model.kind, k);
+                                let tone = mix(was.icon, now.icon, k);
+                                paint_status_change(window, cx, change, &b, s, tone);
                             }
                             if let Some(b) = get("text") {
                                 let line = shape(

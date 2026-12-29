@@ -6,12 +6,13 @@
 // (Encouraged #20) instead of a background that switches per row; the chevron morphs on one skeleton; the surface
 // grows out of the trigger. Added: fixed-step clock, whole-pixel edges, keyboard roving, focus ring, derived sizes.
 
-//! The generic menu: a trigger and a surface of rows. One highlight travels between rows; rows stagger in.
+//! The generic menu: a trigger and a surface of rows. One highlight travels between rows; a row shows as the surface's edge
+//! passes it.
 
 use crate::overlays::{
     Content, Curve, Frame, HOVER_MIX, Hang, Hit, IconSpec, Input, Key, Lift, Measure, Motion,
     OverlayBase, Piece, Presence, PresenceTuning, Rule, Side, Tone, Travel, Tween, When, Words,
-    clear_edges, grow, grown, hold, lerp, moved, row,
+    clear_edges, grown, hold, lerp, row, unfolds,
 };
 use crate::sizing::{at_font, step};
 
@@ -295,7 +296,7 @@ impl MenuModel {
             m.base.target + m.gap + by.y,
         );
         let full = f.rect(pl, pt, m.panel_w, hang.h);
-        let panel = grow(&anchor, &full, e);
+        let panel = unfolds(&anchor, &full, e);
         // Where the content starts, scrolled.
         let pt = pt - hang.at;
         let cy = m.base.target / 2.;
@@ -360,8 +361,9 @@ impl MenuModel {
             )
             .blend(Tone::Primary, HOVER_MIX * shown),
         );
-        for i in 0..items {
-            let r = self.presence.row(i, now);
+        // A row stands in its place from the start and shows as the surface's edge passes it (`clear_edges`).
+        let there = f32::from(u8::from(e > 0.));
+        for (i, tick) in self.ticks.iter().enumerate().take(items) {
             let top = pt + m.pad + i as f32 * m.row_h;
             let spot = f.rect(pl + m.pad, top, m.panel_w - 2. * m.pad, m.row_h);
             // Selected: a primary box on the chosen row, as the same radius as the hover box.
@@ -370,38 +372,35 @@ impl MenuModel {
                 spot,
                 m.row_r * s,
                 Tone::Primary,
-                self.ticks[i].at(now).clamp(0., 1.) * r,
+                tick.at(now).clamp(0., 1.) * there,
             ));
-            out.push(Piece::area("row", spot, r).hit(Hit::Item(i)));
+            out.push(Piece::area("row", spot, there).hit(Hit::Item(i)));
         }
-        let rise = |r: f32| f.len(2. * m.base.u * (1. - r));
-        for i in 0..items {
-            let r = self.presence.row(i, now);
+        for (i, tick) in self.ticks.iter().enumerate().take(items) {
             let ry = pt + m.pad + i as f32 * m.row_h;
             let c = ry + m.row_h / 2.;
-            let up = |b: gpui::Bounds<f32>| moved(&b, 0., -rise(r));
             let label = name(i);
             out.push(
                 Piece::text(
                     "row-label",
-                    up(f.line(pl + m.inset(), c, &label, size, rh)),
+                    f.line(pl + m.inset(), c, &label, size, rh),
                     &label,
                     size,
                     Tone::Text,
-                    r,
+                    there,
                 )
-                .blend(Tone::OnPrimary, self.ticks[i].at(now).clamp(0., 1.)),
+                .blend(Tone::OnPrimary, tick.at(now).clamp(0., 1.)),
             );
-            let t = self.ticks[i].at(now).clamp(0., 1.) * r;
+            let t = tick.at(now).clamp(0., 1.) * there;
             out.push(
                 Piece::icon(
                     "row-tick",
-                    up(f.about(
+                    f.about(
                         pl + m.panel_w - m.inset() - m.glyph / 2.,
                         c,
                         m.glyph,
                         m.glyph,
-                    )),
+                    ),
                     IconSpec::Name("check"),
                     Tone::Text,
                     t,
@@ -419,7 +418,7 @@ impl MenuModel {
             radius * s + ring,
             f.ring && (self.focus == Focus::Trigger || shown > 0.99),
         ));
-        clear_edges(&mut out, &panel, &full, f.len(8. * m.base.u));
+        clear_edges(&mut out, &panel, &full, f.len(14. * m.base.u));
         out
     }
 }
@@ -663,15 +662,6 @@ impl Motion for MenuModel {
                 t.exit,
                 "enter × .8",
                 "Exits about 20% faster (the owner's .16 s).",
-                When::Spec,
-                Measure::None,
-            ),
-            row(
-                "motion",
-                "row delay / stagger",
-                t.delay,
-                "40 ms + 30 ms · row",
-                "Overlap: the owner's 40 ms beat and 30 ms stagger.",
                 When::Spec,
                 Measure::None,
             ),

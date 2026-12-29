@@ -21,7 +21,7 @@ use crate::{
     StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     glass::{held_shadows, lifted},
-    glass_motion::{draws_glass, glass_transition, press_growth},
+    glass_motion::{draws_glass, glass_transition, press_growth, whole_sides},
     glow,
     indicator::Indicator,
     ink::pressable,
@@ -450,7 +450,8 @@ impl RenderOnce for SegmentedControl {
                     let end = (last - bounds.size.width).max(first);
                     bounds.origin.x = bounds.origin.x.clamp(first, end);
                 }
-                bounds.dilate(press_growth(bounds.size.width.max(bounds.size.height)) * lift)
+                let grown = press_growth(bounds.size.width.max(bounds.size.height)) * lift;
+                bounds.dilate(whole_sides(grown, window))
             });
             // The word takes its ink as the thumb passes over it, under a finger too.
             let inks: Vec<f32> = (0..count)

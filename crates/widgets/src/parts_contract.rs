@@ -36,6 +36,8 @@ fn open(
         init_with_theme(cx);
         let mut theme = cx.global::<Theme>().clone();
         theme.motion.reduce_motion = reduce;
+        // The bar with a ripple: the floating one has none.
+        theme.size.nav.tab_bar_shape = crate::TabBarShape::Docked;
         parts(&mut theme.parts);
         theme.set(cx);
     });

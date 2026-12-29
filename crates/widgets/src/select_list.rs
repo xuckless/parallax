@@ -20,7 +20,7 @@ use gpui::{
     InteractiveElement as _, IntoElement, KeyBinding, ListSizingBehavior, MouseButton,
     ParentElement as _, Pixels, Role, ScrollStrategy, SharedString,
     StatefulInteractiveElement as _, Styled as _, UniformListScrollHandle, Window, canvas, div,
-    prelude::FluentBuilder as _, relative, uniform_list,
+    prelude::FluentBuilder as _, uniform_list,
 };
 
 use parallax_icons::icon;
@@ -944,8 +944,15 @@ fn list_body<S: ListOwner>(
     let small_font = small.size * scale;
     // The rows' distance from the list's edge, as a menu's: their corners run parallel to it.
     let inset = metrics.gap / 2.;
-    let row_height = size.min_touch_target.max(metrics.height)
-        + if described { small_font } else { Pixels::ZERO };
+    // As tall as the words at the OS's text size: no line is cut at its foot.
+    let (one, room) = (label.line(scale), metrics.gap);
+    let words = match described {
+        true => one + size.border_width + small.line(scale),
+        false => one,
+    };
+    let row_height = (size.min_touch_target.max(metrics.height)
+        + if described { small_font } else { Pixels::ZERO })
+    .max(words + room);
     let width = look
         .width
         .unwrap_or(read.surface().trigger.get().size.width);
@@ -1068,8 +1075,6 @@ fn list_body<S: ListOwner>(
                                         this.child(
                                             text()
                                                 .typeset(small, scale)
-                                                // Rows are one height: a description is one line of its size.
-                                                .line_height(relative(1.))
                                                 .text_color(colors.muted_foreground)
                                                 .child(description)
                                                 .refine_style(&styles.resolve(

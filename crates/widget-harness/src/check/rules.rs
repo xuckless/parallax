@@ -398,6 +398,13 @@ pub const RULES: &[Rule] = &[
         "what opens grows out of what opened it, it does not only fade",
     ),
     rule(
+        "motion.centre",
+        Fail,
+        0.5,
+        "device px",
+        "a sign stays on its shape's middle, and what grows stays on its own",
+    ),
+    rule(
         "motion.turns",
         Fail,
         1.,
@@ -910,7 +917,7 @@ fn concentric(s: &Still) -> Vec<Finding> {
     let limit = find("radius.concentric").limit;
     let shapes: Vec<&Drawn> = s
         .drawn()
-        .filter(|i| i.solid() && i.rect.w > 8. && i.rect.h > 8.)
+        .filter(|i| i.solid() && !i.line && i.rect.w > 8. && i.rect.h > 8.)
         .collect();
     let mut out = Vec::new();
     for inner in &shapes {

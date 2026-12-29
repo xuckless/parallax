@@ -26,7 +26,7 @@ use gpui::{
 use crate::{
     ActiveTheme as _, ControlSize, LayoutDirection, Material, SwitchThumb,
     glass::{held_material, held_shadows},
-    glass_motion::{draws_glass, glass_transition, held_growth},
+    glass_motion::{draws_glass, glass_transition, held_growth, whole_sides},
     pointer::{Holder, hover_by_touch},
     switch::elastic::mix,
     theme_tokens::MaterialExt as _,
@@ -241,7 +241,7 @@ impl RenderOnce for Switch {
                 let thumb = match lens {
                     Some(lens) if lit != 0. => {
                         // It grows about its centre, past the track's edge.
-                        let by = held_growth(base) * lit.max(0.);
+                        let by = whole_sides(held_growth(base) * lit.max(0.), window);
                         let size = extent.unwrap_or(gpui::size(base, base));
                         thumb
                             .bg(gpui::transparent_black())

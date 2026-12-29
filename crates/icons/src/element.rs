@@ -710,6 +710,34 @@ thread_local! {
     static MATCHED: RefCell<Matched> = RefCell::default();
 }
 
+/// Paints the drawing between the theme's icons `a` and `b` at `t` (0 = `a`, 1 = `b`) into `bounds`, as [`Icon::morph`] does,
+/// for a widget that paints itself: two icons are matched once and kept.
+#[allow(clippy::too_many_arguments, reason = "paint_paths', and two")]
+pub fn paint_morph(
+    a: &str,
+    b: &str,
+    t: f32,
+    bounds: Bounds<Pixels>,
+    style: &IconStyle,
+    color: Hsla,
+    window: &mut Window,
+    cx: &App,
+) {
+    let set = &theme(cx).set;
+    let ends = [named(set, a), named(set, b)];
+    let way = Between {
+        morph: matched(&ends),
+        ends,
+        t: t.clamp(0., 1.),
+    };
+    let brush = Brush {
+        bounds,
+        style,
+        color,
+    };
+    way.paint((0., 1.), &brush, window);
+}
+
 /// Strokes `paths` (24 grid) into `bounds`: the square is the style's size, centred in `bounds`, its side and origin
 /// on whole device pixels; the stroke is `stroke_width` (scaled with the icon, at least the minimum).
 pub fn paint_paths(
