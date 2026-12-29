@@ -2,6 +2,7 @@
 
 What is open on purpose: deferred work, upstream behaviour Parallax keeps, and checks that need hardware. Fix one, then
 delete its line in the same change. Checks the owner runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
+Widgets: [known-gaps-widgets.md](known-gaps-widgets.md).
 
 ## Pointer and touch
 

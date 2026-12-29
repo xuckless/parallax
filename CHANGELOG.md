@@ -5,7 +5,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [api-stability.md](docs/api-stability.md).
 
-## [Unreleased]
+## [0.11.1] - 2026-12-28
 
 ### Security
 
@@ -18,15 +18,15 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 - Scrolling: a wheel over an elastic scroll view moves it or the page, not both or neither (0.11.0 had the two ends swapped). A disabled
   container lets the wheel and keys through, and an elastic virtual list that shrinks shows its last rows.
-- Text fields: a field behind the on-screen keyboard scrolls clear of it (fork patch 0268); editing inside a masked value keeps the
+- Text fields: a field behind the on-screen keyboard scrolls clear of it (fork patch 0268); deleting inside a masked value keeps the
   caret and the rest; undo leaves a read-only field alone; a disabled field's buttons do nothing; a pasted CRLF is one space.
-- Menus and sheets: selects, comboboxes and generic menus shown as a sheet work by keyboard; a sheet without a grabber no longer
+- Menus and sheets: selects, themed comboboxes and menus shown as a sheet work by keyboard; a sheet without a grabber no longer
   sticks to a mouse drag; type-ahead starts fresh on each level; `action_context` also gets the actions of rows that keep the menu open.
 - Focus returns to where it was when a toast or a `default_open` popover closes.
 - Pickers: a spin button keeps its value when `range` or `steps` comes after `new`; a calendar opens inside its bounds; typed and
   preset ranges refuse disabled days; the first press on AM/PM only selects it; sliders survive NaN bounds and huge values.
 - Elastic controls leave Ctrl, Alt, Meta and Fn shortcuts to the app. The elastic slider sends `Change` before `Release`.
-- A button or a segmented control disabled while held no longer stays pressed or dragged.
+- A segmented control disabled while held no longer stays dragged. A button lets go too, but can look pressed until the next click.
 - `i18n::currency` writes each currency's own number of decimals. `Router::go` shows a page without an address of its own.
 - Motion: a morph inside a resizing morph stays in place, a window resize shows the new layout at once, and of two keyframes at one
   time the last counts, in SVG too. An SVG child with `visibility: visible` shows inside a hidden parent.
