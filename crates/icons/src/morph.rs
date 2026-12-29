@@ -82,21 +82,6 @@ pub const MORPHS: &[MorphPair] = &[
         from: &["M12 3L12 15", "M7 8L12 3L17 8", TRAY],
         to: &["M12 3L12 15", "M7 10L12 15L17 10", TRAY],
     },
-    // The pieces of the crossed-out camera lie on the whole one; what they lack draws back into them, the slash grows out.
-    MorphPair {
-        a: "video",
-        b: "video-off",
-        from: &[
-            "M8 6L14 6A2 2 0 0 1 16 8L16 10.5L21.248 7.438A0.5 0.5 0 0 1 22 7.87L22 16.066A0.5 0.5 0 0 1 21.223 16.482L16 13",
-            "M16 10.5L16 16A2 2 0 0 1 14 18L4 18A2 2 0 0 1 2 16L2 8A2 2 0 0 1 4 6L8 6",
-            "M16 16L16 16",
-        ],
-        to: &[
-            "M10.66 6L14 6A2 2 0 0 1 16 8L16 10.5L21.248 7.438A0.5 0.5 0 0 1 22 7.87L22 16.066A0.5 0.5 0 0 1 22 16.066L22 16.066",
-            "M16 16L16 16A2 2 0 0 1 14 18L4 18A2 2 0 0 1 2 16L2 8A2 2 0 0 1 4 6L6 6",
-            "M2 2L22 22",
-        ],
-    },
     // Each tile flattens into its row's dot or line; the middle row slides out from under the upper tiles.
     MorphPair {
         a: "layout-grid",
