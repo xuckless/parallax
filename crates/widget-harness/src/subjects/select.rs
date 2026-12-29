@@ -173,9 +173,12 @@ impl Subject for SelectSubject {
         derived.extend(el::list_contrast_rows(&live, &d.field.base));
         (set, derived)
     }
-    fn script(&self, name: &str, _live: &SelectModel) -> (SelectModel, Path<SelectInput>) {
+    fn script(&self, name: &str, live: &SelectModel) -> (SelectModel, Path<SelectInput>) {
         let (list, field, path) = path(name);
-        (SelectModel::new(field, list, 0.), path)
+        let mut model = SelectModel::new(field, list, 0.);
+        // The theme's sizes, as the widget sets them when it renders: the parts are read before it does.
+        model.list.metrics = live.list.metrics;
+        (model, path)
     }
     fn value(&self, cx: &App) -> String {
         let s = self.state.read(cx).select.read(cx);
