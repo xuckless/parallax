@@ -59,6 +59,14 @@ impl SizeClass {
             .map_or(SizeClass::Compact, |(_, class)| *class)
     }
 
+    /// The width it starts at.
+    pub(crate) fn starts(self) -> Pixels {
+        SIZE_CLASSES
+            .iter()
+            .find(|(_, class)| *class == self)
+            .map_or(px(0.), |(begin, _)| *begin)
+    }
+
     /// The class of the window's width: a convenience for whole-window decisions (overlays, the app shell). A
     /// layout inside a pane reads its own width with [`SizeClassLayout`].
     pub fn of_window(window: &Window) -> Self {

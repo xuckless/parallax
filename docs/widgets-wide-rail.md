@@ -12,6 +12,10 @@ TabBar::new("nav").accessibility_label("Mail")
     .items(["Inbox", "Outbox", "Favorites"].map(TabBarItem::new))
 ```
 
+The numbers below are the docked bar's (`TabBarShape::Docked`). In the neutral look both forms are the
+[floating bar](widgets-tab-bar.md)'s column: slim when collapsed, and as wide as its longest name when
+expanded, up to `wide_rail_expanded_width`.
+
 | `TabBarLayout` | Shape |
 |---|---|
 | `Bottom` (default; `rail(false)`) | a bar along the bottom edge |

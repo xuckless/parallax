@@ -9,7 +9,7 @@
 //! What check boxes, switches and radios share: one control box that takes focus, Enter and Space, pointer and touch
 //! activation, and carries the accessibility node; the widget supplies its role, toggle state and themed indicator.
 
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, HitboxBehavior,
@@ -18,7 +18,8 @@ use gpui::{
     TouchDragKind, TouchDragStart, TouchPhase, Window, canvas, div, prelude::FluentBuilder as _,
 };
 
-use parallax_motion::{Motion, ReduceMotion, Transition};
+use parallax_motion::{Motion, ReduceMotion, Release, Transition};
+use web_time::Instant;
 
 use crate::part_draw::{RingPlace, focus_ring, focus_visible};
 use crate::{
@@ -186,6 +187,9 @@ pub(crate) fn ink(disabled: bool, c: &ColorTokens) -> Hsla {
     }
 }
 
+/// How many samples stand for a hand's speed, and how far apart.
+const FLING: (u32, Duration) = (4, Duration::from_millis(8));
+
 /// A thumb's position along its travel (0 to 1) as it heads for its value: a switch's thumb, a slider's thumbs.
 pub(crate) struct ThumbMotion {
     motion: Motion<f32>,
@@ -198,6 +202,32 @@ impl ThumbMotion {
             motion: Motion::new(at).with_reduce_motion(reduce_motion),
             target: at,
         }
+    }
+
+    /// How fast it moves, a second.
+    pub(crate) fn velocity(&self) -> f32 {
+        self.motion.velocity()
+    }
+
+    /// Lets it go for `target` with at least the speed `velocity`, as a hand would.
+    pub(crate) fn fling(&mut self, target: f32, velocity: f32, by: Transition, now: Instant) {
+        let (at, was) = (self.motion.value(), self.motion.velocity());
+        let velocity = match velocity < 0. {
+            true => was.min(velocity),
+            false => was.max(velocity),
+        };
+        self.target = target;
+        for step in (0..FLING.0).rev() {
+            let ago = FLING.1 * step;
+            self.motion
+                .track(at - velocity * ago.as_secs_f32(), now - ago);
+        }
+        self.motion.release(Release::To(target, by), now);
+    }
+
+    /// Where it heads for.
+    pub(crate) fn target(&self) -> f32 {
+        self.target
     }
 
     /// Heads for `target`, animated with `transition` or, with none (a drag holds the thumb), at once; returns this

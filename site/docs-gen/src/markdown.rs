@@ -13,10 +13,11 @@ const CLASS_STYLE: ClassStyle = ClassStyle::SpacedPrefixed { prefix: "hl-" };
 
 /// A demo's reserved height, so mounting it never shifts the page: (id, px) for demos taller than [`DEMO_HEIGHT`]
 /// (overlays open inside the demo's box). Add a row when a demo needs more room.
-const DEMO_HEIGHTS: [(&str, u32); 23] = [
+const DEMO_HEIGHTS: [(&str, u32); 24] = [
     ("animated_layout", 340),
     ("list_layout", 340),
     ("flexible_title", 340),
+    ("floating_tab_bar", 340),
     ("tabs", 200),
     ("app_bar", 390),
     ("radio", 180),

@@ -461,6 +461,25 @@ pub fn demo_list_layout(window: &mut Window, cx: &mut App) -> impl IntoElement {
 }
 
 #[rustfmt::skip]
+pub fn demo_floating_tab_bar(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{gpui::ScrollHandle, icons::icon, prelude::*, widgets::*};
+    let tab = window.use_keyed_state("floating-tab", cx, |_, _| 0usize);
+    let scroll = window.use_keyed_state("floating-scroll", cx, |_, _| ScrollHandle::new());
+    let (chosen, scroll) = (*tab.read(cx), scroll.read(cx).clone());
+    let bar = TabBar::new("floating").accessibility_label("Sections").layout(TabBarLayout::Bottom).selected(chosen)
+        .item(TabBarItem::new("Home").icon(icon("house")))
+        .item(TabBarItem::new("Alerts").icon(icon("bell")).badge("3").badge_label("3 new"))
+        .item(TabBarItem::new("Mail").icon(icon("mail")).dot())
+        .item(TabBarItem::new("Profile").icon(icon("user")))
+        .shrink_on_scroll(&scroll)
+        .on_select(move |ix, _, cx| tab.update(cx, |tab, cx| { *tab = ix; cx.notify(); }));
+    div().w(px(360.)).h(px(320.)).overflow_hidden().child(bar.over(move |room, _, _| {
+        div().id("floating-list").size_full().overflow_y_scroll().track_scroll(&scroll).pb(room.bottom)
+            .children((1..=30).map(|n| div().h(px(44.)).px_3().flex().items_center().child(format!("Message {n}"))))
+    }))
+}
+
+#[rustfmt::skip]
 pub fn demo_flexible_title(window: &mut Window, cx: &mut App) -> impl IntoElement {
     use parallax::{gpui::ScrollHandle, prelude::*, widgets::*};
     let scroll = window.use_keyed_state("mail-scroll", cx, |_, _| ScrollHandle::new());

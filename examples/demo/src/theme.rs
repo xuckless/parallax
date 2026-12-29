@@ -11,8 +11,8 @@ use parallax::gpui::{
 use parallax::motion::ReduceMotion;
 use parallax::platform::behaviour::Behaviour;
 use parallax::widgets::{
-    ActiveTheme as _, Appearance, Material, State, StatusColor, TextTokens, Theme, ToastPart,
-    TypeStyle, Typeset as _,
+    ActiveTheme as _, Appearance, Material, State, StatusColor, TabBarShape, TextTokens, Theme,
+    ToastPart, TypeStyle, Typeset as _,
 };
 use parallax_looks::Look;
 
@@ -138,6 +138,8 @@ fn paraphrase(appearance: Appearance, behaviour: &Behaviour, accent: Option<Hsla
     c.border = hex(b.hairline);
     c.input = hex(b.input);
     c.ring = hex(b.accent);
+    // The phone's tab bar is its own (nav.rs): docked over a hairline, no pill.
+    theme.size.nav.tab_bar_shape = TabBarShape::Docked;
     theme.text = TextTokens::with_ramp(FAMILY, FALLBACKS, RAMP);
     // X's toast in Parallax's shape: an opaque white squircle with near-black semibold text in both appearances (the
     // neutral theme's frosted inverse reads as milky glass on black), a soft shadow so it holds on a white ground, no
