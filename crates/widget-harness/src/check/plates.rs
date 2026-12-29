@@ -199,6 +199,14 @@ const CHOICE: &[State] = &[REST, HOVER, FOCUS, DISABLED, LONG];
 const CHOICE_KEYS: &[State] = &[REST, HOVER, FOCUS, ACROSS, DISABLED, LONG];
 const FIELD: &[State] = &[REST, FOCUS, INVALID, DISABLED];
 const OPENS: &[State] = &[REST, HOVER, FOCUS, DISABLED, OPEN];
+/// A press on a combobox's words places the caret; one on its arrow opens the list.
+const BY_ARROW: &[State] = &[
+    REST,
+    HOVER,
+    FOCUS,
+    DISABLED,
+    state("open", &[Step::ClickAt(0.92, 0.5)]),
+];
 const OPEN_ONLY: &[State] = &[REST, OPEN];
 const SCRIPTED_OPEN: &[State] = &[REST, state("open", &[Step::Script("open")])];
 
@@ -227,6 +235,16 @@ const OPENS_TURNS: Move = Move {
     name: "interrupt",
     steps: &[(0.1, Step::Click), (0.16, Step::Key("escape"))],
 };
+const ARROW: &[Move] = &[
+    Move {
+        name: "open",
+        steps: &[(0.1, Step::ClickAt(0.92, 0.5)), (0.9, Step::Key("escape"))],
+    },
+    Move {
+        name: "interrupt",
+        steps: &[(0.1, Step::ClickAt(0.92, 0.5)), (0.16, Step::Key("escape"))],
+    },
+];
 const PICKS: Move = Move {
     name: "pick",
     steps: &[
@@ -874,8 +892,8 @@ pub const PLATES: &[Plate] = &[
             Trait::Loose,
             Trait::Raised(Level::Medium),
         ],
-        states: OPENS,
-        moves: POPUP,
+        states: BY_ARROW,
+        moves: ARROW,
         ..BASE
     },
     Plate {
@@ -899,8 +917,8 @@ pub const PLATES: &[Plate] = &[
             Trait::Fills,
             Trait::Raised(Level::Medium),
         ],
-        states: OPENS,
-        moves: POPUP,
+        states: BY_ARROW,
+        moves: ARROW,
         scripts: Some(subjects::combobox::new),
         ..BASE
     },
@@ -1272,6 +1290,11 @@ pub const PLATES: &[Plate] = &[
     Plate {
         id: "tab-bar/themed",
         excused: &[
+            (
+                "motion.jump",
+                "path 15x15",
+                "an icon's middle is taken away once its fill has closed over it: nothing seen changes",
+            ),
             (
                 "box.margin",
                 "",
@@ -1945,6 +1968,11 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "date-field/generic",
+        excused: &[(
+            "box.margin",
+            "right",
+            "the app gives the room; the field is as wide as its segments",
+        )],
         make: Make::Subject(subjects::date_field::new),
         scripts: Some(subjects::date_field::new),
         ..BASE
@@ -1996,7 +2024,7 @@ pub const PLATES: &[Plate] = &[
         id: "color-picker/themed",
         excused: &[(
             "shadow.border",
-            "quad 14x14",
+            "quad",
             "the thumb's white rim; the shadow's ring sets it off from the area's white corner",
         )],
         make: Make::Build(|_, window, cx| {

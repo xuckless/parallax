@@ -109,7 +109,7 @@ pub struct Drawn {
     /// Its colour; None for a gradient, an image or glass.
     pub fill: Option<Rgba>,
     pub border: Option<Rgba>,
-    /// It has a border on some sides only and no fill: a line, not a box with corners.
+    /// All that shows of it is a strip, as a border on one side: a line, not a box with corners.
     pub line: bool,
     /// A shadow's Gaussian sigma.
     pub sigma: f32,
@@ -278,10 +278,12 @@ fn frame(scene: &Scene) -> Frame {
     }));
     items.extend(scene.quads.iter().map(|q| {
         let widths = widths(q.border_widths);
+        // GPUI draws a border on one side as the whole box in the border's colour, cut to that side.
+        let strip = Rect::from(q.bounds.intersect(&q.content_mask.bounds));
         let fill = q.background.as_solid().map(|c| c.to_rgb());
         Drawn {
             radii: radii(q.corner_radii),
-            line: widths.contains(&0.) && fill.is_some_and(|f| f.a < 0.01),
+            line: strip.w.min(strip.h) < 3.,
             fill,
             border: widths
                 .iter()
