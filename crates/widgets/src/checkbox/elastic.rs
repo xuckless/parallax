@@ -28,6 +28,7 @@ use crate::slider::elastic::{
 };
 use crate::switch::elastic::{Paints, mix};
 use crate::text_field::elastic::text_width;
+use crate::text_scale::AtTextScale as _;
 
 /// What a checkbox holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -541,7 +542,7 @@ impl RenderOnce for ElasticCheckbox {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // Instance over theme over the derived default (the theme's tokens default to it).
         let tokens = cx.theme().parts.elastic_checkbox;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, cx| s.prepare(tuning, cx));

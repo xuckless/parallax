@@ -26,6 +26,7 @@ use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, even_const, rect, spring_for,
 };
 use crate::switch::elastic::{Paints, mix};
+use crate::text_scale::AtTextScale as _;
 
 /// The minus stepper's index in the model's arrays.
 pub const MINUS_AT: usize = 0;
@@ -517,7 +518,7 @@ impl ElasticSpinButton {
 impl RenderOnce for ElasticSpinButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_spin_button;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let g = metrics.group;
         let state = self.state.clone();

@@ -27,6 +27,7 @@ use crate::slider::elastic::{
     kick_for, rect, rule, spring_for,
 };
 use crate::text_field::elastic::text_width;
+use crate::text_scale::AtTextScale as _;
 use crate::theme_tokens::ColorTokens;
 use crate::{TouchHold, TouchPointer, on_touch_pointer};
 
@@ -1170,7 +1171,7 @@ impl RenderOnce for ElasticSwitch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // Instance over theme over the derived default (the theme's tokens default to it).
         let tokens = cx.theme().parts.elastic_switch;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, cx| {

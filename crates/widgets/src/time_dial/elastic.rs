@@ -628,6 +628,9 @@ impl Subject for DialModel {
     // The hand follows the finger round the dial, on both axes.
     const TOUCH_DRAG: Option<gpui::TouchDragKind> = Some(gpui::TouchDragKind::Pan);
 
+    fn text_scaled(metrics: DialMetrics, k: f32) -> DialMetrics {
+        crate::text_scale::AtTextScale::at(metrics, k)
+    }
     fn tokens(t: &PickerTokens) -> (DialMetrics, DialTuning) {
         (t.time_dial.metrics, t.time_dial.tuning)
     }

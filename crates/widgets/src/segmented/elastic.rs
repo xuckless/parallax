@@ -26,6 +26,7 @@ use crate::slider::elastic::{
     spring_for,
 };
 use crate::switch::elastic::{Paints, mix};
+use crate::text_scale::AtTextScale as _;
 
 /// Part names per segment: its label. Extend with [`MAX`].
 const LABELS: [&str; MAX] = [
@@ -524,7 +525,7 @@ impl ElasticSegmented {
 impl RenderOnce for ElasticSegmented {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_segmented;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, cx| s.prepare(tuning, cx));

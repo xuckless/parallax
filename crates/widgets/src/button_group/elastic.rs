@@ -27,6 +27,7 @@ use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, rect, spring_for,
 };
 use crate::switch::elastic::{Paints, mix};
+use crate::text_scale::AtTextScale as _;
 
 /// Part names per button: (button, label). Extend with [`MAX`].
 const NAMES: [[&str; 2]; MAX] = [
@@ -587,7 +588,7 @@ impl ElasticButtonGroup {
 impl RenderOnce for ElasticButtonGroup {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_button_group;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, cx| s.prepare(tuning, cx));

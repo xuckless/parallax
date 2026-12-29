@@ -11,6 +11,7 @@ use gpui::{
 
 use super::kit::*;
 use crate::ActiveTheme as _;
+use crate::text_scale::AtTextScale as _;
 
 /// The expander's sizes: every field derives from [`Base`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -438,7 +439,7 @@ impl ParentElement for ElasticExpander {
 impl RenderOnce for ElasticExpander {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.containers.expander;
-        let m = self.metrics.unwrap_or(tokens.metrics);
+        let m = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, cx| {

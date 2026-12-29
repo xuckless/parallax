@@ -21,6 +21,7 @@ use crate::feedback::{
     contrast, dev, even, even_const, fill_part, frame_of, ink_on, keep_moving, paint_cap, rect,
     rule, shape, tol_half,
 };
+use crate::text_scale::AtTextScale as _;
 
 /// The base numbers.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -807,7 +808,7 @@ impl ElasticTooltip {
 impl RenderOnce for ElasticTooltip {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_tooltip;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, _| s.model.tuning = tuning);

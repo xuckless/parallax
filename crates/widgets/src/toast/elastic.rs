@@ -25,6 +25,7 @@ use crate::feedback::{
 };
 use crate::icons::feedback::status_icon;
 use crate::sizing::step;
+use crate::text_scale::AtTextScale as _;
 use crate::theme_feedback::Status;
 use crate::{TouchPointer, on_touch_pointer};
 
@@ -758,7 +759,7 @@ impl ElasticToast {
 impl RenderOnce for ElasticToast {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_toast;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, _| {

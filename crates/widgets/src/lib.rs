@@ -39,6 +39,7 @@ pub mod state_style;
 pub mod stroke;
 pub mod styled;
 pub mod text_field;
+mod text_scale;
 pub mod theme;
 mod theme_charts;
 mod theme_code;

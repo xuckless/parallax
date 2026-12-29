@@ -28,6 +28,7 @@ use crate::slider::elastic::{
     rule, spring_for,
 };
 use crate::switch::elastic::{contrast, mix};
+use crate::text_scale::AtTextScale as _;
 use crate::{ActiveTheme as _, theme_tokens::ColorTokens};
 
 /// Progress springs run in hundredths so `spring_step`'s rest band (0.02) is a fiftieth of a pixel at most.
@@ -1168,6 +1169,7 @@ impl RenderOnce for ElasticField {
         let metrics = self
             .metrics
             .unwrap_or(tokens.metrics)
+            .at_text_scale(cx)
             .for_label(self.config.labelled);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let (state, config, label) = (self.state.clone(), self.config, self.label.clone());

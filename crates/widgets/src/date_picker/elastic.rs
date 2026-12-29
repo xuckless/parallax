@@ -463,6 +463,9 @@ impl Subject for DatePickerModel {
     type Input = DatePickerInput;
     const ROLE: AccessRole = AccessRole::ComboBox;
 
+    fn text_scaled(metrics: DatePickerMetrics, k: f32) -> DatePickerMetrics {
+        crate::text_scale::AtTextScale::at(metrics, k)
+    }
     fn tokens(t: &PickerTokens) -> (DatePickerMetrics, DatePickerTuning) {
         (t.date_picker.metrics, t.date_picker.tuning)
     }

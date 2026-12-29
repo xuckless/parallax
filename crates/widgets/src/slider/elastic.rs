@@ -23,6 +23,7 @@ use super::{SliderEvent, SliderValue};
 use crate::ActiveTheme as _;
 use crate::fluid::{Width, fitted_line};
 use crate::sizing::step;
+use crate::text_scale::AtTextScale as _;
 use crate::{TouchHold, TouchPointer, on_touch_pointer};
 
 /// The fixed physics step: 0.25 ms, so a quarter of a 240 Hz frame is still a whole number of steps.
@@ -1476,7 +1477,7 @@ impl RenderOnce for ElasticSlider {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // Instance over theme over the derived default (the theme's tokens default to it).
         let tokens = cx.theme().parts.elastic_slider;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let colors = cx.theme().colors_on(self.tier);
         let paints = Paints {

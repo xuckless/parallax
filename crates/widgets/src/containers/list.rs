@@ -5,6 +5,7 @@
 //! The generic list: rows on the touch target, separated by space, with one highlight that travels.
 
 use crate::i18n::{Text, text};
+use crate::text_scale::AtTextScale as _;
 use gpui::{
     App, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
@@ -477,7 +478,7 @@ impl ElasticList {
 impl RenderOnce for ElasticList {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.containers.list;
-        let m = self.metrics.unwrap_or(tokens.metrics);
+        let m = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, cx| {

@@ -867,6 +867,9 @@ impl Subject for CalendarModel {
     type Input = CalendarInput;
     const ROLE: AccessRole = AccessRole::Grid;
 
+    fn text_scaled(metrics: CalendarMetrics, k: f32) -> CalendarMetrics {
+        crate::text_scale::AtTextScale::at(metrics, k)
+    }
     fn tokens(t: &PickerTokens) -> (CalendarMetrics, CalendarTuning) {
         (t.calendar.metrics, t.calendar.tuning)
     }

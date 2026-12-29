@@ -11,6 +11,7 @@
 //! function ([`split_parts`]) of that model, in the device pixels it is drawn on.
 
 use crate::i18n::{Text, text};
+use crate::text_scale::AtTextScale as _;
 use gpui::{
     App, Context, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
     Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
@@ -464,7 +465,7 @@ impl ElasticSplitButton {
 impl RenderOnce for ElasticSplitButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_split_button;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let g = metrics.group;
         let state = self.state.clone();

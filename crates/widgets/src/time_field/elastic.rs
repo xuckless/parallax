@@ -538,6 +538,9 @@ impl Subject for FieldModel {
     type Input = FieldInput;
     const ROLE: AccessRole = AccessRole::Group;
 
+    fn text_scaled(metrics: FieldMetrics, k: f32) -> FieldMetrics {
+        crate::text_scale::AtTextScale::at(metrics, k)
+    }
     fn tokens(t: &PickerTokens) -> (FieldMetrics, FieldTuning) {
         (t.field.metrics, t.field.tuning)
     }

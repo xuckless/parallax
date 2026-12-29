@@ -27,6 +27,7 @@ use crate::slider::elastic::{
 };
 use crate::switch::elastic::{Paints, mix};
 use crate::text_field::elastic::text_width;
+use crate::text_scale::AtTextScale as _;
 
 /// Most radios in one group (a group is a few choices: Hick's law; the part names are a table of this length).
 pub const MAX: usize = 8;
@@ -523,7 +524,7 @@ impl ElasticRadioGroup {
 impl RenderOnce for ElasticRadioGroup {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_radio;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, cx| s.prepare(tuning, cx));

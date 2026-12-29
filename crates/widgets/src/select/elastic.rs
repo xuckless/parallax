@@ -34,6 +34,7 @@ use crate::text_field::elastic::{
     Config, FieldBase, FieldInput, FieldMetrics, FieldModel, FieldTarget, FieldTuning, InOut, Lead,
     Paints, Trail, fade, field_parts, follow, logical, paint_text, pick, text_width,
 };
+use crate::text_scale::AtTextScale as _;
 use crate::theme_tokens::ColorTokens;
 
 const UNIT: f32 = 100.;
@@ -1229,7 +1230,7 @@ fn act(state: &Entity<ElasticSelectState>, input: ListInput, window: &mut Window
 impl RenderOnce for ElasticSelect {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_select;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let list_tuning = self.tuning.unwrap_or(tokens.tuning);
         let field_tokens = cx.theme().parts.elastic_field;
         let state = self.state.clone();
@@ -1295,7 +1296,10 @@ impl RenderOnce for ElasticSelect {
                 s.record(SelectInput::List(ListIn::Show(list_target)), cx);
             }
         });
-        let fm = field_tokens.metrics.for_label(!self.label.is_empty());
+        let fm = field_tokens
+            .metrics
+            .at_text_scale(cx)
+            .for_label(!self.label.is_empty());
         let colors = cx.theme().colors_on(self.tier);
         let paints = Paints::from_colors(&colors, disabled, &fm.base).0;
         let font = elastic_font(window, cx);
@@ -1660,7 +1664,7 @@ pub(crate) fn list_canvas(
             let s = window.scale_factor();
             let width = f32::from(bounds.size.width);
             let (model, live) = (host.read)(cx);
-            let fm = cx.theme().parts.elastic_field.metrics;
+            let fm = cx.theme().parts.elastic_field.metrics.at_text_scale(cx);
             let paints = Paints::of(cx, false, &fm.base);
             let font = elastic_font(window, cx);
             let lf = ListFrame {
@@ -1761,6 +1765,7 @@ impl SheetList {
     pub(crate) fn new(target: ListTarget, cx: &App) -> Self {
         let clock = Clock::live(cx);
         let ElasticSelectTokens { metrics, tuning } = cx.theme().parts.elastic_select;
+        let metrics = metrics.at_text_scale(cx);
         let mut model = ListModel::new(metrics, target, clock.now(cx));
         model.tuning = tuning;
         Self { model, clock }
@@ -1798,8 +1803,10 @@ impl SheetList {
         act: impl Fn(ListInput, &mut Window, &mut App) + 'static,
         cx: &App,
     ) -> gpui::Div {
-        let height =
-            super::elastic_list::list_height(&cx.theme().parts.elastic_select.metrics, rows.len());
+        let height = super::elastic_list::list_height(
+            &cx.theme().parts.elastic_select.metrics.at_text_scale(cx),
+            rows.len(),
+        );
         let (read, wheel) = (list.clone(), list.clone());
         let host = ListHost {
             read: Rc::new(move |cx| {
