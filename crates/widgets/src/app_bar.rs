@@ -375,11 +375,17 @@ impl RenderOnce for AppBar {
         };
         let offset = self.scroll.offset();
         let limit = collapse_limit(self.behavior, bar_height, large_height);
+        // A bar that paints no colour at rest rests at the tint with no opacity: from clear black the colours between
+        // would be half opaque greys, a dark flash on a light bar.
+        let rest = match bar_material.background() {
+            clear if clear.is_transparent() => colors.secondary.opacity(0.),
+            fill => fill,
+        };
         // The tint and the toolbar title's opacity for a layout: what their motions head for.
         let looks = |layout: Layout| {
             let tint = match layout.scrolled_under {
                 true => colors.secondary,
-                false => bar_material.background(),
+                false => rest,
             };
             (tint, if layout.toolbar_title { 1. } else { 0. })
         };

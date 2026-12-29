@@ -12,6 +12,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - macOS: a window with an app-drawn title bar could not be dragged when the window server refused the move, as macOS 27.3 can while
   another program taps the mouse events. The window now follows the pointer itself.
 - macOS: with "Double-click a window's title bar to: Fill", a second double click puts the window back where it was.
+- An app bar on glass no longer flashes grey as content starts or stops scrolling under it: its tint fades in and out in its own colour.
 
 ## [0.11.2] - 2026-12-29
 
