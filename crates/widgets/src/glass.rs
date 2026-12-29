@@ -10,11 +10,12 @@
 //! velocity (G18) and an unanchored surface's arrival (G19). Glow (G13) is glow.rs. See docs/widgets-glass.md.
 
 use gpui::{
-    App, Bounds, BoxShadow, Div, IntoElement, MaterialTier, ParentElement, Pixels, RenderOnce,
-    Styled, Window, div, point, px,
+    App, BackdropMaterial, Bounds, BoxShadow, Div, GlassModel, IntoElement, MaterialTier,
+    ParentElement, Pixels, RenderOnce, Styled, Window, div, point, px,
 };
 use parallax_motion::{Arrive, Lerp, settle};
 
+use crate::glass_motion::GlassMotion;
 use crate::{ActiveTheme as _, Material};
 
 /// What a look sets on its glass (`MaterialTokens::glass`). Every default keeps today's drawing: a look turns a
@@ -37,6 +38,11 @@ pub struct GlassTokens {
     pub edge_fade: f32,
     /// How much a sliding indicator stretches along its motion, 0 (not at all) to 1 (as the source's sliders) (G18).
     pub stretch: f32,
+    /// The springs glass moves on, bounce included. `None`: glass moves as everything else does.
+    pub motion: Option<GlassMotion>,
+    /// The lens over a segmented control's selection, and what a held slider thumb or switch knob turns into. `None`:
+    /// they stay `MaterialTokens::control`.
+    pub lens: Option<Material>,
 }
 
 impl GlassTokens {
@@ -48,6 +54,8 @@ impl GlassTokens {
         sheet_full: None,
         edge_fade: 0.,
         stretch: 0.,
+        motion: None,
+        lens: None,
     };
 }
 
@@ -112,6 +120,50 @@ pub(crate) fn lerp_material(a: Material, b: Material, t: f32) -> Material {
             true => a,
             false => b,
         },
+    }
+}
+
+/// Whether `material` has a refracting edge, which is its border.
+pub(crate) fn refracts(material: Material) -> bool {
+    matches!(material, Material::Backdrop(glass) if glass.model == GlassModel::Liquid && glass.refract > 0.)
+}
+
+/// `glass` with a label on it: a clear pane is [`BackdropMaterial::busy`], so words behind it do not run into the
+/// label. Frosted glass needs nothing.
+pub(crate) fn labelled(glass: BackdropMaterial) -> BackdropMaterial {
+    match refracts(Material::Backdrop(glass)) && glass.frost == 0. {
+        true => glass.busy(),
+        false => glass,
+    }
+}
+
+/// `shadows` as `material` casts them: a refracting edge sits where the fine ring would, so it goes without.
+pub(crate) fn glass_shadows(material: Material, mut shadows: Vec<BoxShadow>) -> Vec<BoxShadow> {
+    if refracts(material) {
+        shadows.retain(|shadow| shadow.blur_radius > px(0.));
+    }
+    shadows
+}
+
+/// The shadow of a thumb `held` of the way into a lens: `shadows` without the ring, coming up with it.
+pub(crate) fn held_shadows(shadows: &[BoxShadow], held: f32) -> Vec<BoxShadow> {
+    let soft = shadows.iter().filter(|shadow| shadow.blur_radius > px(0.));
+    soft.map(|shadow| BoxShadow {
+        color: shadow.color.opacity(held),
+        ..shadow.clone()
+    })
+    .collect()
+}
+
+/// A thumb of `rest` as it turns into `lens`: `held` 0 is `rest` itself, just above it an opaque pane of the same
+/// colour, 1 the lens.
+pub(crate) fn held_material(rest: Material, lens: Material, held: f32) -> Material {
+    match (rest, lens) {
+        (Material::Solid(colour), Material::Backdrop(glass)) if held > 0. => {
+            let opaque = glass.refract(0.).milk(1.).tint(colour).fallback(colour);
+            Material::Backdrop(Lerp::lerp(opaque, glass, held.min(1.)))
+        }
+        _ => rest,
     }
 }
 

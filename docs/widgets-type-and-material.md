@@ -44,10 +44,11 @@ The Solid tier (a renderer without backdrops, reduced transparency, the app's ca
 `fill()` is the colour at the plainest (a solid's, a backdrop's fallback); `background()` is what the widget paints
 under its own tints (none for a backdrop: an app bar's scrolled-under tint fades in over the glass).
 
-The neutral preset (`MaterialTokens::frosted`, owner decision) gives each raised surface and bar the house finish,
-`Material::frosted(colour)`: `BackdropMaterial::glass()` with its milk tinted toward the role's colour and that colour
-as the fallback, so it looks exactly like `MaterialTokens::solid` where no backdrop is drawn (the Solid tier). The scrim and
-control thumbs stay solid. A part's material can change per state like any style (a thumb turning to glass while
+The neutral preset (`MaterialTokens::frosted`, owner decision) gives each surface that carries text the house finish,
+`Material::frosted(colour)`: a flat pane of [liquid glass](liquid-glass.md) (`BackdropMaterial::frosted_glass`) washed with the role's
+colour (in dark never darker than the glass's own) and that colour as the fallback, so the Solid tier looks like
+`MaterialTokens::solid`. A dialog, a sheet and a toast are washed more (.85), so they stay bright over a dimmed page. The scrim and
+resting thumbs stay solid; what is held or selected turns into a lens ([widgets-glass.md](widgets-glass.md)). A part's material can change per state like any style (a thumb turning to glass while
 pressed: `.part_state(SliderPart::Thumb, State::Pressed, |s| s.backdrop(BackdropMaterial::clear()))`).
 
 | Role | Painted by | Neutral (`frosted`: glass over, falling back to) |
@@ -59,7 +60,9 @@ pressed: `.part_state(SliderPart::Thumb, State::Pressed, |s| s.backdrop(Backdrop
 | `menu` | menus, select and combobox lists | `colors.surface` |
 | `popover` | popovers (and the date picker's popup) | `colors.surface` |
 | `tooltip` | tooltips | `colors.surface` |
-| `toast` | a neutral toast (a status toast paints its status colour) | `colors.foreground` |
+| `toast` | a neutral toast (a status toast paints its status colour) | `colors.surface` (`solid`: `colors.foreground`, the inverse one) |
+| `card` | cards; hovered and pressed, a veil over it | `colors.surface` |
+| `field` | the box of a text field that can be used | `colors.background` |
 | `sidebar` | apps and looks (no widget draws a sidebar yet) | `colors.background` |
 | `control` | slider thumb, segmented control thumb | `colors.thumb` (solid) |
 

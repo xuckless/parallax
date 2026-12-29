@@ -141,6 +141,8 @@ pub mod zoom_view;
 // docs/widgets-search-bar.md).
 pub mod app_bar;
 pub mod glass;
+pub mod glass_ink;
+pub mod glass_motion;
 mod glow;
 mod indicator;
 mod ink;
@@ -202,6 +204,8 @@ pub use fluid::Width;
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
 pub use glass::{GlassGroup, GlassTokens};
+pub use glass_ink::{Stained, stained};
+pub use glass_motion::{GlassMotion, GlassSpring};
 pub(crate) use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout::{

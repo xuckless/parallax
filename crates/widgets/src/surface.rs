@@ -12,7 +12,7 @@
 //! passes it to its `.content(|tier, window, cx| …)` closures; a control takes the tier it sits on and reads
 //! [`Theme::colors_on`]. See docs/widgets-surface.md.
 
-use gpui::{AnyElement, App, Hsla, IntoElement, Window, hsla};
+use gpui::{AnyElement, App, GlassModel, Hsla, IntoElement, Window, hsla};
 
 use crate::{Appearance, Theme, theme_tokens::ColorTokens, theme_tokens::Material};
 
@@ -205,9 +205,13 @@ impl Theme {
                 ..ground
             }),
             Material::Backdrop(mut m) => {
+                let wash = match m.model {
+                    GlassModel::Bezel => ground,
+                    _ => Material::wash(ground),
+                };
                 m.tint = Hsla {
                     a: m.tint.a,
-                    ..ground
+                    ..wash
                 };
                 m.fallback = Hsla {
                     a: m.fallback.a,
