@@ -553,6 +553,8 @@ impl RenderOnce for Button {
         let enabled = activity == Activity::Enabled;
         let look = look(self.variant, activity == Activity::Disabled, &colors);
         let rest = background(look, self.selected, false, false);
+        let lift = (self.variant == ButtonVariant::Elevated && activity != Activity::Disabled)
+            .then(|| theme.shadow.sm.clone());
 
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| ButtonState {
             focus_handle: cx.focus_handle(),
@@ -648,6 +650,7 @@ impl RenderOnce for Button {
             .border(size.border_width)
             .border_color(look.border)
             .bg(background)
+            .when_some(lift, |v, shadow| v.shadow(shadow))
             .text_color(look.foreground)
             .typeset(text, cx.text_scale_factor())
             .children(icon)
