@@ -13,9 +13,12 @@ of 150 ms without a bounce. `Icon::morph(a, b, t)` is one frame, for a value of 
   win over shapes that change.
 - A stroke with no partner is cut from the stroke it lies on (a bell's outline in two), or grows out of the nearest point of
   another; going, it folds back in.
+- The same drawing with a slash (`bell` to `bell-off`, and 100 more, by what is drawn, not by name): the slash is drawn from its
+  upper end, and each gap opens outwards from where the tip meets the line; back, the same in reverse.
 - One drawing in two directions (arrows, chevrons) turns as a whole.
-- Fills go to fills and holes to holes; a drawing of lines alone and one of fills alone cross-fade.
-- A [filled](icons.md#filled) icon goes into another filled one as a filled shape.
+- Fills go to fills and holes to holes, corner to corner and evenly between. A drawing with a filled part larger than a dot and
+  one with none cross-fade.
+- A [filled](icons.md#filled) icon goes into another filled one as one shape, its outline's line with it.
 - Work that is done writes its tick: the pairs in `DRAWN` (a loader to a check) are not mixed. The one is taken back along
   its lines while the other is drawn along its own.
 - Past a cost (`TANGLE`, found by eye) nothing in between can be read: the two cross-fade, smaller where they are gone
@@ -26,8 +29,8 @@ in the same order), each end drawn exactly as the icon is.
 
 ## Cost
 
-A match takes 0.2 ms on average, 1.2 ms at most (60 pairs, release build, a desktop CPU), once; 128 are kept. A frame paints in
-about the time of an icon that has moved: 12.5 µs against 11.4 µs; an icon at rest is kept and takes 4.7 µs. To look at pairs:
+A match takes 0.25 ms on average, 1.3 ms at most (60 pairs, release build, a desktop CPU), once; 128 are kept. A frame paints in
+about the time of an icon that has moved: 12.3 µs against 11.1 µs; an icon at rest is kept and takes 4.5 µs. To look at pairs:
 `widget-harness --icon-morphs sheet.png` (or `film.mp4`, or `cost` for numbers).
 
 

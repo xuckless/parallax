@@ -10,7 +10,7 @@ use gpui::{
     SharedString, StrokeOptions, Style, Window, point, px,
 };
 
-use parallax_motion::{Motion, Spring, Transition};
+use parallax_motion::{Motion, Spring, Timing, Transition};
 
 use crate::{
     IconColor, IconMorph, IconOverride, IconSet, IconStyle, Seg,
@@ -60,6 +60,45 @@ enum Source {
     Morph(SharedString, SharedString, f32),
 }
 
+/// A [`Transition`] an [`Icon`] may hold and stay `Send` and `Sync`, which a transition's curve is not.
+#[derive(Clone)]
+enum Moves {
+    Spring(Spring),
+    /// A duration, and the curve at even steps from 0 to 1.
+    Timing(Duration, Arc<[f32]>),
+}
+
+/// The steps a curve is read at: finer than the frames of a second's glide.
+const STEPS: usize = 64;
+
+impl Moves {
+    fn new(transition: Transition) -> Self {
+        match transition {
+            Transition::Spring(spring) => Self::Spring(spring),
+            Transition::Timing(Timing { duration, curve }) => {
+                let steps = 0..=STEPS;
+                let read = steps.map(|step| curve.transform(step as f32 / STEPS as f32));
+                Self::Timing(duration, read.collect())
+            }
+        }
+    }
+
+    fn transition(&self) -> Transition {
+        match self {
+            Self::Spring(spring) => Transition::Spring(*spring),
+            Self::Timing(duration, curve) => {
+                let curve = curve.clone();
+                let read = move |t: f32| {
+                    let at = t.clamp(0., 1.) * STEPS as f32;
+                    let ix = (at as usize).min(STEPS - 1);
+                    curve[ix] + (curve[ix + 1] - curve[ix]) * (at - ix as f32)
+                };
+                Transition::Timing(Timing::new(*duration, read))
+            }
+        }
+    }
+}
+
 /// One icon. Build with [`icon`], [`Icon::paths`] or [`Icon::morph`].
 #[derive(Clone)]
 pub struct Icon {
@@ -69,7 +108,7 @@ pub struct Icon {
     chosen: Option<(f32, f32)>,
     /// Whose glide it is, and how it moves if not as [`IconMotion`] says ([`Icon::morphs`]).
     glide: Option<ElementId>,
-    transition: Option<Transition>,
+    transition: Option<Moves>,
     /// Where this frame is on a way between two drawings; set in prepaint.
     between: Option<Between>,
 }
@@ -113,7 +152,7 @@ impl Icon {
 
     /// How [`Icon::morphs`] moves, instead of the app's [`IconMotion`].
     pub fn transition(mut self, transition: impl Into<Transition>) -> Self {
-        self.transition = Some(transition.into());
+        self.transition = Some(Moves::new(transition.into()));
         self
     }
 
@@ -233,7 +272,8 @@ impl Element for Icon {
         }
         let Some(id) = id else { return };
         let target = self.drawing(cx);
-        let transition = self.transition.clone().unwrap_or_else(|| {
+        let transition = self.transition.as_ref().map(Moves::transition);
+        let transition = transition.unwrap_or_else(|| {
             let motion = cx.try_global::<IconMotion>().cloned();
             motion.unwrap_or_default().0
         });
@@ -386,7 +426,11 @@ impl Drawing {
                         window,
                     );
                 }
-                Mark::Line(look) => {
+                Mark::Line(_) | Mark::Rim => {
+                    let look = match mark {
+                        Mark::Line(look) => *look,
+                        _ => Look::default(),
+                    };
                     let mut own = style;
                     own.stroke = look.width.map_or(style.stroke, |width| width * thick);
                     own.cap = look.cap.unwrap_or(style.cap);
@@ -441,7 +485,7 @@ impl Drawing {
                 width: look.width.map(|width| width * k),
                 ..look
             }),
-            Mark::Fill(rule) => Mark::Fill(rule),
+            Mark::Fill(_) | Mark::Rim => *mark,
         };
         let paths = self.paths.iter();
         Drawing {
@@ -459,7 +503,7 @@ impl Drawing {
 #[derive(Clone)]
 struct Between {
     ends: [Drawing; 2],
-    morph: Rc<IconMorph>,
+    morph: Arc<IconMorph>,
     t: f32,
 }
 
@@ -492,16 +536,22 @@ impl Between {
         let [from, to] = forms
             .each_ref()
             .map(|form| if form.is_some() { 1. } else { thick });
-        let form = |end: &Drawing, form: Option<Rc<Filled>>| {
-            form.map_or(end.clone(), |form| Drawing {
-                paths: form.whole.0.clone(),
-                marks: Some(form.whole.1.clone()),
-                grid: end.grid,
+        let ends = |of: fn(&Filled) -> &(Paths, Marks)| {
+            [(a, &forms[0]), (b, &forms[1])].map(|(end, form)| {
+                let form = form.as_deref().map(of);
+                form.map_or(end.clone(), |(paths, marks)| Drawing {
+                    paths: paths.clone(),
+                    marks: Some(marks.clone()),
+                    grid: end.grid,
+                })
             })
         };
-        let [a_form, b_form] = forms;
-        let ends = [form(a, a_form), form(b, b_form)];
-        let morph = matched(&ends);
+        let whole = ends(|form| &form.whole);
+        let morph = matched(&whole);
+        let ends = match morph.fades() {
+            true => ends(|form| &form.flat),
+            false => whole,
+        };
         let filled = Between {
             ends,
             morph,
@@ -550,7 +600,7 @@ impl Between {
 /// An icon's way from drawing to drawing, kept by its element: it rests at one of `ends`, or `along` is on its way there.
 struct Glide {
     ends: [Drawing; 2],
-    morph: Option<Rc<IconMorph>>,
+    morph: Option<Arc<IconMorph>>,
     /// Which end it is at or goes to.
     to: usize,
     along: Motion<f32>,
@@ -621,9 +671,9 @@ impl Glide {
     }
 }
 
-fn match_ends([a, b]: &[Drawing; 2]) -> Rc<IconMorph> {
+fn match_ends([a, b]: &[Drawing; 2]) -> Arc<IconMorph> {
     let (a, b) = (a.on_24(1.), b.on_24(1.));
-    Rc::new(IconMorph::between_marked(
+    Arc::new(IconMorph::between_marked(
         (&a.paths, a.marks.as_ref()),
         (&b.paths, b.marks.as_ref()),
     ))
@@ -631,7 +681,7 @@ fn match_ends([a, b]: &[Drawing; 2]) -> Rc<IconMorph> {
 
 /// The way between two drawings, matched once. Kept, up to a bound, by the two `Paths`, which an entry holds, so that no other
 /// drawing can come to lie at their address.
-fn matched(ends: &[Drawing; 2]) -> Rc<IconMorph> {
+fn matched(ends: &[Drawing; 2]) -> Arc<IconMorph> {
     const MOST: usize = 128;
     let key = ends.each_ref().map(|end| {
         (
@@ -654,7 +704,7 @@ fn matched(ends: &[Drawing; 2]) -> Rc<IconMorph> {
 
 /// Where two drawings lie, and their grids.
 type Ends = [(usize, u32); 2];
-type Matched = HashMap<Ends, ([Drawing; 2], Rc<IconMorph>)>;
+type Matched = HashMap<Ends, ([Drawing; 2], Arc<IconMorph>)>;
 
 thread_local! {
     static MATCHED: RefCell<Matched> = RefCell::default();

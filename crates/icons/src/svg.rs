@@ -18,6 +18,8 @@ use crate::{
 pub(crate) enum Mark {
     Line(Look),
     Fill(FillRule),
+    /// A line, in the icon's style, along the outline of what the drawing fills: the two go to another drawing as one.
+    Rim,
 }
 
 /// How a line looks; where it does not say, as the icon's [`IconStyle`](crate::IconStyle) does.

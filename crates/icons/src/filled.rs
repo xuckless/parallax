@@ -5,7 +5,7 @@
 //!
 //! To correct an icon: a row in [`FORMS`].
 
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, f32::consts::PI, rc::Rc};
 
 use gpui::FillRule;
 
@@ -138,6 +138,8 @@ pub(crate) struct Filled {
     pub(crate) lines: Paths,
     /// Both as one drawing, to go into another's.
     pub(crate) whole: (Paths, Marks),
+    /// Both as one shape, and the lines outside it, to be seen through as it fades: a line over a fill would show darker.
+    pub(crate) flat: (Paths, Marks),
 }
 
 thread_local! {
@@ -200,12 +202,14 @@ fn derive(paths: &[Vec<Seg>], least: f32) -> Option<Filled> {
     };
     let mut fill: Vec<Vec<Point>> = Vec::new();
     let mut lines: Vec<Vec<Seg>> = Vec::new();
+    let mut marks: Vec<Mark> = vec![Mark::Fill(FillRule::EvenOdd)];
     let mut inner: Vec<&Vec<Point>> = Vec::new();
     let outlines: Vec<usize> = (0..subpaths.len()).filter(|ix| is_outline(*ix)).collect();
     for (ix, (segs, points)) in subpaths.iter().enumerate() {
         if outlines.contains(&ix) {
             fill.push(points.clone());
             lines.push(segs.clone());
+            marks.push(Mark::Rim);
         } else if outlines
             .iter()
             .any(|outline| within(points, &subpaths[*outline].1, HALF))
@@ -213,6 +217,7 @@ fn derive(paths: &[Vec<Seg>], least: f32) -> Option<Filled> {
             inner.push(points);
         } else {
             lines.push(segs.clone());
+            marks.push(Mark::Line(Look::default()));
         }
     }
     let covered: f32 = fill.iter().map(|points| area(points).abs()).sum();
@@ -251,20 +256,85 @@ fn derive(paths: &[Vec<Seg>], least: f32) -> Option<Filled> {
         segs.push(Seg::Close);
         segs
     };
-    let filled = fill.iter().flat_map(polygon).collect();
-    let marks = lines.iter().map(|_| Mark::Line(Look::default()));
-    let marks = std::iter::once(Mark::Fill(FillRule::EvenOdd)).chain(marks);
+    // The outlines as they are drawn, not their polygons: their corners go to corners.
+    let outlined = outlines.iter().flat_map(|ix| subpaths[*ix].0.clone());
+    let filled = outlined
+        .chain(fill.iter().skip(outlines.len()).flat_map(polygon))
+        .collect();
     let whole = (
         std::iter::once(filled)
             .chain(lines.iter().cloned())
             .collect(),
-        marks.collect(),
+        marks.clone().into(),
     );
+    // By the non-zero rule: the outline's line wins over a gap that reaches under it.
+    let (shapes, holes) = fill.split_at(outlines.len());
+    let around = |points: &Vec<Point>| {
+        let points = wound(points, true);
+        let [outer, inner] = [HALF, -HALF].map(|by| moved_out(&points, by));
+        [outer.clone(), outer, wound_back(&inner)]
+    };
+    let holes = holes.iter().map(|points| wound(points, false));
+    let shape: Vec<Seg> = shapes
+        .iter()
+        .flat_map(around)
+        .chain(holes)
+        .flat_map(|points| polygon(&points))
+        .collect();
+    let beside = lines.iter().zip(&marks[1..]);
+    let beside = beside.filter(|(_, mark)| **mark != Mark::Rim);
+    let (paths, looks): (Vec<Vec<Seg>>, Vec<Mark>) =
+        std::iter::once((shape, Mark::Fill(FillRule::NonZero)))
+            .chain(beside.map(|(line, mark)| (line.clone(), *mark)))
+            .unzip();
+    let flat = (paths.into(), looks.into());
     Some(Filled {
         fill,
         lines: lines.into(),
         whole,
+        flat,
     })
+}
+
+fn wound_back(points: &[Point]) -> Vec<Point> {
+    points.iter().rev().copied().collect()
+}
+
+/// The polygon walked the way its area is positive, or the other.
+fn wound(points: &[Point], positive: bool) -> Vec<Point> {
+    match (area(points) > 0.) == positive {
+        true => points.to_vec(),
+        false => wound_back(points),
+    }
+}
+
+/// A polygon of positive area with its edge `by` further out (inwards if negative), round at the corners.
+fn moved_out(points: &[Point], by: f32) -> Vec<Point> {
+    let mut points = points.to_vec();
+    points.dedup_by(|a, b| distance(*a, *b) < 0.02);
+    while points.len() > 1 && distance(points[0], points[points.len() - 1]) < 0.02 {
+        points.pop();
+    }
+    let n = points.len();
+    let heading = |a: Point, b: Point| (b[1] - a[1]).atan2(b[0] - a[0]);
+    let mut out = Vec::with_capacity(n);
+    for ix in 0..n {
+        let p = points[ix];
+        let from = heading(points[(ix + n - 1) % n], p);
+        let turn = heading(p, points[(ix + 1) % n]) - from;
+        let turn = (turn + PI).rem_euclid(2. * PI) - PI;
+        let at = |angle: f32| {
+            let (sin, cos) = (angle - PI / 2.).sin_cos();
+            [p[0] + by * cos, p[1] + by * sin]
+        };
+        let steps = (turn.abs() / 0.3).ceil().max(1.) as usize;
+        if turn * by >= 0. {
+            out.extend((0..=steps).map(|step| at(from + turn * step as f32 / steps as f32)));
+        } else {
+            out.extend([at(from), p, at(from + turn)]);
+        }
+    }
+    out
 }
 
 fn distance(a: Point, b: Point) -> f32 {
@@ -335,7 +405,6 @@ fn crosses(one: &[Point], other: &[Point]) -> bool {
 
 /// The outline of a line `width` wide along `points`, its ends round.
 fn ribbon(points: &[Point], width: f32) -> Vec<Point> {
-    use std::f32::consts::PI;
     let half = width / 2.;
     let mut line: Vec<Point> = Vec::new();
     for p in points {
