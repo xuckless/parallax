@@ -22,6 +22,12 @@ as it sets the icon theme: motion cannot read the theme (it sits below widgets),
 | `Controller`, `Route` | `Faster` | timed runs at 5% of the duration, flings × 200 velocity, `repeat`/`animate_with` unchanged | Flutter `AnimationBehavior.normal` |
 | `Hero` ([motion-hero.md](motion-hero.md)) | `Jump` | no flight: heroes show in their pages | Parallax (Flutter flies at 5% speed) |
 
+**The generic widgets** run their own models instead of these values, and land as they are drawn: the render that
+brings a model to the clock takes it to where it comes to rest
+([`slider::elastic::advance`](../crates/widgets/src/slider/elastic.rs)). It moves the clock's start with the model, so
+the two stay together. What never rests runs on (a held pointer, a spinner), and a wait is not a motion: a
+tooltip's delay and a stepper's repeat keep their times.
+
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

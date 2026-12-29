@@ -1174,8 +1174,13 @@ impl RenderOnce for ElasticSwitch {
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, cx| {
-            let now = s.clock.now(cx);
-            s.model.advance_to(now);
+            crate::slider::elastic::advance(
+                &mut s.clock,
+                &mut s.model,
+                cx,
+                |m, t| m.advance_to(t),
+                |m| m.moving(),
+            );
             s.model.tuning = tuning;
         });
         let (on, disabled, focus) = {

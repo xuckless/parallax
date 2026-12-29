@@ -309,8 +309,14 @@ impl RenderOnce for ElasticCombobox {
         let target = ElasticComboboxState::target(combo.read(cx));
         let rows = ElasticComboboxState::rows(combo.read(cx));
         state.update(cx, |s, cx| {
+            crate::slider::elastic::advance(
+                &mut s.clock,
+                &mut s.list,
+                cx,
+                |m, t| m.advance_to(t),
+                |m| m.moving(),
+            );
             let now = s.clock.now(cx);
-            s.list.advance_to(now);
             s.list.metrics = metrics;
             s.list.tuning = tuning;
             if s.list.target != target {

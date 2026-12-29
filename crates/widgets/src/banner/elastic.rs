@@ -724,9 +724,8 @@ impl RenderOnce for ElasticBanner {
         let state = self.state.clone();
         let (now, now_model) = state.update(cx, |s, cx| {
             s.model.tuning = tuning;
-            let now = s.clock.now(cx);
-            s.model.advance_to(now);
-            (now, s.model.clone())
+            s.advance(cx);
+            (s.clock.now(cx), s.model.clone())
         });
         let (message, on_parts) = (self.message.clone(), self.on_parts);
         let id = state.entity_id();

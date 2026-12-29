@@ -1936,8 +1936,13 @@ impl RenderOnce for ElasticOverlay {
         let (metrics, tuning, presentation) = (self.metrics, self.tuning, self.presentation);
         state.update(cx, |s, cx| {
             s.presentation = presentation;
-            let now = s.clock.now(cx);
-            s.model.advance_to(now);
+            crate::slider::elastic::advance(
+                &mut s.clock,
+                &mut s.model,
+                cx,
+                |m, t| m.advance_to(t),
+                |m| m.moving(),
+            );
             s.model.adopt(&tokens);
             if let Some(m) = metrics {
                 s.model.set_metrics(m);

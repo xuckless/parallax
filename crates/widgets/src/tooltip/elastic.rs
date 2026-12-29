@@ -532,6 +532,9 @@ impl Motion for TooltipModel {
     fn moving(&self) -> bool {
         self.armed.is_some() || !(self.grow.done(self.time) && self.detail.done(self.time))
     }
+    fn waiting(&self) -> bool {
+        self.armed.is_some()
+    }
 }
 
 /// Where the tip sits relative to its anchor.

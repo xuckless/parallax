@@ -1278,8 +1278,13 @@ impl RenderOnce for ElasticSelect {
             ..field_target
         };
         state.update(cx, |s, cx| {
-            let now = s.clock.now(cx);
-            s.model.advance_to(now);
+            crate::slider::elastic::advance(
+                &mut s.clock,
+                &mut s.model,
+                cx,
+                |m, t| m.advance_to(t),
+                |m| m.moving(),
+            );
             s.model.list.metrics = metrics;
             s.model.list.tuning = list_tuning;
             s.model.field.tuning = field_tokens.tuning;
@@ -1776,6 +1781,13 @@ impl SheetList {
                 input: ListIn::Show(target),
             });
         }
+        crate::slider::elastic::advance(
+            &mut self.clock,
+            &mut self.model,
+            cx,
+            |m, t| m.advance_to(t),
+            |m| m.moving(),
+        );
     }
 
     /// The list in a sheet: `rows` at their full height (the sheet fits its content), drawn from this list's motion;

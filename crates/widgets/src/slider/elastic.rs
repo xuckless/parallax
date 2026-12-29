@@ -1218,6 +1218,44 @@ impl Clock {
     }
 }
 
+/// How far ahead [`advance`] looks for the place a model comes to rest, seconds, and in what steps.
+const LANDING: (f64, f64) = (2., 0.05);
+
+/// Brings `model` to the clock; call once per paint. With reduced motion on, what moves lands at once: the clock's
+/// start goes back by the time the model still needs, so the model and the clock stay together. What does not come to
+/// rest by itself (a held pointer, a spinner) runs as it does.
+pub(crate) fn advance<M: Clone>(
+    clock: &mut Clock,
+    model: &mut M,
+    cx: &App,
+    advance_to: impl Fn(&mut M, f64),
+    moving: impl Fn(&M) -> bool,
+) {
+    let now = clock.now(cx);
+    advance_to(model, now);
+    let reduced = |cx: &App| cx.theme().motion.reduce_motion.resolve(cx.reduce_motion());
+    let Clock::Live(epoch) = clock else {
+        return;
+    };
+    if !moving(model) || !reduced(cx) {
+        return;
+    }
+    let (limit, step) = LANDING;
+    let (mut landed, mut ahead) = (model.clone(), 0.);
+    while moving(&landed) && ahead < limit {
+        ahead += step;
+        advance_to(&mut landed, now + ahead);
+    }
+    // A page just opened has a clock too young to go back that far: the move runs instead.
+    if let (false, Some(start)) = (
+        moving(&landed),
+        epoch.checked_sub(std::time::Duration::from_secs_f64(ahead)),
+    ) {
+        *model = landed;
+        *epoch = start;
+    }
+}
+
 impl EventEmitter<SliderEvent> for ElasticSliderState {}
 
 impl ElasticSliderState {
@@ -1452,8 +1490,13 @@ impl RenderOnce for ElasticSlider {
         let state = self.state.clone();
         // The clock advances the model before anything is measured, so every part reads the same instant.
         state.update(cx, |s, cx| {
-            let now = s.clock.now(cx);
-            s.model.advance_to(now);
+            crate::slider::elastic::advance(
+                &mut s.clock,
+                &mut s.model,
+                cx,
+                |m, t| m.advance_to(t),
+                |m| m.moving(),
+            );
             s.model.tuning = tuning;
         });
         let (model, value, focus) = {
