@@ -467,6 +467,11 @@ impl RenderOnce for ElasticExpander {
         let title_w = f32::from(title_line.width);
         let focus = state.read(cx).focus.clone();
         let key_state = state.clone();
+        let shadow = if dis {
+            Vec::new()
+        } else {
+            cx.theme().shadow.sm.clone()
+        };
         let body_px = (content_h * model.body.x.max(0.)).round();
         // The chevron sits in one fixed T × T slot at the header's end: it morphs inside it and never moves.
         let chevron = parallax_icons::Icon::morph("chevron-down", "chevron-up", model.turn.x)
@@ -478,6 +483,9 @@ impl RenderOnce for ElasticExpander {
             });
         div()
             .id(("elastic-expander", state.entity_id()))
+            // It stands off the page as a card does: its fill alone is the page's own colour in a light theme.
+            .rounded(px(m.radius))
+            .shadow(shadow)
             .track_focus(&focus)
             .role(Role::Group)
             .aria_label(self.title.clone())
@@ -485,7 +493,10 @@ impl RenderOnce for ElasticExpander {
             .aria_disabled(dis)
             .relative()
             .w(px(width))
-            .h(px(m.header + body_px))
+            // The box as drawn: a header even in device pixels, then the body.
+            .h(px(even(m.header * window.scale_factor())
+                / window.scale_factor()
+                + body_px))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 let own = key_state.read(cx).model.key(event.keystroke.key.as_str());
                 if let Some(own) = own

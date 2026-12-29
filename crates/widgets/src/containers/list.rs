@@ -505,8 +505,16 @@ impl RenderOnce for ElasticList {
         let focus = state.read(cx).focus.clone();
         let key_state = state.clone();
         let height = m.height(items.len());
+        let shadow = if dis {
+            Vec::new()
+        } else {
+            cx.theme().shadow.sm.clone()
+        };
         div()
             .id(("elastic-list", state.entity_id()))
+            // It stands off the page as a card does: its fill alone is the page's own colour in a light theme.
+            .rounded(px(m.radius()))
+            .shadow(shadow)
             .track_focus(&focus)
             .role(Role::List)
             .aria_disabled(dis)
