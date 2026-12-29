@@ -1412,7 +1412,9 @@ pub fn arrow(rest: &Still, moved: &Still) -> Vec<Finding> {
     let filled = |i: &&Drawn| {
         i.solid()
             && i.fill.is_some_and(|f| f.a > 0.02)
-            && moved.logical(i.rect.w.min(i.rect.h)) >= 14.
+            // A bar under a tab counts, a hairline does not.
+            && moved.logical(i.rect.w.max(i.rect.h)) >= 14.
+            && moved.logical(i.rect.w.min(i.rect.h)) >= 2.
             && i.rect.cut(&rest.body).is_some()
     };
     let new = |i: &Drawn| {
