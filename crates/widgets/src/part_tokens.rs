@@ -253,14 +253,14 @@ pub struct FieldTokens {
     pub label: LabelPlacement,
 }
 
-/// G9: how a menu, popover or select list opens.
+/// G9: how a menu, popover, select list or tooltip opens. The neutral look: [`MenuOpen::FromAnchor`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub enum MenuOpen {
-    /// Today: it fades in place.
+    /// It fades in place.
     #[default]
     InPlace,
-    /// It scales from `start_scale` about the anchor's near corner.
+    /// It fades and scales from `start_scale` about the point nearest its anchor.
     FromAnchor {
         /// The scale the menu opens from.
         start_scale: f32,

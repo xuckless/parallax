@@ -1356,11 +1356,14 @@ fn render_toast(
         }
     };
     // G19: a glass toast arrives as it slides in, unfaded; a solid one fades.
+    let arrival = arrive_material(surface, layout.presence, window.material_tier());
+    let shadow = arrival.shadows(theme.shadow.lg.clone());
     let Arrival {
         material: surface,
         surface: presence,
         content: content_opacity,
-    } = arrive_material(surface, layout.presence, window.material_tier());
+        ..
+    } = arrival;
     // The theme's sheet, the app's styles for every toast, then this toast's own.
     let parts = theme.styles.toast.then(&config.parts).then(&toast.parts);
     let resolve = |part: ToastPart| parts.resolve(part, &layout.states);
@@ -1501,7 +1504,7 @@ fn render_toast(
         .material(surface)
         .text_color(color.foreground)
         .typeset(body_role, cx.text_scale_factor())
-        .shadow(theme.shadow.lg.clone())
+        .shadow(shadow)
         .on_mouse_down(MouseButton::Left, press)
         // Claims the toast's touches (a button inside still takes its taps): a finger holds and swipes it.
         .on_touch(on_touch)

@@ -17,7 +17,7 @@ use crate::{
     containers::kit::Base,
     feedback::Grid,
     overlays::OverlayBase,
-    part_tokens::{PartTokens, RingTokens},
+    part_tokens::{MenuOpen, PartTokens, RingTokens},
     pickers::PickerBase,
     select::elastic::{ElasticSelectTokens, ListBase, ListMetrics, ListTuning},
     skeleton::elastic::{ElasticSkeletonTokens, SkeletonBase, SkeletonMetrics, SkeletonTuning},
@@ -238,6 +238,10 @@ impl PartTokens {
                 width: None,
                 offset: px(2. * ElasticBase::DEFAULT.u),
                 animate: true,
+            },
+            // A menu grows out of what opened it, from the generic tooltip's first size: 1/φ.
+            menu_open: MenuOpen::FromAnchor {
+                start_scale: 1. / ElasticBase::DEFAULT.phi,
             },
             elastic_slider: tokens!(
                 ElasticSliderTokens,

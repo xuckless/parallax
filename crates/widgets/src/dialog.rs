@@ -1837,6 +1837,7 @@ impl LayerView {
         let theme = cx.theme();
         // The surface paints the tier above the one it floats over; its text and lines resolve against it.
         let (colors, size, radius) = (theme.colors_on(dialog.tier.up()), theme.size, theme.radius);
+        let rise = px(theme.parts.dialog.metrics.rise);
         // Presentation → surface role: a centred dialog is `surface`, a sheet `sheet`.
         let surface = match dialog.presentation {
             Presentation::Center => theme.material.surface,
@@ -1881,18 +1882,22 @@ impl LayerView {
             (true, _) | (false, _) => surface,
         };
         // G19: a centred glass dialog arrives, unfaded; a solid one fades. A sheet slides in instead.
-        let Arrival {
-            material: surface,
-            surface: opacity,
-            content: content_opacity,
-        } = match edge {
+        let arrival = match edge {
             None => arrive_material(surface, reveal, tier),
             Some(_) => Arrival {
                 material: surface,
                 surface: 1.,
                 content: 1.,
+                shadow: 1.,
             },
         };
+        let shadow = arrival.shadows(shadow);
+        let Arrival {
+            material: surface,
+            surface: opacity,
+            content: content_opacity,
+            ..
+        } = arrival;
         let dimmed = if bottom {
             dim(height, &snaps, dialog.largest_undimmed_detent)
         } else {
@@ -1955,7 +1960,8 @@ impl LayerView {
             ),
             (None, _) => (
                 (|host: gpui::Div| host.items_center().justify_center()) as HostLayout,
-                point(px(0.), px(0.)),
+                // It rises into place, as the generic dialog does.
+                point(px(0.), rise * hidden),
             ),
         };
 
