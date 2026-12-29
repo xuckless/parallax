@@ -196,7 +196,7 @@ pub const RULES: &[Rule] = &[
         Fail,
         0.01,
         "device px",
-        "a box for one sign is as wide as it is tall, on whole pixels",
+        "a circle with one sign in it is as wide as it is tall, on whole pixels",
     ),
     rule(
         "text.overlap",
@@ -1528,8 +1528,9 @@ pub fn signs(s: &Still) -> Vec<Finding> {
         }
         let uneven = (r.w - r.h).abs().max((r.x - r.x.round()).abs());
         let uneven = uneven.max((r.y - r.y.round()).abs());
+        let round = shape.radii[0] * 2. >= r.w.min(r.h) - 0.5;
         // A press gives by a scale of its own.
-        if uneven > find("circle.true").limit && s.state != "press" {
+        if round && uneven > find("circle.true").limit && s.state != "press" {
             let what = format!("{} is {:.2} x {:.2} device px", named(shape), r.w, r.h);
             out.push(s.finding("circle.true", uneven, what));
         }
