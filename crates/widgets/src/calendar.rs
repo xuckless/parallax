@@ -1244,6 +1244,8 @@ struct PageTurn {
     toward: f32,
     /// How much the page before showed when it was turned: turned again half way, it leaves from there.
     held: f32,
+    /// The day the keyboard lights on this page, and the one it lit on the page before.
+    lit: [Option<civil::Date>; 2],
     amount: Motion<f32>,
 }
 
@@ -1251,6 +1253,7 @@ struct PageTurn {
 #[derive(Clone, Copy)]
 struct Turning {
     before: Page,
+    lit: Option<civil::Date>,
     comes: (Pixels, f32),
     goes: (Pixels, f32),
 }
@@ -1436,11 +1439,17 @@ impl RenderOnce for Calendar {
                 LayoutDirection::Ltr => 1.,
                 LayoutDirection::Rtl => -1.,
             };
+        // Where no ring is drawn, the keyboard's day takes a fill.
+        let lit = (state.focus_handle.is_focused(window)
+            && window.last_input_was_keyboard()
+            && !theme.parts.ring.visible)
+            .then(|| state.keyboard_day());
         let turn = window.use_keyed_state(self.id.clone(), cx, |_, _| PageTurn {
             page,
             before: page,
             toward: 0.,
             held: 1.,
+            lit: [None; 2],
             amount: Motion::new(1.)
                 .with_reduce_motion(reduce_motion)
                 .keeping_speed(),
@@ -1449,13 +1458,16 @@ impl RenderOnce for Calendar {
             if turn.page != page {
                 turn.before = std::mem::replace(&mut turn.page, page);
                 turn.toward = turn.before.toward(page);
+                turn.lit[1] = turn.lit[0];
                 turn.held = ((turn.amount.value() - 0.3) / 0.7).clamp(0., 1.);
                 turn.amount.set(0.);
                 turn.amount.to(1., motion.page.clone());
             }
+            turn.lit[0] = lit;
             let at = turn.amount.sample(window, cx).clamp(0., 1.);
             (at < 1.).then(|| Turning {
                 before: turn.before,
+                lit: turn.lit[1],
                 // The old words are nearly gone when the new ones can be read: two pages at once are none.
                 comes: (way * (turn.toward * (1. - at)), ((at - 0.3) / 0.7).max(0.)),
                 goes: (
@@ -1657,6 +1669,10 @@ impl RenderOnce for Calendar {
                                     today: *day == today,
                                 };
                                 let (bg, fg) = item.tone().colors(&colors);
+                                let bg = match turn.lit == Some(*day) {
+                                    true => item.tone().keyed(&colors),
+                                    false => bg,
+                                };
                                 let day = div()
                                     .flex()
                                     .flex_none()
@@ -1691,10 +1707,7 @@ impl RenderOnce for Calendar {
                             };
                             let is_cursor = date == cursor && date.month() as u32 == month;
                             let (bg, fg) = item.tone().colors(&colors);
-                            let keyed = is_cursor
-                                && focused
-                                && window.last_input_was_keyboard()
-                                && !cx.theme().parts.ring.visible;
+                            let keyed = is_cursor && lit == Some(date);
                             let bg = match keyed {
                                 true => item.tone().keyed(&colors),
                                 false => bg,
