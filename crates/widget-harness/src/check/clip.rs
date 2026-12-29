@@ -272,7 +272,7 @@ fn photo(path: &Path) -> anyhow::Result<Arc<RenderImage>> {
     Ok(Arc::new(RenderImage::from_frames([frame])))
 }
 
-fn ffmpeg(w: u32, h: u32, to: &Path) -> anyhow::Result<std::process::Child> {
+pub(super) fn ffmpeg(w: u32, h: u32, to: &Path) -> anyhow::Result<std::process::Child> {
     let (size, rate) = (format!("{w}x{h}"), FPS.to_string());
     #[rustfmt::skip]
     let args = [

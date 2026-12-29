@@ -68,11 +68,26 @@ and the CHANGELOG. [`fetch`](../scripts/lucide-fetch.sh) takes release tags only
 
 ## Morph
 
-[`MORPHS`](../crates/icons/src/morph.rs) (hand-written, the generator never touches it): plus/x, menu/x,
-chevron-down/chevron-up, arrow-right/check, play/pause, drawn originally on one skeleton (same commands, same order),
-so `Icon::morph("plus", "x", t)` interpolates and never teleports. `morph(a, b, t)` does it for any two drawings that
-share a skeleton; others return `Error::Skeleton`. A pair's endpoints are its own drawings, close to but not
-identical with the Lucide icons. Reduced motion may pass t = 0 or 1.
+`icon(if open { "x" } else { "menu" }).morphs("menu-icon")`: an icon with an id glides to its new drawing when it is given
+another name, or another [`chosen`](#filled) amount, than last time. It turns back at any moment, wants no frames at rest and
+lands at once under reduced motion. How it moves: `.transition(..)` on the icon, then the global `IconMotion`, then a spring
+of 300 ms without a bounce. `Icon::morph(a, b, t)` is one frame, for a value of your own.
+
+**Any two drawings of the set do**, the app's own included ([`IconMorph`](../crates/icons/src/between.rs)):
+
+- Strokes go to the strokes that cost the least way: a line stays a line, a circle round, and shapes that move as they are
+  win over shapes that change.
+- A stroke with no partner is cut from the stroke it lies on (a bell's outline in two), or grows out of the nearest point of
+  another; going, it folds back in.
+- One drawing in two directions (arrows, chevrons) turns as a whole.
+- Past a cost (`TANGLE`, found by eye) nothing in between can be read: the two cross-fade, smaller where they are gone
+  (`IconMorph::fades`). A bin to a cross does, a cart to a tick.
+
+**By hand:** a row in [`MORPHS`](../crates/icons/src/morph.rs) wins over the rule: both icons on one skeleton (the same commands
+in the same order), each end drawn exactly as the icon is.
+
+A match is kept (128 at most, by the drawings' content). To look at pairs:
+`widget-harness --icon-morphs sheet.png` (or `film.mp4`, or `cost` for numbers).
 
 Harness page: `cargo run -p widget-harness -- --icons` (every icon with its name, a name search, size, stroke,
 colour, keylines, morph scrubber). Credits: [NOTICE](../NOTICE).

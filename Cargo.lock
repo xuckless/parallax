@@ -6635,6 +6635,7 @@ version = "0.11.1"
 dependencies = [
  "log",
  "parallax-gpui",
+ "parallax-motion",
  "thiserror 2.0.21",
 ]
 

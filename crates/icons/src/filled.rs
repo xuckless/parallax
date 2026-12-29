@@ -8,7 +8,7 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use crate::{
-    path::{ArcSeg, Seg, parse_path},
+    path::{Seg, arc_sweep, parse_path, subpaths},
     set::Paths,
 };
 
@@ -244,18 +244,6 @@ fn derive(paths: &[Vec<Seg>], least: f32) -> Option<Filled> {
     })
 }
 
-/// One list per `Move`.
-fn subpaths(path: &[Seg]) -> Vec<Vec<Seg>> {
-    let mut out: Vec<Vec<Seg>> = Vec::new();
-    for seg in path {
-        match (seg, out.last_mut()) {
-            (Seg::Move(_), _) | (_, None) => out.push(vec![*seg]),
-            (_, Some(last)) => last.push(*seg),
-        }
-    }
-    out
-}
-
 fn distance(a: Point, b: Point) -> f32 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
@@ -394,7 +382,15 @@ fn flatten(segs: &[Seg]) -> Vec<Point> {
                 };
                 [mix(from[0], ax, bx, x), mix(from[1], ay, by, y)]
             })),
-            Seg::Arc(arc) => flatten_arc(from, arc, &mut out),
+            Seg::Arc(arc) => {
+                if let Some(sweep) = arc_sweep(from, arc) {
+                    let steps = (sweep.angle.abs() / std::f32::consts::TAU * 48.)
+                        .ceil()
+                        .max(2.) as usize;
+                    out.extend((1..steps).map(|step| sweep.at(step as f32 / steps as f32)));
+                }
+                out.push(arc.to);
+            }
             Seg::Close => {
                 if let Some(first) = out.first().copied() {
                     out.push(first);
@@ -403,45 +399,4 @@ fn flatten(segs: &[Seg]) -> Vec<Point> {
         }
     }
     out
-}
-
-/// SVG's endpoint arc, by its centre (SVG 2, appendix B.2.4).
-fn flatten_arc(from: Point, arc: ArcSeg, out: &mut Vec<Point>) {
-    let (sin, cos) = arc.rot.to_radians().sin_cos();
-    let (hx, hy) = ((from[0] - arc.to[0]) / 2., (from[1] - arc.to[1]) / 2.);
-    let (x, y) = (cos * hx + sin * hy, cos * hy - sin * hx);
-    let grow = ((x / arc.r[0]).powi(2) + (y / arc.r[1]).powi(2))
-        .max(1.)
-        .sqrt();
-    let (rx, ry) = (arc.r[0].abs() * grow, arc.r[1].abs() * grow);
-    if rx <= 0. || ry <= 0. || (hx == 0. && hy == 0.) || !grow.is_finite() {
-        out.push(arc.to);
-        return;
-    }
-    let (a, b) = ((rx * y).powi(2), (ry * x).powi(2));
-    let reach = (((rx * ry).powi(2) - a - b) / (a + b)).max(0.).sqrt();
-    let reach = if arc.large == arc.sweep {
-        -reach
-    } else {
-        reach
-    };
-    let (cx, cy) = (reach * rx * y / ry, -reach * ry * x / rx);
-    let angle = |px: f32, py: f32| ((py - cy) / ry).atan2((px - cx) / rx);
-    let (start, end) = (angle(x, y), angle(-x, -y));
-    let turn = std::f32::consts::TAU;
-    let sweep = match arc.sweep {
-        true => (end - start).rem_euclid(turn),
-        false => -(start - end).rem_euclid(turn),
-    };
-    let middle = [(from[0] + arc.to[0]) / 2., (from[1] + arc.to[1]) / 2.];
-    let steps = (sweep.abs() / turn * 48.).ceil().max(2.) as usize;
-    out.extend((1..steps).map(|step| {
-        let (s, c) = (start + sweep * step as f32 / steps as f32).sin_cos();
-        let (px, py) = (rx * c + cx, ry * s + cy);
-        [
-            cos * px - sin * py + middle[0],
-            sin * px + cos * py + middle[1],
-        ]
-    }));
-    out.push(arc.to);
 }

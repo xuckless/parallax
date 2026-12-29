@@ -2,7 +2,7 @@
 //! finds the drawing by name in the theme's set, and strokes it with GPUI's `PathBuilder`, scaled from the 24 grid to
 //! the size with the box snapped to whole device pixels and the stroke scaled with it.
 
-use std::{cell::RefCell, collections::HashMap, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
     App, Bounds, Element, ElementId, Global, GlobalElementId, Hsla, InspectorElementId,
@@ -10,10 +10,12 @@ use gpui::{
     StrokeOptions, Style, Window, point, px,
 };
 
+use parallax_motion::{Motion, Spring, Transition};
+
 use crate::{
-    IconColor, IconOverride, IconSet, IconStyle, Seg,
+    IconColor, IconMorph, IconOverride, IconSet, IconStyle, Seg,
     filled::{Filled, filled},
-    morph::MORPHS,
+    path::ArcSeg,
     set::Paths,
     style::{GRID, stroke_width_on_grid},
 };
@@ -28,6 +30,24 @@ pub struct IconTheme {
 
 impl Global for IconTheme {}
 
+/// How an icon glides to another drawing ([`Icon::morphs`]) where the icon does not say ([`Icon::transition`]). An app or
+/// its theme installs it with `cx.set_global`.
+#[derive(Clone)]
+pub struct IconMotion(pub Transition);
+
+impl Global for IconMotion {}
+
+impl Default for IconMotion {
+    /// 300 ms in all, without a bounce: a spring, so one turned back halfway keeps its speed.
+    fn default() -> Self {
+        let spring = Spring::with_duration(Duration::from_millis(200), 1.);
+        Self(Transition::Spring(Spring {
+            overshoot_clamping: true,
+            ..spring
+        }))
+    }
+}
+
 /// Where an icon's drawing comes from.
 #[derive(Clone)]
 enum Source {
@@ -35,6 +55,8 @@ enum Source {
     Name(SharedString),
     /// A drawing in hand (a morph frame, a one-off).
     Paths(Paths),
+    /// Between two names, this far.
+    Morph(SharedString, SharedString, f32),
 }
 
 /// One icon. Build with [`icon`], [`Icon::paths`] or [`Icon::morph`].
@@ -44,38 +66,54 @@ pub struct Icon {
     over: IconOverride,
     /// How far it is on its way to its chosen look, and that look's stroke over its own ([`Icon::chosen`]).
     chosen: Option<(f32, f32)>,
+    /// Whose glide it is, and how it moves if not as [`IconMotion`] says ([`Icon::morphs`]).
+    glide: Option<ElementId>,
+    transition: Option<Transition>,
+    /// Where this frame is on a way between two drawings; set in prepaint.
+    between: Option<Between>,
 }
 
 /// The icon called `name` in the theme's set (nothing is drawn, and a warning logged, for an unknown name).
 pub fn icon(name: impl Into<SharedString>) -> Icon {
-    Icon {
-        src: Source::Name(name.into()),
-        over: IconOverride::default(),
-        chosen: None,
-    }
+    Icon::from_source(Source::Name(name.into()))
 }
 
 impl Icon {
-    /// An icon from a drawing in hand.
-    pub fn paths(paths: Paths) -> Self {
+    fn from_source(src: Source) -> Self {
         Self {
-            src: Source::Paths(paths),
+            src,
             over: IconOverride::default(),
             chosen: None,
+            glide: None,
+            transition: None,
+            between: None,
         }
     }
 
-    /// The icon between `a` and `b` at `t` (0 = `a`, 1 = `b`), from the pair in [`MORPHS`]. Without such a pair
-    /// nothing is drawn and a warning logged (a morph is a drawn pair, not a guess).
+    /// An icon from a drawing in hand.
+    pub fn paths(paths: Paths) -> Self {
+        Self::from_source(Source::Paths(paths))
+    }
+
+    /// The icon between the theme's icons `a` and `b` at `t` (0 = `a`, 1 = `b`), for a value the caller moves; an icon that
+    /// goes by itself is [`Icon::morphs`]. Any two names do ([`IconMorph`]).
     pub fn morph(a: &str, b: &str, t: f32) -> Self {
-        let drawn = MORPHS
-            .iter()
-            .find_map(|p| p.at_named(a, b, t))
-            .and_then(|r| r.map_err(|e| log::warn!("icons: morph {a}/{b}: {e}")).ok());
-        Self::paths(drawn.unwrap_or_else(|| {
-            log::warn!("icons: no morph pair {a} / {b}");
-            Paths::from(Vec::new())
-        }))
+        let name = |name: &str| SharedString::from(name.to_string());
+        Self::from_source(Source::Morph(name(a), name(b), t))
+    }
+
+    /// Glides to its new drawing when this icon, known by `id`, is given another name (or [`Icon::chosen`] amount) than
+    /// last time: `icon(if open { "x" } else { "menu" }).morphs("menu-icon")`. It can turn back at any moment, lands at once
+    /// under reduced motion, and wants no frames at rest.
+    pub fn morphs(mut self, id: impl Into<ElementId>) -> Self {
+        self.glide = Some(id.into());
+        self
+    }
+
+    /// How [`Icon::morphs`] moves, instead of the app's [`IconMotion`].
+    pub fn transition(mut self, transition: impl Into<Transition>) -> Self {
+        self.transition = Some(transition.into());
+        self
     }
 
     /// Instance override: side, logical px.
@@ -148,7 +186,7 @@ impl Element for Icon {
     type PrepaintState = ();
 
     fn id(&self) -> Option<ElementId> {
-        None
+        self.glide.clone()
     }
 
     fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
@@ -179,13 +217,34 @@ impl Element for Icon {
 
     fn prepaint(
         &mut self,
-        _: Option<&GlobalElementId>,
+        id: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         _: Bounds<Pixels>,
         _: &mut (IconStyle, Hsla),
-        _: &mut Window,
-        _: &mut App,
+        window: &mut Window,
+        cx: &mut App,
     ) {
+        if let Source::Morph(a, b, t) = &self.src {
+            let set = &theme(cx).set;
+            let ends = [named(set, a), named(set, b)];
+            let morph = matched(&ends);
+            self.between = Some(Between { ends, morph, t: *t });
+        }
+        let Some(id) = id else { return };
+        let target = self.drawing(cx);
+        let transition = self.transition.clone().unwrap_or_else(|| {
+            let motion = cx.try_global::<IconMotion>().cloned();
+            motion.unwrap_or_default().0
+        });
+        let chosen = self.chosen.map_or(0., |(amount, _)| amount);
+        let glided = window.with_element_state(id, |glide: Option<Glide>, window| {
+            let mut glide = glide.unwrap_or_else(|| Glide::new(target.clone(), chosen));
+            glide.go(target, chosen, &transition);
+            let frame = (glide.between(window, cx), glide.chosen.sample(window, cx));
+            (frame, glide)
+        });
+        self.between = glided.0;
+        self.chosen = self.chosen.map(|(_, stroke)| (glided.1, stroke));
     }
 
     fn paint(
@@ -198,42 +257,302 @@ impl Element for Icon {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let theme = cx.try_global::<IconTheme>().cloned().unwrap_or_default();
-        // A name's grid is its set's (the app's drawings) or Lucide's; drawn paths and morphs are on Lucide's.
-        let (paths, grid) = match &self.src {
-            Source::Paths(p) => (p.clone(), GRID),
-            Source::Name(name) => (
-                theme.set.get(name).cloned().unwrap_or_else(|| {
-                    log::warn!("icons: no icon named `{name}`");
-                    Paths::from(Vec::new())
-                }),
-                theme.set.grid_of(name),
-            ),
+        let chosen = self.chosen.unwrap_or((0., 1.));
+        let brush = Brush {
+            bounds,
+            style,
+            color: *color,
         };
-        let lines = |style: &IconStyle, color: Hsla, window: &mut Window| {
-            paint_paths_on_grid(&paths, grid, bounds, style, color, window)
-        };
-        let drawing = fingerprint(&paths);
-        match self.chosen {
-            None | Some((0., _)) => lines(style, *color, window),
-            Some((amount, stroke)) => match filled(drawing, &paths) {
-                None => {
-                    let mut style = *style;
-                    style.stroke *= 1. + (stroke - 1.) * amount;
-                    lines(&style, *color, window)
-                }
-                // The fill grows from the middle out to the outline, which stays: the filled form's own lines come
-                // over the icon's before those go.
-                Some(form) => {
-                    if amount < 1. {
-                        lines(style, color.opacity((2. - 2. * amount).min(1.)), window);
-                    }
-                    paint_fill(&form, amount, drawing, grid, bounds, style, *color, window);
-                    let color = color.opacity((2. * amount).min(1.));
-                    paint_paths_on_grid(&form.lines, grid, bounds, style, color, window);
-                }
-            },
+        match &self.between {
+            Some(way) => way.paint(chosen, &brush, window),
+            None => self.drawing(cx).paint(chosen, &brush, window),
         }
+    }
+}
+
+impl Icon {
+    /// The drawing at rest.
+    fn drawing(&self, cx: &App) -> Drawing {
+        match &self.src {
+            Source::Paths(paths) => Drawing {
+                paths: paths.clone(),
+                grid: GRID,
+            },
+            Source::Name(name) => named(&theme(cx).set, name),
+            Source::Morph(a, b, t) => named(&theme(cx).set, if *t < 0.5 { a } else { b }),
+        }
+    }
+}
+
+fn theme(cx: &App) -> IconTheme {
+    cx.try_global::<IconTheme>().cloned().unwrap_or_default()
+}
+
+/// The drawing `name` in `set`; none for a name it does not have.
+fn named(set: &IconSet, name: &str) -> Drawing {
+    let paths = set.get(name).cloned().unwrap_or_else(|| {
+        log::warn!("icons: no icon named `{name}`");
+        Paths::from(Vec::new())
+    });
+    // A name's grid is its set's (the app's drawings) or Lucide's.
+    Drawing {
+        paths,
+        grid: set.grid_of(name),
+    }
+}
+
+/// Where and how a frame of an icon is painted.
+struct Brush<'a> {
+    bounds: Bounds<Pixels>,
+    style: &'a IconStyle,
+    color: Hsla,
+}
+
+/// Paths and the grid they are on.
+#[derive(Clone)]
+struct Drawing {
+    paths: Paths,
+    grid: f32,
+}
+
+impl PartialEq for Drawing {
+    fn eq(&self, other: &Self) -> bool {
+        self.grid == other.grid
+            && (Arc::ptr_eq(&self.paths, &other.paths) || self.paths == other.paths)
+    }
+}
+
+impl Drawing {
+    fn paint(&self, (chosen, stroke): (f32, f32), brush: &Brush, window: &mut Window) {
+        let Drawing { paths, grid } = self;
+        let Brush {
+            bounds,
+            style,
+            color,
+        } = *brush;
+        if chosen <= 0. {
+            return paint_paths_on_grid(paths, *grid, bounds, style, color, window);
+        }
+        let Some(form) = filled(fingerprint(paths), paths) else {
+            let mut style = *style;
+            style.stroke *= 1. + (stroke - 1.) * chosen;
+            return paint_paths_on_grid(paths, *grid, bounds, &style, color, window);
+        };
+        // The fill grows from the middle out to the outline, which stays: the filled form's own lines come over the icon's
+        // before those go.
+        if chosen < 1. {
+            let color = color.opacity((2. - 2. * chosen).min(1.));
+            paint_paths_on_grid(paths, *grid, bounds, style, color, window);
+        }
+        self.paint_form(&form, chosen, brush, window);
+    }
+
+    fn paint_form(&self, form: &Filled, chosen: f32, brush: &Brush, window: &mut Window) {
+        let Brush {
+            bounds,
+            style,
+            color,
+        } = *brush;
+        paint_fill(
+            form,
+            chosen,
+            fingerprint(&self.paths),
+            self.grid,
+            bounds,
+            style,
+            color,
+            window,
+        );
+        let color = color.opacity((2. * chosen).min(1.));
+        paint_paths_on_grid(&form.lines, self.grid, bounds, style, color, window);
+    }
+
+    /// The same drawing on the 24 grid, `size` (1 is its own) about the middle.
+    fn on_24(&self, size: f32) -> Paths {
+        let k = GRID / self.grid * size;
+        if k == 1. {
+            return self.paths.clone();
+        }
+        let place = |v: f32| (v - self.grid / 2.) * k + GRID / 2.;
+        let seg = |seg: &Seg| match *seg {
+            Seg::Move(p) => Seg::Move(p.map(place)),
+            Seg::Line(p) => Seg::Line(p.map(place)),
+            Seg::Quad(p) => Seg::Quad(p.map(place)),
+            Seg::Cubic(p) => Seg::Cubic(p.map(place)),
+            Seg::Arc(arc) => Seg::Arc(ArcSeg {
+                r: arc.r.map(|r| r * k),
+                to: arc.to.map(place),
+                ..arc
+            }),
+            Seg::Close => Seg::Close,
+        };
+        self.paths
+            .iter()
+            .map(|path| path.iter().map(seg).collect())
+            .collect()
+    }
+}
+
+/// A moment on the way between two drawings.
+#[derive(Clone)]
+struct Between {
+    ends: [Drawing; 2],
+    morph: Rc<IconMorph>,
+    t: f32,
+}
+
+/// A fading pair: how much of the way each icon is seen for, and how small it is where it is gone.
+const SEEN: f32 = 0.75;
+const GONE: f32 = 0.7;
+
+impl Between {
+    fn paint(&self, chosen: (f32, f32), brush: &Brush, window: &mut Window) {
+        let [a, b] = &self.ends;
+        // At an end it is that icon, not its likeness.
+        match self.t {
+            0. => return a.paint(chosen, brush, window),
+            1. => return b.paint(chosen, brush, window),
+            _ => {}
+        }
+        // The nearer end's chosen look, which is gone halfway.
+        let near = if self.t < 0.5 { a } else { b };
+        let (chosen, thick) = (
+            chosen.0 * (1. - 2. * self.t.min(1. - self.t)).clamp(0., 1.),
+            chosen.1,
+        );
+        let form = (chosen > 0.)
+            .then(|| filled(fingerprint(&near.paths), &near.paths))
+            .flatten();
+        let mut style = *brush.style;
+        // Each end's stroke is in its own grid's units.
+        style.stroke *= GRID / a.grid + (GRID / b.grid - GRID / a.grid) * self.t;
+        let mut lines = brush.color;
+        match form {
+            Some(_) => lines = lines.opacity((2. - 2. * chosen).min(1.)),
+            None => style.stroke *= 1. + (thick - 1.) * chosen,
+        }
+        if self.morph.fades() {
+            for (end, there) in [(a, 1. - self.t), (b, self.t)] {
+                let seen = ((there - (1. - SEEN)) / SEEN).clamp(0., 1.);
+                if seen > 0. {
+                    let paths = end.on_24(GONE + (1. - GONE) * seen);
+                    paint_moving(&paths, brush.bounds, &style, lines.opacity(seen), window);
+                }
+            }
+        } else {
+            paint_moving(&self.morph.at(self.t), brush.bounds, &style, lines, window);
+        }
+        if let Some(form) = form {
+            near.paint_form(&form, chosen, brush, window);
+        }
+    }
+}
+
+/// An icon's way from drawing to drawing, kept by its element: it rests at one of `ends`, or `along` is on its way there.
+struct Glide {
+    ends: [Drawing; 2],
+    morph: Option<Rc<IconMorph>>,
+    /// Which end it is at or goes to.
+    to: usize,
+    along: Motion<f32>,
+    chosen: Motion<f32>,
+}
+
+impl Glide {
+    fn new(drawing: Drawing, chosen: f32) -> Self {
+        Self {
+            ends: [drawing.clone(), drawing],
+            morph: None,
+            to: 1,
+            along: Motion::new(1.),
+            chosen: Motion::new(chosen),
+        }
+    }
+
+    /// Sends it to `target`, from wherever it is.
+    fn go(&mut self, target: Drawing, chosen: f32, transition: &Transition) {
+        self.chosen.to(chosen, transition.clone());
+        if self.ends[self.to] == target {
+            return;
+        }
+        // Back to the end it came from: the same way, turned round.
+        if self.ends[1 - self.to] != target || self.morph.is_none() {
+            let from = match (&self.morph, self.along.is_animating()) {
+                (Some(morph), true) => Drawing {
+                    paths: morph.at(self.along.value()),
+                    grid: GRID,
+                },
+                _ => self.ends[self.to].clone(),
+            };
+            let caught = self.along.is_animating();
+            self.ends = [from, target];
+            // A frame it was caught at is nobody's drawing: not one to keep.
+            self.morph = Some(match caught {
+                true => match_ends(&self.ends),
+                false => matched(&self.ends),
+            });
+            self.to = 1;
+            self.along.set(0.);
+        } else {
+            self.to = 1 - self.to;
+        }
+        self.along.to(self.to as f32, transition.clone());
+    }
+
+    /// Where it is this frame; None at rest.
+    fn between(&mut self, window: &mut Window, cx: &App) -> Option<Between> {
+        let t = self.along.sample(window, cx);
+        let morph = self.morph.clone().filter(|_| self.along.is_animating())?;
+        Some(Between {
+            ends: self.ends.clone(),
+            morph,
+            t,
+        })
+    }
+}
+
+fn match_ends([a, b]: &[Drawing; 2]) -> Rc<IconMorph> {
+    Rc::new(IconMorph::between(&a.on_24(1.), &b.on_24(1.)))
+}
+
+/// The way between two drawings, matched once; kept by what they hold, up to a bound.
+fn matched(ends: &[Drawing; 2]) -> Rc<IconMorph> {
+    const MOST: usize = 128;
+    let key = ends
+        .each_ref()
+        .map(|end| (fingerprint(&end.paths), end.grid.to_bits()));
+    if let Some(found) = MATCHED.with_borrow(|kept| kept.get(&key).cloned()) {
+        return found;
+    }
+    let morph = match_ends(ends);
+    MATCHED.with_borrow_mut(|kept| {
+        if kept.len() >= MOST {
+            kept.clear();
+        }
+        kept.insert(key, morph.clone());
+    });
+    morph
+}
+
+/// What two drawings are known by: each one's fingerprint and grid.
+type Ends = [(u64, u32); 2];
+
+thread_local! {
+    static MATCHED: RefCell<HashMap<Ends, Rc<IconMorph>>> = RefCell::default();
+}
+
+/// Strokes a frame on its way (24 grid): another every time, so nothing is kept of it.
+fn paint_moving(
+    paths: &[Vec<Seg>],
+    bounds: Bounds<Pixels>,
+    style: &IconStyle,
+    color: Hsla,
+    window: &mut Window,
+) {
+    let (origin, side) = square(bounds, style, window.scale_factor());
+    let width = stroke_width_on_grid(style, side, GRID, window.scale_factor());
+    for path in stroked(paths, GRID, origin, side, width, style) {
+        window.paint_path(path, color);
     }
 }
 
@@ -260,51 +579,58 @@ pub fn paint_paths_on_grid(
 ) {
     let dpr = window.scale_factor();
     let (origin, side) = square(bounds, style, dpr);
-    let k = side / grid;
-    let at = |p: [f32; 2]| point(px(origin[0] + p[0] * k), px(origin[1] + p[1] * k));
     let width = stroke_width_on_grid(style, side, grid, dpr);
     // The built (tessellated) paths for this drawing at this snapped geometry, reused across frames:
     // a repaint for something else on screen strokes no icon that stayed put. One that moved (a scroll) builds again,
     // as its curves hold window positions.
     let key = PathKey::for_paint(paths, grid, origin, side, width, style);
-    let built = cached(key, || {
-        let mut built_paths = Vec::new();
-        for segs in paths {
-            let mut b = gpui::PathBuilder::stroke(px(width)).with_style(gpui::PathStyle::Stroke(
-                StrokeOptions {
-                    line_width: width,
-                    line_cap: style.cap,
-                    line_join: style.join,
-                    ..Default::default()
-                },
-            ));
-            for seg in segs {
-                match *seg {
-                    Seg::Move(p) => b.move_to(at(p)),
-                    Seg::Line(p) => b.line_to(at(p)),
-                    Seg::Quad([cx, cy, x, y]) => b.curve_to(at([x, y]), at([cx, cy])),
-                    Seg::Cubic([ax, ay, bx, by, x, y]) => {
-                        b.cubic_bezier_to(at([x, y]), at([ax, ay]), at([bx, by]));
-                    }
-                    Seg::Arc(a) => b.arc_to(
-                        point(px(a.r[0] * k), px(a.r[1] * k)),
-                        px(a.rot),
-                        a.large,
-                        a.sweep,
-                        at(a.to),
-                    ),
-                    Seg::Close => b.close(),
-                }
-            }
-            if let Ok(path) = b.build() {
-                built_paths.push(path);
-            }
-        }
-        built_paths
-    });
+    let built = cached(key, || stroked(paths, grid, origin, side, width, style));
     for path in built.iter() {
         window.paint_path(path.clone(), color);
     }
+}
+
+/// `paths` on a `grid` x `grid` grid as strokes `width` wide, in the square `side` wide at `origin`.
+fn stroked(
+    paths: &[Vec<Seg>],
+    grid: f32,
+    origin: [f32; 2],
+    side: f32,
+    width: f32,
+    style: &IconStyle,
+) -> Vec<Path> {
+    let k = side / grid;
+    let at = |p: [f32; 2]| point(px(origin[0] + p[0] * k), px(origin[1] + p[1] * k));
+    let build = |segs: &Vec<Seg>| {
+        let mut b = gpui::PathBuilder::stroke(px(width)).with_style(gpui::PathStyle::Stroke(
+            StrokeOptions {
+                line_width: width,
+                line_cap: style.cap,
+                line_join: style.join,
+                ..Default::default()
+            },
+        ));
+        for seg in segs {
+            match *seg {
+                Seg::Move(p) => b.move_to(at(p)),
+                Seg::Line(p) => b.line_to(at(p)),
+                Seg::Quad([cx, cy, x, y]) => b.curve_to(at([x, y]), at([cx, cy])),
+                Seg::Cubic([ax, ay, bx, by, x, y]) => {
+                    b.cubic_bezier_to(at([x, y]), at([ax, ay]), at([bx, by]));
+                }
+                Seg::Arc(a) => b.arc_to(
+                    point(px(a.r[0] * k), px(a.r[1] * k)),
+                    px(a.rot),
+                    a.large,
+                    a.sweep,
+                    at(a.to),
+                ),
+                Seg::Close => b.close(),
+            }
+        }
+        b.build().ok()
+    };
+    paths.iter().filter_map(build).collect()
 }
 
 /// The square an icon of `style` takes in `bounds`, on whole device pixels: its origin and side.

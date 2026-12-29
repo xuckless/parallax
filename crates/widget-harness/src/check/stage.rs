@@ -101,6 +101,11 @@ impl Lab {
         self.cx.update(|cx| cx.set_global(value));
     }
 
+    /// Changes the app its plates are in.
+    pub fn update(&self, change: impl FnOnce(&mut App)) {
+        self.cx.update(change);
+    }
+
     /// What the device says it draws of glass by itself.
     pub fn device(&self) -> GpuTier {
         self.log.device.get()

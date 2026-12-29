@@ -5,6 +5,7 @@
 
 mod clip;
 pub mod glass;
+mod icon_morphs;
 mod motion;
 mod pixels;
 pub mod plates;
@@ -41,7 +42,8 @@ widget-harness --plate <widget>/<form> --out <file.png>    one picture
     --state <state>  --dark  --finger  --scale <n>  --time <seconds after the state's last input>
     --reduced        --paper white|black|text
 widget-harness --clip <out.mp4> --photos <light.png> <dark.png>    the glass widgets at work, as a film
-    --time <seconds>                          one picture of it instead";
+    --time <seconds>                          one picture of it instead
+widget-harness --icon-morphs <out.png|out.mp4|cost>   icons on their way to others: sheets (--dark), a film, what they cost";
 
 struct Args(Vec<String>);
 
@@ -63,8 +65,15 @@ const DISPLAYS: [&str; 2] = ["WAYLAND_DISPLAY", "DISPLAY"];
 
 /// Whether the command line asks for the check, not the harness window.
 pub fn asked() -> bool {
-    const OURS: [&str; 7] = [
-        "--list", "--rules", "--all", "--check", "--plate", "--clip", "--help",
+    const OURS: [&str; 8] = [
+        "--list",
+        "--rules",
+        "--all",
+        "--check",
+        "--plate",
+        "--clip",
+        "--icon-morphs",
+        "--help",
     ];
     std::env::args().any(|a| OURS.contains(&a.as_str()))
 }
@@ -118,6 +127,8 @@ pub fn command() -> Option<i32> {
         one(name, &args)
     } else if let Some(to) = args.get("--clip") {
         clip(to, &args)
+    } else if let Some(to) = args.get("--icon-morphs") {
+        icon_morphs::run(to, args.has("--dark")).map(|()| 0)
     } else {
         println!("{USAGE}");
         return Some(if args.has("--help") { 0 } else { 2 });
