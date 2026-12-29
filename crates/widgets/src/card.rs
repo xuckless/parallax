@@ -18,8 +18,8 @@ use parallax_motion::{Motion, Transition};
 use crate::{
     ActiveTheme as _, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
-    part_draw::ring_style,
-    part_style::{apply_part, ring_and_press},
+    part_draw::ring_shadows,
+    part_style::{Pointer, apply_part},
     pointer::hover_by_touch,
     surface::{Child, SurfaceTier},
 };
@@ -237,10 +237,10 @@ impl RenderOnce for Card {
             .collect();
         let theme = cx.theme();
         // The card's own surface is the tier above the one it sits on; everything on it resolves against that.
-        let (colors, size, radius) = (theme.colors_on(inner), theme.size, theme.radius);
-        let ring = ring_style(theme, false);
+        let (colors, radius) = (theme.colors_on(inner), theme.radius);
+        let ring = ring_shadows(theme, &theme.shadow.sm);
         let padding = theme.lists.card_padding;
-        let shadow = theme.shadow.sm.clone();
+        let edge = theme.raised(&theme.shadow.sm, colors.border);
         let reduce_motion = theme.motion.reduce_motion;
         let motion = CardMotion::from_theme(&theme.motion);
         let motion = match self.motion {
@@ -279,7 +279,11 @@ impl RenderOnce for Card {
         // GPUI's paint-time states, on the theme's look: only a pressable card with a click handler takes them.
         let pointer = match (activity, self.on_click.is_some()) {
             (Activity::Pressable, true) => {
-                ring_and_press(ring, Some(StyleRefinement::default().bg(colors.muted)))
+                let pressed = StyleRefinement::default().bg(colors.muted);
+                vec![
+                    (State::FocusVisible, Pointer::FocusVisible, ring),
+                    (State::Pressed, Pointer::Press, pressed),
+                ]
             }
             (Activity::Pressable, false) | (Activity::Static | Activity::Disabled, _) => Vec::new(),
         };
@@ -310,11 +314,9 @@ impl RenderOnce for Card {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .rounded(radius.lg)
+            .rounded(radius.card)
             .bg(fill)
-            .border(size.border_width)
-            .border_color(colors.border)
-            .shadow(shadow)
+            .refine_style(&edge)
             .role(role)
             .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
             .when_some(self.label, |this, label| this.aria_label(label))

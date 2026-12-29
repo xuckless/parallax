@@ -21,7 +21,7 @@ use gpui::{
 };
 use parallax_motion::{Motion, Transition};
 
-use crate::part_draw::{ring_overlay, ring_style};
+use crate::part_draw::{RingPlace, focus_ring, focus_visible};
 use crate::{
     ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, MotionTokens, RoleOverride,
     Selectable, State, StyleSheet,
@@ -175,11 +175,12 @@ fn look(variant: ButtonVariant, disabled: bool, c: &ColorTokens) -> ButtonColors
 }
 
 /// The background a button rests at, or animates to while hovered.
-fn background(look: ButtonColors, selected: bool, hovered: bool) -> Hsla {
-    match (hovered, selected) {
-        (true, _) => look.hover,
-        (false, true) => look.active,
-        (false, false) => look.rest,
+fn background(look: ButtonColors, selected: bool, hovered: bool, pressed: bool) -> Hsla {
+    match (pressed, hovered, selected) {
+        (true, _, _) => look.active,
+        (false, true, _) => look.hover,
+        (false, false, true) => look.active,
+        (false, false, false) => look.rest,
     }
 }
 
@@ -187,7 +188,7 @@ fn background(look: ButtonColors, selected: bool, hovered: bool) -> Hsla {
 struct ButtonState {
     focus_handle: FocusHandle,
     hovered: bool,
-    /// Whether the primary button is held on it, for the press morph (G4).
+    /// Whether the primary button is held on it, for the pressed fill and the press morph (G4).
     pressed: bool,
     background: Motion<Hsla>,
     target: Hsla,
@@ -203,15 +204,15 @@ impl ButtonState {
     }
 }
 
-/// Records whether the primary button is held on a button, for its press morph (G4).
-fn set_pressed(
-    state: &gpui::Entity<ButtonState>,
-    pressed: bool,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    state.update(cx, |state, _| state.pressed = pressed);
-    window.refresh();
+/// Records whether the primary button is held on a button. A release anywhere reaches every button: only the one that
+/// was held redraws its view.
+fn set_pressed(state: &gpui::Entity<ButtonState>, pressed: bool, cx: &mut App) {
+    if state.read(cx).pressed != pressed {
+        state.update(cx, |state, cx| {
+            state.pressed = pressed;
+            cx.notify();
+        });
+    }
 }
 
 /// A button's pieces, for [`Button::part`] and [`Button::part_state`].
@@ -256,7 +257,7 @@ impl ButtonMotion {
         self
     }
 
-    /// The fill following the pointer.
+    /// The fill following the pointer: hovered, pressed and let go.
     pub fn hover(mut self, transition: impl Into<Transition>) -> Self {
         self.hover = transition.into();
         self
@@ -279,6 +280,7 @@ pub struct Button {
     variant: ButtonVariant,
     size: ControlSize,
     selected: bool,
+    ring_shown: bool,
     toggled: Option<bool>,
     expanded: Option<bool>,
     disabled: bool,
@@ -323,6 +325,7 @@ impl Button {
             provided_focus_handle: None,
             tab_index: 0,
             tab_stop: true,
+            ring_shown: false,
             focusable: true,
         }
     }
@@ -450,6 +453,12 @@ impl Button {
         self
     }
 
+    /// Shows the focus ring though another element has focus: the button is its active descendant (a calendar's cursor).
+    pub(crate) fn show_ring(mut self) -> Self {
+        self.ring_shown = true;
+        self
+    }
+
     /// Sets whether pressing the button moves focus onto it. The default is `true`.
     ///
     /// A non-focusable button leaves focus wherever it already is. It also
@@ -520,7 +529,8 @@ impl StatefulInteractiveElement for Button {}
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        let (colors, size) = (theme.colors, theme.size);
+        let control_radius = theme.control_radius(self.size);
         let text = theme.text.control(self.size);
         let parts = theme
             .styles
@@ -538,7 +548,7 @@ impl RenderOnce for Button {
         let activity = Activity::of(self.disabled, self.loading);
         let enabled = activity == Activity::Enabled;
         let look = look(self.variant, activity == Activity::Disabled, &colors);
-        let rest = background(look, self.selected, false);
+        let rest = background(look, self.selected, false, false);
 
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| ButtonState {
             focus_handle: cx.focus_handle(),
@@ -551,32 +561,23 @@ impl RenderOnce for Button {
             .provided_focus_handle
             .clone()
             .unwrap_or_else(|| state.read(cx).focus_handle.clone());
-        // G21: the ring's animated overlay, when the look asks for one.
-        let overlay = ring_overlay(
-            (self.id.clone(), "ring"),
-            &focus_handle,
-            radius.md,
-            true,
-            window,
-            cx,
-        );
-        let ring_look = ring_style(cx.theme(), overlay.is_some());
         if !enabled && state.read(cx).pressed {
             // A button disabled or busy mid-press gets no mouse-up (its handlers are gone): let go here.
             state.update(cx, |state, _| state.pressed = false);
         }
         let hovered = enabled && state.read(cx).hovered;
+        let held = enabled && state.read(cx).pressed;
         let morph = cx.theme().parts.press_morph;
         let surface_radius = press_morph::radius(
             (self.id.clone(), "morph"),
-            enabled && state.read(cx).pressed,
-            radius.md,
+            held,
+            control_radius,
             morph,
             motion.press.clone(),
             window,
             cx,
         );
-        let target = background(look, self.selected, hovered);
+        let target = background(look, self.selected, hovered, held);
         let background = state.update(cx, |state, cx| {
             state.retarget(target, motion.hover);
             state.background.sample(window, cx)
@@ -649,20 +650,12 @@ impl RenderOnce for Button {
             .children(label)
             .children(self.children);
         let focused = focus_handle.is_focused(window);
-        let pressed = match enabled {
-            true => vec![(
-                State::Pressed,
-                Pointer::Press,
-                StyleRefinement::default().bg(look.active),
-            )],
-            false => Vec::new(),
-        };
         let visual = apply_part(
             &parts,
             ButtonPart::Surface,
             visual,
             &states,
-            &pressed,
+            &press,
             Some(GROUP.into()),
         );
         // After the part's style, so the ink takes the surface's final corners.
@@ -685,7 +678,16 @@ impl RenderOnce for Button {
             ),
             false => visual,
         };
-        let focus_ring = [(State::FocusVisible, Pointer::FocusVisible, ring_look)];
+        // Round what is drawn, not the hit box, which a finger's minimum may make larger.
+        let visual = focus_ring(
+            visual,
+            (self.id.clone(), "ring"),
+            self.ring_shown || focus_visible(&focus_handle, window),
+            RingPlace::Outside,
+            window,
+            cx,
+        );
+        let focused_style = [bare(State::FocusVisible, Pointer::FocusVisible)];
 
         self.base
             .group(GROUP)
@@ -694,9 +696,7 @@ impl RenderOnce for Button {
             .justify_center()
             .min_w(size.min_touch_target)
             .min_h(size.min_touch_target)
-            .rounded(radius.md)
-            .border(size.focus_ring_width)
-            .border_color(transparent_black())
+            .rounded(control_radius)
             .when_some(self.role.resolve(|| Role::Button), |this, role| {
                 this.role(role)
             })
@@ -740,16 +740,15 @@ impl RenderOnce for Button {
                             window.refresh();
                         }
                     })
-                    .when(morph.radius.is_some(), |this| {
+                    .map(|this| {
                         let (down, up, up_out) = (state.clone(), state.clone(), state.clone());
-                        this.on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                            set_pressed(&down, true, window, cx)
+                        this.on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                            set_pressed(&down, true, cx)
                         })
-                        .on_mouse_up(MouseButton::Left, move |_, window, cx| {
-                            set_pressed(&up, false, window, cx)
-                        })
-                        .on_mouse_up_out(MouseButton::Left, move |_, window, cx| {
-                            set_pressed(&up_out, false, window, cx)
+                        // In the capture phase, so a child that keeps the release cannot leave it pressed.
+                        .capture_any_mouse_up(move |_, _, cx| set_pressed(&up, false, cx))
+                        .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
+                            set_pressed(&up_out, false, cx)
                         })
                     })
                     .when_some(self.on_click, |this, on_click| {
@@ -768,9 +767,16 @@ impl RenderOnce for Button {
                 }
             })
             .child(visual)
-            .when(overlay.is_some(), |this| this.relative())
-            .children(overlay)
-            .map(|this| apply_part(&parts, ButtonPart::Root, this, &states, &focus_ring, None))
+            .map(|this| {
+                apply_part(
+                    &parts,
+                    ButtonPart::Root,
+                    this,
+                    &states,
+                    &focused_style,
+                    None,
+                )
+            })
             .a11y_disabled(activity == Activity::Disabled)
     }
 }

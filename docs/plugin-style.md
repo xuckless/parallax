@@ -31,7 +31,8 @@ How: while laying out, the wrapper reads the end state from the element's `Style
 parallax-motion `Motion` per property in the element's keyed state, retargets it on change (springs keep velocity)
 and writes the animated value back. Frames only while something moves; reduce motion jumps (`MotionKind::Implicit`,
 by the theme's `motion.reduce_motion`). Colours (shadow colours too) animate in premultiplied OKLab: even perceived
-steps, no hue sweep, no grey on a fade to transparent; shadow lists lerp as Flutter's `BoxShadow.lerpList`. A
+steps, no hue sweep, no grey on a fade to transparent; shadow lists pair up as in Flutter's `BoxShadow.lerpList`,
+each shadow with a velocity of its own: a new one starts at rest. A
 property that appears later animates from its unset value (transparent, opacity 1, 0 px, scale 1), as CSS does; the
 first frame shows the end state unless `starting_style` is given, where unset parts start at the end value.
 

@@ -39,6 +39,7 @@ pub mod state_style;
 pub mod stroke;
 pub mod styled;
 pub mod text_field;
+mod text_scale;
 pub mod theme;
 mod theme_charts;
 mod theme_code;
@@ -222,6 +223,7 @@ pub use menu::{
 };
 pub use navigation_drawer::{NavigationDrawer, NavigationDrawerItem, NavigationDrawerPart};
 pub use navigation_shell::{NavigationDestination, NavigationShell, ShellNavigation};
+pub use part_draw::{RingPlace, focus_ring, focus_visible};
 pub use part_tokens::{
     ArrowTokens, CheckDraw, FieldTokens, InkKind, InkRipple, InkTokens, LabelPlacement, MenuOpen,
     PartTokens, PillTokens, PressMorph, RingTokens, ScrollbarArrows, StateLayer, StepperTokens,
@@ -295,7 +297,8 @@ pub use theme_table::TableTokens;
 pub use theme_text::{TextTokens, TypeStyle, Typeset};
 pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialExt, MaterialTokens,
-    MotionTokens, NavMetrics, RadiusTokens, ShadowTokens, SizeTokens, TabBarShape, ToggleMetrics,
+    MotionTokens, NavMetrics, RadiusTokens, ShadowRecipe, ShadowTokens, SizeTokens, TabBarShape,
+    ToggleMetrics,
 };
 pub use time_dial::{
     DialMode, TimeDial, TimeDialEvent, TimeDialLabel, TimeDialMotion, TimeDialPart, TimeDialState,

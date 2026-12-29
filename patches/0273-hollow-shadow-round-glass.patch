@@ -1,0 +1,934 @@
+A blurred shadow of an element with a backdrop is drawn only around it.
+
+Glass reads what is painted before it, so a pane showed its own shadow through itself: frosted glass on a white page
+was 5 % greyer than the material, with the shadow of 0.11.2's tight recipe right under the pane. CSS cuts the element
+out of its drop shadows; now a glass element's are too. A private carrier says which: `Primitive::HollowShadow`, a
+list of its own in the scene and a batch kind, drawn by the shadow pipeline's code with the element cut out. Where the
+element's own edge covers part of a pixel the shadow keeps the rest, so no seam shows at the rim. `Shadow` keeps its
+layout, and every other shadow draws as before. No capture is added: a pane's shadows are one more draw of the pass.
+
+The other way, capturing before the pane's own shadows and covering them with the pane, was not taken: a pane at an
+opacity below 1 is not opaque, so its shadow would show through on every fade; and without the shadow's batch between
+them, a pane over another pane falls into one batch with it and no longer reads it.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/backdrop_plan.rs b/gpui/src/backdrop_plan.rs
+index 7040d77..0d9752b 100644
+--- a/gpui/src/backdrop_plan.rs
++++ b/gpui/src/backdrop_plan.rs
+@@ -597,6 +597,15 @@ fn walk(
+                     );
+                 }
+             }
++            PrimitiveBatch::HollowShadows(range) => {
++                for shadow in &scene.hollow_shadows[range] {
++                    f(
++                        from,
++                        sprite(shadow.blur_bounds(), &shadow.transformation),
++                        one(record_bytes(shadow)),
++                    );
++                }
++            }
+             PrimitiveBatch::Quads(range) => {
+                 for quad in &scene.quads[range] {
+                     f(
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
+index 8f73174..9832cfc 100644
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
+@@ -106,6 +106,8 @@ pub struct Scene {
+     /// `keep_first_painted_native_views` when a native view is painted more than once.
+     native_view_paint_order: SmallVec<[(NativeViewId, HitboxId); 4]>,
+     pub shadows: Vec<Shadow>,
++    /// The shadows drawn only around their element ([`Primitive::HollowShadow`]).
++    pub hollow_shadows: Vec<Shadow>,
+     pub quads: Vec<Quad>,
+     pub paths: Vec<PaintedPath>,
+     pub underlines: Vec<Underline>,
+@@ -160,6 +162,7 @@ impl Scene {
+         self.layers.clear();
+         self.paths.clear();
+         self.shadows.clear();
++        self.hollow_shadows.clear();
+         self.quads.clear();
+         self.underlines.clear();
+         self.monochrome_sprites.clear();
+@@ -271,6 +274,7 @@ impl Scene {
+ 
+     pub fn len(&self) -> usize {
+         self.shadows.len()
++            + self.hollow_shadows.len()
+             + self.quads.len()
+             + self.paths.len()
+             + self.underlines.len()
+@@ -553,6 +557,9 @@ impl Scene {
+     fn push_primitive(&mut self, primitive: &Primitive, order: DrawOrder) {
+         match primitive {
+             Primitive::Shadow(shadow) => self.shadows.push(Shadow { order, ..*shadow }),
++            Primitive::HollowShadow(shadow) => {
++                self.hollow_shadows.push(Shadow { order, ..*shadow })
++            }
+             Primitive::Quad(quad) => self.quads.push(Quad { order, ..*quad }),
+             Primitive::Path(path) => {
+                 let mut path = path.clone();
+@@ -685,6 +692,7 @@ impl Scene {
+             .retain(|id, _| shown.iter().any(|view| view.id == *id));
+         let keys = &mut self.sort_keys;
+         sort_in_place(&mut self.shadows, keys, |shadow| (shadow.order, 0));
++        sort_in_place(&mut self.hollow_shadows, keys, |shadow| (shadow.order, 0));
+         sort_in_place(&mut self.quads, keys, |quad| (quad.order, 0));
+         self.paths.sort_by_key(|path| path.order);
+         sort_in_place(&mut self.underlines, keys, |underline| (underline.order, 0));
+@@ -748,6 +756,8 @@ impl Scene {
+         BatchIterator {
+             shadows_start: 0,
+             shadows_iter: self.shadows.iter().peekable(),
++            hollow_shadows_start: 0,
++            hollow_shadows_iter: self.hollow_shadows.iter().peekable(),
+             quads_start: 0,
+             quads_iter: self.quads.iter().peekable(),
+             paths_start: 0,
+@@ -835,6 +845,7 @@ pub fn quad_depth(quad_id: u32, scale: f32) -> f32 {
+ )]
+ enum PrimitiveKind {
+     Shadow,
++    HollowShadow,
+     #[default]
+     Quad,
+     Path,
+@@ -867,6 +878,7 @@ impl PrimitiveKind {
+             Self::SubpixelSprite => Self::MonochromeSprite,
+             Self::PolychromeSprite => Self::SubpixelSprite,
+             kind @ (Self::Shadow
++            | Self::HollowShadow
+             | Self::Quad
+             | Self::Path
+             | Self::Underline
+@@ -888,6 +900,7 @@ impl PrimitiveKind {
+         match self {
+             Self::NativeView | Self::Backdrop | Self::CustomMaterial | Self::Animation => true,
+             Self::Shadow
++            | Self::HollowShadow
+             | Self::Quad
+             | Self::Path
+             | Self::Underline
+@@ -1013,6 +1026,10 @@ impl OpenLayer {
+ #[expect(missing_docs)]
+ pub enum Primitive {
+     Shadow(Shadow),
++    /// A drop shadow drawn only around its element: glass reads what is painted before it, so a shadow under it
++    /// would grey it. Its `bounds` and `corner_radii` are the element, as an inset shadow's are, and it is drawn
++    /// over its blurred shape less the element.
++    HollowShadow(Shadow),
+     Quad(Quad),
+     Path(PaintedPath),
+     Underline(Underline),
+@@ -1183,7 +1200,8 @@ impl Primitive {
+             | Primitive::MonochromeSprite(_)
+             | Primitive::SubpixelSprite(_)
+             | Primitive::PolychromeSprite(_) => true,
+-            Primitive::Surface(_)
++            Primitive::HollowShadow(_)
++            | Primitive::Surface(_)
+             | Primitive::LiveImage(_)
+             | Primitive::NativeView(_)
+             | Primitive::Backdrop(_)
+@@ -1195,6 +1213,7 @@ impl Primitive {
+     fn kind(&self) -> PrimitiveKind {
+         match self {
+             Primitive::Shadow(_) => PrimitiveKind::Shadow,
++            Primitive::HollowShadow(_) => PrimitiveKind::HollowShadow,
+             Primitive::Quad(_) => PrimitiveKind::Quad,
+             Primitive::Path(_) => PrimitiveKind::Path,
+             Primitive::Underline(_) => PrimitiveKind::Underline,
+@@ -1212,7 +1231,7 @@ impl Primitive {
+ 
+     pub fn bounds(&self) -> &Bounds<ScaledPixels> {
+         match self {
+-            Primitive::Shadow(shadow) => &shadow.bounds,
++            Primitive::Shadow(shadow) | Primitive::HollowShadow(shadow) => &shadow.bounds,
+             Primitive::Quad(quad) => &quad.bounds,
+             Primitive::Path(path) => &path.bounds,
+             Primitive::Underline(underline) => &underline.bounds,
+@@ -1233,7 +1252,7 @@ impl Primitive {
+             Primitive::MonochromeSprite(sprite) => sprite.transformation,
+             Primitive::SubpixelSprite(sprite) => sprite.transformation,
+             Primitive::Quad(quad) => quad.transformation,
+-            Primitive::Shadow(shadow) => shadow.transformation,
++            Primitive::Shadow(shadow) | Primitive::HollowShadow(shadow) => shadow.transformation,
+             Primitive::Underline(underline) => underline.transformation,
+             Primitive::PolychromeSprite(sprite) => sprite.transformation,
+             Primitive::LiveImage(image) => image.placement.transformation,
+@@ -1248,7 +1267,10 @@ impl Primitive {
+ 
+     pub(crate) fn clipped_bounds(&self) -> Bounds<ScaledPixels> {
+         let transformation = self.transformation();
+-        let bounds = *self.bounds();
++        let bounds = match self {
++            Primitive::HollowShadow(shadow) => shadow.blur_bounds(),
++            _ => *self.bounds(),
++        };
+         // A transformed primitive also covers its antialiased fringe.
+         let covered = match transformation == TransformationMatrix::unit() {
+             true => bounds,
+@@ -1267,7 +1289,7 @@ impl Primitive {
+ 
+     pub fn content_mask(&self) -> &ContentMask<ScaledPixels> {
+         match self {
+-            Primitive::Shadow(shadow) => &shadow.content_mask,
++            Primitive::Shadow(shadow) | Primitive::HollowShadow(shadow) => &shadow.content_mask,
+             Primitive::Quad(quad) => &quad.content_mask,
+             Primitive::Path(path) => &path.paint.content_mask,
+             Primitive::Underline(underline) => &underline.content_mask,
+@@ -1291,7 +1313,9 @@ impl Primitive {
+         }
+         let area = self.clipped_bounds();
+         let mask = match self {
+-            Primitive::Shadow(shadow) => &mut shadow.content_mask,
++            Primitive::Shadow(shadow) | Primitive::HollowShadow(shadow) => {
++                &mut shadow.content_mask
++            }
+             Primitive::Quad(quad) => &mut quad.content_mask,
+             Primitive::Path(path) => &mut path.paint.content_mask,
+             Primitive::Underline(underline) => &mut underline.content_mask,
+@@ -1329,6 +1353,8 @@ impl Primitive {
+ struct BatchIterator<'a> {
+     shadows_start: usize,
+     shadows_iter: Peekable<slice::Iter<'a, Shadow>>,
++    hollow_shadows_start: usize,
++    hollow_shadows_iter: Peekable<slice::Iter<'a, Shadow>>,
+     quads_start: usize,
+     quads_iter: Peekable<slice::Iter<'a, Quad>>,
+     paths_start: usize,
+@@ -1362,6 +1388,10 @@ impl<'a> Iterator for BatchIterator<'a> {
+                 self.shadows_iter.peek().map(|s| s.order),
+                 PrimitiveKind::Shadow,
+             ),
++            (
++                self.hollow_shadows_iter.peek().map(|s| s.order),
++                PrimitiveKind::HollowShadow,
++            ),
+             (self.quads_iter.peek().map(|q| q.order), PrimitiveKind::Quad),
+             (
+                 self.paths_iter.peek().map(|path| path.order),
+@@ -1433,6 +1463,20 @@ impl<'a> Iterator for BatchIterator<'a> {
+                 self.shadows_start = shadows_end;
+                 Some(PrimitiveBatch::Shadows(shadows_start..shadows_end))
+             }
++            PrimitiveKind::HollowShadow => {
++                let start = self.hollow_shadows_start;
++                let mut end = start + 1;
++                self.hollow_shadows_iter.next();
++                while self
++                    .hollow_shadows_iter
++                    .next_if(|shadow| (shadow.order, batch_kind) < max_order_and_kind)
++                    .is_some()
++                {
++                    end += 1;
++                }
++                self.hollow_shadows_start = end;
++                Some(PrimitiveBatch::HollowShadows(start..end))
++            }
+             PrimitiveKind::Quad => {
+                 let quads_start = self.quads_start;
+                 let mut quads_end = quads_start + 1;
+@@ -1635,6 +1679,8 @@ impl<'a> Iterator for BatchIterator<'a> {
+ #[non_exhaustive]
+ pub enum PrimitiveBatch {
+     Shadows(Range<usize>),
++    /// Shadows drawn only around their element ([`Scene::hollow_shadows`]).
++    HollowShadows(Range<usize>),
+     Quads(Range<usize>),
+     Paths(Range<usize>),
+     Underlines(Range<usize>),
+@@ -1669,6 +1715,7 @@ impl PrimitiveBatch {
+     pub fn label(&self) -> String {
+         match self {
+             Self::Shadows(range) => format!("shadows ({})", range.len()),
++            Self::HollowShadows(range) => format!("hollow shadows ({})", range.len()),
+             Self::Quads(range) => format!("quads ({})", range.len()),
+             Self::Paths(range) => format!("paths ({})", range.len()),
+             Self::Underlines(range) => format!("underlines ({})", range.len()),
+@@ -1782,6 +1829,13 @@ pub struct Shadow {
+     pub transformation: TransformationMatrix,
+ }
+ 
++impl Shadow {
++    /// What a drop shadow paints: its shape with room for the tail of the blur.
++    pub(crate) fn blur_bounds(&self) -> Bounds<ScaledPixels> {
++        self.shape_bounds.dilate(self.blur_radius * 3.)
++    }
++}
++
+ impl From<Shadow> for Primitive {
+     fn from(shadow: Shadow) -> Self {
+         Primitive::Shadow(shadow)
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 57d2107..8e7375b 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -6045,6 +6045,43 @@ impl Window {
+         corner_radii: Corners<Pixels>,
+         corner_shape: CornerShape,
+         shadows: &[BoxShadow],
++    ) {
++        self.insert_drop_shadows(
++            bounds,
++            corner_radii,
++            corner_shape,
++            shadows.iter(),
++            crate::Primitive::Shadow,
++        );
++    }
++
++    /// Paints a glass element's drop `shadows` only around it ([`crate::Primitive::HollowShadow`]): the glass, which
++    /// shows what is painted before it, is as clean as without them.
++    pub(crate) fn paint_hollow_shadows<'a>(
++        &mut self,
++        bounds: Bounds<Pixels>,
++        corner_radii: Corners<Pixels>,
++        corner_shape: CornerShape,
++        shadows: impl Iterator<Item = &'a BoxShadow>,
++    ) {
++        let element = self.snap_bounds(bounds);
++        let element_radii = corner_radii.scale(self.scale_factor());
++        self.insert_drop_shadows(bounds, corner_radii, corner_shape, shadows, |shadow| {
++            crate::Primitive::HollowShadow(Shadow {
++                bounds: element,
++                corner_radii: element_radii,
++                ..shadow
++            })
++        });
++    }
++
++    fn insert_drop_shadows<'a>(
++        &mut self,
++        bounds: Bounds<Pixels>,
++        corner_radii: Corners<Pixels>,
++        corner_shape: CornerShape,
++        shadows: impl Iterator<Item = &'a BoxShadow>,
++        primitive: impl Fn(Shadow) -> crate::Primitive,
+     ) {
+         self.invalidator.debug_assert_paint();
+ 
+@@ -6059,12 +6096,10 @@ impl Window {
+             if shape_bounds.is_empty() {
+                 continue;
+             }
+-            let blur_radius = shadow.blur_radius.scale(scale_factor);
+-            self.rendered_frame.insert_primitive(Shadow {
++            let mut shadow = Shadow {
+                 order: 0,
+-                blur_radius,
+-                // Leave room for the tail of the blur.
+-                bounds: shape_bounds.dilate(blur_radius * 3.),
++                blur_radius: shadow.blur_radius.scale(scale_factor),
++                bounds: shape_bounds,
+                 content_mask,
+                 corner_radii: Corners::default(),
+                 color: shadow.color.opacity(opacity),
+@@ -6076,7 +6111,9 @@ impl Window {
+                 corner_shape,
+                 pad: 0,
+                 transformation: TransformationMatrix::unit(),
+-            });
++            };
++            shadow.bounds = shadow.blur_bounds();
++            self.rendered_frame.insert_primitive(primitive(shadow));
+         }
+     }
+ 
+diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
+index 7137002..1c8332a 100644
+--- a/gpui/src/window/paint_transform.rs
++++ b/gpui/src/window/paint_transform.rs
+@@ -329,7 +329,7 @@ impl DevicePaintTransform {
+                 quad.transformation = device;
+                 quad.content_mask = self.mask(quad.content_mask);
+             }
+-            Primitive::Shadow(shadow) => {
++            Primitive::Shadow(shadow) | Primitive::HollowShadow(shadow) => {
+                 shadow.transformation = device;
+                 shadow.content_mask = self.mask(shadow.content_mask);
+             }
+@@ -366,7 +366,7 @@ impl DevicePaintTransform {
+     /// bounding box under a matrix (only surfaces, native views, backdrops and custom materials).
+     fn move_bounds(&self, primitive: &mut Primitive) {
+         match primitive {
+-            Primitive::Shadow(shadow) => {
++            Primitive::Shadow(shadow) | Primitive::HollowShadow(shadow) => {
+                 shadow.bounds = self.bounds(shadow.bounds);
+                 shadow.content_mask = self.mask(shadow.content_mask);
+                 shadow.corner_radii = self.corners(shadow.corner_radii);
+diff --git a/gpui/src/window/style.rs b/gpui/src/window/style.rs
+index 8431ec0..fdea3c3 100644
+--- a/gpui/src/window/style.rs
++++ b/gpui/src/window/style.rs
+@@ -41,15 +41,13 @@ impl Style {
+                 window.paint_drop_shadows(bounds, corner_radii, self.corner_shape, &self.box_shadow)
+             }
+             Some(backdrop) => {
+-                // Glass shows what is painted before it, its own shadow too: a ring is painted hollow, over it.
+-                for shadow in self.box_shadow.iter().filter(|shadow| !shadow.is_ring()) {
+-                    window.paint_drop_shadows(
+-                        bounds,
+-                        corner_radii,
+-                        self.corner_shape,
+-                        std::slice::from_ref(shadow),
+-                    );
+-                }
++                // Glass shows what is painted before it, its own shadows too: they are painted hollow, the rings over it.
++                window.paint_hollow_shadows(
++                    bounds,
++                    corner_radii,
++                    self.corner_shape,
++                    self.box_shadow.iter().filter(|shadow| !shadow.is_ring()),
++                );
+                 window.paint_backdrop(bounds, corner_radii, self.corner_shape, backdrop);
+                 for shadow in self.box_shadow.iter().filter(|shadow| shadow.is_ring()) {
+                     window.paint_shadow_ring(bounds, corner_radii, self.corner_shape, shadow);
+diff --git a/gpui_renderer_d3d11/build.rs b/gpui_renderer_d3d11/build.rs
+index e4ee2c5..d72f28e 100644
+--- a/gpui_renderer_d3d11/build.rs
++++ b/gpui_renderer_d3d11/build.rs
+@@ -5,10 +5,11 @@ use std::{
+     path::{Path, PathBuf},
+ };
+ 
+-const SHADER_MODULES: [&str; 14] = [
++const SHADER_MODULES: [&str; 15] = [
+     "quad",
+     "opaque_quad",
+     "shadow",
++    "hollow_shadow",
+     "path_tile",
+     "underline",
+     "monochrome_sprite",
+diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
+index 531516f..99d65b4 100644
+--- a/gpui_renderer_d3d11/src/directx_renderer.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer.rs
+@@ -173,6 +173,7 @@ struct DirectXResources {
+ 
+ struct DirectXRenderPipelines {
+     shadow_pipeline: PipelineState<Shadow>,
++    hollow_shadow_pipeline: PipelineState<Shadow>,
+     quad_pipeline: PipelineState<Quad>,
+     opaque_quad_pipeline: OpaqueQuadPipeline,
+     path_tile_pipeline: PipelineState<PathTile>,
+@@ -641,6 +642,9 @@ impl D3D11Renderer {
+ 
+             match &batch {
+                 PrimitiveBatch::Shadows(range) => self.draw_shadows(range.start, range.len()),
++                PrimitiveBatch::HollowShadows(range) => {
++                    self.draw_hollow_shadows(range.start, range.len())
++                }
+                 PrimitiveBatch::Quads(range) => {
+                     quad_cursor += range.len() as u32;
+                     self.draw_quads(range.start, range.len())
+@@ -897,6 +901,14 @@ impl D3D11Renderer {
+             )?;
+         }
+ 
++        if !scene.hollow_shadows.is_empty() {
++            self.pipelines.hollow_shadow_pipeline.update_buffer(
++                &devices.device,
++                &devices.device_context,
++                &scene.hollow_shadows,
++            )?;
++        }
++
+         if !scene.quads.is_empty() {
+             self.pipelines.quad_pipeline.update_buffer(
+                 &devices.device,
+@@ -994,6 +1006,22 @@ impl D3D11Renderer {
+         )
+     }
+ 
++    fn draw_hollow_shadows(&mut self, start: usize, len: usize) -> Result<()> {
++        if len == 0 {
++            return Ok(());
++        }
++        let devices = self.devices.as_ref().context("devices missing")?;
++        self.pipelines.hollow_shadow_pipeline.draw_range(
++            &devices.device_context,
++            self.globals
++                .batch_params_buffer
++                .as_ref()
++                .context("batch params buffer missing")?,
++            start as u32,
++            len as u32,
++        )
++    }
++
+     fn draw_quads(&mut self, start: usize, len: usize) -> Result<()> {
+         if len == 0 {
+             return Ok(());
+@@ -1271,6 +1299,13 @@ impl DirectXRenderPipelines {
+             4,
+             create_blend_state(device)?,
+         )?;
++        let hollow_shadow_pipeline = PipelineState::new(
++            device,
++            "hollow_shadow_pipeline",
++            ShaderModule::HollowShadow,
++            4,
++            create_blend_state(device)?,
++        )?;
+         let quad_pipeline = PipelineState::new(
+             device,
+             "quad_pipeline",
+@@ -1322,6 +1357,7 @@ impl DirectXRenderPipelines {
+ 
+         Ok(Self {
+             shadow_pipeline,
++            hollow_shadow_pipeline,
+             quad_pipeline,
+             opaque_quad_pipeline,
+             path_tile_pipeline,
+@@ -2119,6 +2155,7 @@ pub(crate) mod shader_resources {
+         Quad,
+         OpaqueQuad,
+         Shadow,
++        HollowShadow,
+         Underline,
+         PathTile,
+         MonochromeSprite,
+@@ -2152,6 +2189,12 @@ pub(crate) mod shader_resources {
+             (ShaderModule::OpaqueQuad, ShaderStage::Fragment) => compiled_shader!("opaque_quad_ps"),
+             (ShaderModule::Shadow, ShaderStage::Vertex) => compiled_shader!("shadow_vs"),
+             (ShaderModule::Shadow, ShaderStage::Fragment) => compiled_shader!("shadow_ps"),
++            (ShaderModule::HollowShadow, ShaderStage::Vertex) => {
++                compiled_shader!("hollow_shadow_vs")
++            }
++            (ShaderModule::HollowShadow, ShaderStage::Fragment) => {
++                compiled_shader!("hollow_shadow_ps")
++            }
+             (ShaderModule::Underline, ShaderStage::Vertex) => compiled_shader!("underline_vs"),
+             (ShaderModule::Underline, ShaderStage::Fragment) => compiled_shader!("underline_ps"),
+             (ShaderModule::PathTile, ShaderStage::Vertex) => compiled_shader!("path_tile_vs"),
+diff --git a/gpui_renderer_d3d11/src/shaders.hlsl b/gpui_renderer_d3d11/src/shaders.hlsl
+index a7f1c84..12d4249 100644
+--- a/gpui_renderer_d3d11/src/shaders.hlsl
++++ b/gpui_renderer_d3d11/src/shaders.hlsl
+@@ -1123,12 +1123,10 @@ float blurred_rounded_rect(float2 center_to_point, PreparedBlurredRoundedRect pr
+     return scale * (erf7(s_inv * (min_edge + d)) - erf7(s_inv * d));
+ }
+ 
+-ShadowFragmentInput shadow_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
++ShadowFragmentInput shadow_varying(uint vertex_id, uint shadow_id, Shadow shadow, Bounds area) {
+     float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+-    uint shadow_id = batch_start_index + instance_id;
+-    Shadow shadow = shadows[shadow_id];
+ 
+-    PlacedVertex vertex = place_vertex(unit_vertex, shadow.bounds, shadow.content_mask.bounds, shadow.transformation);
++    PlacedVertex vertex = place_vertex(unit_vertex, area, shadow.content_mask.bounds, shadow.transformation);
+     float4 color = hsla_to_rgba(shadow.color);
+ 
+     ShadowFragmentInput output;
+@@ -1142,6 +1140,24 @@ ShadowFragmentInput shadow_vertex(uint vertex_id: SV_VertexID, uint instance_id:
+     return output;
+ }
+ 
++ShadowFragmentInput shadow_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
++    uint shadow_id = batch_start_index + instance_id;
++    Shadow shadow = shadows[shadow_id];
++    return shadow_varying(vertex_id, shadow_id, shadow, shadow.bounds);
++}
++
++// A drop shadow drawn only around its element (patch 0273), whose shape `bounds` and `corner_radii` are, as an inset
++// shadow's: it covers its shape with room for the tail of the blur.
++ShadowFragmentInput hollow_shadow_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
++    uint shadow_id = batch_start_index + instance_id;
++    Shadow shadow = shadows[shadow_id];
++    float tail = 3. * shadow.blur_radius;
++    Bounds area = shadow.shape_bounds;
++    area.origin -= tail;
++    area.size += 2. * tail;
++    return shadow_varying(vertex_id, shadow_id, shadow, area);
++}
++
+ // The blur, in device pixels, from which a shadow is dithered: a sharper one has no step wide enough to see.
+ static const float SHADOW_DITHER_BLUR = 2.;
+ 
+@@ -1156,7 +1172,7 @@ float4 dither_shadow(float4 color, float coverage, float2 position) {
+     return float4(premultiplied / max(dithered, 1e-6), dithered);
+ }
+ 
+-float4 unmasked_shadow(ShadowFragmentInput input) {
++float4 unmasked_shadow(ShadowFragmentInput input, bool hollow) {
+     Shadow shadow = shadows[input.shadow_id];
+     float2 local_position = measured_position(input.position.xy, input.local_position, shadow.transformation);
+     if (!is_unit_transformation(shadow.transformation) && outside_mask(input.position.xy, shadow.content_mask.bounds)) {
+@@ -1181,6 +1197,11 @@ float4 unmasked_shadow(ShadowFragmentInput input) {
+         float element_distance =
+             quad_sdf(local_position, shadow.bounds, shadow.corner_radii, corner_shape);
+         alpha *= saturate(0.5 - element_distance);
++    } else if (hollow) {
++        // What the element's own edge leaves of the page: the two add up to one.
++        float element_distance =
++            quad_sdf(local_position, shadow.bounds, shadow.corner_radii, corner_shape);
++        alpha *= 1. - saturate(0.5 - element_distance);
+     }
+ 
+     if (shadow.blur_radius >= SHADOW_DITHER_BLUR) {
+@@ -1190,7 +1211,12 @@ float4 unmasked_shadow(ShadowFragmentInput input) {
+ }
+ 
+ float4 shadow_fragment(ShadowFragmentInput input): SV_TARGET {
+-    float4 color = unmasked_shadow(input);
++    float4 color = unmasked_shadow(input, false);
++    return mask_color(color, input.position, shadows[input.shadow_id].content_mask);
++}
++
++float4 hollow_shadow_fragment(ShadowFragmentInput input): SV_TARGET {
++    float4 color = unmasked_shadow(input, true);
+     return mask_color(color, input.position, shadows[input.shadow_id].content_mask);
+ }
+ 
+diff --git a/gpui_renderer_metal/src/metal_renderer.rs b/gpui_renderer_metal/src/metal_renderer.rs
+index 1685e55..a3f8af2 100644
+--- a/gpui_renderer_metal/src/metal_renderer.rs
++++ b/gpui_renderer_metal/src/metal_renderer.rs
+@@ -147,6 +147,7 @@ pub struct MetalRenderer {
+     share: Rc<MetalShare>,
+     path_tiles_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+     shadows_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
++    hollow_shadows_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+     quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+     opaque_quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+     underlines_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+@@ -349,6 +350,15 @@ impl MetalRenderer {
+             format,
+             true,
+         )?;
++        let hollow_shadows_pipeline_state = build_pipeline_state(
++            &device,
++            &library,
++            "hollow_shadows",
++            "hollow_shadow_vertex",
++            "hollow_shadow_fragment",
++            format,
++            true,
++        )?;
+         let quads_pipeline_state = build_pipeline_state(
+             &device,
+             &library,
+@@ -468,6 +478,7 @@ impl MetalRenderer {
+             command_queue,
+             path_tiles_pipeline_state,
+             shadows_pipeline_state,
++            hollow_shadows_pipeline_state,
+             quads_pipeline_state,
+             opaque_quads_pipeline_state,
+             underlines_pipeline_state,
+@@ -956,9 +967,18 @@ impl MetalRenderer {
+                 continue;
+             }
+             match batch {
+-                PrimitiveBatch::Shadows(range) => {
+-                    self.draw_shadows(range, instance_bindings, &command_encoder)
+-                }
++                PrimitiveBatch::Shadows(range) => self.draw_shadows(
++                    range,
++                    &self.shadows_pipeline_state,
++                    &instance_bindings.shadows,
++                    &command_encoder,
++                ),
++                PrimitiveBatch::HollowShadows(range) => self.draw_shadows(
++                    range,
++                    &self.hollow_shadows_pipeline_state,
++                    &instance_bindings.hollow_shadows,
++                    &command_encoder,
++                ),
+                 PrimitiveBatch::Quads(range) => {
+                     quad_cursor += range.len() as u32;
+                     self.draw_quads(range, instance_bindings, &command_encoder)
+@@ -1198,25 +1218,26 @@ impl MetalRenderer {
+     fn draw_shadows(
+         &self,
+         shadows: Range<usize>,
+-        instance_bindings: &InstanceBindings,
++        pipeline_state: &ProtocolObject<dyn MTLRenderPipelineState>,
++        instances: &InstanceBinding,
+         command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+     ) {
+         if shadows.is_empty() {
+             return;
+         }
+ 
+-        command_encoder.setRenderPipelineState(&self.shadows_pipeline_state);
++        command_encoder.setRenderPipelineState(pipeline_state);
+         // SAFETY: The scene's shadow range matches the uploaded shader layouts and slots.
+         // Metal retains the buffers, and writer.finish publishes their writes.
+         unsafe {
+             command_encoder.setVertexBuffer_offset_atIndex(
+-                Some(&instance_bindings.shadows.buffer),
+-                instance_bindings.shadows.offset,
++                Some(&instances.buffer),
++                instances.offset,
+                 ShadowInputIndex::Shadows as usize,
+             );
+             command_encoder.setFragmentBuffer_offset_atIndex(
+-                Some(&instance_bindings.shadows.buffer),
+-                instance_bindings.shadows.offset,
++                Some(&instances.buffer),
++                instances.offset,
+                 ShadowInputIndex::Shadows as usize,
+             );
+             command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+@@ -1683,6 +1704,7 @@ struct InstanceBindings {
+     path_curves: InstanceBinding,
+     path_paints: InstanceBinding,
+     shadows: InstanceBinding,
++    hollow_shadows: InstanceBinding,
+     underlines: InstanceBinding,
+     monochrome_sprites: InstanceBinding,
+     polychrome_sprites: InstanceBinding,
+@@ -1708,6 +1730,7 @@ fn write_instances(
+         path_curves: writer.write(&path_curves)?,
+         path_paints: writer.write(&path_paints)?,
+         shadows: writer.write(&scene.shadows)?,
++        hollow_shadows: writer.write(&scene.hollow_shadows)?,
+         underlines: writer.write(&scene.underlines)?,
+         monochrome_sprites: writer.write(&scene.monochrome_sprites)?,
+         polychrome_sprites: writer.write(&scene.polychrome_sprites)?,
+diff --git a/gpui_renderer_metal/src/shaders.metal b/gpui_renderer_metal/src/shaders.metal
+index b0e780e..53e3ac2 100644
+--- a/gpui_renderer_metal/src/shaders.metal
++++ b/gpui_renderer_metal/src/shaders.metal
+@@ -670,16 +670,13 @@ float blurred_rounded_rect(float2 center_to_point, PreparedBlurredRoundedRect pr
+   return scale * (erf7(s_inv * (min_edge + d)) - erf7(s_inv * d));
+ }
+ 
+-vertex ShadowFragmentInput shadow_vertex(
+-    uint vertex_id [[vertex_id]], uint shadow_id [[instance_id]],
+-    constant Shadow *shadows [[buffer(ShadowInputIndex_Shadows)]],
+-    constant Size_DevicePixels *viewport_size
+-    [[buffer(GlobalInputIndex_ViewportSize)]]) {
++ShadowFragmentInput shadow_varying(
++    uint vertex_id, uint shadow_id, Shadow shadow, Bounds_ScaledPixels area,
++    constant Size_DevicePixels *viewport_size) {
+   float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+-  Shadow shadow = shadows[shadow_id];
+ 
+   PlacedVertex placed =
+-      place_vertex(unit_vertex, shadow.bounds, shadow.content_mask.bounds,
++      place_vertex(unit_vertex, area, shadow.content_mask.bounds,
+                    shadow.transformation, viewport_size);
+   float4 color = hsla_to_rgba(shadow.color);
+   PreparedBlurredRoundedRect blur = prepare_blurred_rounded_rect(
+@@ -697,6 +694,32 @@ vertex ShadowFragmentInput shadow_vertex(
+       placed.local_position};
+ }
+ 
++vertex ShadowFragmentInput shadow_vertex(
++    uint vertex_id [[vertex_id]], uint shadow_id [[instance_id]],
++    constant Shadow *shadows [[buffer(ShadowInputIndex_Shadows)]],
++    constant Size_DevicePixels *viewport_size
++    [[buffer(GlobalInputIndex_ViewportSize)]]) {
++  Shadow shadow = shadows[shadow_id];
++  return shadow_varying(vertex_id, shadow_id, shadow, shadow.bounds, viewport_size);
++}
++
++// A drop shadow drawn only around its element (patch 0273), whose shape `bounds` and `corner_radii` are, as an inset
++// shadow's: it covers its shape with room for the tail of the blur.
++vertex ShadowFragmentInput hollow_shadow_vertex(
++    uint vertex_id [[vertex_id]], uint shadow_id [[instance_id]],
++    constant Shadow *shadows [[buffer(ShadowInputIndex_Shadows)]],
++    constant Size_DevicePixels *viewport_size
++    [[buffer(GlobalInputIndex_ViewportSize)]]) {
++  Shadow shadow = shadows[shadow_id];
++  float tail = 3. * shadow.blur_radius;
++  Bounds_ScaledPixels area = shadow.shape_bounds;
++  area.origin.x -= tail;
++  area.origin.y -= tail;
++  area.size.width += 2. * tail;
++  area.size.height += 2. * tail;
++  return shadow_varying(vertex_id, shadow_id, shadow, area, viewport_size);
++}
++
+ // The blur, in device pixels, from which a shadow is dithered: a sharper one has no step wide enough to see.
+ constant float SHADOW_DITHER_BLUR = 2.;
+ 
+@@ -713,7 +736,8 @@ float4 dither_shadow(float4 color, float coverage, float2 position) {
+ 
+ float4 unmasked_shadow(
+     ShadowFragmentInput input,
+-    constant Shadow *shadows) {
++    constant Shadow *shadows,
++    bool hollow) {
+   Shadow shadow = shadows[input.shadow_id];
+   float2 local_position = measured_position(input.position.xy, input.local_position,
+                                             shadow.transformation);
+@@ -743,6 +767,11 @@ float4 unmasked_shadow(
+     float element_distance =
+         quad_sdf(local_position, shadow.bounds, shadow.corner_radii, shadow.corner_shape);
+     alpha *= saturate(0.5 - element_distance);
++  } else if (hollow) {
++    // What the element's own edge leaves of the page: the two add up to one.
++    float element_distance =
++        quad_sdf(local_position, shadow.bounds, shadow.corner_radii, shadow.corner_shape);
++    alpha *= 1. - saturate(0.5 - element_distance);
+   }
+ 
+   if (shadow.blur_radius >= SHADOW_DITHER_BLUR) {
+@@ -754,7 +783,14 @@ float4 unmasked_shadow(
+ fragment float4 shadow_fragment(ShadowFragmentInput input [[stage_in]],
+                                 constant Shadow *shadows
+                                 [[buffer(ShadowInputIndex_Shadows)]]) {
+-  float4 color = unmasked_shadow(input, shadows);
++  float4 color = unmasked_shadow(input, shadows, false);
++  return mask_color(color, input.position, shadows[input.shadow_id].content_mask);
++}
++
++fragment float4 hollow_shadow_fragment(ShadowFragmentInput input [[stage_in]],
++                                       constant Shadow *shadows
++                                       [[buffer(ShadowInputIndex_Shadows)]]) {
++  float4 color = unmasked_shadow(input, shadows, true);
+   return mask_color(color, input.position, shadows[input.shadow_id].content_mask);
+ }
+ 
+diff --git a/gpui_renderer_wgpu/src/shaders.wgsl b/gpui_renderer_wgpu/src/shaders.wgsl
+index afaf0c2..c009083 100644
+--- a/gpui_renderer_wgpu/src/shaders.wgsl
++++ b/gpui_renderer_wgpu/src/shaders.wgsl
+@@ -1314,11 +1314,25 @@ fn blurred_rounded_rect(center_to_point: vec2<f32>, prepared: PreparedBlurredRou
+ 
+ @vertex
+ fn vs_shadow(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) instance_id: u32) -> ShadowVarying {
++    let shadow = load_shadow(instance_id);
++    return shadow_varying(vertex_id, instance_id, shadow, shadow.bounds);
++}
++
++// A drop shadow drawn only around its element (patch 0273), whose shape `bounds` and `corner_radii` are, as an inset
++// shadow's: it covers its shape with room for the tail of the blur.
++@vertex
++fn vs_hollow_shadow(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) instance_id: u32) -> ShadowVarying {
++    let shadow = load_shadow(instance_id);
++    let tail = vec2<f32>(3.0 * shadow.blur_radius);
++    let area = Bounds(shadow.shape_bounds.origin - tail, shadow.shape_bounds.size + 2.0 * tail);
++    return shadow_varying(vertex_id, instance_id, shadow, area);
++}
++
++fn shadow_varying(vertex_id: u32, instance_id: u32, shadow: Shadow, area: Bounds) -> ShadowVarying {
+     let unit_vertex = vec2<f32>(f32(vertex_id & 1u), 0.5 * f32(vertex_id & 2u));
+-    var shadow = load_shadow(instance_id);
+ 
+     var out = ShadowVarying();
+-    let placed = place_vertex(unit_vertex, shadow.bounds, shadow.content_mask.bounds, shadow.transformation);
++    let placed = place_vertex(unit_vertex, area, shadow.content_mask.bounds, shadow.transformation);
+     out.position = placed.position;
+     out.local_position = placed.local_position;
+     out.color = hsla_to_rgba(shadow.color);
+@@ -1357,14 +1371,23 @@ fn dither_shadow(color: vec4<f32>, coverage: f32, position: vec2<f32>) -> vec4<f
+ 
+ @fragment
+ fn fs_shadow(input: ShadowVarying) -> @location(0) vec4<f32> {
+-    let color = unmasked_shadow(input);
++    return masked_shadow(input, false);
++}
++
++@fragment
++fn fs_hollow_shadow(input: ShadowVarying) -> @location(0) vec4<f32> {
++    return masked_shadow(input, true);
++}
++
++fn masked_shadow(input: ShadowVarying, hollow: bool) -> vec4<f32> {
++    let color = unmasked_shadow(input, hollow);
+     if ((input.shadow_id & MASKED_PRIMITIVE_FLAG) == 0u) {
+         return color;
+     }
+     return mask_color(color, input.position, load_shadow(input.shadow_id & PRIMITIVE_ID_MASK).content_mask);
+ }
+ 
+-fn unmasked_shadow(input: ShadowVarying) -> vec4<f32> {
++fn unmasked_shadow(input: ShadowVarying, hollow: bool) -> vec4<f32> {
+     var shadow: Shadow;
+     shadow.blur_radius = input.blur_inset_and_corner_shape.x;
+     shadow.inset = u32(input.blur_inset_and_corner_shape.y);
+@@ -1396,6 +1419,10 @@ fn unmasked_shadow(input: ShadowVarying) -> vec4<f32> {
+         alpha = 1.0 - alpha;
+         let element_distance = quad_sdf(local_position, shadow.bounds, shadow.corner_radii, corner_shape);
+         alpha *= saturate(0.5 - element_distance);
++    } else if (hollow) {
++        // What the element's own edge leaves of the page: the two add up to one.
++        let element_distance = quad_sdf(local_position, shadow.bounds, shadow.corner_radii, corner_shape);
++        alpha *= 1.0 - saturate(0.5 - element_distance);
+     }
+ 
+     if (shadow.blur_radius >= SHADOW_DITHER_BLUR) {
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+index 2daa25e..b6311d7 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+@@ -142,6 +142,7 @@ struct WgpuPipelines {
+     quads: wgpu::RenderPipeline,
+     opaque_quads: wgpu::RenderPipeline,
+     shadows: wgpu::RenderPipeline,
++    hollow_shadows: wgpu::RenderPipeline,
+     path_tiles: wgpu::RenderPipeline,
+     underlines: wgpu::RenderPipeline,
+     mono_sprites: wgpu::RenderPipeline,
+@@ -184,6 +185,7 @@ struct InstanceAllocation {
+ struct InstanceBindings {
+     quads: InstanceBinding,
+     shadows: InstanceBinding,
++    hollow_shadows: InstanceBinding,
+     path_tiles: PathTileBinding,
+     underlines: InstanceBinding,
+     monochrome_sprites: InstanceBinding,
+@@ -1084,6 +1086,19 @@ impl WgpuRendererCore {
+             &shader_module,
+         );
+ 
++        let hollow_shadows = create_pipeline(
++            "hollow_shadows",
++            "vs_hollow_shadow",
++            "fs_hollow_shadow",
++            &layouts.globals,
++            &layouts.instances,
++            None,
++            wgpu::PrimitiveTopology::TriangleStrip,
++            &[Some(color_target.clone())],
++            false,
++            &shader_module,
++        );
++
+         let path_tiles = create_pipeline(
+             "path_tiles",
+             "vs_path_tile",
+@@ -1208,6 +1223,7 @@ impl WgpuRendererCore {
+             quads,
+             opaque_quads,
+             shadows,
++            hollow_shadows,
+             path_tiles,
+             underlines,
+             mono_sprites,
+@@ -2013,6 +2029,12 @@ impl WgpuRendererCore {
+                         instance_range(range),
+                         &mut pass,
+                     ),
++                    PrimitiveBatch::HollowShadows(range) => self.draw_instances(
++                        &instance_bindings.hollow_shadows,
++                        &self.resources().pipelines.hollow_shadows,
++                        instance_range(range),
++                        &mut pass,
++                    ),
+                     PrimitiveBatch::Paths(range) => {
+                         let tiles_start = path_tile_cursor;
+                         path_tile_cursor += scene.paths[range]
+@@ -2200,6 +2222,11 @@ impl WgpuRendererCore {
+                 instance_offset,
+                 &scene.shadows,
+             )?,
++            hollow_shadows: self.write_instance_binding(
++                "hollow_shadows_bind_group",
++                instance_offset,
++                &scene.hollow_shadows,
++            )?,
+             path_tiles: self.write_path_tiles(scene, instance_offset)?,
+             underlines: self.write_instance_binding(
+                 "underlines_bind_group",

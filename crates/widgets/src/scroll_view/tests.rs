@@ -239,10 +239,10 @@ fn keys_scroll_and_refresh(cx: &mut TestAppContext) {
     let rows = [
         (
             "down",
-            px(2.) - cx.update(|window, _| window.line_height()) * 3.,
+            px(0.) - cx.update(|window, _| window.line_height()) * 3.,
         ),
-        ("end", px(2. - 800.)),
-        ("home", px(2.)),
+        ("end", px(-800.)),
+        ("home", px(0.)),
     ];
     for (key, expected) in rows {
         press(cx, key);
@@ -312,24 +312,24 @@ fn press_refresh(cx: &mut VisualTestContext) {
 fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
     // (name, build, refresh first, the first row's left edge)
     let rows: [(&str, Build, bool, f32); 4] = [
-        ("root style", |view| view.pl(px(10.)), false, 12.),
+        ("root style", |view| view.pl(px(10.)), false, 10.),
         (
             "part style",
             |view| view.part(ScrollViewPart::Content, |s| s.pl(px(20.))),
             false,
-            22.,
+            20.,
         ),
         (
             "a state style outside its state does nothing",
             |view| view.part_state(ScrollViewPart::Content, State::Busy, |s| s.pl(px(30.))),
             false,
-            2.,
+            0.,
         ),
         (
             "busy while refreshing",
             |view| view.part_state(ScrollViewPart::Content, State::Busy, |s| s.pl(px(30.))),
             true,
-            32.,
+            30.,
         ),
     ];
     for (name, build, refresh, left) in rows {
@@ -355,7 +355,7 @@ fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
         frames(cx, 300);
         let inset = cx.debug_bounds("row-0").expect("row 0 drawn").top();
         assert_eq!(
-            inset < px(62.),
+            inset < px(60.),
             moving,
             "slow snap {slow}: row 0 at {inset:?}"
         );
@@ -390,11 +390,11 @@ fn key_scroll_moves_and_clamps() {
 #[gpui::test]
 fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
     let rows: [(&str, Build, f32); 2] = [
-        ("the sheet's row", |view| view, 22.),
+        ("the sheet's row", |view| view, 20.),
         (
             "the app's row beats it",
             |view| view.part(ScrollViewPart::Content, |s| s.pl(px(30.))),
-            32.,
+            30.,
         ),
     ];
     for (name, build, left) in rows {

@@ -46,6 +46,7 @@ use parallax_platform::behaviour::{ComposingUndo, MaxLengthEnforcement, current_
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::animate::Tracked;
+use crate::part_draw::{RingPlace, focus_ring};
 use crate::part_style::{Pointer, PointerStyle, apply_part, bare};
 use crate::part_tokens::LabelPlacement;
 use crate::pointer::Holder;
@@ -444,10 +445,13 @@ impl TextField {
         self.selection
     }
 
-    /// Replaces the text (no [`TextFieldEvent::Change`]: the app made it; it is an undo step), the caret at its end.
+    /// Replaces the text (no [`TextFieldEvent::Change`]: the app made it; it is an undo step), the caret at its end. An
+    /// input method's unfinished composition ends with the text it was in.
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.content = self.normalize_lines(text);
-        self.marked = None;
+        if self.marked.take().is_some() {
+            window.end_text_composition(&self.focus_handle);
+        }
         window.notify_text_input_changed(&self.focus_handle);
         self.select(Selection::collapsed(self.content.len()), window, cx);
         self.record(cx);
@@ -1280,8 +1284,8 @@ const TOOLBAR: [(
 };
 
 /// An edit from `old` to `new`, formatted: the mask first (only once composition ends: an IME's composing text is
-/// not yet what was typed), refusing text it cannot hold unless the old text was already invalid (gpui-base: never
-/// trap a bad default), then the max length (Flutter's `LengthLimitingTextInputFormatter`).
+/// not yet what was typed), refusing text it would drop a part of (text it only has to shape again, as after typing in
+/// the middle, is fine) unless the old text was already so (gpui-base: never trap a bad default), then the max length (Flutter's `LengthLimitingTextInputFormatter`).
 fn format(
     mask: &MaskPattern,
     max_length: Option<MaxLength>,
@@ -1290,7 +1294,7 @@ fn format(
 ) -> TextEditingValue {
     let new = match (mask.is_none(), new.composing.is_some()) {
         (true, _) | (false, true) => new,
-        (false, false) if !mask.is_valid(&new.text) && mask.is_valid(&old.text) => {
+        (false, false) if !mask.holds(&new.text) && mask.holds(&old.text) => {
             return old;
         }
         (false, false) => {
@@ -1510,24 +1514,11 @@ impl Render for TextField {
         let focused = self.focus_handle.is_focused(window);
         let editing = self.editing;
         let states = self.states(window);
-        // Outline: the focus ring while focused, the danger colour while invalid, else the input border; it moves
-        // with the motion's focus ring transition.
-        // G21: with a ring width the field keeps its border and the ring is drawn outside it (an overlay when it animates).
-        let ring = cx.theme().parts.ring;
-        let page = cx.theme().colors.background;
-        let outline = match (self.error.is_some(), focused, ring.width) {
-            (true, _, _) => look.danger,
-            (false, true, None) => look.focus_ring,
-            (false, true, Some(_)) | (false, false, _) => look.border,
+        // Outline: the danger colour while invalid, else the input border. The focus ring goes round it.
+        let outline = match self.error.is_some() {
+            true => look.danger,
+            false => look.border,
         };
-        let overlay = crate::part_draw::ring_overlay(
-            ElementId::Name(format!("{}-ring", self.id).into()),
-            &self.focus_handle,
-            look.radius,
-            false,
-            window,
-            cx,
-        );
         let transition = match self.error.is_some() {
             true => motion.error.clone(),
             false => motion.focus_ring.clone(),
@@ -1622,19 +1613,7 @@ impl Render for TextField {
             .bg(look.surface)
             .text_color(look.on_surface)
             .text_size(text_size)
-            .when(floating || overlay.is_some(), |this| this.relative())
-            .children(overlay)
-            .when_some(
-                ring.width.filter(|_| focused && !ring.animate),
-                |this, width| {
-                    this.shadow(crate::part_draw::ring_shadows(
-                        ring,
-                        width,
-                        look.focus_ring,
-                        page,
-                    ))
-                },
-            )
+            .when(floating, |this| this.relative())
             .children(self.label.clone().filter(|_| floating).map(|label| {
                 let frame = label::label_frame(float, text_size, look.height, look.border_width);
                 let colour = match (self.error.is_some(), focused) {
@@ -1716,6 +1695,14 @@ impl Render for TextField {
                 };
                 apply_part(&parts, TextFieldPart::Field, this, &states, hover, None)
             });
+        let field = focus_ring(
+            field,
+            ElementId::Name(format!("{}-ring", self.id).into()),
+            focused,
+            RingPlace::Outside,
+            window,
+            cx,
+        );
         // Helper text, or the error message in its place (Flutter's `InputDecorator`), fading in on error.
         let helper = match (&self.error, &self.description) {
             (Some(error), _) => Some(

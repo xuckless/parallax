@@ -23,9 +23,9 @@ last-resort list is mirrored there: re-check it at every upstream sync.
 | `title` | 17 semibold, 1.2 | app bar toolbar title, dialog title |
 | `body` | 14, GPUI's 1.618 | dialog body, list row title and value, menu, toast, calendar header, select help text |
 | `body_small` | 13, 1.618 | list subtitle and section header, select option description, text field helper text |
-| `label_large`, `label`, `label_small` | 16, 14, 13, 1.0 | controls by `ControlSize` (`text.control(size)`): buttons, fields, select triggers, tabs, segments, toggles' labels, tooltips (small), calendar days |
+| `label_large`, `label`, `label_small` | 16, 14, 13, 1.2 | controls by `ControlSize` (`text.control(size)`): buttons, fields, select triggers, tabs, segments, toggles' labels, tooltips (small), calendar days |
 | `caption` | 12, 1.2 | tab bar item labels |
-| `caption_small` | 11, 1.0 | badge counts, tab bar badges |
+| `caption_small` | 11, 1.2 | badge counts, tab bar badges |
 | `h1`, `h2`, `h3` | 28, 24, 20 bold; 36, 30, 26 px lines | `Heading::h1..h3` (Radix Themes' steps over its 14 px text, scaled by the body: `TextTokens::headings`) |
 | `mono` | 13, the body's line | `Text::mono` (Radix's code size, 0.95 × 0.95: `TextTokens::code`), in the first of `mono_families` the window has |
 

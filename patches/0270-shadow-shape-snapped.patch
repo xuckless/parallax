@@ -1,0 +1,106 @@
+Shadows keep to the pixels of the element they belong to.
+
+What: a drop shadow's shape, an inset shadow's hole and the shape an inset shadow is cut to start from the device pixels
+the element's quad is drawn to (`Window::shadow_shape`). A sharp shadow (no blur) takes whole device pixels of offset and
+spread, its spread at least one, as a border's width does; a blurred one is not rounded. CPU side, so every renderer has it.
+
+Why a patch: the shape was rounded outward and the quad to the nearest pixel, so at a fractional scale a ring drawn as a
+spread shadow was a pixel wider on some sides: on 20 % of positions at 1.25, 38 % at 1.5, 71 % at 1.75.
+
+Moves a shadow by less than a device pixel, a sharp one by at most one.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index a11ff65..8fd8a86 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -4186,6 +4186,41 @@ impl Window {
+         )
+     }
+ 
++    /// A shadow's shape in device pixels, and how far it lies outside the element's edge (`outward`, which an inset
++    /// shadow's hole takes negative). It starts from the pixels the element's own quad is drawn to, so the shadow
++    /// reaches equally far on all sides wherever the element lies. A sharp shadow keeps to whole device pixels, its
++    /// spread at least one, as a border's width; a blurred one has no edge to align and is not rounded.
++    fn shadow_shape(
++        &self,
++        bounds: Bounds<Pixels>,
++        shadow: &BoxShadow,
++        outward: Pixels,
++    ) -> (Bounds<ScaledPixels>, Pixels) {
++        let raw = (bounds + shadow.offset).dilate(outward);
++        if raw.is_empty() {
++            return (self.cover_bounds(raw), outward);
++        }
++        let scale_factor = self.scale_factor();
++        let (offset, spread) = if shadow.blur_radius.is_zero() {
++            let width = self.snap_stroke(outward.abs());
++            (
++                shadow
++                    .offset
++                    .map(|c| ScaledPixels(round_to_device_pixel(c.0, scale_factor))),
++                if outward < Pixels::ZERO { -width } else { width },
++            )
++        } else {
++            (shadow.offset.scale(scale_factor), outward.scale(scale_factor))
++        };
++        let shape = (self.snap_bounds(bounds) + offset).dilate(spread);
++        // Snapping can leave less than the spread takes away.
++        let shape = Bounds::new(
++            shape.origin,
++            shape.size.map(|side| side.max(ScaledPixels::default())),
++        );
++        (shape, px(spread.0 / scale_factor))
++    }
++
+     #[inline]
+     fn snapped_content_mask(&self) -> ContentMask<ScaledPixels> {
+         let mask = self.content_mask();
+@@ -6020,8 +6055,7 @@ impl Window {
+             if shadow.inset {
+                 continue;
+             }
+-            let shape_bounds =
+-                self.cover_bounds((bounds + shadow.offset).dilate(shadow.spread_radius));
++            let (shape_bounds, spread) = self.shadow_shape(bounds, shadow, shadow.spread_radius);
+             if shape_bounds.is_empty() {
+                 continue;
+             }
+@@ -6036,7 +6070,7 @@ impl Window {
+                 color: shadow.color.opacity(opacity),
+                 shape_bounds,
+                 shape_corner_radii: corner_radii
+-                    .map(|radius| spread_corner_radius(*radius, shadow.spread_radius))
++                    .map(|radius| spread_corner_radius(*radius, spread))
+                     .scale(scale_factor),
+                 inset: false.into(),
+                 corner_shape,
+@@ -6062,15 +6096,15 @@ impl Window {
+         let scale_factor = self.scale_factor();
+         let content_mask = self.snapped_content_mask();
+         let opacity = self.element_opacity();
+-        let element_bounds = self.cover_bounds(bounds);
++        let element_bounds = self.snap_bounds(bounds);
+         let element_corner_radii = corner_radii.scale(scale_factor);
+         for shadow in shadows {
+             if !shadow.inset {
+                 continue;
+             }
+-            let hole = (bounds + shadow.offset).dilate(-shadow.spread_radius);
++            let (hole, spread) = self.shadow_shape(bounds, shadow, -shadow.spread_radius);
+             let hole_corner_radii =
+-                corner_radii.map(|radius| spread_corner_radius(*radius, -shadow.spread_radius));
++                corner_radii.map(|radius| spread_corner_radius(*radius, spread));
+             self.rendered_frame.insert_primitive(Shadow {
+                 order: 0,
+                 blur_radius: shadow.blur_radius.scale(scale_factor),
+@@ -6078,7 +6112,7 @@ impl Window {
+                 content_mask,
+                 corner_radii: element_corner_radii,
+                 color: shadow.color.opacity(opacity),
+-                shape_bounds: self.cover_bounds(hole),
++                shape_bounds: hole,
+                 shape_corner_radii: hole_corner_radii.scale(scale_factor),
+                 inset: true.into(),
+                 corner_shape,

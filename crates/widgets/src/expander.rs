@@ -15,14 +15,14 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement, Pixels,
     RenderOnce, SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
-    px,
 };
+use parallax_icons::Icon;
 use parallax_motion::Transition;
 
 use crate::{
-    ActiveTheme as _, Button, ButtonPart, ButtonVariant, Customize, MotionTokens, Placement,
-    Selectable as _, State, StyleSheet, StyledExt as _, Switch, part_draw::triangle,
-    reveal::reveal, theme_text::Typeset as _, toggle_control::ThumbMotion,
+    ActiveTheme as _, Button, ButtonPart, ButtonVariant, ControlSize, Customize, MotionTokens,
+    Selectable as _, State, StyleSheet, StyledExt as _, Switch, reveal::reveal,
+    theme_text::Typeset as _, toggle_control::ThumbMotion,
 };
 
 type ChangeHandler = Rc<dyn Fn(Disclosure, &mut Window, &mut App)>;
@@ -216,6 +216,7 @@ impl RenderOnce for Expander {
         let (colors, reduce) = (theme.colors, theme.motion.reduce_motion);
         let (body, caption) = (theme.text.body, theme.text.caption);
         let scale = cx.text_scale_factor();
+        let mark = theme.size.control(ControlSize::Medium).icon_size;
         let motion = ExpanderMotion::from_theme(&theme.motion);
         let motion = match self.motion.take() {
             Some(build) => build(motion),
@@ -309,8 +310,12 @@ impl RenderOnce for Expander {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .size(px(10.))
-                    .child(triangle(Placement::Bottom, turn, color).w(px(8.)).h(px(5.)))
+                    .size(mark)
+                    .child(
+                        Icon::morph("chevron-down", "chevron-up", turn)
+                            .size(mark)
+                            .color(color),
+                    )
                     .refine_style(&box_style)
             });
         let switch = enable_switch.then(|| {

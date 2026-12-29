@@ -253,29 +253,30 @@ pub struct FieldTokens {
     pub label: LabelPlacement,
 }
 
-/// G9: how a menu, popover or select list opens.
+/// G9: how a menu, popover, select list or tooltip opens. The neutral look: [`MenuOpen::FromAnchor`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub enum MenuOpen {
-    /// Today: it fades in place.
+    /// It fades in place.
     #[default]
     InPlace,
-    /// It scales from `start_scale` about the anchor's near corner.
+    /// It fades and scales from `start_scale` about the point nearest its anchor.
     FromAnchor {
         /// The scale the menu opens from.
         start_scale: f32,
     },
 }
 
-/// G21: the focus ring drawn outside the border, `offset` away from it. `width: None`: today's border-colour ring.
+/// G21: the one focus ring every widget draws ([`focus_ring`](crate::focus_ring)): outside the widget's box, `offset`
+/// away from it, its corners concentric with the widget's. It takes no room in the layout.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct RingTokens {
-    /// Ring width; `None` keeps today's border-colour ring.
+    /// Ring width; `None`: the theme's `size.focus_ring_width`.
     pub width: Option<Pixels>,
-    /// Distance of the ring from the border.
+    /// The gap between the widget's edge and the ring; zero: the ring touches the edge.
     pub offset: Pixels,
-    /// Fades the ring in with the widget's focus-ring transition.
+    /// Fades the ring in with `theme.motion.hover`.
     pub animate: bool,
 }
 

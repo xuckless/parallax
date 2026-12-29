@@ -35,6 +35,7 @@ use crate::{
     ActiveTheme as _, Customize, MotionTokens, Placement, Positioner, Root, RootPlugin, StyleSheet,
     StyledExt as _,
     measure::measure,
+    part_draw::{Anchored, AnchoredCell, grow_from_anchor},
     pointer::{hover_by_touch, press_by_touch},
     theme_text::Typeset as _,
     theme_tokens::MaterialExt as _,
@@ -146,6 +147,8 @@ pub struct TooltipLayer {
     phase: Phase,
     /// The fade in, 0 to 1, restarted whenever a tooltip appears from nothing.
     reveal: Motion<f32>,
+    /// Where it landed against its trigger, which it grows out of.
+    anchored: AnchoredCell,
     _escape: Subscription,
 }
 
@@ -170,6 +173,7 @@ impl TooltipLayer {
         Self {
             phase: Phase::Idle,
             reveal: Motion::new(0.).with_reduce_motion(cx.theme().motion.reduce_motion),
+            anchored: AnchoredCell::default(),
             _escape: escape,
         }
     }
@@ -327,8 +331,12 @@ impl Render for TooltipLayer {
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
         let metrics = size.control(crate::ControlSize::Small);
+        let menu_open = theme.parts.menu_open;
         let (text, scale) = (theme.text.label_small, cx.text_scale_factor());
-        let (surface, shadow) = (theme.material.tooltip, theme.shadow.sm.clone());
+        let (surface, edge) = (
+            theme.material.tooltip,
+            theme.raised(&theme.shadow.sm, theme.colors.border),
+        );
         let parts = theme.styles.tooltip.then(&info.parts);
         let layer = cx.weak_entity();
         deferred(
@@ -340,7 +348,11 @@ impl Render for TooltipLayer {
                     .placement(info.placement)
                     .offset(size.overlay_offset)
                     .margin(size.overlay_margin)
-                    .child(
+                    .on_position({
+                        let (anchored, target) = (self.anchored.clone(), info.bounds.clone());
+                        move |position| anchored.set(Some(Anchored::new(position, target.get())))
+                    })
+                    .child(grow_from_anchor(
                         div()
                             .id("tooltip")
                             .debug_selector(|| "tooltip".into())
@@ -353,10 +365,8 @@ impl Render for TooltipLayer {
                             .material(surface)
                             .text_color(colors.surface_foreground)
                             .typeset(text, scale)
-                            .border(size.border_width)
-                            .border_color(colors.border)
                             .rounded(radius.md)
-                            .shadow(shadow)
+                            .refine_style(&edge)
                             .px(metrics.padding_x)
                             .py(metrics.gap)
                             // Long text wraps instead of running off the window.
@@ -370,8 +380,12 @@ impl Render for TooltipLayer {
                                 }
                                 _ = layer.update(cx, |layer, cx| layer.hold(*hovered, window, cx));
                             })
-                            .child(info.text.clone()),
-                    ),
+                            .child(info.text.clone())
+                            .into_any_element(),
+                        menu_open,
+                        reveal,
+                        &self.anchored,
+                    )),
             ),
         )
         .with_priority(TOOLTIP_PRIORITY)

@@ -27,6 +27,7 @@ use gpui::{
     accesskit::HasPopup, actions, div, prelude::FluentBuilder as _,
 };
 use jiff::civil::{self, Time, Weekday};
+use parallax_icons::icon;
 use parallax_motion::Transition;
 
 use crate::adaptive::{self, OverlayPresentation, OverlaySurface, SizeClass};
@@ -1074,7 +1075,9 @@ impl RenderOnce for DatePicker {
                 .when_some(sub_id("button"), |this, id| this.accessibility_id(id))
                 .variant(ButtonVariant::Ghost)
                 .accessibility_label(self.label.clone())
-                .child("▾"),
+                .icon(
+                    icon("calendar").size(cx.theme().size.control(ControlSize::Medium).icon_size),
+                ),
         }
         .track_focus(&trigger_focus)
         // Says the trigger opens a dialog (APG date picker dialog; patch 0108).
@@ -1169,7 +1172,7 @@ impl RenderOnce for DatePicker {
                 .variant(ButtonVariant::Ghost)
                 .size(ControlSize::Small)
                 .accessibility_label(self.clear_label.clone())
-                .child("×")
+                .icon(icon("x").size(cx.theme().size.control(ControlSize::Small).icon_size))
                 .on_click(move |_, window, cx| clear(window, cx))
         });
 

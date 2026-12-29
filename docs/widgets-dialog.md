@@ -44,7 +44,7 @@ Title row (with the close button at its end), description, then the body, which 
 footer (component's dialog layout). A dialog is `size.dialogs.width` wide, centred in the window's visible area
 (`Window::fully_visible_bounds`: safe area and on-screen keyboard out), at most that area less
 `size.overlay_margin`. A sheet reaches under the safe area on its own edge and pads its content by it; the keyboard
-lifts it. Sheets are bordered and rounded only on the edge facing the content.
+lifts it. Sheets are rounded only on the edge facing the content, and bordered there where the theme's shadows draw no outline.
 
 ## Screen readers
 

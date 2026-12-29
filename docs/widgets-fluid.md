@@ -17,7 +17,7 @@ VStack::new(Space::Related)
 | Widget | Default | Least width while filling (each a method on its metrics) |
 |---|---|---|
 | Button, badge, avatar, segmented control | Hug, never squeezed (`flex_none`); a button's `.sizing(Width::Fill)` is full-width, its content centred | the button's label width |
-| Switch, checkbox | Hug with no label; with `.label(…)` Fill (owner decision, 2026-12-08) | ring room + glyph + gap + one target T of label (`min_row`) |
+| Switch, checkbox | Hug with no label; with `.label(…)` Fill (owner decision, 2026-12-08) | glyph + gap + one target T of label (`min_row`) |
 | Radio group | Fill | the same, per row (`min_row`) |
 | Slider | Fill | thumb + T of travel = 68 (`min_width`) |
 | Text field, search, select trigger | Fill | both icon columns + T of text (`FieldMetrics::min_width`) |

@@ -16,12 +16,11 @@ use gpui::{
     Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, SharedString,
     Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Toggled, TouchDragEvent,
     TouchDragKind, TouchDragStart, TouchPhase, Window, canvas, div, prelude::FluentBuilder as _,
-    transparent_black,
 };
 
 use parallax_motion::{Motion, ReduceMotion, Transition};
 
-use crate::part_draw::{ring_overlay, ring_style};
+use crate::part_draw::{RingPlace, focus_ring, focus_visible};
 use crate::{
     ActiveTheme as _, ColorTokens, ControlSize, Customize, LayoutDirection, MotionTokens, State,
     StyleSheet, StyledExt as _, ThemeStyles,
@@ -555,19 +554,8 @@ impl ToggleCore {
         cx: &mut App,
     ) -> AnyElement {
         let focus_handle = self.focus_handle(window, cx);
-        // G21: the ring's animated overlay, when the look asks for one.
-        let radius_md = cx.theme().radius.md;
-        let overlay = ring_overlay(
-            (self.id.clone(), "ring"),
-            &focus_handle,
-            radius_md,
-            true,
-            window,
-            cx,
-        );
         let theme = cx.theme();
         let (colors, size) = (theme.colors, theme.size);
-        let ring_look = ring_style(theme, overlay.is_some());
         let metrics = size.control(self.size);
         let label_role = theme.text.control(self.size);
         let (radius, glow_on) = (theme.radius.md, theme.material.glass.glow);
@@ -585,6 +573,14 @@ impl ToggleCore {
             ),
             false => indicator,
         };
+        let indicator = focus_ring(
+            indicator,
+            (self.id.clone(), "ring"),
+            focus_visible(&focus_handle, window),
+            RingPlace::Outside,
+            window,
+            cx,
+        );
         let label = (!self.children.is_empty()).then(|| {
             look.part(
                 TogglePart::Label,
@@ -605,10 +601,7 @@ impl ToggleCore {
             .gap(metrics.gap)
             .min_w(size.min_touch_target)
             .min_h(size.min_touch_target)
-            .border(size.focus_ring_width)
-            .border_color(transparent_black())
             .rounded(radius)
-            .focus_visible(move |_| ring_look)
             .text_color(if disabled {
                 colors.muted_foreground
             } else {
@@ -641,8 +634,6 @@ impl ToggleCore {
             )
             .child(indicator)
             .children(label)
-            .when(overlay.is_some(), |this| this.relative())
-            .children(overlay)
             .refine_style(&self.style)
             .a11y_disabled(disabled)
             .into_any_element()

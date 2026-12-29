@@ -31,6 +31,8 @@ use jni::{
     sys::{jfloat, jint},
 };
 
+use unicode_segmentation::UnicodeSegmentation as _;
+
 use super::{
     action::{PlatformAction, PlatformActionInner},
     event::{QueuedEvent, QueuedEvents, ScrollDimension},
@@ -627,9 +629,9 @@ impl Adapter {
         let mut predicted = node.data().clone();
         // GPUI masks a password's value before it reaches the adapter; the prediction must not unmask it.
         predicted.set_value(if node.role() == Role::PasswordInput {
-            text.chars()
-                .map(|_| gpui::PASSWORD_MASKING_CHARACTER)
-                .collect()
+            gpui::PASSWORD_MASKING_CHARACTER
+                .to_string()
+                .repeat(text.graphemes(true).count())
         } else {
             text.clone()
         });

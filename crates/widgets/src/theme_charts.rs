@@ -34,14 +34,26 @@ pub struct ChartTokens {
 /// How far each series colour turns the primary colour's hue: the golden ratio's conjugate, so five colours stay apart.
 const HUE_STEP: f32 = 0.381_966;
 
+/// The first series' hue when the primary colour is a grey, whose own hue (0) is red, a fall's colour: blue, from which
+/// the five steps come no nearer red than pink and orange.
+const GREY_HUE: f32 = 0.55;
+
+/// The lightest a rising candle's green is on a light page: 3:1 on white (WCAG 1.4.11).
+const BULLISH_ON_LIGHT: f32 = 0.35;
+
 impl ChartTokens {
-    /// The charts of `colors` and `motion`: the palette turns the primary colour's hue by the golden step, the grid is
-    /// the border, a falling candle is the danger colour and a rising one its hue turned to green; the pointer is a
-    /// snappy spring, the hover and the first paint the theme's.
+    /// The charts of `colors` and `motion`: the palette turns the primary colour's hue (a grey's: blue) by the golden
+    /// step, the grid is the border, a falling candle is the danger colour and a rising one its hue turned to green, dark
+    /// enough to see on a light page; the pointer is a snappy spring, the hover and the first paint the theme's.
     pub fn derive(colors: &ColorTokens, motion: &MotionTokens) -> Self {
         let primary = colors.primary;
+        let hue = if primary.s == 0. { GREY_HUE } else { primary.h };
+        let rise = match colors.background.l > 0.5 {
+            true => colors.danger.l.min(BULLISH_ON_LIGHT),
+            false => colors.danger.l,
+        };
         let palette = std::array::from_fn(|i| Hsla {
-            h: (primary.h + HUE_STEP * i as f32).fract(),
+            h: (hue + HUE_STEP * i as f32).fract(),
             s: primary.s.max(0.5),
             l: primary.l.clamp(0.4, 0.6),
             a: 1.,
@@ -49,7 +61,7 @@ impl ChartTokens {
         ChartTokens {
             palette,
             grid: colors.border,
-            bullish: hsla(0.38, colors.danger.s.max(0.5), colors.danger.l, 1.),
+            bullish: hsla(0.38, colors.danger.s.max(0.5), rise, 1.),
             bearish: colors.danger,
             pointer: Spring::SNAPPY,
             enter: motion.hover.clone(),

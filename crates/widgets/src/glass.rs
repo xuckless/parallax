@@ -10,8 +10,8 @@
 //! velocity (G18) and an unanchored surface's arrival (G19). Glow (G13) is glow.rs. See docs/widgets-glass.md.
 
 use gpui::{
-    App, Bounds, Div, IntoElement, MaterialTier, ParentElement, Pixels, RenderOnce, Styled, Window,
-    div, point, px,
+    App, Bounds, BoxShadow, Div, IntoElement, MaterialTier, ParentElement, Pixels, RenderOnce,
+    Styled, Window, div, point, px,
 };
 use parallax_motion::{Arrive, Lerp, settle};
 
@@ -173,6 +173,18 @@ pub(crate) struct Arrival {
     pub surface: f32,
     /// Opacity of what is written on it, on top of `surface`.
     pub content: f32,
+    /// Strength of its shadow, on top of `surface`: glass that is not there yet casts none.
+    pub shadow: f32,
+}
+
+impl Arrival {
+    /// `shadows` at this frame's strength.
+    pub fn shadows(&self, mut shadows: Vec<BoxShadow>) -> Vec<BoxShadow> {
+        for shadow in &mut shadows {
+            shadow.color = shadow.color.opacity(self.shadow);
+        }
+        shadows
+    }
 }
 
 /// G19: an unanchored surface's arrival at `presence` (0 gone, 1 settled): a toast, a centred dialog. Glass arrives
@@ -188,6 +200,7 @@ pub(crate) fn arrive_material(material: Material, presence: f32, tier: MaterialT
                 material: Material::Backdrop(frame.material),
                 surface: 1.,
                 content: settle(presence).opacity,
+                shadow: presence,
             }
         }
         // MaterialTier is non-exhaustive: any tier below Blur (Solid) fades like a solid.
@@ -195,6 +208,7 @@ pub(crate) fn arrive_material(material: Material, presence: f32, tier: MaterialT
             material,
             surface: presence,
             content: 1.,
+            shadow: 1.,
         },
     }
 }
@@ -365,6 +379,7 @@ mod tests {
                 material: shown,
                 surface,
                 content,
+                ..
             } = arrive_material(material, presence, tier);
             let frost_ok = match want_frost.is_nan() {
                 true => shown == material,

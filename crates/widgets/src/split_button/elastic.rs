@@ -11,6 +11,7 @@
 //! function ([`split_parts`]) of that model, in the device pixels it is drawn on.
 
 use crate::i18n::{Text, text};
+use crate::text_scale::AtTextScale as _;
 use gpui::{
     App, Context, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
     Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
@@ -358,7 +359,7 @@ pub struct Frame {
 pub fn split_parts(model: &SplitModel, frame: &Frame) -> Vec<Part> {
     let s = frame.scale;
     let (m, g) = (frame.metrics, frame.metrics.group);
-    let cy = dev(f32::from(frame.origin.y) * s) + dev(g.height * s / 2.) + dev(g.ring() * s);
+    let cy = dev(f32::from(frame.origin.y) * s) + dev(g.height * s / 2.);
     let (bh, row, ring) = (even(g.height * s), even(g.label_row * s), dev(g.ring() * s));
     let (lw, gap, icon) = (dev(frame.label_width * s), dev(g.gap * s), even(m.icon * s));
     let main_w = even(lw + 2. * dev(g.pad * s)).max(even(g.height * s));
@@ -464,7 +465,7 @@ impl ElasticSplitButton {
 impl RenderOnce for ElasticSplitButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_split_button;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let g = metrics.group;
         let state = self.state.clone();
@@ -476,7 +477,7 @@ impl RenderOnce for ElasticSplitButton {
         let paints = Paints::of(cx, disabled, g.base.contrast);
         let font = elastic_font(window, cx);
         let (label, width, on_parts) = (self.label.clone(), self.width, self.on_parts);
-        let height = g.height + 2. * g.ring();
+        let height = g.height;
         let paint_state = state.clone();
         let key_state = state.clone();
         // The screen reader's nodes sit under the canvas, so they never take its pointer.
@@ -485,7 +486,7 @@ impl RenderOnce for ElasticSplitButton {
             div()
                 .id(("elastic-split-node", i))
                 .absolute()
-                .top(px(g.ring()))
+                .top_0()
                 .left(px(half * i as f32))
                 .w(px(half))
                 .h(px(g.height))
@@ -599,7 +600,7 @@ impl RenderOnce for ElasticSplitButton {
                             })
                         };
                         let spans = [span("main"), span("menu")];
-                        let band = (g.ring(), g.ring() + g.height);
+                        let band = (0., g.height);
                         let button_at = move |p: Point<f32>| {
                             (p.y >= band.0 && p.y <= band.1)
                                 .then(|| spans.iter().position(|(a, b)| p.x >= *a && p.x <= *b))

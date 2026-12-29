@@ -12,7 +12,7 @@ shader (private) @ 8bba8d9 ([ledger](../third_party/owner-glass/PORTED.md)).
 div().rounded(px(16.)).backdrop(BackdropMaterial::glass()).bg(rgba(0xffffff10))
 ```
 
-- `Styled::backdrop(impl Into<Backdrop>)` sets `Style.backdrop`. `Style::paint` paints it after the drop shadows and
+- `Styled::backdrop(impl Into<Backdrop>)` sets `Style.backdrop`. `Style::paint` paints it after the drop shadows (which stay outside its shape) and
   before the background, which is CSS's order. It takes the element's corner radii and `corner_shape`. Part × state
   styling carries it as it carries any style.
 - `BackdropMaterial` is `#[non_exhaustive]`. Build one with a `const fn` constructor: `glass()` (the house finish),

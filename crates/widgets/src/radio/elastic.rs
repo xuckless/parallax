@@ -27,6 +27,7 @@ use crate::slider::elastic::{
 };
 use crate::switch::elastic::{Paints, mix};
 use crate::text_field::elastic::text_width;
+use crate::text_scale::AtTextScale as _;
 
 /// Most radios in one group (a group is a few choices: Hick's law; the part names are a table of this length).
 pub const MAX: usize = 8;
@@ -92,10 +93,10 @@ impl RadioMetrics {
         self.ring_gap + self.ring_w
     }
 
-    /// The group's least width while filling: the ring room, the circle, the gap and one target (T) of label (an
+    /// The group's least width while filling: the circle, the gap and one target (T) of label (an
     /// ellipsis and a few letters).
     pub fn min_row(&self) -> f32 {
-        self.ring() + self.circle + self.gap + self.height
+        self.circle + self.gap + self.height
     }
 }
 
@@ -405,7 +406,7 @@ pub fn radio_parts(model: &RadioModel, frame: &Frame) -> Vec<Part> {
     let pitch = dev(m.height * s);
     let (cd, row) = (even(m.circle * s), even(m.label_row * s));
     let ring = dev(m.ring() * s);
-    let left = ox + ring;
+    let left = ox;
     let mid = |i: f32| oy + dev(i * pitch) + dev(m.height * s / 2.);
     let mut parts = Vec::new();
     for i in 0..model.n {
@@ -523,7 +524,7 @@ impl ElasticRadioGroup {
 impl RenderOnce for ElasticRadioGroup {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_radio;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, cx| s.prepare(tuning, cx));
@@ -535,7 +536,7 @@ impl RenderOnce for ElasticRadioGroup {
         let font = elastic_font(window, cx);
         let (labels, on_parts) = (self.labels.clone(), self.on_parts);
         // Hugging (by choice): the widest label after the circle and its gap.
-        let lead = metrics.ring() + metrics.circle + metrics.gap;
+        let lead = metrics.circle + metrics.gap;
         let hug = lead
             + labels
                 .iter()

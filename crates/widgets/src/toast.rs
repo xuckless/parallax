@@ -46,8 +46,8 @@ use crate::{
     glass::{Arrival, arrive_material},
     logical_anchor,
     measure::measure,
-    part_draw::ring_style,
-    part_style::{apply_part, ring_and_press},
+    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_style::{apply_part, focus_and_press},
     pointer::{Holder, hover_by_touch, press_by_touch},
     positioner::window_margin,
     spinner::Spinner,
@@ -1356,11 +1356,14 @@ fn render_toast(
         }
     };
     // G19: a glass toast arrives as it slides in, unfaded; a solid one fades.
+    let arrival = arrive_material(surface, layout.presence, window.material_tier());
+    let shadow = arrival.shadows(theme.shadow.lg.clone());
     let Arrival {
         material: surface,
         surface: presence,
         content: content_opacity,
-    } = arrive_material(surface, layout.presence, window.material_tier());
+        ..
+    } = arrival;
     // The theme's sheet, the app's styles for every toast, then this toast's own.
     let parts = theme.styles.toast.then(&config.parts).then(&toast.parts);
     let resolve = |part: ToastPart| parts.resolve(part, &layout.states);
@@ -1419,7 +1422,6 @@ fn render_toast(
             .when_some(toast.description.clone(), |this, description| {
                 this.child(
                     div()
-                        .opacity(0.9)
                         .child(description)
                         .refine_style(&resolve(ToastPart::Description)),
                 )
@@ -1497,14 +1499,12 @@ fn render_toast(
         .flex()
         .items_center()
         .gap(tokens.spacing)
-        .p(size.overlay_padding)
+        .p(size.toast_padding)
         .rounded(radius.lg)
-        .border(size.focus_ring_width)
-        .border_color(color.fill)
         .material(surface)
         .text_color(color.foreground)
         .typeset(body_role, cx.text_scale_factor())
-        .shadow(theme.shadow.lg.clone())
+        .shadow(shadow)
         .on_mouse_down(MouseButton::Left, press)
         // Claims the toast's touches (a button inside still takes its taps): a finger holds and swipes it.
         .on_touch(on_touch)
@@ -1519,10 +1519,18 @@ fn render_toast(
                 ToastPart::Surface,
                 this,
                 &layout.states,
-                &ring_and_press(ring_style(&theme, false), None),
+                &focus_and_press(None),
                 None,
             )
         });
+    let surface = focus_ring(
+        surface,
+        SharedString::from(format!("{id}-ring")),
+        focus_visible(&entry.focus, window),
+        RingPlace::Outside,
+        window,
+        cx,
+    );
     // Placed in the stack by a box around the surface, which also measures it (border included): the stack places a
     // toast by last frame's size.
     div()

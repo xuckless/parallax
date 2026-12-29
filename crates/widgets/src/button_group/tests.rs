@@ -474,12 +474,12 @@ fn a_held_item_grows_in_a_standard_group(cx: &mut TestAppContext) {
 }
 
 /// The styling contract: an `Item` row reaches each button, a theme sheet row too, and the app's row beats it.
-/// (name, the app's row, item height: the surface's and the neutral focus ring's 2 px each side)
+/// (name, the app's row, item height)
 #[gpui::test]
 fn item_rows_and_sheet_rows_take_effect(cx: &mut TestAppContext) {
     let rows = [
-        ("the sheet's row", false, px(64.)),
-        ("the app's row beats it", true, px(74.)),
+        ("the sheet's row", false, px(60.)),
+        ("the app's row beats it", true, px(70.)),
     ];
     for (name, own, height) in rows {
         let sheet = match own {

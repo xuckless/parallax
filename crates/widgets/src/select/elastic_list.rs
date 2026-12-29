@@ -22,6 +22,7 @@ use crate::select_list::{
 };
 use crate::slider::elastic::{Clock, Part, Timed, elastic_font};
 use crate::text_field::elastic::{Paints, logical};
+use crate::text_scale::AtTextScale as _;
 use crate::type_ahead::LISTBOX_TIMEOUT;
 
 /// The select list's state: items, the chosen item, the highlighted one, the motion model and its clock.
@@ -197,7 +198,7 @@ pub fn list_height(m: &ListMetrics, rows: usize) -> f32 {
 impl RenderOnce for ElasticSelectList {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_select;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         let (disabled, focus, rows, count) = {
@@ -216,12 +217,17 @@ impl RenderOnce for ElasticSelectList {
             )
         };
         state.update(cx, |s, cx| {
-            let now = s.clock.now(cx);
-            s.model.advance_to(now);
+            crate::slider::elastic::advance(
+                &mut s.clock,
+                &mut s.model,
+                cx,
+                |m, t| m.advance_to(t),
+                |m| m.moving(),
+            );
             s.model.metrics = metrics;
             s.model.tuning = tuning;
         });
-        let fm = cx.theme().parts.elastic_field.metrics;
+        let fm = cx.theme().parts.elastic_field.metrics.at_text_scale(cx);
         let paints = Paints::of(cx, disabled, &fm.base);
         let font = elastic_font(window, cx);
         let width = self.width;

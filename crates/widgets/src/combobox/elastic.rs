@@ -15,6 +15,7 @@ use gpui::{
 
 use super::ComboboxState;
 use crate::ActiveTheme as _;
+use crate::actions::{SelectDown, SelectUp};
 use crate::adaptive::OverlayPresentation;
 use crate::fluid::Width;
 use crate::select::elastic::{
@@ -25,6 +26,7 @@ use crate::select::elastic_list::list_height;
 use crate::select_list::{ListInput, ListOwner as _, SheetBody, SheetLook, Target};
 use crate::slider::elastic::{Clock, Part, Timed};
 use crate::text_field::elastic::{ElasticField, ElasticFieldState};
+use crate::text_scale::AtTextScale as _;
 
 /// The combobox's key table: (open?, key) → input. Add a row to bind another key.
 fn key_input(open: bool, key: &str) -> Option<ListInput> {
@@ -258,12 +260,19 @@ fn sheet(
                 return Vec::new();
             };
             let ElasticSelectTokens { metrics, .. } = cx.theme().parts.elastic_select;
+            let metrics = metrics.at_text_scale(cx);
             let (rows, shown) = {
                 let combo = state.read(cx).combo.read(cx);
                 (ElasticComboboxState::rows(combo), combo.shown.len())
             };
             let keys = state.clone();
-            let min = cx.theme().parts.elastic_field.metrics.min_width();
+            let min = cx
+                .theme()
+                .parts
+                .elastic_field
+                .metrics
+                .at_text_scale(cx)
+                .min_width();
             vec![
                 width
                     .apply(div(), min, min, max_w)
@@ -291,6 +300,7 @@ fn sheet(
 impl RenderOnce for ElasticCombobox {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let ElasticSelectTokens { metrics, tuning } = cx.theme().parts.elastic_select;
+        let metrics = metrics.at_text_scale(cx);
         let state = self.state.clone();
         let combo = state.read(cx).combo.clone();
         let (width, max_w) = (self.width, self.max_w);
@@ -308,8 +318,14 @@ impl RenderOnce for ElasticCombobox {
         let target = ElasticComboboxState::target(combo.read(cx));
         let rows = ElasticComboboxState::rows(combo.read(cx));
         state.update(cx, |s, cx| {
+            crate::slider::elastic::advance(
+                &mut s.clock,
+                &mut s.list,
+                cx,
+                |m, t| m.advance_to(t),
+                |m| m.moving(),
+            );
             let now = s.clock.now(cx);
-            s.list.advance_to(now);
             s.list.metrics = metrics;
             s.list.tuning = tuning;
             if s.list.target != target {
@@ -328,6 +344,7 @@ impl RenderOnce for ElasticCombobox {
             .parts
             .elastic_field
             .metrics
+            .at_text_scale(cx)
             .for_label(!label.is_empty());
         let total = fm.height
             + match fm.reserve_helper {
@@ -336,6 +353,18 @@ impl RenderOnce for ElasticCombobox {
             };
         let full = total + metrics.gap + 2. * metrics.inset + metrics.max_rows * metrics.row_h;
         let key_state = state.clone();
+        // The field's own keys take the arrows before any key listener hears them (docs/widgets-select.md): in a
+        // combobox they are these actions.
+        let arrow = |key: &'static str| {
+            let state = state.clone();
+            move |window: &mut Window, cx: &mut App| {
+                let open = state.read(cx).combo.read(cx).is_open();
+                if let Some(input) = key_input(open, key) {
+                    act(&state, input, window, cx);
+                }
+            }
+        };
+        let (up, down) = (arrow("up"), arrow("down"));
         // Hugging (by choice): the field's least width; the field has no content width of its own.
         let min = fm.min_width();
         let base = width
@@ -343,6 +372,9 @@ impl RenderOnce for ElasticCombobox {
             .id(("elastic-combobox", state.entity_id()))
             .relative()
             .h(px(total))
+            .key_context(crate::combobox_root::CONTEXT)
+            .on_action(move |_: &SelectUp, window, cx| up(window, cx))
+            .on_action(move |_: &SelectDown, window, cx| down(window, cx))
             // Capture, so the field's caret keys do not take Up, Down and Enter while the list is the target.
             .capture_key_down(move |event: &KeyDownEvent, window, cx| {
                 if key(&key_state, event, window, cx) {

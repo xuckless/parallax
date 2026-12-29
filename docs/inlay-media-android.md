@@ -15,6 +15,7 @@ video's full screen is a `Dialog`. Picture in picture hides the Activity's conte
 | | |
 |---|---|
 | Made of | Android's `WebView` and androidx.webkit: [WebSessionInlay.kt](../plugins/inlay-web-view/android/kotlin/io/github/xuckless/parallax/web/WebSessionInlay.kt), [WebChrome.kt](../plugins/inlay-web-view/android/kotlin/io/github/xuckless/parallax/web/WebChrome.kt), [FileChooser.kt](../plugins/inlay-web-view/android/kotlin/io/github/xuckless/parallax/web/FileChooser.kt) |
+| `page_message_received` | Needs a WebView that names the frame a message came from (`WEB_MESSAGE_LISTENER`). An older one has no `window.parallax`, and the app gets `page_messages_unavailable` once the session is made |
 | `private_browsing` | A WebView profile of its own, deleted afterwards |
 | Permissions | A page's camera, microphone and place: the person is asked per site, then Android asks if it must. The app declares them ([README](../plugins/inlay-web-view/README.md)) |
 | Downloads | Android's `DownloadManager`, into Downloads (Android 9: the app's own folder); not `blob:` links |

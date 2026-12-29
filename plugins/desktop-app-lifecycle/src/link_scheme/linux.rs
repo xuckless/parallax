@@ -4,8 +4,8 @@
 //! Ported from tauri-apps/plugins-workspace plugins/deep-link/src/lib.rs @ e469f01 (`register`, `unregister`,
 //! `is_registered`, Linux parts, and their helpers) and its template.desktop. Copyright 2019-2023 Tauri Programme within
 //! The Commons Conservancy. Apache-2.0 OR MIT, used under Apache-2.0, see third_party/tauri/LICENSE-APACHE. Changed:
-//! `dirs` for Tauri's path resolver, `$APPIMAGE` read directly, the app's name given by the caller, `Error` for
-//! `std::io::Error`. Dropped: `tracing`.
+//! the file is named by app id and known as ours by its `Exec`, and goes with its last scheme; `dirs` for Tauri's path
+//! resolver, `$APPIMAGE` read directly, the app's name given by the caller, `Error` for `std::io::Error`. Dropped: `tracing`.
 
 use std::fs::{File, create_dir_all};
 use std::io::Write;
@@ -31,22 +31,20 @@ fn exe() -> Result<PathBuf, Error> {
     std::env::current_exe().map_err(io)
 }
 
-fn file_name() -> Result<String, Error> {
+/// What ends the names of the files made here, so that they are never an app's own launcher entry.
+const HANDLER: &str = "-handler.desktop";
+
+/// The name up to 0.11.1, by program: two apps whose programs share a name shared the file.
+fn old_file_name() -> Result<String, Error> {
     let exe = exe()?;
     let name = exe
         .file_name()
         .ok_or_else(|| Error::Failed("the executable has no file name".into()))?;
-    Ok(format!("{}-handler.desktop", name.to_string_lossy()))
+    Ok(format!("{}{HANDLER}", name.to_string_lossy()))
 }
 
-fn applications_dir() -> Result<PathBuf, Error> {
-    dirs::data_dir()
-        .map(|dir| dir.join("applications"))
-        .ok_or_else(|| Error::Failed("no data directory".into()))
-}
-
-pub(crate) fn register(_app_id: &str, app_name: &str, scheme: &str) -> Result<(), Error> {
-    let file_name = file_name()?;
+/// The `Exec` line that starts this program with a link.
+fn own_exec() -> Result<String, Error> {
     let exec =
         std::env::var_os("APPIMAGE").map_or_else(exe, |appimage| Ok(PathBuf::from(appimage)))?;
     let exec = exec.to_string_lossy();
@@ -65,7 +63,26 @@ pub(crate) fn register(_app_id: &str, app_name: &str, scheme: &str) -> Result<()
             c => c.to_string(),
         })
         .collect();
-    let qualified_exec = format!("\"{escaped}\" %u");
+    Ok(format!("\"{escaped}\" %u"))
+}
+
+/// Whether the desktop file is one made here for this program. Its name alone doesn't say: another app's program may be
+/// called the same.
+fn is_ours(desktop_file: &Path) -> Result<bool, Error> {
+    let exec = own_exec()?;
+    Ok(load_desktop_ini(desktop_file)
+        .is_ok_and(|file| file.get_from(Some("Desktop Entry"), "Exec") == Some(exec.as_str())))
+}
+
+fn applications_dir() -> Result<PathBuf, Error> {
+    dirs::data_dir()
+        .map(|dir| dir.join("applications"))
+        .ok_or_else(|| Error::Failed("no data directory".into()))
+}
+
+pub(crate) fn register(app_id: &str, app_name: &str, scheme: &str) -> Result<(), Error> {
+    let file_name = format!("{app_id}{HANDLER}");
+    let qualified_exec = own_exec()?;
     let target = applications_dir()?;
     create_dir_all(&target).map_err(io)?;
     let target_file = target.join(&file_name);
@@ -107,18 +124,45 @@ pub(crate) fn register(_app_id: &str, app_name: &str, scheme: &str) -> Result<()
     }
 
     update_desktop_database(&target)?;
-    run_command(Command::new("xdg-mime").args(["default", &file_name, &mime_type]))
+    run_command(Command::new("xdg-mime").args(["default", &file_name, &mime_type]))?;
+
+    // The file named by program gives the scheme up, once the new one has it; another scheme of ours stays until it is
+    // registered again.
+    let old = old_file_name()?;
+    if old != file_name && is_ours(&target.join(&old))? {
+        remove_scheme(&target, &old, &mime_type)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn unregister(scheme: &str) -> Result<(), Error> {
-    let file_name = file_name()?;
     let scheme = format!("x-scheme-handler/{scheme}");
+    let target = applications_dir()?;
+    let files = match std::fs::read_dir(&target) {
+        Ok(files) => files,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(io(error)),
+    };
+    // The app id isn't given here: every file made here for this program lets the scheme go.
+    for file in files {
+        let name = file.map_err(io)?.file_name();
+        if let Some(name) = name.to_str().filter(|name| name.ends_with(HANDLER))
+            && is_ours(&target.join(name))?
+        {
+            remove_scheme(&target, name, &scheme)?;
+        }
+    }
+    Ok(())
+}
+
+/// Takes `scheme` from our desktop file `file_name` in `target`, and the file away with its last one.
+fn remove_scheme(target: &Path, file_name: &str, scheme: &str) -> Result<(), Error> {
     // Drop the defaults first so a failed cache refresh below cannot leave them behind.
     let config = dirs::config_dir().ok_or_else(|| Error::Failed("no config directory".into()))?;
     let mimeapps_path = config.join("mimeapps.list");
     match std::fs::read_to_string(&mimeapps_path) {
         Ok(mimeapps) => {
-            if let Some(mimeapps) = remove_mimeapps_association(&mimeapps, &scheme, &file_name) {
+            if let Some(mimeapps) = remove_mimeapps_association(&mimeapps, scheme, file_name) {
                 std::fs::write(&mimeapps_path, mimeapps).map_err(io)?;
             }
         }
@@ -126,40 +170,24 @@ pub(crate) fn unregister(scheme: &str) -> Result<(), Error> {
         Err(error) => return Err(io(error)),
     }
 
-    let target = applications_dir()?;
-    let desktop_path = target.join(&file_name);
-    let mut desktop_changed = false;
-    match load_desktop_ini(&desktop_path) {
-        Ok(mut desktop) => {
-            if let Some(section) = desktop.section_mut(Some("Desktop Entry"))
-                && remove_list_entry(section, "MimeType", &scheme)
-            {
-                desktop
-                    .write_to_file_policy(&desktop_path, ini::EscapePolicy::Nothing)
-                    .map_err(io)?;
-                desktop_changed = true;
-            }
-        }
-        Err(ini::Error::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(Error::failed(error)),
+    let desktop_path = target.join(file_name);
+    let mut desktop = load_desktop_ini(&desktop_path).map_err(Error::failed)?;
+    let Some(section) = desktop.section_mut(Some("Desktop Entry")) else {
+        return Ok(());
+    };
+    let changed = remove_list_entry(section, "MimeType", scheme);
+    if !section.contains_key("MimeType") {
+        std::fs::remove_file(&desktop_path).map_err(io)?;
+    } else if changed {
+        desktop
+            .write_to_file_policy(&desktop_path, ini::EscapePolicy::Nothing)
+            .map_err(io)?;
     }
-
-    // Also clear stale cache entries left by a failed update or a removed desktop file.
-    let cached = std::fs::read_to_string(target.join("mimeinfo.cache")).is_ok_and(|cache| {
-        cache.lines().any(|line| {
-            line.split_once('=').is_some_and(|(key, value)| {
-                key == scheme && value.split(';').any(|entry| entry == file_name)
-            })
-        })
-    });
-    if desktop_changed || cached {
-        update_desktop_database(&target)?;
-    }
-    Ok(())
+    // Also when nothing changed: an earlier refresh may have failed.
+    update_desktop_database(target)
 }
 
 pub(crate) fn is_registered(scheme: &str) -> Result<bool, Error> {
-    let file_name = file_name()?;
     let output = Command::new("xdg-mime")
         .args(["query", "default", &format!("x-scheme-handler/{scheme}")])
         .output()
@@ -171,7 +199,10 @@ pub(crate) fn is_registered(scheme: &str) -> Result<bool, Error> {
     check_command_status("xdg-mime", output.status)?;
     // Backends may pad the name or print more lines, so only the first is compared.
     let stdout = String::from_utf8_lossy(&output.stdout);
-    Ok(stdout.lines().next().map(str::trim) == Some(file_name.as_str()))
+    match stdout.lines().next().map(str::trim) {
+        Some(name) if name.ends_with(HANDLER) => is_ours(&applications_dir()?.join(name)),
+        _ => Ok(false),
+    }
 }
 
 /// Runs the command, failing if it cannot be spawned or exits unsuccessfully.

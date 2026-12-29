@@ -48,6 +48,7 @@ use gpui::{
     accesskit::HasPopup, accesskit::Toggled, actions, canvas, deferred, div, point,
     prelude::FluentBuilder as _, px,
 };
+use parallax_icons::icon;
 use parallax_motion::{Motion, Transition};
 
 use crate::adaptive::{
@@ -59,7 +60,7 @@ use crate::part_draw::{Anchored, AnchoredCell, grow_from_anchor, record_anchor, 
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, Align, Button, ControlSize, DeferredPopover,
     GlobalState, LayoutDirection, Modals, POPUP_PRIORITY, Placement, Popup, Positioner,
-    Selectable as _,
+    RadiusTokens, Selectable as _,
     actions::{
         Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectRight, SelectUp,
     },
@@ -1671,7 +1672,10 @@ fn render_level(
         ))
         .then(&menu.parts);
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-    let (surface, shadow) = (theme.material.menu, theme.shadow.md.clone());
+    let (surface, edge) = (
+        theme.material.menu,
+        theme.raised(&theme.shadow.md, theme.colors.border),
+    );
     // G15: a look that morphs grows a trigger's top menu out of the trigger as the reveal runs (`bounds` and the
     // trigger's are as last laid out; a menu opened at a point has no trigger to grow from).
     let trigger = menu.trigger.get();
@@ -1721,22 +1725,30 @@ fn render_level(
         let in_set = numbers.get(index).copied().flatten();
         let expanded =
             matches!(item.kind, ItemKind::Submenu(_)).then(|| is_highlighted && !deepest && open);
-        let indicator = match item.kind.checked() {
-            Some(true) if matches!(item.kind, ItemKind::Radio(_)) => "•",
-            Some(true) => "✓",
-            Some(false) | None => "",
-        };
-        let arrow = match (&item.kind, rtl) {
-            (ItemKind::Submenu(_), false) => "›",
-            (ItemKind::Submenu(_), true) => "‹",
-            _ => "",
-        };
         let (foreground, background) = row_colors(
             &colors,
             item.disabled || !choosable_kind,
             item.danger,
             is_highlighted && choosable,
         );
+        // The marks, a line of text's size: a tick or a radio's dot, a submenu's chevron.
+        let mark = body.size * scale;
+        let indicator = match item.kind.checked() {
+            Some(true) if matches!(item.kind, ItemKind::Radio(_)) => Some(
+                div()
+                    .size(mark / 2.)
+                    .m(mark / 4.)
+                    .rounded(radius.full)
+                    .bg(foreground)
+                    .into_any_element(),
+            ),
+            Some(true) => Some(icon("check").size(mark).into_any_element()),
+            Some(false) | None => None,
+        };
+        let arrow = matches!(item.kind, ItemKind::Submenu(_)).then_some(match rtl {
+            false => "chevron-right",
+            true => "chevron-left",
+        });
         // The row's states, for part-state styles. Extend with a row per state.
         // (the highlighted row is `Selected`, an open submenu's row `Open`)
         let states: Vec<State> = [
@@ -1809,7 +1821,7 @@ fn render_level(
             .gap(metrics.gap)
             .min_h(row_height)
             .px(metrics.padding_x)
-            .rounded(radius.sm)
+            .rounded(RadiusTokens::inside(radius.lg, metrics.gap / 2.))
             .text_color(foreground)
             // The highlight lights up with `MenuMotion::highlight`.
             .when_some(background, |this, background| {
@@ -1818,9 +1830,9 @@ fn render_level(
             .when(choosable_kind, |this| {
                 this.child(
                     div()
-                        .w(body.size)
+                        .w(mark)
                         .refine_style(&style(MenuPart::Check))
-                        .child(indicator),
+                        .children(indicator),
                 )
             })
             .children(leading)
@@ -1843,11 +1855,11 @@ fn render_level(
                         .child(keys),
                 )
             })
-            .when(!arrow.is_empty(), |this| {
+            .when_some(arrow, |this, name| {
                 this.child(
                     div()
                         .refine_style(&style(MenuPart::SubmenuIndicator))
-                        .child(arrow),
+                        .child(icon(name).size(mark)),
                 )
             })
             .refine_style(&style(row_part))
@@ -1971,10 +1983,8 @@ fn render_level(
         .material(surface)
         .text_color(colors.surface_foreground)
         .typeset(body, scale)
-        .border(size.border_width)
-        .border_color(colors.border)
         .rounded(radius.lg)
-        .shadow(shadow)
+        .refine_style(&edge)
         .occlude()
         // The theme's look, then the theme sheet, the menu's own `Styled` calls and the Surface part's style.
         .refine_style(&parts.resolve(MenuPart::Surface, &[]))

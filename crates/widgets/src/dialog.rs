@@ -1613,7 +1613,7 @@ impl Geometry {
                 } else {
                     measured.footer + gap
                 };
-                let natural = size_tokens.overlay_padding * 2.
+                let natural = size_tokens.dialog_padding * 2.
                     + pad.top
                     + bottom_pad
                     + measured.header
@@ -1837,6 +1837,7 @@ impl LayerView {
         let theme = cx.theme();
         // The surface paints the tier above the one it floats over; its text and lines resolve against it.
         let (colors, size, radius) = (theme.colors_on(dialog.tier.up()), theme.size, theme.radius);
+        let rise = px(theme.parts.dialog.metrics.rise);
         // Presentation → surface role: a centred dialog is `surface`, a sheet `sheet`.
         let surface = match dialog.presentation {
             Presentation::Center => theme.material.surface,
@@ -1844,6 +1845,10 @@ impl LayerView {
         };
         let surface = theme.material_on(surface, dialog.tier);
         let (scrim, shadow) = (theme.material.scrim, theme.shadow.lg.clone());
+        let border_width = match theme.shadow.outline {
+            true => px(0.),
+            false => theme.size.border_width,
+        };
         let sheet_full = theme
             .material
             .glass
@@ -1877,18 +1882,22 @@ impl LayerView {
             (true, _) | (false, _) => surface,
         };
         // G19: a centred glass dialog arrives, unfaded; a solid one fades. A sheet slides in instead.
-        let Arrival {
-            material: surface,
-            surface: opacity,
-            content: content_opacity,
-        } = match edge {
+        let arrival = match edge {
             None => arrive_material(surface, reveal, tier),
             Some(_) => Arrival {
                 material: surface,
                 surface: 1.,
                 content: 1.,
+                shadow: 1.,
             },
         };
+        let shadow = arrival.shadows(shadow);
+        let Arrival {
+            material: surface,
+            surface: opacity,
+            content: content_opacity,
+            ..
+        } = arrival;
         let dimmed = if bottom {
             dim(height, &snaps, dialog.largest_undimmed_detent)
         } else {
@@ -1951,7 +1960,8 @@ impl LayerView {
             ),
             (None, _) => (
                 (|host: gpui::Div| host.items_center().justify_center()) as HostLayout,
-                point(px(0.), px(0.)),
+                // It rises into place, as the generic dialog does.
+                point(px(0.), rise * hidden),
             ),
         };
 
@@ -2185,7 +2195,7 @@ impl LayerView {
                 }))
         });
 
-        let padding = size.overlay_padding;
+        let padding = size.dialog_padding;
         let metrics = size.dialogs;
         let surface = div()
             .id(("dialog", id))
@@ -2241,11 +2251,10 @@ impl LayerView {
             .typeset(body_role, scale)
             .border_color(colors.border)
             .map(|this| match (&sheet, detached) {
-                (Some(row), false) => (row.outer)(
-                    (row.inner)(this, size.border_width, radius.lg),
-                    area.corners,
-                ),
-                (Some(_), true) | (None, _) => this.border(size.border_width).rounded(radius.lg),
+                (Some(row), false) => {
+                    (row.outer)((row.inner)(this, border_width, radius.dialog), area.corners)
+                }
+                (Some(_), true) | (None, _) => this.border(border_width).rounded(radius.dialog),
             })
             .shadow(shadow)
             .pt(padding + pad.top)

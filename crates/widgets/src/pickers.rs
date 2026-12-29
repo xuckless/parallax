@@ -318,6 +318,11 @@ pub trait Subject: Clone + std::fmt::Debug + PartialEq + 'static {
 
     /// This widget's sizes and feel in the theme.
     fn tokens(tokens: &PickerTokens) -> (Self::Metrics, Self::Tuning);
+    /// `metrics` with letters `k` times as large (the system's text size), and the boxes that hold them.
+    fn text_scaled(metrics: Self::Metrics, k: f32) -> Self::Metrics {
+        let _ = k;
+        metrics
+    }
     /// The clock time reached, s.
     fn time(&self) -> f64;
     /// Sets the clock time without stepping.
@@ -539,7 +544,8 @@ fn resolved<S: Subject>(
     tuning: Option<S::Tuning>,
 ) -> (S::Metrics, S::Tuning) {
     let (m, t) = S::tokens(&cx.theme().parts.pickers);
-    (metrics.unwrap_or(m), tuning.unwrap_or(t))
+    let metrics = S::text_scaled(metrics.unwrap_or(m), cx.text_scale_factor());
+    (metrics, tuning.unwrap_or(t))
 }
 
 impl<S: Subject> RenderOnce for Picker<S> {
@@ -547,8 +553,13 @@ impl<S: Subject> RenderOnce for Picker<S> {
         let (metrics, tuning) = resolved::<S>(cx, self.metrics, self.tuning);
         let state = self.state.clone();
         state.update(cx, |s, cx| {
-            let now = s.clock.now(cx);
-            s.model.advance_to(now);
+            crate::slider::elastic::advance(
+                &mut s.clock,
+                &mut s.model,
+                cx,
+                |m, t| m.advance_to(t),
+                |m| m.moving(),
+            );
             s.model.set_tuning(tuning);
             s.model.fit(&metrics);
         });

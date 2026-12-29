@@ -506,10 +506,7 @@ fn appearance_false_drops_the_themed_surface(cx: &mut TestAppContext) {
     let size = cx.update(|cx| cx.theme().size);
     // (appearance, how far the panel sits below the trigger)
     let rows = [
-        (
-            true,
-            size.overlay_offset + size.border_width + size.overlay_padding,
-        ),
+        (true, size.overlay_offset + size.popover_padding),
         (false, size.overlay_offset),
     ];
     for (appearance, gap) in rows {
@@ -549,11 +546,11 @@ fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
     let size = cx.update(|cx| cx.theme().size);
     type Build = fn(Popover) -> Popover;
     let rows: [(&str, Build, gpui::Pixels); 4] = [
-        ("theme look", |p| p, px(40.) + size.overlay_padding),
+        ("theme look", |p| p, px(40.) + size.popover_padding),
         (
             "root style",
             |p| p.pb(px(20.)),
-            px(60.) + size.overlay_padding,
+            px(60.) + size.popover_padding,
         ),
         (
             "part style",
@@ -570,11 +567,7 @@ fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
         let (_, ref mut cx) = cx.add_window_view(move |_, _| StyledPopover { build });
         settle(cx);
         let panel = cx.debug_bounds("panel").expect("the popover opens");
-        assert_eq!(
-            panel.top(),
-            top + size.overlay_offset + size.border_width,
-            "{name}"
-        );
+        assert_eq!(panel.top(), top + size.overlay_offset, "{name}");
     }
 }
 
@@ -630,11 +623,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         });
         settle(cx);
         let panel = cx.debug_bounds("panel").expect("the popover opens");
-        assert_eq!(
-            panel.top(),
-            top + size.overlay_offset + size.border_width,
-            "{name}"
-        );
+        assert_eq!(panel.top(), top + size.overlay_offset, "{name}");
     }
 }
 
@@ -676,7 +665,7 @@ fn the_arrow_points_at_the_trigger_and_takes_its_part(cx: &mut TestAppContext) {
         let panel = cx.debug_bounds("panel").expect("the popover opens");
         assert_eq!(
             panel.top(),
-            px(40.) + size.overlay_padding + size.overlay_offset + size.border_width + px(arrow),
+            px(40.) + size.popover_padding + size.overlay_offset + px(arrow),
             "{name}: the gap grows by the arrow"
         );
         if let Some(bounds) = cx.debug_bounds("popover-arrow") {

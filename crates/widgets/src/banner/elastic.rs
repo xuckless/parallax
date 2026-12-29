@@ -8,6 +8,7 @@
 
 use crate::i18n::{Text, text};
 use crate::sizing::step;
+use crate::text_scale::AtTextScale as _;
 use gpui::{
     App, Bounds, ContentMask, Entity, FocusHandle, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
@@ -719,14 +720,13 @@ impl ElasticBanner {
 impl RenderOnce for ElasticBanner {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_banner;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         let (now, now_model) = state.update(cx, |s, cx| {
             s.model.tuning = tuning;
-            let now = s.clock.now(cx);
-            s.model.advance_to(now);
-            (now, s.model.clone())
+            s.advance(cx);
+            (s.clock.now(cx), s.model.clone())
         });
         let (message, on_parts) = (self.message.clone(), self.on_parts);
         let id = state.entity_id();

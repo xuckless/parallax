@@ -18,6 +18,7 @@ use crate::feedback::{
     EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, contrast, dev,
     even, even_const, fill_part, frame_of, keep_moving, mix, rect, rule, tol_half, union,
 };
+use crate::text_scale::AtTextScale as _;
 
 /// The base numbers.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -498,7 +499,7 @@ impl ElasticSkeleton {
 impl RenderOnce for ElasticSkeleton {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_skeleton;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, _| s.model.tuning = tuning);

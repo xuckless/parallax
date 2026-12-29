@@ -30,6 +30,14 @@ with a floating label holds two lines, so it is 40 under a mouse.
 A few steps, not a slope, so text stays on whole px and controls on even px. A phone or tablet is not fitted: its OS
 already sizes a logical px for its screen. The monitor's scale and the OS text size apply on top, as before.
 
+## The OS text size
+
+Every widget's text follows `App::text_scale_factor`. A themed control's box grows with its text. A generic widget
+draws in fixed sizes, so its metrics say what grows, one row per widget in
+[text_scale.rs](../crates/widgets/src/text_scale.rs): the letters, their lines, and the boxes that hold them. The
+metrics you set are the sizes at a factor of 1. The width of a generic popover, tab or tab bar column stays, and
+`ElasticSwipe` does not follow yet.
+
 ## Using it
 
 `parallax::app` does this for you. With your own window:
@@ -48,5 +56,5 @@ numbers in `theme.parts` ([hackable-widgets.md](hackable-widgets.md)).
 `Sizing::design(&row)` is the size the widgets were drawn at (44) on every device. The [OS looks](looks.md) use it.
 
 ---
-*Last updated: 2026-12-21 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

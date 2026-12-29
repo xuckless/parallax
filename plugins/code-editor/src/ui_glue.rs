@@ -290,19 +290,13 @@ pub trait ThemeStyled: Styled + Sized {
     /// The one surface every popup shares.
     fn popover_style(self, cx: &App) -> Self {
         let theme = cx.theme();
-        self.bg(theme.colors.surface)
-            .text_color(theme.colors.surface_foreground)
-            .border_1()
-            .border_color(theme.colors.border)
-            .rounded(theme.radius.md)
-            .shadow_md()
-    }
-
-    /// The theme's focus ring on the element's border.
-    fn focus_ring_style(self, _: &Window, cx: &App) -> Self {
-        let theme = cx.theme();
-        self.border(theme.size.focus_ring_width)
-            .border_color(theme.colors.ring)
+        let edge = theme.raised(&theme.shadow.md, theme.colors.border);
+        parallax::widgets::StyledExt::refine_style(
+            self.bg(theme.colors.surface)
+                .text_color(theme.colors.surface_foreground)
+                .rounded(theme.radius.lg),
+            &edge,
+        )
     }
 }
 

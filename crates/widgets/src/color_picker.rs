@@ -37,8 +37,8 @@ use crate::{
     ActiveTheme as _, Customize, LayoutDirection, MotionTokens, Slider, SliderEvent, SliderPart,
     SliderState, State, StyleSheet,
     a11y_disabled::A11yDisabledExt as _,
-    part_draw::{ring_band, ring_style},
-    part_style::{Pointer, PointerStyle, apply_part, bare, ring_and_press},
+    part_draw::{RingPlace, focus_ring},
+    part_style::{Pointer, PointerStyle, apply_part, bare, focus_and_press},
     pointer::Holder,
     roving::{self, Arrows, Slot},
     slider::snap_to_step,
@@ -958,7 +958,6 @@ impl RenderOnce for ColorPicker {
             .update(cx, |state, cx| state.sync_parts(editing, window, cx));
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-        let ring_look = ring_style(theme, false);
         let tokens = theme.color_picker;
         let track = theme.size.toggle(crate::ControlSize::Medium).slider_track;
         let reduce_motion = theme.motion.reduce_motion;
@@ -1014,7 +1013,6 @@ impl RenderOnce for ColorPicker {
                 .filter_map(|(on, state)| on.then_some(*state))
                 .collect()
         };
-        let (outset, ring) = ring_band(cx.theme().parts.ring, size.focus_ring_width);
         let thumb = div()
             .id("color-area-thumb")
             .debug_selector(|| "color-area-thumb".into())
@@ -1032,20 +1030,7 @@ impl RenderOnce for ColorPicker {
             .border(size.border_width * 2.)
             .border_color(colors.background)
             .shadow(shadow)
-            .bg(opaque)
-            .when(ringed, |this| {
-                this.child(
-                    div()
-                        .absolute()
-                        .top(-outset)
-                        .left(-outset)
-                        .right(-outset)
-                        .bottom(-outset)
-                        .rounded(radius.full)
-                        .border(ring)
-                        .border_color(colors.ring),
-                )
-            });
+            .bg(opaque);
         let thumb = apply_part(
             parts,
             ColorPickerPart::AreaThumb,
@@ -1053,6 +1038,14 @@ impl RenderOnce for ColorPicker {
             &active(&[(held, State::Pressed), (ringed, State::FocusVisible)]),
             &[],
             None,
+        );
+        let thumb = focus_ring(
+            thumb,
+            ("color-area-ring", entity_id),
+            ringed,
+            RingPlace::Outside,
+            window,
+            cx,
         );
         let node = |channel: AreaChannel| {
             ChannelNode {
@@ -1313,7 +1306,7 @@ impl RenderOnce for ColorPicker {
         let stop = roving::tab_stop(&slots);
         let swatch_pointer: Vec<PointerStyle> = match disabled {
             true => Vec::new(),
-            false => ring_and_press(ring_look.clone(), None)
+            false => focus_and_press(None)
                 .into_iter()
                 .chain([bare(State::Hovered, Pointer::Hover)])
                 .collect(),
@@ -1343,8 +1336,6 @@ impl RenderOnce for ColorPicker {
                     .justify_center()
                     .size(size.min_touch_target)
                     .rounded(radius.full)
-                    .border(ring)
-                    .border_color(transparent_black())
                     .when(!disabled || handles[ix].is_focused(window), |this| {
                         this.track_focus(
                             &handles[ix]

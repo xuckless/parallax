@@ -231,7 +231,13 @@ impl<M: Motion> ChoiceState<M> {
     /// (a held stepper repeating) is emitted here.
     pub fn prepare(&mut self, tuning: M::Tuning, cx: &mut Context<Self>) {
         let was = self.model.value();
-        self.model.advance_to(self.clock.now(cx));
+        crate::slider::elastic::advance(
+            &mut self.clock,
+            &mut self.model,
+            cx,
+            |m, t| m.advance_to(t),
+            |m| m.moving(),
+        );
         self.model.set_tuning(tuning);
         if self.model.value() != was {
             cx.emit(Changed(self.model.value()));

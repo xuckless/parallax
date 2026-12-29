@@ -28,6 +28,7 @@ use crate::slider::elastic::{
     rule, spring_for,
 };
 use crate::switch::elastic::{contrast, mix};
+use crate::text_scale::AtTextScale as _;
 use crate::{ActiveTheme as _, theme_tokens::ColorTokens};
 
 /// Progress springs run in hundredths so `spring_step`'s rest band (0.02) is a fiftieth of a pixel at most.
@@ -1168,6 +1169,7 @@ impl RenderOnce for ElasticField {
         let metrics = self
             .metrics
             .unwrap_or(tokens.metrics)
+            .at_text_scale(cx)
             .for_label(self.config.labelled);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let (state, config, label) = (self.state.clone(), self.config, self.label.clone());
@@ -1234,8 +1236,13 @@ impl RenderOnce for ElasticField {
         let focused = focus.is_focused(window) && !disabled;
         let filled = !field.read(cx).text().is_empty();
         state.update(cx, |s, cx| {
-            let now = s.clock.now(cx);
-            s.model.advance_to(now);
+            crate::slider::elastic::advance(
+                &mut s.clock,
+                &mut s.model,
+                cx,
+                |m, t| m.advance_to(t),
+                |m| m.moving(),
+            );
             s.model.tuning = tuning;
             s.show(
                 FieldTarget {
@@ -1285,6 +1292,8 @@ impl RenderOnce for ElasticField {
                     return;
                 }
                 press_field.update(cx, |f, cx| f.focus(window, cx));
+                // A focusable box around the field would take the focus next.
+                window.prevent_default();
             })
             .child(
                 canvas(

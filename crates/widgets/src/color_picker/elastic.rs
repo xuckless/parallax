@@ -545,6 +545,9 @@ impl Subject for ColourModel {
     // The area's cursor follows the finger on both axes (the hue row's along one, inside the same pan).
     const TOUCH_DRAG: Option<gpui::TouchDragKind> = Some(gpui::TouchDragKind::Pan);
 
+    fn text_scaled(metrics: ColourMetrics, k: f32) -> ColourMetrics {
+        crate::text_scale::AtTextScale::at(metrics, k)
+    }
     fn tokens(t: &PickerTokens) -> (ColourMetrics, ColourTuning) {
         (t.colour.metrics, t.colour.tuning)
     }

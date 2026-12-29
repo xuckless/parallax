@@ -25,14 +25,10 @@ pub(crate) fn bare(state: State, pointer: Pointer) -> PointerStyle {
     (state, pointer, StyleRefinement::default())
 }
 
-/// A control's usual paint-time rows: the theme's focus ring (`part_draw::ring_style`) on keyboard focus, and `pressed`
-/// (the theme's press look) while it takes input, or no press row for `None`.
-pub(crate) fn ring_and_press(
-    ring: StyleRefinement,
-    pressed: Option<StyleRefinement>,
-) -> Vec<PointerStyle> {
-    let ring = (State::FocusVisible, Pointer::FocusVisible, ring);
-    std::iter::once(ring)
+/// A control's usual paint-time rows: the app's style on keyboard focus (the theme's ring is
+/// `part_draw::focus_ring`), and `pressed` (the theme's press look) while it takes input, or no press row for `None`.
+pub(crate) fn focus_and_press(pressed: Option<StyleRefinement>) -> Vec<PointerStyle> {
+    std::iter::once(bare(State::FocusVisible, Pointer::FocusVisible))
         .chain(pressed.map(|pressed| (State::Pressed, Pointer::Press, pressed)))
         .collect()
 }

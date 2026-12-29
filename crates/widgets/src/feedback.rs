@@ -34,6 +34,10 @@ pub trait Motion: Clone + 'static {
     fn apply(&mut self, timed: Timed<Self::Input>);
     /// Whether anything still moves (a frame is needed).
     fn moving(&self) -> bool;
+    /// Whether it only waits (a tooltip's delay): reduced motion ends a motion at once, never a wait.
+    fn waiting(&self) -> bool {
+        false
+    }
 }
 
 /// A feedback widget's state: its motion model, its clock and whether it is disabled.
@@ -71,6 +75,19 @@ impl<M: Motion> Live<M> {
         self.clock.now(cx)
     }
 
+    /// Brings the model to the clock; what moves lands at once with reduced motion.
+    pub(crate) fn advance(&mut self, cx: &App) {
+        // Sets the clock's start straight first.
+        self.time(cx);
+        crate::slider::elastic::advance(
+            &mut self.clock,
+            &mut self.model,
+            cx,
+            |m, t| m.advance_to(t),
+            |m| m.moving() && !m.waiting(),
+        );
+    }
+
     /// Applies `input` now: records it, advances the model, asks for a frame.
     pub fn input(&mut self, input: M::Input, cx: &mut Context<Self>) {
         let timed = Timed {
@@ -88,8 +105,7 @@ impl<M: Motion> Live<M> {
 /// The model of `state` advanced to now, and whether it should be drawn disabled. Call once per paint.
 pub fn frame_of<M: Motion>(state: &Entity<Live<M>>, cx: &mut App) -> (M, bool) {
     state.update(cx, |s, cx| {
-        let now = s.time(cx);
-        s.model.advance_to(now);
+        s.advance(cx);
         (s.model.clone(), s.disabled)
     })
 }

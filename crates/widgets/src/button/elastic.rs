@@ -31,6 +31,7 @@ use crate::slider::elastic::{
     rule, spring_for,
 };
 use crate::switch::elastic::{contrast, mix};
+use crate::text_scale::AtTextScale as _;
 
 /// The button's base numbers. Every default in [`ButtonMetrics`] and [`ButtonTuning`] derives from these: change a
 /// base, call [`ButtonMetrics::derive`], and every size hanging off it follows. The structural rules (whole-pixel
@@ -1324,12 +1325,18 @@ impl RenderOnce for ElasticButton {
         let tokens = theme.parts.elastic_button;
         let metrics = self
             .metrics
-            .unwrap_or_else(|| tokens.metrics.sized(self.size, &theme.size, &theme.text));
+            .unwrap_or_else(|| tokens.metrics.sized(self.size, &theme.size, &theme.text))
+            .at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, cx| {
-            let now = s.clock.now(cx);
-            s.model.advance_to(now);
+            crate::slider::elastic::advance(
+                &mut s.clock,
+                &mut s.model,
+                cx,
+                |m, t| m.advance_to(t),
+                |m| m.moving(),
+            );
             s.model.tuning = tuning;
         });
         let (disabled, focus, phase, icon_now) = {

@@ -70,6 +70,9 @@ const PROSE_PARAGRAPH_GAP: f32 = 20. / 16.;
 /// ramp keeps its lines.
 const PHI: f32 = std::f32::consts::GOLDEN_RATIO;
 
+/// The line height of titles, control labels and captions: room for descenders, and between the lines of one that wraps.
+const LABEL: f32 = 1.2;
+
 /// The type ramp: a family and one [`TypeStyle`] per role. Widgets name a role, never a size; a preset fills every
 /// role. Every role follows the OS text scale (`App::text_scale_factor`).
 #[derive(Debug, Clone, PartialEq)]
@@ -120,16 +123,15 @@ impl TextTokens {
     pub const NEUTRAL: TextTokens = TextTokens {
         font_family: None,
         font_fallbacks: None,
-        display: TypeStyle::new(34., FontWeight::BOLD, 1.2),
-        title: TypeStyle::new(17., FontWeight::SEMIBOLD, 1.2),
+        display: TypeStyle::new(34., FontWeight::BOLD, LABEL),
+        title: TypeStyle::new(17., FontWeight::SEMIBOLD, LABEL),
         body: TypeStyle::new(14., FontWeight::NORMAL, PHI),
         body_small: TypeStyle::new(13., FontWeight::NORMAL, PHI),
-        // Control labels: a line exactly the font size, so the control's height sets where the label sits.
-        label_large: TypeStyle::new(16., FontWeight::NORMAL, 1.),
-        label: TypeStyle::new(14., FontWeight::NORMAL, 1.),
-        label_small: TypeStyle::new(13., FontWeight::NORMAL, 1.),
-        caption: TypeStyle::new(12., FontWeight::NORMAL, 1.2),
-        caption_small: TypeStyle::new(11., FontWeight::NORMAL, 1.),
+        label_large: TypeStyle::new(16., FontWeight::NORMAL, LABEL),
+        label: TypeStyle::new(14., FontWeight::NORMAL, LABEL),
+        label_small: TypeStyle::new(13., FontWeight::NORMAL, LABEL),
+        caption: TypeStyle::new(12., FontWeight::NORMAL, LABEL),
+        caption_small: TypeStyle::new(11., FontWeight::NORMAL, LABEL),
         h1: Self::headings(14.)[0],
         h2: Self::headings(14.)[1],
         h3: Self::headings(14.)[2],

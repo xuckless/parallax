@@ -23,16 +23,15 @@ use gpui::{
     prelude::FluentBuilder as _, relative, uniform_list,
 };
 
+use parallax_icons::icon;
 use parallax_motion::{Motion, Transition};
 
 use crate::adaptive::{OverlayPresentation, OverlaySurface, present_native_choice};
 use crate::dialog::DialogId;
-use crate::part_draw::{
-    AnchoredCell, grow_from_anchor, record_anchor, ring_shadows, selection_pill,
-};
+use crate::part_draw::{AnchoredCell, grow_from_anchor, record_anchor, selection_pill};
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState,
-    LayoutDirection, Modals, MotionTokens, Popup, State, StyleSheet, StyledExt as _,
+    LayoutDirection, Modals, MotionTokens, Popup, RadiusTokens, State, StyleSheet, StyledExt as _,
     actions::{Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp},
     ink::pressable,
     part_style::{Pointer, PointerStyle, apply_part, bare},
@@ -86,11 +85,11 @@ pub(crate) fn init(cx: &mut App) {
 /// APG: Page Up and Page Down jump ten options.
 pub(crate) const PAGE_SIZE: usize = 10;
 
-/// The glyphs the list draws: the trigger's caret, the clear button and the chosen row's check (gpui-kit's
-/// `IconName::ChevronDown`, `Close` and `Check`).
-const CARET: &str = "▾";
-const CLEAR: &str = "✕";
-const CHECK: &str = "✓";
+/// The marks the list draws, by their names in the icon set: the trigger's caret, the clear button and the chosen row's
+/// check (gpui-kit's `IconName::ChevronDown`, `Close` and `Check`).
+const CARET: &str = "chevron-down";
+const CLEAR: &str = "x";
+const CHECK: &str = "check";
 
 /// One option: the value it stands for, what it reads as, and how it is drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -662,13 +661,12 @@ pub(crate) struct ListLook {
     pub presentation: OverlayPresentation,
 }
 
-/// The trigger's visible box: input-like (gpui-kit's select look) — `colors.input` outline, `colors.ring` while
-/// focused or open, `colors.danger` while invalid, muted when disabled; `radius.md`; the control size's height,
+/// The trigger's visible box: input-like (gpui-kit's select look) — `colors.input` outline, `colors.danger` while invalid, muted when disabled; `radius.md`; the control size's height,
 /// padding and font size. `text` is the value, or the muted placeholder when `placeholder` is set; `trailing` is
 /// [`trailing`]'s caret or clear button. Mirrored in right-to-left layout.
 pub(crate) fn trigger_box(
     look: &ListLook,
-    outline: Outline,
+    invalid: bool,
     states: &[State],
     text: AnyElement,
     placeholder: bool,
@@ -695,22 +693,10 @@ pub(crate) fn trigger_box(
         .px(metrics.padding_x)
         .rounded(radius.md)
         .border(size.border_width)
-        // G21: with a ring width the lit trigger keeps its border and draws the ring outside it.
-        .border_color(match (outline, theme.parts.ring.width) {
-            (Outline::Lit, Some(_)) => colors.input,
-            _ => outline.color(cx),
+        .border_color(match invalid {
+            true => colors.danger,
+            false => colors.input,
         })
-        .when_some(
-            theme.parts.ring.width.filter(|_| outline == Outline::Lit),
-            |this, width| {
-                this.shadow(ring_shadows(
-                    theme.parts.ring,
-                    width,
-                    colors.ring,
-                    colors.background,
-                ))
-            },
-        )
         .bg(background)
         .text_color(foreground)
         .typeset(text_style, cx.text_scale_factor())
@@ -738,33 +724,6 @@ pub(crate) fn trigger_states(flags: [(bool, State); 4]) -> Vec<State> {
         .collect()
 }
 
-/// A trigger's outline by state, strongest first: invalid, lit (focused or open), plain.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Outline {
-    Invalid,
-    Lit,
-    Plain,
-}
-
-impl Outline {
-    pub fn new(invalid: bool, lit: bool) -> Self {
-        match (invalid, lit) {
-            (true, _) => Outline::Invalid,
-            (false, true) => Outline::Lit,
-            (false, false) => Outline::Plain,
-        }
-    }
-
-    pub fn color(self, cx: &App) -> gpui::Hsla {
-        let colors = cx.theme().colors;
-        match self {
-            Outline::Invalid => colors.danger,
-            Outline::Lit => colors.ring,
-            Outline::Plain => colors.input,
-        }
-    }
-}
-
 /// What a clear button does.
 pub(crate) type ClearAction = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -780,6 +739,7 @@ pub(crate) fn trailing(
     let styles = &look.styles;
     let theme = cx.theme();
     let (touch, muted) = (theme.size.min_touch_target, theme.colors.muted_foreground);
+    let side = theme.size.control(look.size).icon_size;
     let slot = div()
         .flex()
         .flex_shrink_0()
@@ -802,11 +762,11 @@ pub(crate) fn trailing(
                 cx.stop_propagation();
                 clear(window, cx);
             })
-            .child(CLEAR)
+            .child(icon(CLEAR).size(side))
             .refine_style(&styles.resolve(SelectPart::Clear, &[]))
             .into_any_element(),
         None => slot
-            .child(CARET)
+            .child(icon(CARET).size(side))
             .refine_style(&styles.resolve(SelectPart::Caret, &[]))
             .into_any_element(),
     }
@@ -917,7 +877,10 @@ fn list_body<S: ListOwner>(
     let scroll_to = state.update(cx, |state, _| state.surface_mut().scroll_to.take());
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-    let (menu_material, shadow) = (theme.material.menu, theme.shadow.md.clone());
+    let (menu_material, edge) = (
+        theme.material.menu,
+        theme.raised(&theme.shadow.md, colors.border),
+    );
     let metrics = size.control(look.size);
     let (label, small, scale) = (
         theme.text.control(look.size),
@@ -1082,7 +1045,7 @@ fn list_body<S: ListOwner>(
                                 None => this.aria_active_descendant(),
                                 Some(field) => this.aria_active_descendant_for(field),
                             })
-                            .rounded(radius.sm)
+                            .rounded(RadiusTokens::inside(radius.lg, size.border_width))
                             // Row look by state: disabled, active, chosen, plain.
                             .map(|this| match (item.disabled, is_active, chosen) {
                                 (true, _, _) => this.text_color(colors.muted_foreground),
@@ -1132,7 +1095,7 @@ fn list_body<S: ListOwner>(
                                 this.child(
                                     div()
                                         .flex_shrink_0()
-                                        .child(CHECK)
+                                        .child(icon(CHECK).size(metrics.icon_size))
                                         .refine_style(&styles.resolve(SelectPart::Check, &states)),
                                 )
                             })
@@ -1178,10 +1141,8 @@ fn list_body<S: ListOwner>(
                 .when(width > Pixels::ZERO, |this| this.w(width))
                 .material(menu_material)
                 .text_color(colors.surface_foreground)
-                .border(size.border_width)
-                .border_color(colors.border)
                 .rounded(radius.lg)
-                .shadow(shadow)
+                .refine_style(&edge)
                 .p(size.border_width)
                 .refine_style(&look.styles.resolve(
                     SelectPart::Surface,

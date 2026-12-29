@@ -1,13 +1,12 @@
-//! What the shared parts draw (docs/widgets-parts.md): the focus ring outside the border (G21), its animated overlay,
-//! and the triangle behind the popover arrow (G23) and the scrollbar arrows (G28). Each is read from
+//! What the shared parts draw (docs/widgets-parts.md): the focus ring round every widget (G21) and the triangle behind the popover arrow (G23) and the scrollbar arrows (G28). Each is read from
 //! [`PartTokens`](crate::part_tokens::PartTokens); the decisions are pure functions the tests drive.
 
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, Div, ElementId, FocusHandle, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder, Pixels, Point,
-    StyleRefinement, Styled, Window, canvas, div, point, px, quad, transparent_black,
+    AbsoluteLength, AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, Div, ElementId,
+    FocusHandle, Hsla, InteractiveElement as _, IntoElement, ParentElement, PathBuilder, Pixels,
+    Point, StyleRefinement, Styled, Window, canvas, div, point, px, quad, transparent_black,
 };
 use parallax_motion::{Motion, chain::Look};
 
@@ -15,111 +14,138 @@ use crate::part_tokens::{MenuOpen, RingTokens};
 use crate::popup::OnPosition;
 use crate::{ActiveTheme as _, Placement, ResolvedPosition, StyledExt as _, Theme};
 
-/// The ring as box shadows: a gap in the page colour `offset` wide (none at zero), then the ring `width` wide.
-pub(crate) fn ring_shadows(
-    ring: RingTokens,
-    width: Pixels,
-    color: Hsla,
-    page: Hsla,
-) -> Vec<BoxShadow> {
-    let spread =
+/// Where a focus ring goes round its element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RingPlace {
+    /// Outside its edge, across `theme.parts.ring.offset`: every control.
+    Outside,
+    /// Along the inside of its edge: rows, tabs and scroll areas, whose container clips what is outside them.
+    Inside,
+}
+
+/// The ring's reach outside the element (none inside it) and its width.
+fn ring_band(ring: RingTokens, focus_ring_width: Pixels, place: RingPlace) -> (Pixels, Pixels) {
+    let width = ring.width.unwrap_or(focus_ring_width);
+    match place {
+        RingPlace::Outside => (ring.offset + width, width),
+        RingPlace::Inside => (Pixels::ZERO, width),
+    }
+}
+
+/// The ring for an element that clips what it holds (a card), as box shadows under it: the ring, then the gap in the
+/// page's colour, then the element's own `shadows`.
+pub(crate) fn ring_shadows(theme: &Theme, shadows: &[BoxShadow]) -> StyleRefinement {
+    let (reach, width) = ring_band(
+        theme.parts.ring,
+        theme.size.focus_ring_width,
+        RingPlace::Outside,
+    );
+    let band =
         |spread: Pixels, color: Hsla| BoxShadow::new(px(0.), px(0.), color).spread_radius(spread);
-    let ring_shadow = spread(ring.offset + width, color);
-    match ring.offset > px(0.) {
-        true => vec![ring_shadow, spread(ring.offset, page)],
-        false => vec![ring_shadow],
-    }
+    let bands = [
+        band(reach, theme.colors.ring),
+        band(reach - width, theme.colors.background),
+    ];
+    StyleRefinement::default().shadow(bands.into_iter().chain(shadows.iter().cloned()).collect())
 }
 
-/// How far outside a thumb the ring's box reaches, and the ring's width: today's (gap and band one focus-ring width
-/// each) or the look's `offset + width` and `width`.
-pub(crate) fn ring_band(ring: RingTokens, focus_ring_width: Pixels) -> (Pixels, Pixels) {
-    match ring.width {
-        None => (focus_ring_width * 2., focus_ring_width),
-        Some(width) => (ring.offset + width, width),
-    }
-}
-
-/// The style a keyboard-focused control takes: today's border colour, or (with `parts.ring.width`) the ring outside the
-/// border. `overlaid`: the widget draws an animated [`ring_overlay`] when `animate` is set, so the style adds nothing.
-pub(crate) fn ring_style(theme: &Theme, overlaid: bool) -> StyleRefinement {
-    let ring = theme.parts.ring;
-    match (ring.width, ring.animate && overlaid) {
-        (None, _) => StyleRefinement::default().border_color(theme.colors.ring),
-        (Some(_), true) => StyleRefinement::default(),
-        (Some(width), false) => StyleRefinement {
-            box_shadow: Some(ring_shadows(
-                ring,
-                width,
-                theme.colors.ring,
-                theme.colors.background,
-            )),
-            ..Default::default()
-        },
-    }
-}
-
-/// Flutter-free ring animation frame: at progress `p` (0 hidden, 1 at rest) the ring is `p` opaque and `(1 - p) * width`
-/// wider, so it shrinks to rest (a focus ring that animates in). (opacity, extra spread)
+/// The ring at progress `p` (0 hidden, 1 at rest): `p` opaque and `(1 - p) * width` further out, so it shrinks to rest.
+/// (opacity, extra reach)
 pub(crate) fn ring_frame(width: Pixels, p: f32) -> (f32, Pixels) {
     (p.clamp(0., 1.), width * (1. - p).clamp(0., 1.))
 }
 
-/// An animated focus ring for `handle`'s element, which must be `relative`: `None` unless the look sets a ring width
-/// and `animate`. It draws only while the element is focused (by keyboard, or any way when `keyboard_only` is false: a
-/// text field) or moving, and asks for frames only while it moves. Pair it with [`ring_style`]`(theme, true)`.
-pub(crate) fn ring_overlay(
+/// Whether `handle`'s element shows a focus ring: focused, and by the keyboard (CSS `:focus-visible`).
+pub fn focus_visible(handle: &FocusHandle, window: &Window) -> bool {
+    handle.is_focused(window) && window.last_input_was_keyboard()
+}
+
+/// `element` with the theme's focus ring round it while `shown` (mostly [`focus_visible`]). Call it last, on the element
+/// whose shape the ring follows: it reads the corners and border the element's style has by then. The ring is drawn over
+/// the page, so it takes no room and an element that clips its children needs [`RingPlace::Inside`].
+///
+/// ```ignore
+/// let shown = parallax::widgets::focus_visible(&handle, window);
+/// focus_ring(div().rounded(px(8.)).child("Play"), "play-ring", shown, RingPlace::Outside, window, cx)
+/// ```
+pub fn focus_ring<E: ParentElement + Styled>(
+    mut element: E,
     id: impl Into<ElementId>,
-    handle: &FocusHandle,
-    radius: Pixels,
-    keyboard_only: bool,
+    shown: bool,
+    place: RingPlace,
     window: &mut Window,
     cx: &mut App,
-) -> Option<AnyElement> {
+) -> E {
+    if !shown {
+        return element;
+    }
     let theme = cx.theme();
     let (ring, color) = (theme.parts.ring, theme.colors.ring);
-    let width = ring.width.filter(|_| ring.animate)?;
-    let transition = theme.motion.hover.clone();
-    let reduce = theme.motion.reduce_motion;
-    let state = window.use_keyed_state(id.into(), cx, move |_, _| {
-        Motion::new(0f32).with_reduce_motion(reduce)
-    });
-    let handle = handle.clone();
-    Some(
+    let (reach, width) = ring_band(ring, theme.size.focus_ring_width, place);
+    let p = match ring.animate {
+        false => 1.,
+        true => {
+            let transition = theme.motion.hover.clone();
+            let reduce = theme.motion.reduce_motion;
+            let state = window.use_keyed_state(id.into(), cx, move |_, _| {
+                Motion::new(0f32).with_reduce_motion(reduce)
+            });
+            state.update(cx, |motion, cx| {
+                motion.to(1., transition);
+                motion.sample(window, cx)
+            })
+        }
+    };
+    let (opacity, grow) = ring_frame(width, p);
+    let reach = match place {
+        RingPlace::Outside => reach + grow,
+        RingPlace::Inside => reach,
+    };
+    let rem = window.rem_size();
+    let style = element.style();
+    let length = |length: Option<AbsoluteLength>| length.map_or(px(0.), |l| l.to_pixels(rem));
+    let (radii, shape) = (style.corner_radii.clone(), style.corner_shape);
+    let radii = Corners {
+        top_left: length(radii.top_left) + reach,
+        top_right: length(radii.top_right) + reach,
+        bottom_right: length(radii.bottom_right) + reach,
+        bottom_left: length(radii.bottom_left) + reach,
+    };
+    // A child's box is inside the border: the ring starts from the element's outer edge.
+    let border = style.border_widths.clone();
+    let [top, right, bottom, left] =
+        [border.top, border.right, border.bottom, border.left].map(|side| -length(side) - reach);
+    if style.position.is_none() {
+        element = element.relative();
+    }
+    element.child(
         div()
+            .debug_selector(|| "focus-ring".into())
             .absolute()
-            .size_full()
-            .top_0()
-            .left_0()
+            .top(top)
+            .right(right)
+            .bottom(bottom)
+            .left(left)
             .child(
                 canvas(
                     |_, _, _| {},
-                    move |bounds: Bounds<Pixels>, _, window, cx| {
-                        let visible = handle.is_focused(window)
-                            && (!keyboard_only || window.last_input_was_keyboard());
-                        let p = state.update(cx, |motion, cx| {
-                            motion.to(f32::from(u8::from(visible)), transition.clone());
-                            motion.sample(window, cx)
-                        });
-                        if p <= 0. {
-                            return;
-                        }
-                        let (opacity, grow) = ring_frame(width, p);
-                        let reach = ring.offset + width + grow;
-                        window.paint_quad(quad(
-                            bounds.dilate(reach),
-                            Corners::all(radius + reach),
-                            transparent_black(),
-                            width,
-                            color.opacity(opacity),
-                            BorderStyle::Solid,
-                        ));
+                    move |bounds: Bounds<Pixels>, _, window, _| {
+                        window.paint_quad(
+                            quad(
+                                bounds,
+                                radii.clamp_radii_for_quad_size(bounds.size),
+                                transparent_black(),
+                                width,
+                                color.opacity(opacity),
+                                BorderStyle::Solid,
+                            )
+                            .corner_shape(shape.unwrap_or_default()),
+                        );
                     },
                 )
-                .absolute()
                 .size_full(),
-            )
-            .into_any_element(),
+            ),
     )
 }
 
@@ -152,23 +178,19 @@ pub(crate) fn stroke_polyline(
     }
 }
 
+/// How large a chevron is when two share a control's height (stacked steppers), over the control's own icon.
+pub(crate) const STACKED_MARK: f32 = 0.75;
+
 /// A solid triangle filling its box, its tip toward `toward` (the popover arrow points at the anchor, the scrollbar's
-/// start arrow up or left), turned about the box's centre by `turn` half turns (an expander's arrow turns from down to
-/// up as it opens; 0 for a still arrow).
-pub(crate) fn triangle(toward: Placement, turn: f32, color: Hsla) -> impl IntoElement + Styled {
+/// start arrow up or left).
+pub(crate) fn triangle(toward: Placement, color: Hsla) -> impl IntoElement + Styled {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let centre = bounds.center();
-            let (sin, cos) = (turn * std::f32::consts::PI).sin_cos();
             let at = |x: f32, y: f32| {
-                let (dx, dy) = (
-                    bounds.size.width * (x - 0.5),
-                    bounds.size.height * (y - 0.5),
-                );
                 point(
-                    centre.x + dx * cos - dy * sin,
-                    centre.y + dx * sin + dy * cos,
+                    bounds.left() + bounds.size.width * x,
+                    bounds.top() + bounds.size.height * y,
                 )
             };
             let [tip, a, b] = match toward {
@@ -318,7 +340,7 @@ pub(crate) fn arrow_element(
             .absolute()
             .w(width)
             .h(height)
-            .child(triangle(place.toward, 0., color).size_full())
+            .child(triangle(place.toward, color).size_full())
     };
     match place.toward {
         Placement::Top => glyph(wide, size).top(-size).left(place.along - size),
@@ -366,29 +388,7 @@ pub(crate) fn solid_background(style: &StyleRefinement) -> Option<Hsla> {
 mod tests {
     use super::*;
 
-    /// G21: the shadows a ring draws. (name, offset, width) → (spreads outermost first)
-    #[test]
-    fn the_ring_is_a_gap_then_a_band() {
-        let rows = [
-            ("flush", 0., 2., vec![2.]),
-            ("offset 2", 2., 2., vec![4., 2.]),
-            ("offset 3 wide 3", 3., 3., vec![6., 3.]),
-        ];
-        for (name, offset, width, spreads) in rows {
-            let ring = RingTokens {
-                width: Some(px(width)),
-                offset: px(offset),
-                animate: false,
-            };
-            let got: Vec<f32> = ring_shadows(ring, px(width), Hsla::default(), Hsla::default())
-                .iter()
-                .map(|shadow| f32::from(shadow.spread_radius))
-                .collect();
-            assert_eq!(got, spreads, "{name}");
-        }
-    }
-
-    /// G21: the animation frame. (name, progress) → (opacity, extra spread)
+    /// G21: the animation frame. (name, progress) → (opacity, extra reach)
     #[test]
     fn the_ring_shrinks_to_rest() {
         let rows = [
@@ -402,63 +402,38 @@ mod tests {
         }
     }
 
-    /// G21: the ring's box and band. (name, width, offset) → (outset, width)
+    /// G21: the ring's reach and width. (name, width, offset, place) → (reach, width)
     #[test]
-    fn a_thumb_ring_follows_the_tokens() {
+    fn the_band_follows_the_tokens() {
         let rows = [
-            ("today", None, 0., (4., 2.)),
-            ("width 3", Some(3.), 0., (3., 3.)),
-            ("width 2 offset 2", Some(2.), 2., (4., 2.)),
+            (
+                "the theme's width, flush",
+                None,
+                0.,
+                RingPlace::Outside,
+                (2., 2.),
+            ),
+            (
+                "a width of its own",
+                Some(3.),
+                0.,
+                RingPlace::Outside,
+                (3., 3.),
+            ),
+            ("across a gap", None, 4., RingPlace::Outside, (6., 2.)),
+            ("inside", None, 4., RingPlace::Inside, (0., 2.)),
         ];
-        for (name, width, offset, (outset, band)) in rows {
+        for (name, width, offset, place, (reach, band)) in rows {
             let ring = RingTokens {
                 width: width.map(px),
                 offset: px(offset),
                 animate: false,
             };
-            assert_eq!(ring_band(ring, px(2.)), (px(outset), px(band)), "{name}");
-        }
-    }
-
-    /// G21: the style by (ring width, animate, overlaid): which of border colour, shadows or nothing.
-    #[test]
-    fn the_style_follows_the_ring_tokens() {
-        let mut theme = crate::Theme::neutral(
-            crate::Appearance::Light,
-            parallax_platform::behaviour::behaviour(Some(parallax_platform::Target::Linux))
-                .expect("every target has a row"),
-        );
-        // (name, width, animate, overlaid, border colour set, shadows)
-        let rows = [
-            ("today", None, false, false, true, 0),
-            ("today ignores animate", None, true, true, true, 0),
-            ("ring", Some(2.), false, false, false, 1),
-            (
-                "ring with a gap and no overlay",
-                Some(2.),
-                true,
-                false,
-                false,
-                1,
-            ),
-            (
-                "animated: the overlay draws",
-                Some(2.),
-                true,
-                true,
-                false,
-                0,
-            ),
-        ];
-        for (name, width, animate, overlaid, border, shadows) in rows {
-            theme.parts.ring = RingTokens {
-                width: width.map(px),
-                offset: px(0.),
-                animate,
-            };
-            let style = ring_style(&theme, overlaid);
-            assert_eq!(style.border_color.is_some(), border, "{name}");
-            assert_eq!(style.box_shadow.map_or(0, |s| s.len()), shadows, "{name}");
+            assert_eq!(
+                ring_band(ring, px(2.), place),
+                (px(reach), px(band)),
+                "{name}"
+            );
         }
     }
 

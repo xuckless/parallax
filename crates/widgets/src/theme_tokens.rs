@@ -13,7 +13,7 @@ use std::time::Duration;
 use gpui::{BackdropMaterial, BoxShadow, Hsla, Pixels, Styled, hsla, point, px, transparent_black};
 use parallax_motion::{Curves, ReduceMotion, Spring, Timing, Transition};
 
-use crate::{glass::GlassTokens, text_field::CursorBlink};
+use crate::{Appearance, glass::GlassTokens, text_field::CursorBlink};
 
 /// Colour roles. Widgets name a role, never a colour; a preset fills every role.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -47,6 +47,8 @@ pub struct ColorTokens {
     pub muted: Hsla,
     /// Text on `muted`.
     pub muted_foreground: Hsla,
+    /// Text of a tab or segment that is off: fainter than `muted_foreground`, still 3:1 on the page and the surface.
+    pub disabled_foreground: Hsla,
     /// What a pointer or focus lights up (a ghost button's hover, a menu row).
     pub accent: Hsla,
     /// Text and icons on `accent`.
@@ -61,7 +63,8 @@ pub struct ColorTokens {
     pub danger_active: Hsla,
     /// Lines around controls and surfaces.
     pub border: Hsla,
-    /// A text field's outline.
+    /// A field's outline and the off track of a switch or slider: the only thing that shows where the control is, so
+    /// 3:1 on the page (WCAG 1.4.11).
     pub input: Hsla,
     /// The focus ring.
     pub ring: Hsla,
@@ -74,7 +77,9 @@ pub struct ColorTokens {
 }
 
 impl ColorTokens {
-    /// The neutral light palette: gpui-base's default light palette (itself gpui-component's Default Light).
+    /// The neutral light palette: gpui-base's default light palette (itself gpui-component's Default Light), its danger,
+    /// muted text and focus ring darkened until text has 4.5:1 on every fill it is drawn on and the ring 3:1 (WCAG
+    /// 1.4.3 and 1.4.11).
     pub const NEUTRAL_LIGHT: ColorTokens = ColorTokens {
         background: hsla(0., 0., 1., 1.),
         foreground: hsla(0., 0., 0.039, 1.),
@@ -89,16 +94,17 @@ impl ColorTokens {
         secondary_hover: hsla(0., 0., 0.92, 1.),
         secondary_active: hsla(0., 0., 0.898, 1.),
         muted: hsla(0., 0., 0.961, 1.),
-        muted_foreground: hsla(0., 0., 0.451, 1.),
+        muted_foreground: hsla(0., 0., 0.4, 1.),
+        disabled_foreground: hsla(0., 0., 0.55, 1.),
         accent: hsla(0., 0., 0.961, 1.),
         accent_foreground: hsla(0., 0., 0.09, 1.),
-        danger: hsla(0., 0.842, 0.602, 1.),
+        danger: hsla(0., 0.842, 0.46, 1.),
         danger_foreground: hsla(0., 0., 0.98, 1.),
-        danger_hover: hsla(0., 0.842, 0.55, 1.),
-        danger_active: hsla(0., 0.842, 0.5, 1.),
+        danger_hover: hsla(0., 0.842, 0.42, 1.),
+        danger_active: hsla(0., 0.842, 0.38, 1.),
         border: hsla(0., 0., 0.898, 1.),
-        input: hsla(0., 0., 0.898, 1.),
-        ring: hsla(0., 0., 0.639, 1.),
+        input: hsla(0., 0., 0.57, 1.),
+        ring: hsla(0., 0., 0.55, 1.),
         overlay: hsla(0., 0., 0., 0.5),
         // gpui-base's rgb(0x55a0fc) at 0.3.
         selection: hsla(0.5917, 0.968, 0.661, 0.3),
@@ -121,6 +127,7 @@ impl ColorTokens {
         secondary_active: hsla(0., 0., 0.24, 1.),
         muted: hsla(0., 0., 0.149, 1.),
         muted_foreground: hsla(0., 0., 0.639, 1.),
+        disabled_foreground: hsla(0., 0., 0.4, 1.),
         accent: hsla(0., 0., 0.149, 1.),
         accent_foreground: hsla(0., 0., 0.98, 1.),
         danger: hsla(0., 0.906, 0.708, 1.),
@@ -128,7 +135,7 @@ impl ColorTokens {
         danger_hover: hsla(0., 0.906, 0.65, 1.),
         danger_active: hsla(0., 0.906, 0.6, 1.),
         border: hsla(0., 0., 0.149, 1.),
-        input: hsla(0., 0., 47. / 255., 1.),
+        input: hsla(0., 0., 0.38, 1.),
         ring: hsla(0., 0., 0.451, 1.),
         overlay: hsla(0., 0., 0., 0.6),
         // gpui-base's rgb(0x1d4ed8) at 0.3.
@@ -183,8 +190,14 @@ pub struct SizeTokens {
     pub overlay_offset: Pixels,
     /// Distance a popup keeps from the window edge (gpui-base's `WINDOW_MARGIN`).
     pub overlay_margin: Pixels,
-    /// Inner padding of popovers, menus and dialogs.
+    /// The room round and between a page's and a bar's items.
     pub overlay_padding: Pixels,
+    /// Inner padding of a popover: the generic popover's.
+    pub popover_padding: Pixels,
+    /// Inner padding of a dialog or sheet: the generic dialog's.
+    pub dialog_padding: Pixels,
+    /// Inner padding of a toast.
+    pub toast_padding: Pixels,
     /// Check boxes, radios, switches and sliders: small, medium and large, in [`ControlSize`] order. Read with
     /// [`SizeTokens::toggle`].
     pub toggles: [ToggleMetrics; 3],
@@ -359,6 +372,9 @@ impl SizeTokens {
                 slider_thumb: even(t.slider_thumb),
             }),
             overlay_padding: sizing.share(design.overlay_padding),
+            popover_padding: sizing.share(design.popover_padding),
+            dialog_padding: sizing.share(design.dialog_padding),
+            toast_padding: sizing.share(design.toast_padding),
             nav: NavMetrics {
                 app_bar_height: sizing.share(nav.app_bar_height),
                 large_title_height: sizing.share(nav.large_title_height),
@@ -405,6 +421,9 @@ impl SizeTokens {
             overlay_offset: px(4.),
             overlay_margin: px(8.),
             overlay_padding: px(12.),
+            popover_padding: px(16.),
+            dialog_padding: px(24.),
+            toast_padding: px(16.),
             // gpui-component's sizes (switch.rs:205-214): 28 × 16, 36 × 20 and 44 × 24 switches; boxes, marks and
             // slider parts scaled to match.
             toggles: [
@@ -449,28 +468,54 @@ const fn toggle(
     }
 }
 
-/// Corner radii.
+/// Corner radii, derived from a control's height ([`RadiusTokens::sized`]) as the generic widgets' are: a button, a menu
+/// and a dialog have one shape in both families.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct RadiusTokens {
-    /// Small parts: check boxes, menu and option rows, tabs.
+    /// Small parts: check boxes, tabs.
     pub sm: Pixels,
-    /// Controls: buttons, text fields, tooltips, segmented controls.
+    /// Medium controls: buttons, text fields, tooltips, segmented controls. A small or large button keeps its
+    /// proportion to its height.
     pub md: Pixels,
-    /// Surfaces: cards, dialogs, menus, popovers, lists, toasts.
+    /// Floating surfaces: menus, popovers, lists, toasts. The rows inside run parallel to it.
     pub lg: Pixels,
+    /// Dialogs.
+    pub dialog: Pixels,
+    /// Cards.
+    pub card: Pixels,
     /// Pills and circles: switches, slider thumbs, badges, avatars, progress bars.
     pub full: Pixels,
 }
 
 impl RadiusTokens {
-    /// gpui-base's default radii.
+    /// The neutral preset's radii for a 44 px control.
     pub const NEUTRAL: RadiusTokens = RadiusTokens {
-        sm: px(3.),
-        md: px(6.),
-        lg: px(8.),
+        sm: px(4.),
+        md: px(12.),
+        lg: px(14.),
+        dialog: px(20.),
+        card: px(24.),
         full: px(9999.),
     };
+
+    /// The neutral preset's radii at `sizing`: the same share of a control's height.
+    pub fn sized(sizing: &crate::Sizing) -> Self {
+        let design = Self::NEUTRAL;
+        RadiusTokens {
+            md: sizing.share(design.md),
+            lg: sizing.share(design.lg),
+            dialog: sizing.share(design.dialog),
+            card: sizing.share(design.card),
+            // A mark's corner: two grid units at every size.
+            ..design
+        }
+    }
+
+    /// The corner that runs parallel to `outer`'s, `inset` inside it.
+    pub(crate) fn inside(outer: Pixels, inset: Pixels) -> Pixels {
+        (outer - inset).max(Pixels::ZERO)
+    }
 }
 
 /// Drop shadows by elevation.
@@ -483,15 +528,94 @@ pub struct ShadowTokens {
     pub md: Vec<BoxShadow>,
     /// Above everything: dialogs, toasts.
     pub lg: Vec<BoxShadow>,
+    /// Whether each elevation draws its surface's outline itself (a [`ShadowRecipe`]'s ring). Then a raised surface
+    /// takes no border ([`Theme::raised`](crate::Theme::raised)): two edges beside each other read as a smudge.
+    pub outline: bool,
 }
 
 impl ShadowTokens {
-    /// gpui-base's three elevations in `color`.
+    /// gpui-base's three elevations in `color`, over a surface with a border: what the OS looks draw.
     pub fn elevations(color: Hsla) -> Self {
         Self {
             sm: vec![box_shadow(0., 1., 2., 0., color)],
             md: vec![box_shadow(0., 4., 8., -2., color)],
             lg: vec![box_shadow(0., 12., 24., -4., color)],
+            outline: false,
+        }
+    }
+
+    /// The three elevations of `recipe`: a ring round the surface, a contact shadow under the floating ones and a
+    /// taper whose length is the height.
+    pub fn from_recipe(recipe: &ShadowRecipe) -> Self {
+        let ring = BoxShadow::new(px(0.), px(0.), recipe.ring).spread_radius(recipe.ring_width);
+        let soft = |sigma: f32, color| {
+            box_shadow(0., recipe.drop * sigma, sigma, recipe.spread * sigma, color)
+        };
+        let [sm, md, lg] = recipe.taper_sigma;
+        // Painted in this order, so the ring lies over the soft layers.
+        let floating = |sigma| {
+            vec![
+                soft(sigma, recipe.taper),
+                soft(recipe.contact_sigma, recipe.contact),
+                ring.clone(),
+            ]
+        };
+        Self {
+            sm: vec![soft(sm, recipe.taper), ring.clone()],
+            md: floating(md),
+            lg: floating(lg),
+            outline: true,
+        }
+    }
+}
+
+/// What the neutral look's shadows are made of ([`ShadowTokens::from_recipe`]). Height only lengthens the taper: the
+/// ring and the darkness at the surface's edge are the same at every elevation. Sigmas are the Gaussian's (GPUI's
+/// `blur_radius`), half of a CSS blur.
+///
+/// ```ignore
+/// let mut recipe = ShadowRecipe::neutral(Appearance::Light);
+/// recipe.taper_sigma = [1.5, 6., 12.];
+/// theme.shadow = ShadowTokens::from_recipe(&recipe);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct ShadowRecipe {
+    /// The ring round the surface: its edge.
+    pub ring: Hsla,
+    /// How wide the ring is; at least one device pixel, whatever the scale.
+    pub ring_width: Pixels,
+    /// The tight shadow where a floating surface (`md`, `lg`) nearly touches the page.
+    pub contact: Hsla,
+    /// The contact shadow's blur.
+    pub contact_sigma: f32,
+    /// The soft shadow that fades out below.
+    pub taper: Hsla,
+    /// The taper's blur at `sm`, `md` and `lg`.
+    pub taper_sigma: [f32; 3],
+    /// How far a soft layer drops, in sigmas.
+    pub drop: f32,
+    /// How far a soft layer spreads past the surface, in sigmas: negative, so it stays under it.
+    pub spread: f32,
+}
+
+impl ShadowRecipe {
+    /// The neutral look's recipe. In dark the ring is light: a black shadow hardly shows on a near-black page, so the
+    /// ring alone parts the surface from it (1.45 : 1 against the page).
+    pub const fn neutral(appearance: Appearance) -> Self {
+        let (ring, contact, taper) = match appearance {
+            Appearance::Light => (hsla(0., 0., 0., 0.07), 0.06, 0.12),
+            Appearance::Dark => (hsla(0., 0., 1., 0.16), 0.25, 0.5),
+        };
+        Self {
+            ring,
+            ring_width: px(0.5),
+            contact: hsla(0., 0., 0., contact),
+            contact_sigma: 1.,
+            taper: hsla(0., 0., 0., taper),
+            taper_sigma: [1.5, 4., 8.],
+            drop: 0.75,
+            spread: -0.25,
         }
     }
 }
@@ -553,7 +677,7 @@ pub struct MotionTokens {
     pub swipe: Transition,
     /// A refresh indicator moving to where it rests while refreshing (Flutter's `_kIndicatorSnapDuration`).
     pub refresh_snap: Transition,
-    /// A refresh indicator going away when the refresh is done or cancelled (`_kIndicatorScaleDuration`).
+    /// A refresh indicator going away when the refresh is done or cancelled.
     pub refresh_dismiss: Transition,
     /// A scroll view going to its top when the status bar is tapped (iOS): Flutter's `Scaffold.handleStatusBarTap`.
     pub scroll_to_top: Transition,
@@ -561,13 +685,19 @@ pub struct MotionTokens {
     pub caret_blink: CursorBlink,
 }
 
+/// How long something takes to leave, over how long it took to come: exits run 20 % faster.
+pub(crate) const EXIT: f32 = 0.8;
+
 impl MotionTokens {
-    /// The neutral preset: short timed fades (Material's 150 ms in, 75–100 ms out), following the OS; gpui-base's
+    /// The neutral preset: short timed fades (Material's 150 ms in, [`EXIT`] of it out), following the OS; gpui-base's
     /// tooltip delays (500 ms to show, 300 ms grace), Flutter's 1.5 s touch tooltip and its 500 ms caret blink.
     pub fn neutral() -> Self {
+        let come = Duration::from_millis(150);
+        let go = come.mul_f32(EXIT);
         MotionTokens {
-            open: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
-            close: Timing::new(Duration::from_millis(100), Curves::EASE_IN).into(),
+            open: Timing::new(come, Curves::EASE_OUT).into(),
+            // The entrance's curve: it answers at once, where an ease-in would hold still first.
+            close: Timing::new(go, Curves::EASE_OUT).into(),
             dialog: None,
             // A critically damped spring that never overshoots, as UIKit's sheet and gorhom's
             // (`overshootClamping`) settle; it keeps the release velocity.
@@ -590,8 +720,8 @@ impl MotionTokens {
             tooltip_touch_duration: Duration::from_millis(1500),
             touch_press_memory: gpui::GestureTuning::default().multi_tap_interval * 2,
             swipe: Spring::SNAPPY.into(),
-            refresh_snap: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
-            refresh_dismiss: Timing::new(Duration::from_millis(200), Curves::EASE_IN).into(),
+            refresh_snap: Timing::new(come, Curves::EASE_OUT).into(),
+            refresh_dismiss: Timing::new(go, Curves::EASE_OUT).into(),
             // Flutter's scaffold.dart `handleStatusBarTap` @ 3.50.1: `animateTo(0.0, duration: 1000 ms, curve:
             // Curves.easeOutCirc)`: a long, fast-starting glide, so a long way up still reads as one move.
             scroll_to_top: Timing::new(Duration::from_millis(1000), Curves::EASE_OUT_CIRC).into(),

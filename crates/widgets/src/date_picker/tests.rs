@@ -637,11 +637,7 @@ fn root_part_and_state_styles_take_effect(cx: &mut TestAppContext) {
             click(cx, "date-picker-trigger");
         }
         let bounds = cx.debug_bounds(selector).expect(selector);
-        assert!(
-            // A button's root adds its focus ring's width on each side.
-            bounds.size.width >= px(width) && bounds.size.width <= px(width + 4.),
-            "{name}: {bounds:?}"
-        );
+        assert!(bounds.size.width == px(width), "{name}: {bounds:?}");
     }
 }
 
@@ -1007,10 +1003,6 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
             ..s
         });
         let bounds = cx.debug_bounds("date-picker-trigger").expect("trigger");
-        assert!(
-            // A button's root adds its focus ring's width on each side.
-            bounds.size.width >= px(width) && bounds.size.width <= px(width + 4.),
-            "{name}: {bounds:?}"
-        );
+        assert!(bounds.size.width == px(width), "{name}: {bounds:?}");
     }
 }

@@ -33,6 +33,7 @@ pub use crate::slider::elastic::{
 };
 use crate::slider::elastic::{dev, even, even_const, rect, rule};
 use crate::switch::elastic::{contrast, mix};
+use crate::text_scale::AtTextScale as _;
 
 // ───────────────────────────── the base numbers ─────────────────────────────
 
@@ -1936,12 +1937,19 @@ impl RenderOnce for ElasticOverlay {
         let (metrics, tuning, presentation) = (self.metrics, self.tuning, self.presentation);
         state.update(cx, |s, cx| {
             s.presentation = presentation;
-            let now = s.clock.now(cx);
-            s.model.advance_to(now);
+            crate::slider::elastic::advance(
+                &mut s.clock,
+                &mut s.model,
+                cx,
+                |m, t| m.advance_to(t),
+                |m| m.moving(),
+            );
             s.model.adopt(&tokens);
             if let Some(m) = metrics {
                 s.model.set_metrics(m);
             }
+            // `adopt` put the sizes at 1 back, so this never scales twice.
+            s.model.follow_text_scale(cx);
             if let Some(t) = tuning {
                 s.model.set_tuning(t);
             }
@@ -2286,6 +2294,21 @@ impl OverlayModel {
             (Body::Drawer(m), OverlayMetrics::Drawer(v)) => m.metrics = v,
             (Body::FloatingToolbar(m), OverlayMetrics::FloatingToolbar(v)) => m.metrics = v,
             (_, _) => {}
+        }
+    }
+
+    /// Brings this widget's sizes to the system's text size.
+    fn follow_text_scale(&mut self, cx: &App) {
+        match &mut self.body {
+            Body::Popover(m) => m.metrics = m.metrics.at_text_scale(cx),
+            Body::Menu(m) => m.metrics = m.metrics.at_text_scale(cx),
+            Body::Dialog(m) => m.metrics = m.metrics.at_text_scale(cx),
+            Body::Tabs(m) => m.metrics = m.metrics.at_text_scale(cx),
+            Body::TabBar(m) => m.metrics = m.metrics.at_text_scale(cx),
+            Body::AppBar(m) => m.metrics = m.metrics.at_text_scale(cx),
+            Body::BottomAppBar(_) => {}
+            Body::Drawer(m) => m.metrics = m.metrics.at_text_scale(cx),
+            Body::FloatingToolbar(m) => m.metrics = m.metrics.at_text_scale(cx),
         }
     }
 

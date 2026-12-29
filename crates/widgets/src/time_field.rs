@@ -24,14 +24,16 @@ use gpui::{
     InteractiveElement as _, IntoElement, KeyBinding, KeyboardType, MouseButton,
     ParentElement as _, Pixels, Point, Render, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, TextInputAction,
-    TextInputConfiguration, UTF16Selection, Window, canvas, div, prelude::FluentBuilder as _, px,
+    TextInputConfiguration, UTF16Selection, Window, canvas, div, prelude::FluentBuilder as _,
 };
 use jiff::civil::{self, Time};
 
-use crate::part_draw::{ring_overlay, ring_shadows, triangle};
+use parallax_icons::icon;
+
+use crate::part_draw::{RingPlace, STACKED_MARK, focus_ring};
 use crate::part_style::{Pointer, PointerStyle, apply_part, bare};
 use crate::{
-    ActiveTheme as _, ControlSize, Placement, State, StateStyle, StyleSheet, StyledExt as _,
+    ActiveTheme as _, ControlSize, State, StateStyle, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _, theme_text::Typeset as _,
 };
 
@@ -1191,19 +1193,8 @@ pub(crate) fn render_segments(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let ring_radius = cx.theme().radius.md;
-    let focus_for_ring = segments.read(cx).focus_handle.clone();
-    let ring_overlay = ring_overlay(
-        (id.clone(), "ring"),
-        &focus_for_ring,
-        ring_radius,
-        true,
-        window,
-        cx,
-    );
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-    let ring = theme.parts.ring;
     let metrics = size.control(ControlSize::Medium);
     let (label_role, scale) = (
         theme.text.control(ControlSize::Medium),
@@ -1250,18 +1241,11 @@ pub(crate) fn render_segments(
         .items_center()
         .h(metrics.height)
         .px(metrics.padding_x)
-        .border(size.focus_ring_width)
-        .border_color(match (look.invalid, focused, ring.width) {
-            (true, _, _) => colors.danger,
-            (false, true, None) => colors.ring,
-            (false, true, Some(_)) | (false, false, _) => colors.input,
+        .border(size.border_width)
+        .border_color(match look.invalid {
+            true => colors.danger,
+            false => colors.input,
         })
-        // G21: a ring width draws the ring outside the border instead (an overlay when it animates).
-        .when(ring_overlay.is_some(), |this| this.relative())
-        .when_some(
-            ring.width.filter(|_| focused && !ring.animate),
-            |this, width| this.shadow(ring_shadows(ring, width, colors.ring, colors.background)),
-        )
         .rounded(radius.md)
         .bg(if disabled {
             colors.muted
@@ -1284,7 +1268,14 @@ pub(crate) fn render_segments(
                 None,
             )
         });
-    let mut visible = visible.children(ring_overlay);
+    let mut visible = focus_ring(
+        visible,
+        (id.clone(), "ring"),
+        focused,
+        RingPlace::Outside,
+        window,
+        cx,
+    );
     let separator_style = look.parts.resolve(FieldPart::Separator, &[]);
 
     for (ix, segment) in editor.segments().iter().copied().enumerate() {
@@ -1394,7 +1385,7 @@ pub(crate) fn render_segments(
     // own spin button actions cover the keyboard and screen readers, which these two buttons repeat by name.
     if !disabled && stepper {
         let style = look.parts.resolve(FieldPart::Stepper, &[]);
-        let button = |delta: i32, toward: Placement, name: SegmentLabel| {
+        let button = |delta: i32, mark: &'static str, name: SegmentLabel| {
             let (click, steps, focus) = (segments.clone(), segments.clone(), focus_handle.clone());
             let segment = editor.segment;
             let name_id = id.clone();
@@ -1408,7 +1399,11 @@ pub(crate) fn render_segments(
                 .justify_center()
                 .flex_1()
                 .w_full()
-                .child(triangle(toward, 0., colors.muted_foreground).size(px(8.)))
+                .child(
+                    icon(mark)
+                        .size(metrics.icon_size * STACKED_MARK)
+                        .color(colors.muted_foreground),
+                )
                 // The press stops here (no new selection, no jump to the first segment), and the click steps.
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     cx.stop_propagation();
@@ -1434,9 +1429,9 @@ pub(crate) fn render_segments(
                 .flex_col()
                 .ml(size.border_width * 4.)
                 .h_full()
-                .w(px(16.))
-                .child(button(1, Placement::Top, SegmentLabel::Increment))
-                .child(button(-1, Placement::Bottom, SegmentLabel::Decrement))
+                .w(metrics.icon_size)
+                .child(button(1, "chevron-up", SegmentLabel::Increment))
+                .child(button(-1, "chevron-down", SegmentLabel::Decrement))
                 .refine_style(&style),
         );
     }

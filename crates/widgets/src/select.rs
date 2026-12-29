@@ -26,9 +26,10 @@ use crate::{
     actions::{
         Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp,
     },
+    part_draw::{RingPlace, focus_ring},
     root::advance_focus,
     select_list::{
-        ClearAction, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT, Outline,
+        ClearAction, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT,
         RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, SelectMotion, SelectPart, Target,
         TypeAhead, TypeSpace, anchored_list, present, resolve, trailing, transition, trigger_box,
         trigger_states, type_ahead, typed_text,
@@ -530,11 +531,19 @@ impl RenderOnce for Select {
         ]);
         let visual = trigger_box(
             &look,
-            Outline::new(self.invalid, lit),
+            self.invalid,
             &states,
             shown,
             title.is_none(),
             trailing(clear, &look, cx),
+            cx,
+        );
+        let visual = focus_ring(
+            visual,
+            (self.id.clone(), "ring"),
+            lit,
+            RingPlace::Outside,
+            window,
             cx,
         );
         let help_style = look.styles.resolve(

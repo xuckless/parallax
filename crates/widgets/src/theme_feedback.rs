@@ -13,7 +13,10 @@ use std::time::Duration;
 use gpui::{Hsla, Pixels, hsla, px};
 use parallax_motion::{Curves, Spring, Timing, Transition};
 
-use crate::{Appearance, ColorTokens, swipe::Dismiss};
+use crate::{Appearance, ColorTokens, swipe::Dismiss, theme_tokens::EXIT};
+
+/// gpui-kit's Sonner entrance.
+const TOAST_ENTER: Duration = Duration::from_millis(400);
 
 /// A status: what a toast or badge says about its message. Picks a [`StatusColors`] row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -68,7 +71,7 @@ impl StatusColors {
         }
     }
 
-    /// The neutral preset's status colours: shadcn's info, success and warning hues, danger from the palette, neutral
+    /// The neutral preset's status colours: shadcn's info, success and warning hues at 4.5:1 or more under their text, danger from the palette, neutral
     /// the inverse surface (Material's snack bar).
     pub fn neutral(appearance: Appearance, colors: &ColorTokens) -> Self {
         let on = |fill: Hsla, foreground: Hsla| StatusColor { fill, foreground };
@@ -78,7 +81,7 @@ impl StatusColors {
             Appearance::Light => (
                 hsla(0.6, 0.83, 0.45, 1.),
                 hsla(0.4, 0.7, 0.3, 1.),
-                hsla(0.1, 0.9, 0.42, 1.),
+                hsla(0.1, 0.9, 0.33, 1.),
                 light,
             ),
             Appearance::Dark => (
@@ -212,7 +215,7 @@ pub struct BadgeTokens {
 pub struct FeedbackMotionTokens {
     /// A toast coming in (gpui-kit's Sonner 400 ms).
     pub toast_enter: Transition,
-    /// A toast going (gpui-kit's 200 ms exit).
+    /// A toast going, 20 % faster.
     pub toast_exit: Transition,
     /// Toasts moving to new places when one comes or goes, or the stack expands (gpui-kit: a spring).
     pub toast_reflow: Transition,
@@ -287,9 +290,9 @@ impl FeedbackTokens {
                 status: Status::Danger,
             },
             motion: FeedbackMotionTokens {
-                toast_enter: Timing::new(Duration::from_millis(400), Curves::EASE_OUT).into(),
-                toast_exit: Timing::new(Duration::from_millis(200), Curves::EASE_IN).into(),
-                toast_reflow: Spring::with_duration(Duration::from_millis(400), 1.).into(),
+                toast_enter: Timing::new(TOAST_ENTER, Curves::EASE_OUT).into(),
+                toast_exit: Timing::new(TOAST_ENTER.mul_f32(EXIT), Curves::EASE_IN).into(),
+                toast_reflow: Spring::with_duration(TOAST_ENTER, 1.).into(),
                 toast_settle: Spring::SNAPPY.into(),
                 progress: Timing::new(Duration::from_millis(250), Curves::EASE_OUT).into(),
             },

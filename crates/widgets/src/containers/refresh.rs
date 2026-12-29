@@ -471,8 +471,17 @@ impl RenderOnce for ElasticRefresh {
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, cx| {
-            let now = s.clock.now(cx);
-            s.model.advance_to(now);
+            // The tick's time and the work itself are no motion: only the indicator's way lands.
+            crate::slider::elastic::advance(
+                &mut s.clock,
+                &mut s.model,
+                cx,
+                |m, t| m.advance_to(t),
+                |m| match m.phase {
+                    Phase::Idle => m.moving(),
+                    _ => m.axis.moving(),
+                },
+            );
             s.model.tuning = tuning;
         });
         let model = state.read(cx).model.clone();

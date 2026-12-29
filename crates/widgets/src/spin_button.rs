@@ -26,11 +26,13 @@ use gpui::{
     TextInputConfiguration, Window, div, prelude::FluentBuilder as _, px,
 };
 
+use parallax_icons::icon;
+
 use crate::{
-    ActiveTheme as _, Button, ButtonPart, ButtonVariant, ControlSize, Placement, State, StyleSheet,
+    ActiveTheme as _, Button, ButtonPart, ButtonVariant, ControlSize, State, StyleSheet,
     StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
-    part_draw::triangle,
+    part_draw::STACKED_MARK,
     slider::snap_value_to_step,
     text_field::{Editing, TextField, TextFieldEvent},
 };
@@ -98,10 +100,10 @@ fn on_spin<A: gpui::Action>(
     })
 }
 
-/// The steppers as (direction, accessible name, label, arrow), in row order: − before +.
-const STEPPERS: [(i8, &str, &str, Placement); 2] = [
-    (-1, "Decrease", "−", Placement::Bottom),
-    (1, "Increase", "+", Placement::Top),
+/// The steppers as (direction, accessible name, icon in a row, icon stacked), in row order: − before +.
+const STEPPERS: [(i8, &str, &str, &str); 2] = [
+    (-1, "Decrease", "minus", "chevron-down"),
+    (1, "Increase", "plus", "chevron-up"),
 ];
 
 /// A spin button's range, steps and display: plain values the stepping rules read.
@@ -449,7 +451,7 @@ impl RenderOnce for SpinButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let parts = cx.theme().styles.spin_button.then(&self.parts);
         let theme = cx.theme();
-        let (colors, stacked) = (theme.colors, theme.parts.stepper.enabled);
+        let stacked = theme.parts.stepper.enabled;
         let metrics = theme.size.control(ControlSize::Medium);
         let disabled = self.disabled;
         let state = self.state.clone();
@@ -467,7 +469,7 @@ impl RenderOnce for SpinButton {
         if stacked {
             steppers.reverse();
         }
-        let buttons = steppers.map(|(dir, name, glyph, toward)| {
+        let buttons = steppers.map(|(dir, name, in_row, in_stack)| {
             let state = state.clone();
             Button::new((self.id.clone(), name))
                 .debug_selector(move || format!("spin-button-{name}"))
@@ -480,9 +482,9 @@ impl RenderOnce for SpinButton {
                         .parts(StyleSheet::default().part(ButtonPart::Surface, |s| {
                             s.min_h(px(0.)).h(metrics.height / 2.).px(px(4.))
                         }))
-                        .child(triangle(toward, 0., colors.foreground).w(px(8.)).h(px(5.)))
+                        .child(icon(in_stack).size(metrics.icon_size * STACKED_MARK))
                 })
-                .when(!stacked, |b| b.label(glyph))
+                .when(!stacked, |b| b.icon(icon(in_row).size(metrics.icon_size)))
                 .parts(stepper_parts.clone())
                 .on_click(move |_, window, cx| {
                     state.update(cx, |state, cx| state.spin(Spin::Step(dir), window, cx))

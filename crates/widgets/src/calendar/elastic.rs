@@ -55,7 +55,7 @@ pub struct CalendarMetrics {
     pub inset: f32,
     /// Focus ring width: u = 2.
     pub ring_w: f32,
-    /// Gap between the indicator and the ring: u = 2.
+    /// Gap between the indicator and the ring: 2u = 4, every widget's.
     pub ring_gap: f32,
     /// Day and weekday font size, px: base font = 14.
     pub font: f32,
@@ -77,7 +77,7 @@ impl CalendarMetrics {
             weekday_h: even_const(b.target / b.phi),
             inset: 2. * b.u,
             ring_w: b.u,
-            ring_gap: b.u,
+            ring_gap: 2. * b.u,
             font: b.font,
             title_font: b.font + b.u,
             row: even_const(b.font * b.line),
@@ -348,8 +348,8 @@ pub fn geometry(m: &CalendarMetrics, t: &CalendarTuning) -> Vec<Rule> {
             "ring",
             "ring offset",
             m.ring_gap + m.ring_w,
-            "indicator_left − ring_left = gap + width = 2u",
-            "Owner's design (outline 2 px); the ring's outer edge is the cell's edge (d + 2·(gap + width) = cell), so it never clips.",
+            "indicator_left − ring_left = gap + width = 3u",
+            "Owner's design (outline 2 px at 4 px), the switch's ring; it reaches u past its cell, short of the next cell's indicator, 2u inside its own.",
             When::Rest,
             Measure::Distance(("ring", Side::Left), ("indicator", Side::Left)),
         ),
@@ -867,6 +867,9 @@ impl Subject for CalendarModel {
     type Input = CalendarInput;
     const ROLE: AccessRole = AccessRole::Grid;
 
+    fn text_scaled(metrics: CalendarMetrics, k: f32) -> CalendarMetrics {
+        crate::text_scale::AtTextScale::at(metrics, k)
+    }
     fn tokens(t: &PickerTokens) -> (CalendarMetrics, CalendarTuning) {
         (t.calendar.metrics, t.calendar.tuning)
     }

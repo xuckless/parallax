@@ -63,7 +63,7 @@ the topmost modal node hides what is painted under it on every adapter. Which wi
 
 `div().id(…).track_focus(…).aria_label(…).text_field_a11y(self, Lines::Single, Editing::Editable, window, cx)` in the render of a view
 that implements `EntityInputHandler` makes it a `TextInput` (`MultilineTextInput`, or `PasswordInput` when
-`TextInputConfiguration::secure`) with its value, a `TextRun` per line and the selection. `SetValue`,
+`TextInputConfiguration::secure`) with its value, a `TextRun` per line and the selection, one character per grapheme. `SetValue`,
 `ReplaceSelectedText` and `SetTextSelection` go through the input handler. A password reads as one U+2022 per
 character, always: GPUI masks every tree before it leaves, the window's at the frame's end and each grafted tree when
 it is set ([patch 0081](../patches/0081-a11y-password-mask.patch)). `Editing::ReadOnly` marks the node `read_only` and

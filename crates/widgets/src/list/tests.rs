@@ -328,12 +328,12 @@ fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
         (
             "part style",
             |row| row.part(ListPart::Row, |s| s.min_h(px(80.))),
-            (264., 80.),
+            (268., 80.),
         ),
         (
             "a state style outside its state does nothing",
             |row| row.part_state(ListPart::Row, State::Selected, |s| s.min_h(px(90.))),
-            (264., 48.),
+            (268., 48.),
         ),
         (
             "selected",
@@ -341,7 +341,7 @@ fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
                 row.selected(true)
                     .part_state(ListPart::Row, State::Selected, |s| s.min_h(px(90.)))
             },
-            (264., 90.),
+            (268., 90.),
         ),
     ];
     for (name, build, expected) in rows {
@@ -373,11 +373,11 @@ fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContext) {
     let rows: [(&str, Build, (f32, f32)); 2] = [
-        ("the sheet's row", |row| row, (264., 80.)),
+        ("the sheet's row", |row| row, (268., 80.)),
         (
             "the app's row beats it",
             |row| row.part(ListPart::Row, |s| s.min_h(px(90.))),
-            (264., 90.),
+            (268., 90.),
         ),
     ];
     for (name, build, expected) in rows {

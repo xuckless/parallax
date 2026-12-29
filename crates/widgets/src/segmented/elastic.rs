@@ -26,6 +26,7 @@ use crate::slider::elastic::{
     spring_for,
 };
 use crate::switch::elastic::{Paints, mix};
+use crate::text_scale::AtTextScale as _;
 
 /// Part names per segment: its label. Extend with [`MAX`].
 const LABELS: [&str; MAX] = [
@@ -101,12 +102,9 @@ impl SegmentedMetrics {
         self.radius - self.inset
     }
 
-    /// The control's box on the stage, logical px, for `n` segments: the container and the room for its ring.
+    /// The control's box, logical px, for `n` segments: the container; the ring overhangs.
     pub fn size(&self, n: usize) -> (f32, f32) {
-        (
-            n as f32 * self.segment + 2. * self.ring(),
-            self.height + 2. * self.ring(),
-        )
+        (n as f32 * self.segment, self.height)
     }
 }
 
@@ -418,7 +416,7 @@ pub fn segmented_parts(model: &SegmentedModel, frame: &Frame) -> Vec<Part> {
     let ring = dev(m.ring() * s);
     let (sd, ch) = (even(m.segment * s), even(m.height * s));
     let inset = dev(m.inset * s);
-    let (left, cy) = (ox + ring, oy + ring + ch / 2.);
+    let (left, cy) = (ox, oy + ch / 2.);
     let width = sd * model.n as f32;
     let (ih, row) = (ch - 2. * inset, even(m.label_row * s));
     // The indicator: centred on its position, stretched about the centre, never inside the container's inset.
@@ -527,7 +525,7 @@ impl ElasticSegmented {
 impl RenderOnce for ElasticSegmented {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_segmented;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, cx| s.prepare(tuning, cx));
@@ -553,8 +551,8 @@ impl RenderOnce for ElasticSegmented {
             div()
                 .id(("elastic-segmented-node", i))
                 .absolute()
-                .top(px(metrics.ring()))
-                .left(px(metrics.ring() + i as f32 * metrics.segment))
+                .top_0()
+                .left(px(i as f32 * metrics.segment))
                 .w(px(metrics.segment))
                 .h(px(metrics.height))
                 .role(Role::RadioButton)
@@ -657,11 +655,10 @@ impl RenderOnce for ElasticSegmented {
                             window.request_animation_frame();
                         }
                         let seg_at = move |p: Point<f32>| {
-                            let (x, y) = (p.x - metrics.ring(), p.y - metrics.ring());
-                            let i = (x / metrics.segment).floor();
-                            (x >= 0.
-                                && y >= 0.
-                                && y <= metrics.height
+                            let i = (p.x / metrics.segment).floor();
+                            (p.x >= 0.
+                                && p.y >= 0.
+                                && p.y <= metrics.height
                                 && i >= 0.
                                 && (i as usize) < n)
                                 .then_some(i as usize)

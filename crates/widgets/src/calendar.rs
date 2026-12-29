@@ -22,10 +22,11 @@ use jiff::{
     civil::{self, Weekday},
     fmt::strtime::BrokenDownTime,
 };
+use parallax_icons::icon;
 use parallax_motion::{Motion, Transition};
 
 use crate::i18n;
-use crate::part_draw::ring_style;
+use crate::part_draw::{RingPlace, focus_ring};
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, ColorTokens, ControlSize, Customize,
     LayoutDirection, MotionTokens, State, StateStyle, StyleSheet, StyledExt as _,
@@ -1117,11 +1118,11 @@ fn default_label(kind: CalendarItemKind, value: i32) -> SharedString {
     }
 }
 
-/// The previous and next chevrons, by direction: in right to left the previous month sits on the right.
+/// The previous and next icons, by direction: in right to left the previous month sits on the right.
 fn chevrons(direction: LayoutDirection) -> (&'static str, &'static str) {
     match direction {
-        LayoutDirection::Ltr => ("‹", "›"),
-        LayoutDirection::Rtl => ("›", "‹"),
+        LayoutDirection::Ltr => ("chevron-left", "chevron-right"),
+        LayoutDirection::Rtl => ("chevron-right", "chevron-left"),
     }
 }
 
@@ -1342,7 +1343,6 @@ impl RenderOnce for Calendar {
         let direction = LayoutDirection::global(cx);
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-        let ring_look = ring_style(theme, false);
         let metrics = size.control(ControlSize::Medium);
         let (body, label_text, scale) = (theme.text.body, theme.text.label, cx.text_scale_factor());
         let label = self.label.clone();
@@ -1379,7 +1379,7 @@ impl RenderOnce for Calendar {
                 .size(ControlSize::Small)
                 .accessibility_label(label(kind, 0))
                 .disabled(disabled)
-                .child(glyph)
+                .icon(icon(glyph).size(size.control(ControlSize::Small).icon_size))
                 .on_click(move |_, _, cx| {
                     entity.update(cx, |s, cx| {
                         _ = match (s.view(), kind) {
@@ -1576,9 +1576,6 @@ impl RenderOnce for Calendar {
                                 // Its own size in a narrower column: never squeezed out of round.
                                 .flex_none()
                                 .rounded(radius.md)
-                                .border(size.focus_ring_width)
-                                .border_color(transparent_black())
-                                .when(is_cursor && focused, |this| this.refine_style(&ring_look))
                                 .bg(bg)
                                 .text_color(fg)
                                 .typeset(label_text, scale)
@@ -1600,6 +1597,14 @@ impl RenderOnce for Calendar {
                                 |visible, (_, part)| {
                                     visible.refine_style(&parts.resolve(part, &states))
                                 },
+                            );
+                            let visible = focus_ring(
+                                visible,
+                                ElementId::Name(format!("calendar-ring-{date}").into()),
+                                cell.keyboard,
+                                RingPlace::Outside,
+                                window,
+                                cx,
                             );
                             week_row = week_row.child(
                                 div()
@@ -1689,15 +1694,7 @@ impl RenderOnce for Calendar {
                             // The calendar is one tab stop: the arrow keys move its cursor, the active descendant.
                             .tab_stop(false)
                             .when(value == cursor, |this| {
-                                this.when(focused, |this| {
-                                    this.aria_active_descendant().part(ButtonPart::Root, {
-                                        let ring_look = ring_look.clone();
-                                        move |mut s| {
-                                            gpui::Refineable::refine(s.style(), &ring_look);
-                                            s
-                                        }
-                                    })
-                                })
+                                this.when(focused, |this| this.aria_active_descendant().show_ring())
                             })
                             .selected(current)
                             .disabled(!enabled)

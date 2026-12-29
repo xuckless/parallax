@@ -1,0 +1,101 @@
+A sharp ring round glass is painted hollow.
+
+What: on an element with a backdrop, a shadow that is an outline (no blur, no offset, spread above zero:
+`BoxShadow::is_ring`) is painted after the glass, as a border of the ring's own width. Outside the element its pixels are
+those of the shadow. Every renderer: it is a quad.
+
+Why a patch: `Style::paint` orders an element's layers. A shadow is a filled shape under its element, and glass shows
+what is under it, so a ring darkened (in dark: lightened) the whole pane.
+
+Limits: a blurred shadow still shows through the glass.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/style.rs b/gpui/src/style.rs
+index 0461ee1..91b2f90 100644
+--- a/gpui/src/style.rs
++++ b/gpui/src/style.rs
+@@ -399,6 +399,14 @@ impl BoxShadow {
+         self.inset = true;
+         self
+     }
++
++    /// Whether it is an outline round the element: sharp, centred and wider than it.
++    pub(crate) fn is_ring(&self) -> bool {
++        !self.inset
++            && self.blur_radius == Pixels::ZERO
++            && self.offset == Point::default()
++            && self.spread_radius > Pixels::ZERO
++    }
+ }
+ 
+ /// How to handle whitespace in text
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 8fd8a86..57d2107 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -6080,6 +6080,30 @@ impl Window {
+         }
+     }
+ 
++    /// Paints `shadow`, a ring ([`BoxShadow::is_ring`]), as a hollow outline of the pixels
++    /// [`Self::paint_drop_shadows`] shows of it outside the element.
++    pub(crate) fn paint_shadow_ring(
++        &mut self,
++        bounds: Bounds<Pixels>,
++        corner_radii: Corners<Pixels>,
++        corner_shape: CornerShape,
++        shadow: &BoxShadow,
++    ) {
++        let (shape, spread) = self.shadow_shape(bounds, shadow, shadow.spread_radius);
++        let scale_factor = self.scale_factor();
++        self.paint_quad(
++            quad(
++                shape.map(|side| px(side.0 / scale_factor)),
++                corner_radii.map(|radius| spread_corner_radius(*radius, spread)),
++                transparent_black(),
++                spread,
++                shadow.color,
++                BorderStyle::default(),
++            )
++            .corner_shape(corner_shape),
++        );
++    }
++
+     /// Paint the inset shadows from `shadows` into the scene at the current z-index. Should
+     /// be called after the element's background so the shadow layers on top of the fill.
+     /// Drop shadows are skipped; paint those with [`Self::paint_drop_shadows`] before the background.
+diff --git a/gpui/src/window/style.rs b/gpui/src/window/style.rs
+index 756b9c9..8431ec0 100644
+--- a/gpui/src/window/style.rs
++++ b/gpui/src/window/style.rs
+@@ -36,10 +36,25 @@ impl Style {
+             .to_pixels(rem_size)
+             .clamp_radii_for_quad_size(bounds.size);
+ 
+-        window.paint_drop_shadows(bounds, corner_radii, self.corner_shape, &self.box_shadow);
+-
+-        if let Some(backdrop) = self.backdrop {
+-            window.paint_backdrop(bounds, corner_radii, self.corner_shape, backdrop);
++        match self.backdrop {
++            None => {
++                window.paint_drop_shadows(bounds, corner_radii, self.corner_shape, &self.box_shadow)
++            }
++            Some(backdrop) => {
++                // Glass shows what is painted before it, its own shadow too: a ring is painted hollow, over it.
++                for shadow in self.box_shadow.iter().filter(|shadow| !shadow.is_ring()) {
++                    window.paint_drop_shadows(
++                        bounds,
++                        corner_radii,
++                        self.corner_shape,
++                        std::slice::from_ref(shadow),
++                    );
++                }
++                window.paint_backdrop(bounds, corner_radii, self.corner_shape, backdrop);
++                for shadow in self.box_shadow.iter().filter(|shadow| shadow.is_ring()) {
++                    window.paint_shadow_ring(bounds, corner_radii, self.corner_shape, shadow);
++                }
++            }
+         }
+ 
+         let background_color = self.background.as_ref().and_then(Fill::color);

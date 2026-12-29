@@ -31,8 +31,8 @@
     reason = "GPUI Kit's code kept as written, so its fixes diff in"
 )]
 
-#[path = "support/actions.rs"]
-pub(crate) mod actions;
+// The widgets' own: GPUI panics at start when two crates register one action name.
+pub(crate) use parallax::widgets::actions;
 mod beyond_window;
 pub mod editor_view;
 pub mod highlighter;

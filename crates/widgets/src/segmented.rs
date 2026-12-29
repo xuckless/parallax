@@ -16,14 +16,14 @@ use gpui::{
 use parallax_motion::Transition;
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, Material, MotionTokens, State, StyleSheet,
-    StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, Material, MotionTokens, RadiusTokens, State,
+    StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     glow,
     indicator::Indicator,
     ink::pressable,
-    part_draw::{ring_overlay, ring_style},
-    part_style::{apply_part, ring_and_press},
+    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_style::{apply_part, focus_and_press},
     pointer::{Holder, press_by_touch},
     press_morph,
     roving::{self, Arrows, Slot},
@@ -324,6 +324,7 @@ impl RenderOnce for SegmentedControl {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let (colors, size, nav, radius) = (theme.colors, theme.size, theme.size.nav, theme.radius);
+        let thumb_radius = RadiusTokens::inside(radius.md, nav.segmented_inset);
         let metrics = size.control(ControlSize::Medium);
         let (label_role, thumb_material, glass) = (
             theme.text.control(ControlSize::Medium),
@@ -419,19 +420,11 @@ impl RenderOnce for SegmentedControl {
                 .into_iter()
                 .flatten()
                 .collect();
-                let overlay = ring_overlay(
-                    gpui::ElementId::Name(format!("{}-ring-{ix}", self.id).into()),
-                    &handles[ix],
-                    radius.md,
-                    true,
-                    window,
-                    cx,
-                );
-                let pointer = ring_and_press(ring_style(cx.theme(), overlay.is_some()), None);
+                let pointer = focus_and_press(None);
                 let handle = handles[ix].clone();
                 let tracked = !disabled[ix] || handle.is_focused(window);
                 let text = match (disabled[ix], selected) {
-                    (true, _) => colors.muted_foreground.opacity(0.5),
+                    (true, _) => colors.disabled_foreground,
                     (false, true) => colors.foreground,
                     (false, false) => colors.muted_foreground,
                 };
@@ -457,14 +450,12 @@ impl RenderOnce for SegmentedControl {
                     .rounded(press_morph::radius(
                         gpui::ElementId::Name(format!("{id}-morph").into()),
                         pressed_segment == Some(ix),
-                        radius.md,
+                        thumb_radius,
                         morph,
                         press_transition.clone(),
                         window,
                         cx,
                     ))
-                    .border(size.focus_ring_width)
-                    .border_color(gpui::transparent_black())
                     .gap(metrics.gap)
                     .typeset(label_role, scale)
                     .text_color(text)
@@ -495,8 +486,6 @@ impl RenderOnce for SegmentedControl {
                                 .refine_style(&parts.resolve(SegmentedPart::Label, &states)),
                         ),
                     })
-                    .when(overlay.is_some(), |this| this.relative())
-                    .children(overlay)
                     .map(|this| {
                         apply_part(parts, SegmentedPart::Segment, this, &states, &pointer, None)
                     })
@@ -506,6 +495,16 @@ impl RenderOnce for SegmentedControl {
                             gpui::ElementId::Name(format!("{id}-ink").into()),
                             None,
                             handles[ix].is_focused(window),
+                            window,
+                            cx,
+                        )
+                    })
+                    .map(|this| {
+                        focus_ring(
+                            this,
+                            gpui::ElementId::Name(format!("{id}-ring").into()),
+                            focus_visible(&handles[ix], window),
+                            RingPlace::Inside,
                             window,
                             cx,
                         )
@@ -541,7 +540,7 @@ impl RenderOnce for SegmentedControl {
                     .top(bounds.origin.y)
                     .w(bounds.size.width)
                     .h(bounds.size.height)
-                    .rounded(radius.md)
+                    .rounded(thumb_radius)
                     .material(thumb_material)
                     .shadow(cx.theme().shadow.sm.clone())
                     .refine_style(&parts.resolve(SegmentedPart::Thumb, &[]))

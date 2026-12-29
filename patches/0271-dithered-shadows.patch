@@ -1,0 +1,121 @@
+Blurred shadows are dithered.
+
+What: a shadow blurred by 2 device pixels or more gets one level of the ordered noise gradients already use
+(`dither_offset`), on its alpha and as light on its premultiplied colour, on wgpu (WebGL2 included: the same shader),
+Metal and Direct3D 11. Zero where the shadow is zero, and fixed to the screen, so a still shadow never shimmers.
+
+Why a patch: the shaders are GPUI's. A soft shadow has few 8-bit steps (one on a near-black page has three), each up to 42
+pixels wide, which show as bands and blotches.
+
+Cost: a few instructions a shadow pixel, no texture read.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_renderer_d3d11/src/shaders.hlsl b/gpui_renderer_d3d11/src/shaders.hlsl
+index 43b7a0d..a7f1c84 100644
+--- a/gpui_renderer_d3d11/src/shaders.hlsl
++++ b/gpui_renderer_d3d11/src/shaders.hlsl
+@@ -1142,6 +1142,20 @@ ShadowFragmentInput shadow_vertex(uint vertex_id: SV_VertexID, uint instance_id:
+     return output;
+ }
+ 
++// The blur, in device pixels, from which a shadow is dithered: a sharper one has no step wide enough to see.
++static const float SHADOW_DITHER_BLUR = 2.;
++
++// A blurred shadow's colour at `coverage`, dithered as shaders.wgsl's `dither_shadow` (patch 0271), whose comment
++// says why. This target blends straight alpha.
++float4 dither_shadow(float4 color, float coverage, float2 position) {
++    float noise = (dither_offset(position) + 1.) * 0.5;
++    float alpha = color.a * coverage;
++    float light = smoothstep(0., 0.25, coverage) * noise / 255.;
++    float dithered = alpha + light - saturate(255. * alpha) * (noise - 0.5) / 255.;
++    float3 premultiplied = min(color.rgb * alpha + light, dithered);
++    return float4(premultiplied / max(dithered, 1e-6), dithered);
++}
++
+ float4 unmasked_shadow(ShadowFragmentInput input) {
+     Shadow shadow = shadows[input.shadow_id];
+     float2 local_position = measured_position(input.position.xy, input.local_position, shadow.transformation);
+@@ -1169,6 +1183,9 @@ float4 unmasked_shadow(ShadowFragmentInput input) {
+         alpha *= saturate(0.5 - element_distance);
+     }
+ 
++    if (shadow.blur_radius >= SHADOW_DITHER_BLUR) {
++        return dither_shadow(input.color, alpha, input.position.xy);
++    }
+     return input.color * float4(1., 1., 1., alpha);
+ }
+ 
+diff --git a/gpui_renderer_metal/src/shaders.metal b/gpui_renderer_metal/src/shaders.metal
+index 74227e5..b0e780e 100644
+--- a/gpui_renderer_metal/src/shaders.metal
++++ b/gpui_renderer_metal/src/shaders.metal
+@@ -697,6 +697,20 @@ vertex ShadowFragmentInput shadow_vertex(
+       placed.local_position};
+ }
+ 
++// The blur, in device pixels, from which a shadow is dithered: a sharper one has no step wide enough to see.
++constant float SHADOW_DITHER_BLUR = 2.;
++
++// A blurred shadow's colour at `coverage`, dithered as shaders.wgsl's `dither_shadow` (patch 0271), whose comment
++// says why. This target blends straight alpha.
++float4 dither_shadow(float4 color, float coverage, float2 position) {
++  float noise = (dither_offset(position) + 1.) * 0.5;
++  float alpha = color.a * coverage;
++  float light = smoothstep(0., 0.25, coverage) * noise / 255.;
++  float dithered = alpha + light - saturate(255. * alpha) * (noise - 0.5) / 255.;
++  float3 premultiplied = min(color.rgb * alpha + light, float3(dithered));
++  return float4(premultiplied / max(dithered, 1e-6), dithered);
++}
++
+ float4 unmasked_shadow(
+     ShadowFragmentInput input,
+     constant Shadow *shadows) {
+@@ -731,6 +745,9 @@ float4 unmasked_shadow(
+     alpha *= saturate(0.5 - element_distance);
+   }
+ 
++  if (shadow.blur_radius >= SHADOW_DITHER_BLUR) {
++    return dither_shadow(input.color, alpha, input.position.xy);
++  }
+   return input.color * float4(1., 1., 1., alpha);
+ }
+ 
+diff --git a/gpui_renderer_wgpu/src/shaders.wgsl b/gpui_renderer_wgpu/src/shaders.wgsl
+index 25f5005..afaf0c2 100644
+--- a/gpui_renderer_wgpu/src/shaders.wgsl
++++ b/gpui_renderer_wgpu/src/shaders.wgsl
+@@ -1338,6 +1338,23 @@ fn vs_shadow(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) ins
+     return out;
+ }
+ 
++// The blur, in device pixels, from which a shadow is dithered: a sharper one has no step wide enough to see.
++const SHADOW_DITHER_BLUR: f32 = 2.0;
++
++// A blurred shadow's colour at `coverage`, dithered (patch 0271). Eight bits give a soft shadow few steps, each many
++// pixels wide. The noise is the gradients', fixed to the screen, so a still shadow never shimmers. It is light added
++// to the premultiplied colour, which shows on a dark page, where a level of alpha moves less than a level of colour;
++// the alpha takes what makes the two together one level of noise around zero on white. Both are zero where the shadow is.
++fn dither_shadow(color: vec4<f32>, coverage: f32, position: vec2<f32>) -> vec4<f32> {
++    let noise = (dither_offset(position) + 1.0) * 0.5;
++    let alpha = color.a * coverage;
++    let light = smoothstep(0.0, 0.25, coverage) * noise / 255.0;
++    let dithered = alpha + light - saturate(255.0 * alpha) * (noise - 0.5) / 255.0;
++    let premultiplied = min(color.rgb * alpha + light, vec3<f32>(dithered));
++    let divisor = select(max(dithered, 1e-6), 1.0, globals.premultiplied_alpha != 0u);
++    return vec4<f32>(premultiplied / divisor, dithered);
++}
++
+ @fragment
+ fn fs_shadow(input: ShadowVarying) -> @location(0) vec4<f32> {
+     let color = unmasked_shadow(input);
+@@ -1381,6 +1398,9 @@ fn unmasked_shadow(input: ShadowVarying) -> vec4<f32> {
+         alpha *= saturate(0.5 - element_distance);
+     }
+ 
++    if (shadow.blur_radius >= SHADOW_DITHER_BLUR) {
++        return dither_shadow(input.color, alpha, input.position.xy);
++    }
+     return blend_color(input.color, alpha);
+ }
+ 

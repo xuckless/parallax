@@ -32,7 +32,7 @@ impl DockTokens {
         DockTokens {
             tab_bar: colors.secondary,
             tab_active: colors.background,
-            tab_foreground: colors.secondary_foreground,
+            tab_foreground: colors.muted_foreground,
             drop_target: Hsla {
                 a: 0.2,
                 ..colors.primary

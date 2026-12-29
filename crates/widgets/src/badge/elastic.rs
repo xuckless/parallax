@@ -20,6 +20,7 @@ use crate::feedback::{
     even_const, fill_part, frame_of, keep_moving, paint_cap, paint_named, rule, shape, spring_for,
     steps, tol_half,
 };
+use crate::text_scale::AtTextScale as _;
 
 /// The largest count shown as digits: two columns; more shows "99+" (Flutter's `maxCount` as gpui-kit's `max`).
 pub const MAX: u32 = 99;
@@ -628,7 +629,7 @@ impl ElasticBadge {
 impl RenderOnce for ElasticBadge {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_badge;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         let show_zero = self.show_zero;

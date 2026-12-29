@@ -47,7 +47,7 @@ picker marks a refused typed date invalid. Ids from `accessibility_id("start")`:
 
 ## Look and parts
 
-Every look is the theme's: a `size.controls[Medium]` box (`input` outline, `ring` focused, `danger` invalid) in a hit
+Every look is the theme's: a `size.controls[Medium]` box (`input` outline, `danger` invalid, the focus ring outside it) in a hit
 area of at least `size.min_touch_target`; the selected segment `primary`, placeholders `muted_foreground`.
 [The styling contract](widgets-styling.md): `FieldPart::Field` (`FocusVisible`, `Invalid`, `Disabled`), `Segment`
 (`Selected`, `Invalid`, `Disabled`), `Placeholder` (over `Segment`), `Separator`. The fields run no transitions, so

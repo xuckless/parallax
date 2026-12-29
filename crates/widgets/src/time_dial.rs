@@ -37,8 +37,8 @@ use crate::{
     Segment, State, StyleSheet, StyledExt as _,
     layout_direction::Mirror,
     measure::measure,
-    part_draw::{ring_style, solid_background, stroke_polyline},
-    part_style::{apply_part, ring_and_press},
+    part_draw::{RingPlace, focus_ring, focus_visible, solid_background, stroke_polyline},
+    part_style::{apply_part, focus_and_press},
     pointer::{Holder, MOUSE_SLOP},
     theme_text::Typeset as _,
     time_field::hour_of_period,
@@ -800,7 +800,6 @@ impl RenderOnce for TimeDial {
         let parts = cx.theme().styles.time_dial.then(&self.parts);
         let theme = cx.theme();
         let (colors, display, body) = (theme.colors, theme.text.display.size, theme.text.body);
-        let ring = ring_style(theme, false);
         let motion = TimeDialMotion::from_theme(&theme.motion);
         let hand = match self.motion {
             Some(build) => build(motion),
@@ -1113,7 +1112,7 @@ impl RenderOnce for TimeDial {
             .aria_min_numeric_value(min as f64)
             .aria_max_numeric_value(max as f64)
             .aria_numeric_value_step(1.)
-            .track_focus(&focus.tab_index(0).tab_stop(true))
+            .track_focus(&focus.clone().tab_index(0).tab_stop(true))
             .relative()
             .flex_none()
             .size(px(DIAL_SIZE))
@@ -1221,8 +1220,16 @@ impl RenderOnce for TimeDial {
             TimeDialPart::Face,
             face_el,
             &states,
-            &ring_and_press(ring, None),
+            &focus_and_press(None),
             None,
+        );
+        let face_el = focus_ring(
+            face_el,
+            (self.id.clone(), "ring"),
+            focus_visible(&focus, window),
+            RingPlace::Outside,
+            window,
+            cx,
         );
 
         div()

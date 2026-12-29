@@ -32,7 +32,7 @@ pub struct FieldMetrics {
     pub hl_radius: f32,
     /// Focus ring width: u = 2.
     pub ring_w: f32,
-    /// Gap between the field and its ring: u = 2.
+    /// Gap between the field and its ring: 2u = 4, every widget's.
     pub ring_gap: f32,
     /// Text size: the base font = 14.
     pub font: f32,
@@ -52,7 +52,7 @@ impl FieldMetrics {
             pad: 2. * b.u,
             hl_radius: 2. * b.u,
             ring_w: b.u,
-            ring_gap: b.u,
+            ring_gap: 2. * b.u,
             font: b.font,
             row: even_const(b.font * b.line),
             placeholder_contrast: 4.5,
@@ -261,7 +261,7 @@ pub fn geometry(m: &FieldMetrics, t: &FieldTuning) -> Vec<Rule> {
             "ring",
             "ring offset",
             m.ring_gap + m.ring_w,
-            "field_left − ring_left = gap + width = 2u",
+            "field_left − ring_left = gap + width = 3u",
             "Owner's design (outline 2 px, offset); keyboard focus only (WCAG 2.4.7).",
             When::Always,
             Measure::Distance(("ring", Side::Left), ("field", Side::Left)),
@@ -538,6 +538,9 @@ impl Subject for FieldModel {
     type Input = FieldInput;
     const ROLE: AccessRole = AccessRole::Group;
 
+    fn text_scaled(metrics: FieldMetrics, k: f32) -> FieldMetrics {
+        crate::text_scale::AtTextScale::at(metrics, k)
+    }
     fn tokens(t: &PickerTokens) -> (FieldMetrics, FieldTuning) {
         (t.field.metrics, t.field.tuning)
     }
