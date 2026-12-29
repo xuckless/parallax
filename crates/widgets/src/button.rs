@@ -27,12 +27,12 @@ use crate::{
     RoleOverride, Selectable, State, StyleSheet,
     a11y_disabled::A11yDisabledExt as _,
     glass::labelled,
-    glass_motion::answering,
+    glass_motion::{answering, draws_glass},
     glow::glow_surface,
     ink::pressable,
     part_style::{Pointer, apply_part, bare},
     pointer::hover_by_touch,
-    press_morph,
+    press_morph::{self, give},
     theme_text::Typeset as _,
 };
 
@@ -289,6 +289,8 @@ pub struct Button {
     over_text: bool,
     /// See [`Button::keyboard_item`].
     item: Option<bool>,
+    /// Whether it gives under a press by itself: not as a row, nor as a part of a control that gives as a whole.
+    gives: bool,
     toggled: Option<bool>,
     expanded: Option<bool>,
     disabled: bool,
@@ -335,6 +337,7 @@ impl Button {
             tab_stop: true,
             over_text: true,
             item: None,
+            gives: true,
             focusable: true,
         }
     }
@@ -467,6 +470,12 @@ impl Button {
     /// Sets whether the button participates in keyboard focus traversal.
     pub fn tab_stop(mut self, tab_stop: bool) -> Self {
         self.tab_stop = tab_stop;
+        self
+    }
+
+    /// Keeps its size under a press: a row, or a part of a control that gives as a whole.
+    pub(crate) fn firm(mut self) -> Self {
+        self.gives = false;
         self
     }
 
@@ -734,6 +743,16 @@ impl RenderOnce for Button {
             (self.id.clone(), "answer").into(),
             material,
             (hovered, held),
+            window,
+            cx,
+        );
+        // Glass swells instead.
+        let swells = matches!(material, Material::Backdrop(_)) && draws_glass(window);
+        let visual = give(
+            visual,
+            (self.id.clone(), "give"),
+            held && self.gives && !swells,
+            motion.press,
             window,
             cx,
         );

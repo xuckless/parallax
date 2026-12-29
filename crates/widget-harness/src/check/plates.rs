@@ -361,6 +361,11 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "button-group/themed",
+        excused: &[(
+            "motion.overshoot",
+            "",
+            "the middle button makes room for one neighbour, then for the other",
+        )],
         make: Make::Build(|a, window, cx| {
             let on = kept(window, cx, 0usize);
             ButtonGroup::new("bg")

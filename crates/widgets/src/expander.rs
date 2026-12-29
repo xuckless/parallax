@@ -280,6 +280,7 @@ impl RenderOnce for Expander {
         };
         let header = Button::new((id.clone(), "header"))
             .debug_selector(|| "expander-header".into())
+            .firm()
             .variant(ButtonVariant::Ghost)
             .accessibility_label(title.clone())
             .open(expanded)

@@ -544,6 +544,8 @@ impl RenderOnce for ButtonGroup {
                     }
                 };
                 let button = Button::new(id.clone())
+                    // It grows under a press, its neighbours making room.
+                    .firm()
                     .accessibility_id(id)
                     .variant(self.variant)
                     .size(self.size)

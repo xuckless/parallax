@@ -11,6 +11,7 @@
 use parallax_icons::icon;
 
 use crate::i18n::{Text, text};
+use crate::press_morph::{give, telling};
 use std::rc::Rc;
 
 use gpui::{
@@ -179,7 +180,11 @@ impl Styled for SplitButton {
 }
 
 impl RenderOnce for SplitButton {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // The two halves are one thing: it gives as a whole under a press on the main action.
+        let held = window.use_keyed_state((self.id.clone(), "held"), cx, |_, _| false);
+        let give_key = (self.id.clone(), "give");
+        let press = cx.theme().motion.toggle.clone();
         let parts = cx.theme().styles.split_button.then(&self.parts);
         let theme = cx.theme();
         let (colors, size) = (theme.colors, theme.size);
@@ -200,6 +205,7 @@ impl RenderOnce for SplitButton {
         };
         let main = Button::new((self.id.clone(), "main"))
             .debug_selector(|| "split-button-main".into())
+            .firm()
             .variant(self.variant)
             .size(self.size)
             .disabled(self.disabled)
@@ -214,6 +220,7 @@ impl RenderOnce for SplitButton {
             });
         let arrow = Button::new((self.id.clone(), "arrow"))
             .debug_selector(|| "split-button-arrow".into())
+            .firm()
             .variant(self.variant)
             .size(self.size)
             .disabled(self.disabled)
@@ -241,10 +248,15 @@ impl RenderOnce for SplitButton {
             .items_center()
             .when(rtl, |this| this.flex_row_reverse());
         row = row
-            .child(main)
+            .child(match self.disabled {
+                true => main,
+                false => telling(main, &held),
+            })
             .child(separator)
             .child(self.menu.trigger(arrow));
-        row.refine_style(&self.style)
+        let down = *held.read(cx) && !self.disabled;
+        let row = row.refine_style(&self.style).into_any_element();
+        give(row, give_key, down, press, window, cx)
     }
 }
 

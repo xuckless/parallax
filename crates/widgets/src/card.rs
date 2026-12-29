@@ -21,6 +21,7 @@ use crate::{
     part_draw::ring_shadows,
     part_style::{Pointer, apply_part},
     pointer::hover_by_touch,
+    press_morph::{give, telling},
     surface::{Child, SurfaceTier},
     theme_tokens::MaterialExt as _,
 };
@@ -284,6 +285,10 @@ impl RenderOnce for Card {
             target: rest,
         });
         let hovered = activity == Activity::Pressable && state.read(cx).hovered;
+        let pressing = window.use_keyed_state((self.id.clone(), "held"), cx, |_, _| false);
+        let down = activity == Activity::Pressable && *pressing.read(cx);
+        let give_key = (self.id.clone(), "give");
+        let press = cx.theme().motion.toggle.clone();
         let target = if hovered { lit } else { rest };
         let (fill, focus) = state.update(cx, |state, cx| {
             if state.target != target {
@@ -343,7 +348,7 @@ impl RenderOnce for Card {
             Activity::Pressable => Role::Button,
             Activity::Static | Activity::Disabled => Role::Group,
         };
-        div()
+        let card = div()
             .id(self.id)
             .group(GROUP)
             .flex()
@@ -364,7 +369,7 @@ impl RenderOnce for Card {
             .children(content)
             .children(footer)
             .map(|this| match (activity, self.on_click) {
-                (Activity::Pressable, Some(on_click)) => this
+                (Activity::Pressable, Some(on_click)) => telling(this, &pressing)
                     .track_focus(&focus)
                     .cursor_pointer()
                     .on_hover({
@@ -395,7 +400,8 @@ impl RenderOnce for Card {
                     Some(GROUP.into()),
                 )
             })
-            .a11y_disabled(activity == Activity::Disabled)
+            .a11y_disabled(activity == Activity::Disabled);
+        give(card.into_any_element(), give_key, down, press, window, cx)
     }
 }
 

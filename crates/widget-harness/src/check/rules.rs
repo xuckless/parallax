@@ -643,7 +643,13 @@ fn off_whole(r: &Rect) -> f32 {
         .fold(0., f32::max)
 }
 
+/// Held, a control is drawn a little smaller (`parts.press_morph.scale`): no edge of it falls on a pixel's then.
+const HELD: &str = "press";
+
 fn whole(s: &Still) -> Vec<Finding> {
+    if s.state == HELD {
+        return Vec::new();
+    }
     // GPUI rounds a quad's edges itself, which hides the fault: a generic widget's own parts are read before that.
     let limit = find("pixel.whole").limit;
     let parts = s.parts.iter().filter(|p| p.opacity > 0.).map(|p| {
@@ -1246,7 +1252,7 @@ fn shadows(s: &Still) -> Vec<Finding> {
                 // Glass softens its own first pixel into the page.
                 .skip(usize::from(body.kind == Kind::Glass))
                 .fold((0., 0), |a, b| if b.0 > a.0 { b } else { a });
-            if off > find("shadow.true").limit {
+            if off > find("shadow.true").limit && s.state != HELD {
                 let what = format!(
                     "{name}: {off:.1} levels off its own formula {at} device px out on the {}",
                     fall.name

@@ -177,12 +177,15 @@ pub struct InkTokens {
     pub color: Option<Hsla>,
 }
 
-/// G4: the corner radius a pressed button takes, animated with `ButtonMotion::press`. `None`: no morph.
+/// G4: the shape a held button takes, animated with `ButtonMotion::press`: its corner radius and its size.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct PressMorph {
     /// The pressed corner radius.
     pub radius: Option<Pixels>,
+    /// How small a button or a card is drawn while it is held, over its size: 0.97 gives a little. No edge moves further
+    /// than 2 px, so a large card does not lurch. `None`: it keeps its size.
+    pub scale: Option<f32>,
 }
 
 /// G5: a switch thumb's width and height per state (`None`: the toggle metrics' round thumb) and whether it has an
