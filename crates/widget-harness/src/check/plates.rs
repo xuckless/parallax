@@ -835,6 +835,50 @@ pub const PLATES: &[Plate] = &[
         ..BASE
     },
     Plate {
+        id: "submenu/themed",
+        make: Make::Build(|_, _, _| {
+            DropdownMenu::new("me")
+                .accessibility_label("Edit")
+                .trigger(
+                    Button::new("me-b")
+                        .variant(ButtonVariant::Secondary)
+                        .child("Edit"),
+                )
+                .items([
+                    MenuItem::new("Cut"),
+                    MenuItem::submenu(
+                        "Paste as",
+                        ["Plain text", "Quotation", "Link"].map(MenuItem::new),
+                    ),
+                    MenuItem::new("Delete").danger(),
+                ])
+                .into_any_element()
+        }),
+        room: (440., 380.),
+        at: (0.3, 0.4),
+        traits: &[Trait::Centred, Trait::Raised(Level::Medium)],
+        states: &[state(
+            "open",
+            &[
+                Step::Click,
+                Step::Key("down"),
+                Step::Key("down"),
+                Step::Key("right"),
+            ],
+        )],
+        moves: &[Move {
+            name: "open",
+            steps: &[
+                (0.1, Step::Click),
+                (0.4, Step::Key("down")),
+                (0.45, Step::Key("down")),
+                (0.6, Step::Key("right")),
+                (1.1, Step::Key("enter")),
+            ],
+        }],
+        ..BASE
+    },
+    Plate {
         id: "menu/generic",
         make: Make::Build(|a, window, cx| {
             let on = kept(window, cx, 0usize);
@@ -1482,6 +1526,15 @@ pub const PLATES: &[Plate] = &[
         room: (520., 460.),
         traits: &[Trait::Focusable, Trait::Loose],
         states: &[REST, HOVER, FOCUS, DOWN],
+        moves: &[Move {
+            name: "page",
+            steps: &[
+                (0.1, Step::Focus),
+                (0.2, Step::Key("pagedown")),
+                (0.8, Step::Key("pageup")),
+                (1.4, Step::Key("shift-pagedown")),
+            ],
+        }],
         ..BASE
     },
     Plate {

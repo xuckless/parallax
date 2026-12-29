@@ -642,6 +642,8 @@ struct Level {
     rows: Rc<RefCell<Vec<Bounds<Pixels>>>>,
     scroll: ScrollHandle,
     scroll_to: Option<ScrollTo>,
+    /// Where a submenu landed beside its row, which it grows out of.
+    anchored: AnchoredCell,
     /// A submenu's own entrance, 0 to 1 (`MenuMotion::submenu`); the root level stays at 1 (it fades with the menu).
     reveal: Motion<f32>,
     /// How far the highlight has lit its row, 0 to 1, restarted on each new row (`MenuMotion::highlight`).
@@ -658,8 +660,9 @@ impl Level {
         entrance: Option<Transition>,
     ) -> Self {
         let reduce_motion = cx.theme().motion.reduce_motion;
-        let mut reveal =
-            Motion::new(if entrance.is_some() { 0. } else { 1. }).with_reduce_motion(reduce_motion);
+        let mut reveal = Motion::new(if entrance.is_some() { 0. } else { 1. })
+            .with_reduce_motion(reduce_motion)
+            .keeping_speed();
         if let Some(entrance) = entrance {
             reveal.to(1., entrance);
         }
@@ -674,8 +677,11 @@ impl Level {
                 align,
                 frames_left: SCROLL_FRAMES,
             }),
+            anchored: AnchoredCell::default(),
             reveal,
-            lit: Motion::new(1.).with_reduce_motion(reduce_motion),
+            lit: Motion::new(1.)
+                .with_reduce_motion(reduce_motion)
+                .keeping_speed(),
         }
     }
 
@@ -749,9 +755,10 @@ enum Stage {
         /// Held while open: popups opened from inside know they are nested.
         _registration: DeferredPopover,
     },
-    /// Fading out: drawn, no longer answering input.
+    /// Fading out: drawn as it was, submenus too, no longer answering input.
     Closing {
         placing: Placing,
+        levels: Vec<Level>,
     },
 }
 
@@ -974,11 +981,15 @@ impl MenuState {
             stage: Stage::Closed,
             type_ahead: TypeAhead::Idle,
             grace: None,
-            reveal: Motion::new(0.).with_reduce_motion(cx.theme().motion.reduce_motion),
+            reveal: Motion::new(0.)
+                .with_reduce_motion(cx.theme().motion.reduce_motion)
+                .keeping_speed(),
             motion: MenuMotion::from_theme(&cx.theme().motion),
             parts: Rc::default(),
             anchored: AnchoredCell::default(),
-            lift: Motion::new(0.).with_reduce_motion(cx.theme().motion.reduce_motion),
+            lift: Motion::new(0.)
+                .with_reduce_motion(cx.theme().motion.reduce_motion)
+                .keeping_speed(),
             preview: cx.theme().parts.menu_preview,
         }
     }
@@ -996,6 +1007,15 @@ impl MenuState {
         }
     }
 
+    /// The levels drawn: open, or on their way out.
+    fn drawn(&self) -> &[Level] {
+        match &self.stage {
+            Stage::Open { levels, .. } | Stage::Closing { levels, .. } => levels,
+            Stage::Closed => &[],
+        }
+    }
+
+    /// The open levels: a closing menu's take no input.
     fn levels_mut(&mut self) -> Option<&mut Vec<Level>> {
         match &mut self.stage {
             Stage::Open { levels, .. } => Some(levels),
@@ -1003,13 +1023,10 @@ impl MenuState {
         }
     }
 
-    /// The items of open level `depth` (0 is the root menu).
+    /// The items of drawn level `depth` (0 is the root menu).
     fn items_at(&self, depth: usize) -> Option<Rc<[MenuItem]>> {
-        let Stage::Open { levels, .. } = &self.stage else {
-            return None;
-        };
         let mut items = self.items.clone();
-        for level in levels.get(..depth)? {
+        for level in self.drawn().get(..depth)? {
             let next = items.get(level.highlighted?)?.submenu_items()?.clone();
             items = next;
         }
@@ -1168,7 +1185,7 @@ impl MenuState {
                 None => window.blur(cx),
             }
         }
-        self.stage = Stage::Closing { placing };
+        self.stage = Stage::Closing { placing, levels };
         self.grace = None;
         self.reveal.to(0., self.motion.close.clone());
         self.lift.to(0., self.preview.close);
@@ -1555,22 +1572,29 @@ fn render_menu(
         menu.options.label.clone(),
         menu.options.accessibility_id.clone(),
     );
-    let depths = match &menu.stage {
-        Stage::Open { levels, .. } => levels.len(),
-        Stage::Closed | Stage::Closing { .. } => 1,
-    };
+    let depths = menu.drawn().len();
+    let grows = cx.theme().parts.menu_open;
     let mut submenus = Vec::new();
     for depth in (1..depths).rev() {
-        let (row, name) = state.update(cx, |state, _| {
+        let placed = |state: &MenuState| {
             let parent_items = state.items_at(depth - 1)?;
-            let levels = state.levels_mut()?;
+            let levels = state.drawn();
             let parent = levels.get(depth - 1)?;
             let index = parent.highlighted?;
             let row = parent.rows.borrow().get(index).copied()?;
-            Some((row, parent_items.get(index)?.label.clone()))
-        })?;
+            let name = parent_items.get(index)?.label.clone();
+            let level = levels.get(depth)?;
+            Some((row, name, level.reveal.value(), level.anchored.clone()))
+        };
+        let Some((row, name, entered, anchored)) = placed(state.read(cx)) else {
+            continue;
+        };
         // A submenu is named after its row (component: `accessibility_label` from the item's label).
-        let surface = render_level(state, depth, Some(name), None, reveal, open, window, cx)?;
+        let Some(surface) = render_level(state, depth, Some(name), None, reveal, open, window, cx)
+        else {
+            continue;
+        };
+        let surface = grow_from_anchor(surface, grows, reveal * entered, &anchored);
         let rtl = LayoutDirection::global(cx).is_rtl();
         let margin = cx.theme().size.overlay_margin;
         submenus.push(
@@ -1584,6 +1608,9 @@ fn render_menu(
                     .align(Align::Start)
                     .margin(margin)
                     .occlude()
+                    .on_position(move |position| {
+                        anchored.set(Some(Anchored::new(position, row)));
+                    })
                     .child(room_cap(surface, window, cx)),
             )
             .with_priority(POPUP_PRIORITY + depth)
@@ -1591,12 +1618,7 @@ fn render_menu(
         );
     }
     let root = render_level(state, 0, label, accessibility_id, reveal, open, window, cx)?;
-    let root = grow_from_anchor(
-        root,
-        cx.theme().parts.menu_open,
-        reveal,
-        &state.read(cx).anchored,
-    );
+    let root = grow_from_anchor(root, grows, reveal, &state.read(cx).anchored);
     Some(
         div()
             .flex()
@@ -1633,24 +1655,18 @@ fn render_level(
     cx: &mut App,
 ) -> Option<AnyElement> {
     let menu = state.read(cx);
-    let items = match open {
-        true => menu.items_at(depth)?,
-        false => menu.items.clone(),
-    };
-    let level = match &menu.stage {
-        Stage::Open { levels, .. } => levels.get(depth).map(|level| {
-            (
-                level.focus.clone(),
-                level.highlighted,
-                level.bounds.clone(),
-                level.rows.clone(),
-                level.scroll.clone(),
-                level.reveal.value(),
-                level.lit.value(),
-            )
-        }),
-        Stage::Closed | Stage::Closing { .. } => None,
-    };
+    let items = menu.items_at(depth)?;
+    let level = menu.drawn().get(depth).map(|level| {
+        (
+            level.focus.clone(),
+            level.highlighted,
+            level.bounds.clone(),
+            level.rows.clone(),
+            level.scroll.clone(),
+            level.reveal.value(),
+            level.lit.value(),
+        )
+    });
     let deepest = match &menu.stage {
         Stage::Open { levels, .. } => levels.len() == depth + 1,
         Stage::Closed | Stage::Closing { .. } => false,
@@ -2022,7 +2038,7 @@ fn render_level(
                 crate::ScrollbarAxis::Vertical,
             )
         }))
-        .when_some(level, |this, (focus, ..)| {
+        .when_some(level.filter(|_| open), |this, (focus, ..)| {
             let (confirm_state, type_state, out_state) =
                 (state.clone(), state.clone(), state.clone());
             let state = state.clone();
@@ -2176,7 +2192,7 @@ impl RenderOnce for DropdownMenu {
         let offset = cx.theme().size.overlay_offset;
         // Only a menu below its trigger hangs from it; a sheet draws the menu itself.
         let content = match state.read(cx).stage {
-            Stage::Open { placing, .. } | Stage::Closing { placing } => placing,
+            Stage::Open { placing, .. } | Stage::Closing { placing, .. } => placing,
             Stage::Closed => Placing::Trigger,
         };
         let content = match content {
@@ -2438,7 +2454,7 @@ impl RenderOnce for ContextMenu {
         let reveal = prepare(&state, self.options, corner, window, cx);
         let content = render_menu(&state, reveal, window, cx);
         let at = match state.read(cx).stage {
-            Stage::Open { placing, .. } | Stage::Closing { placing } => placing,
+            Stage::Open { placing, .. } | Stage::Closing { placing, .. } => placing,
             Stage::Closed => Placing::Trigger,
         };
         let margin = cx.theme().size.overlay_margin;
@@ -2602,7 +2618,7 @@ impl RenderOnce for ContextMenu {
 /// The element a context menu has lifted into its preview, while open or closing.
 fn lifted(stage: &Stage) -> Option<Bounds<Pixels>> {
     match stage {
-        Stage::Open { placing, .. } | Stage::Closing { placing } => match placing {
+        Stage::Open { placing, .. } | Stage::Closing { placing, .. } => match placing {
             Placing::Preview(target) => Some(*target),
             Placing::Trigger
             | Placing::At(_)
