@@ -129,7 +129,10 @@ abstract class WebSessionInlayBase(context: Context) : InlayObject(context) {
     fun sendLoadingProgressChangedEvent(value: Double) = sendEvent(1) { writer -> writer.f64(value) }
     /** What the page sent with `window.parallax.postMessage(text)`. */
     fun sendPageMessageReceivedEvent(value: String) = sendEvent(2) { writer -> writer.string(value) }
-    /** A link to another window, or with one of `url_schemes_sent_to_app`: its URL. */
+    /**
+     * A link to another window, or with one of `url_schemes_sent_to_app`: its URL. Any frame in the page can send it, an ad's
+     * too, and without a click: check the URL before acting on it.
+     */
     fun sendLinkSentToAppEvent(value: String) = sendEvent(3) { writer -> writer.string(value) }
     fun sendJavascriptEvaluatedEvent(value: JavascriptResult) = sendEvent(4) { writer -> value.writeTo(writer) }
     fun sendLoadingFailedEvent(value: String) = sendEvent(5) { writer -> writer.string(value) }

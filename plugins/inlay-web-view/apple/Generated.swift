@@ -147,7 +147,8 @@ open class WebSessionInlayBase: InlayObject {
   nonisolated public func sendLoadingProgressChangedEvent(_ value: Double) { sendEvent(1) { $0.f64(value) } }
   /// What the page sent with `window.parallax.postMessage(text)`.
   nonisolated public func sendPageMessageReceivedEvent(_ value: String) { sendEvent(2) { $0.string(value) } }
-  /// A link to another window, or with one of `url_schemes_sent_to_app`: its URL.
+  /// A link to another window, or with one of `url_schemes_sent_to_app`: its URL. Any frame in the page can send it, an ad's
+  /// too, and without a click: check the URL before acting on it.
   nonisolated public func sendLinkSentToAppEvent(_ value: String) { sendEvent(3) { $0.string(value) } }
   nonisolated public func sendJavascriptEvaluatedEvent(_ value: JavascriptResult) { sendEvent(4) { value.write(to: &$0) } }
   nonisolated public func sendLoadingFailedEvent(_ value: String) { sendEvent(5) { $0.string(value) } }

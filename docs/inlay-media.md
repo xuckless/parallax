@@ -20,7 +20,7 @@ for good only when its view can't exist.
 | Two views of one session | The last one made has the page; the one before gets it back |
 | `evaluate_javascript` before the first page | Waits for it; answered with `succeeded: false` if none comes |
 | `page_message_received` | `window.parallax.postMessage(text)`, from the page itself, not from frames in it |
-| New windows, `url_schemes_sent_to_app` | Not opened: `link_sent_to_app` has the URL |
+| New windows, `url_schemes_sent_to_app` | Not opened: `link_sent_to_app` has the URL. On every platform it may come from any frame in the page, and without a click: treat it as untrusted |
 | `alert`, `confirm`, `prompt`, file inputs | The OS's own |
 | `content_insets` | iOS: the scroll view's. macOS 26 and later; nothing before |
 | Not there | Downloads (cancelled), `developer_tools_enabled` before macOS 13.3 |

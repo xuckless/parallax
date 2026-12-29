@@ -228,7 +228,8 @@ pub enum WebSessionEvent {
     LoadingProgressChanged(f64),
     /// What the page sent with `window.parallax.postMessage(text)`.
     PageMessageReceived(gpui::SharedString),
-    /// A link to another window, or with one of `url_schemes_sent_to_app`: its URL.
+    /// A link to another window, or with one of `url_schemes_sent_to_app`: its URL. Any frame in the page can send it, an ad's
+    /// too, and without a click: check the URL before acting on it.
     LinkSentToApp(gpui::SharedString),
     JavascriptEvaluated(JavascriptResult),
     LoadingFailed(gpui::SharedString),
