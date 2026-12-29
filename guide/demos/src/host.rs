@@ -114,11 +114,11 @@ pub const DEMOS: &[(&str, Demo)] = &[
         crate::demo_flexible_title(w, cx).into_any_element()
     }),
     ("chain", |w, cx| crate::demo_chain(w, cx).into_any_element()),
-    ("hold_button", |w, cx| {
-        crate::demo_hold_button(w, cx).into_any_element()
-    }),
     ("icon_morph", |w, cx| {
         crate::demo_icon_morph(w, cx).into_any_element()
+    }),
+    ("hold_button", |w, cx| {
+        crate::demo_hold_button(w, cx).into_any_element()
     }),
     ("glass", |w, cx| crate::demo_glass(w, cx).into_any_element()),
     ("hdr", |w, cx| crate::demo_hdr(w, cx).into_any_element()),
