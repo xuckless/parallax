@@ -158,7 +158,7 @@ impl Theme {
             diff: crate::theme_diff::DiffTokens::derive(&text, &size),
             rich_text: crate::theme_rich_text::RichTextTokens::derive(&text, &size),
             text,
-            color_picker: ColorPickerTokens::NEUTRAL,
+            color_picker: ColorPickerTokens::sized(sizing),
             parts: PartTokens::sized(sizing),
             styles: ThemeStyles::default(),
             resolved: crate::surface::ResolvedTiers::of(colors, surfaces),

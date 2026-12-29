@@ -725,6 +725,20 @@ impl ColorPickerTokens {
         thumb: px(20.),
         swatch: px(24.),
     };
+
+    /// The neutral sizes at `sizing`.
+    pub(crate) fn sized(sizing: &crate::Sizing) -> Self {
+        let Self {
+            area_height,
+            thumb,
+            swatch,
+        } = Self::NEUTRAL;
+        Self {
+            area_height: sizing.share(area_height),
+            thumb: sizing.share(thumb),
+            swatch: sizing.share(swatch),
+        }
+    }
 }
 
 /// A colour picker's visible pieces, for [`ColorPicker::part`]. The states it sets: `Pressed` (the area held by a

@@ -34,7 +34,7 @@ use parallax_motion::{Motion, Transition};
 
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, HourCycle, LayoutDirection, MotionTokens,
-    Segment, State, StyleSheet, StyledExt as _,
+    Segment, SizeTokens, State, StyleSheet, StyledExt as _,
     layout_direction::Mirror,
     measure::measure,
     part_draw::{RingPlace, focus_ring, focus_visible, solid_background, stroke_polyline},
@@ -44,6 +44,12 @@ use crate::{
     time_field::hour_of_period,
     toggle_control::touch_drag_layer,
 };
+
+/// The dial's sizes below are Material's, for its 48 px touch target; a denser theme's dial is as much smaller as its
+/// own target is, all of them together.
+fn dial_scale(size: &SizeTokens) -> f32 {
+    size.min_touch_target.as_f32() / (DOT_RADIUS * 2.)
+}
 
 /// `_kTwoPi`.
 const TWO_PI: f64 = 2. * PI;
@@ -237,13 +243,14 @@ pub(crate) fn theta_for_pan(
     selected: Time,
     mode: DialMode,
     cycle: HourCycle,
+    k: f64,
 ) -> (f64, f64) {
     let (dx, dy) = offset;
     // The radii `radii` paints with (clamped on a narrow dial); classification must match what the person sees.
-    let (_, inner_radius, _) = radii(side, 0.);
+    let (_, inner_radius, _) = radii(side, 0., k);
     let mut angle = (dx.atan2(dy) - PI / 2.).rem_euclid(TWO_PI);
     let distance = (dx * dx + dy * dy).sqrt();
-    let radius = ((distance - inner_radius) / INNER_DIAL_OFFSET).clamp(0., 1.);
+    let radius = ((distance - inner_radius) / (INNER_DIAL_OFFSET * k)).clamp(0., 1.);
     if round_minutes {
         let time = time_for_theta(angle, round_minutes, radius, selected, mode, cycle);
         angle = theta_for_time(time, mode);
@@ -293,14 +300,15 @@ pub(crate) fn shows_dot(theta: f64, count: usize) -> bool {
     remainder > 0.1 && remainder < 0.45
 }
 
-/// `_DialPainter.paint`'s (label radius, inner label radius, handle radius at `radius`) on a dial `side` wide.
-pub(crate) fn radii(side: f64, radius: f64) -> (f64, f64, f64) {
-    let dial_radius = (side / 2.).max(DIAL_MIN_RADIUS + DOT_RADIUS as f64);
-    let label_radius = (dial_radius - DIAL_PADDING).max(DIAL_MIN_RADIUS);
-    let inner_label_radius = (label_radius - INNER_DIAL_OFFSET).max(0.);
+/// `_DialPainter.paint`'s (label radius, inner label radius, handle radius at `radius`) on a dial `side` wide
+/// with parts `k` times Material's ([`dial_scale`]).
+pub(crate) fn radii(side: f64, radius: f64, k: f64) -> (f64, f64, f64) {
+    let dial_radius = (side / 2.).max((DIAL_MIN_RADIUS + DOT_RADIUS as f64) * k);
+    let label_radius = (dial_radius - DIAL_PADDING * k).max(DIAL_MIN_RADIUS * k);
+    let inner_label_radius = (label_radius - INNER_DIAL_OFFSET * k).max(0.);
     let inner = if radius < 0.5 { 1. } else { 0. };
     let handle_radius =
-        (label_radius - inner * (label_radius - inner_label_radius)).max(DIAL_MIN_RADIUS);
+        (label_radius - inner * (label_radius - inner_label_radius)).max(DIAL_MIN_RADIUS * k);
     (label_radius, inner_label_radius, handle_radius)
 }
 
@@ -549,6 +557,8 @@ pub struct TimeDialState {
     radius: Motion<f32>,
     gesture: Gesture,
     face: Option<gpui::Bounds<Pixels>>,
+    /// The last frame's [`dial_scale`], which a press is read at.
+    scale: f32,
     focus: FocusHandle,
 }
 
@@ -570,6 +580,7 @@ impl TimeDialState {
             radius: Motion::new(1.).with_reduce_motion(reduce),
             gesture: Gesture::Idle,
             face: None,
+            scale: 1.,
             focus: cx.focus_handle(),
         };
         state.turn_hand(None);
@@ -665,6 +676,7 @@ impl TimeDialState {
             self.time,
             self.mode,
             self.cycle,
+            f64::from(self.scale),
         );
         self.theta.set(theta as f32);
         self.radius.set(radius as f32);
@@ -809,7 +821,12 @@ impl RenderOnce for TimeDial {
         // Dial labels scale with the OS text up to 2 (`textScaler.clamp(maxScaleFactor: 2.0)`); the toggles do not.
         let scale = cx.text_scale_factor().min(2.);
         let state = self.state.clone();
+        let k = dial_scale(&cx.theme().size);
+        let dot = DOT_RADIUS * k;
+        // Two digits and their leading fill the toggle's height at Material's own ratio, 57 in 80 at most.
+        let display = display.min(px(HOUR_MINUTE_SIZE.1 * k * 0.7));
         let (time, mode, cycle, theta, radius, gesture, face, focus) = state.update(cx, |s, cx| {
+            s.scale = k;
             let theta = s.theta.sample(window, cx) as f64;
             let radius = s.radius.sample(window, cx) as f64;
             (
@@ -870,8 +887,8 @@ impl RenderOnce for TimeDial {
                 .parts(
                     StyleSheet::default()
                         .part(ButtonPart::Surface, |s| {
-                            s.w(px(HOUR_MINUTE_SIZE.0))
-                                .h(px(HOUR_MINUTE_SIZE.1))
+                            s.w(px(HOUR_MINUTE_SIZE.0 * k))
+                                .h(px(HOUR_MINUTE_SIZE.1 * k))
                                 .text_size(display)
                                 .line_height(gpui::relative(1.))
                         })
@@ -890,8 +907,8 @@ impl RenderOnce for TimeDial {
             .id((self.id.clone(), "separator"))
             .debug_selector(|| "time-dial-separator".into())
             .aria_hidden(true)
-            .w(px(SEPARATOR_WIDTH))
-            .h(px(HOUR_MINUTE_SIZE.1))
+            .w(px(SEPARATOR_WIDTH * k))
+            .h(px(HOUR_MINUTE_SIZE.1 * k))
             .flex()
             .items_center()
             .justify_center()
@@ -900,7 +917,7 @@ impl RenderOnce for TimeDial {
             .text_color(colors.foreground)
             .child(":")
             .refine_style(&parts.resolve(TimeDialPart::Separator, &[]));
-        let half = px(DAY_PERIOD_SIZE.1 / 2.);
+        let half = px(DAY_PERIOD_SIZE.1 * k / 2.);
         let period_button = |is_pm: bool| {
             let toggled = state.clone();
             let name = if is_pm { "pm" } else { "am" };
@@ -919,7 +936,7 @@ impl RenderOnce for TimeDial {
                         .part(ButtonPart::Root, |s| s.min_h(px(0.)))
                         .part(ButtonPart::Surface, move |s| {
                             corners(
-                                s.w(px(DAY_PERIOD_SIZE.0))
+                                s.w(px(DAY_PERIOD_SIZE.0 * k))
                                     .h(half)
                                     .min_h(px(0.))
                                     .px(px(0.))
@@ -942,7 +959,7 @@ impl RenderOnce for TimeDial {
             .debug_selector(|| "time-dial-header".into())
             .flex()
             .items_center()
-            .gap(px(HEADER_SPACING))
+            .gap(px(HEADER_SPACING * k))
             .child(
                 div()
                     .flex()
@@ -967,11 +984,11 @@ impl RenderOnce for TimeDial {
             .refine_style(&parts.resolve(TimeDialPart::Header, &[]));
 
         // The face, laid out as `_DialPainter` paints it on the face's last measured size.
-        let side = face.map_or(DIAL_SIZE as f64, |face| {
+        let side = face.map_or(f64::from(DIAL_SIZE * k), |face| {
             f64::from(face.size.width.min(face.size.height))
         });
         let center = side / 2.;
-        let (label_radius, inner_label_radius, handle_radius) = radii(side, radius);
+        let (label_radius, inner_label_radius, handle_radius) = radii(side, radius, f64::from(k));
         let rings = dial_row(mode, cycle).ring;
         let outer_count = rings.iter().filter(|(_, inner, _)| !inner).count();
         // Each ring from the top, clockwise: `labelTheta` from π/2 by −2π / the ring's count.
@@ -998,9 +1015,9 @@ impl RenderOnce for TimeDial {
         let label_box = |(x, y): (f64, f64), text: &'static str, part, color| {
             div()
                 .absolute()
-                .left(px(x as f32 - DOT_RADIUS))
-                .top(px(y as f32 - DOT_RADIUS))
-                .size(px(DOT_RADIUS * 2.))
+                .left(px(x as f32 - dot))
+                .top(px(y as f32 - dot))
+                .size(px(dot * 2.))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -1026,12 +1043,12 @@ impl RenderOnce for TimeDial {
             .iter()
             .filter(|(_, (x, y), _)| {
                 let (dx, dy) = (center + x - handle_x, center + y - handle_y);
-                (dx * dx + dy * dy).sqrt() < (DOT_RADIUS * 2.) as f64
+                (dx * dx + dy * dy).sqrt() < (dot * 2.) as f64
             })
             .map(|(_, (x, y), text)| {
                 let at = (
-                    center + x - handle_x + DOT_RADIUS as f64,
-                    center + y - handle_y + DOT_RADIUS as f64,
+                    center + x - handle_x + dot as f64,
+                    center + y - handle_y + dot as f64,
                 );
                 label_box(
                     at,
@@ -1043,9 +1060,9 @@ impl RenderOnce for TimeDial {
         let selector = div()
             .debug_selector(|| "time-dial-selector".into())
             .absolute()
-            .left(px(handle_x as f32 - DOT_RADIUS))
-            .top(px(handle_y as f32 - DOT_RADIUS))
-            .size(px(DOT_RADIUS * 2.))
+            .left(px(handle_x as f32 - dot))
+            .top(px(handle_y as f32 - dot))
+            .size(px(dot * 2.))
             .rounded_full()
             .overflow_hidden()
             .bg(colors.primary)
@@ -1054,8 +1071,8 @@ impl RenderOnce for TimeDial {
                 this.child(
                     div()
                         .absolute()
-                        .left(px(DOT_RADIUS - 2.))
-                        .top(px(DOT_RADIUS - 2.))
+                        .left(px(dot - 2.))
+                        .top(px(dot - 2.))
                         .size(px(4.))
                         .rounded_full()
                         .bg(colors.primary_foreground),
@@ -1069,7 +1086,7 @@ impl RenderOnce for TimeDial {
         let hand_line = canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
-                stroke_polyline(window, bounds, &line, false, px(HAND_WIDTH), hand_color);
+                stroke_polyline(window, bounds, &line, false, px(HAND_WIDTH * k), hand_color);
             },
         )
         .absolute()
@@ -1079,9 +1096,9 @@ impl RenderOnce for TimeDial {
         let centre = div()
             .debug_selector(|| "time-dial-centre".into())
             .absolute()
-            .left(px(center as f32 - CENTER_RADIUS))
-            .top(px(center as f32 - CENTER_RADIUS))
-            .size(px(CENTER_RADIUS * 2.))
+            .left(px(center as f32 - CENTER_RADIUS * k))
+            .top(px(center as f32 - CENTER_RADIUS * k))
+            .size(px(CENTER_RADIUS * k * 2.))
             .rounded_full()
             .bg(colors.primary)
             .refine_style(&parts.resolve(TimeDialPart::Centre, &[]));
@@ -1115,7 +1132,7 @@ impl RenderOnce for TimeDial {
             .track_focus(&focus.clone().tab_index(0).tab_stop(true))
             .relative()
             .flex_none()
-            .size(px(DIAL_SIZE))
+            .size(px(DIAL_SIZE * k))
             .rounded_full()
             .bg(colors.muted)
             .children(numbers)
@@ -1241,7 +1258,7 @@ impl RenderOnce for TimeDial {
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(DIAL_TOP))
+            .gap(px(DIAL_TOP * k))
             .child(header)
             .child(face_el)
             .refine_style(&parts.resolve(TimeDialPart::Root, &[]))
