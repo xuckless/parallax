@@ -29,7 +29,7 @@ reduced motion both land at once.
 | `GlassMotion` | Pace (rad/s) | Damping | Moves |
 |---|---|---|---|
 | `press` | 16 | .60 | a held part swells to 1.08, at most 6 px a side |
-| `hover_across`, `hover_up` | 17, 12 | .42, .34 | under the pointer a glass button widens to 1.04 and rises 8 % of its height |
+| `hover_across`, `hover_up` | 30, 30 | 1, 1 | under the pointer a glass button widens to 1.04 and rises 8 % of its height |
 | `select` | 14 | .75 | the segmented thumb slides |
 | `open`, `close` | 30, 37.5 | 1 | a popup comes, goes (`EXIT`: exits are 20 % faster) |
 | `cross` | 16 | .58 | a dialog or a toast travels to its place |

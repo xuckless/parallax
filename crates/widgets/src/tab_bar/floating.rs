@@ -31,7 +31,7 @@ use crate::{
     scroll_link::{ScrollBehavior, ScrollLink},
     tabs::Activation,
     theme_text::Typeset as _,
-    theme_tokens::{ItemMark, RadiusTokens, SideBarPlace, TabBarShape},
+    theme_tokens::{ItemMark, RadiusTokens, SideBarPlace, TabBarShape, TabBarTransitions},
     toggle_control::ThumbMotion,
 };
 
@@ -558,7 +558,7 @@ fn now(bar: &TabBar, hosted: bool, shape: Shape, window: &mut Window, cx: &mut A
         true => window.insets().safe_area,
         false => Edges::default(),
     };
-    let still = ThumbMotion::new;
+    let still = ThumbMotion::stopping;
     let at = cx.background_executor().now();
     let dock = window.use_keyed_state(
         SharedString::from(format!("{}-dock", bar.id)),
@@ -789,7 +789,10 @@ pub(super) fn render(
 /// (chosen, pointed at, held) of each item, 0 to 1.
 fn looks(bar: &TabBar, now: &Now, window: &mut Window, cx: &mut App) -> Vec<[f32; 3]> {
     let reduce = cx.theme().motion.reduce_motion;
-    let (mark, hover) = (now.motion.mark.clone(), cx.theme().motion.hover.clone());
+    let (mark, hover) = (
+        now.motion.mark.clone(),
+        TabBarTransitions::of(&cx.theme().motion).hover,
+    );
     let springy = match bends(&now.surface.material) {
         true => now.surface.material,
         false => Material::Solid(now.surface.ink),
@@ -806,9 +809,9 @@ fn looks(bar: &TabBar, now: &Now, window: &mut Window, cx: &mut App) -> Vec<[f32
                 let hot = held.max(on(touch == Touch::Hovered(ix)));
                 if state.items.len() == ix {
                     state.items.push(ItemMotion {
-                        chosen: ThumbMotion::new(chosen, reduce),
-                        hot: ThumbMotion::new(hot, reduce),
-                        held: ThumbMotion::new(held, reduce),
+                        chosen: ThumbMotion::stopping(chosen, reduce),
+                        hot: ThumbMotion::stopping(hot, reduce),
+                        held: ThumbMotion::stopping(held, reduce),
                     });
                 }
                 let item = &mut state.items[ix];

@@ -65,8 +65,9 @@ impl GlassMotion {
     /// The neutral look's springs.
     pub const NEUTRAL: GlassMotion = GlassMotion {
         press: GlassSpring::new(16., 0.6),
-        hover_across: GlassSpring::new(17., 0.42),
-        hover_up: GlassSpring::new(12., 0.34),
+        // The pointer only passes by: at rest in a quarter of a second, no wobble. A press bounces, once.
+        hover_across: GlassSpring::new(30., 1.),
+        hover_up: GlassSpring::new(30., 1.),
         select: GlassSpring::new(14., 0.75),
         open: GlassSpring::new(30., 1.),
         cross: GlassSpring::new(16., 0.58),

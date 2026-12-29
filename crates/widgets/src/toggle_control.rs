@@ -206,6 +206,14 @@ impl ThumbMotion {
         }
     }
 
+    /// As [`ThumbMotion::new`], but sent back it starts again from standing: how a tab bar's parts turn.
+    pub(crate) fn stopping(at: f32, reduce_motion: ReduceMotion) -> Self {
+        Self {
+            motion: Motion::new(at).with_reduce_motion(reduce_motion),
+            target: at,
+        }
+    }
+
     /// How fast it moves, a second.
     pub(crate) fn velocity(&self) -> f32 {
         self.motion.velocity()

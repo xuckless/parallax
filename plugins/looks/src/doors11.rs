@@ -163,6 +163,8 @@ fn build(
     theme.motion.toggle = fast_out_slow_in(FAST);
     theme.motion.open = fast_out_slow_in(FAST);
     theme.motion.close = Timing::new(FASTER, Cubic::new(0., 0., 1., 1.)).into();
+    theme.motion.sheet_close = theme.motion.close.clone();
+    theme.motion.tab_bar = None;
     theme.motion.indicator = fast_out_slow_in(NORMAL);
     theme.motion.bar = fast_out_slow_in(FAST);
     theme.shadow = parallax::widgets::ShadowTokens::elevations(theme.colors.shadow);

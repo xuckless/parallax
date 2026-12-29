@@ -16,7 +16,7 @@ use parallax_motion::Transition;
 use crate::{
     Appearance, ColorTokens,
     swipe::Dismiss,
-    theme_tokens::{EXIT, Pace, settle},
+    theme_tokens::{EXIT, Settles, settle},
 };
 
 /// A status: what a toast or badge says about its message. Picks a [`StatusColors`] row.
@@ -340,12 +340,12 @@ impl FeedbackTokens {
                 status: Status::Danger,
             },
             motion: FeedbackMotionTokens {
-                toast_enter: settle(Pace::TRAVEL).into(),
-                toast_exit: settle(Pace::TRAVEL / EXIT).into(),
-                toast_reflow: settle(Pace::TRAVEL).into(),
-                toast_settle: settle(Pace::TRAVEL).into(),
-                // A spring, so a value that grows in steps runs on as one movement.
-                progress: settle(Pace::TRAVEL).into(),
+                toast_enter: settle(Settles::ARRIVE).into(),
+                toast_exit: settle(Settles::ARRIVE * EXIT).into(),
+                toast_reflow: settle(Settles::ARRIVE).into(),
+                toast_settle: settle(Settles::ARRIVE).into(),
+                // A spring, so a value that grows in steps runs on as one movement; unhurried, for nobody waits on it.
+                progress: settle(Settles::SHEET).into(),
             },
         }
     }

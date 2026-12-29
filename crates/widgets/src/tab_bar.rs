@@ -47,7 +47,7 @@ use crate::{
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
     tabs::Activation,
     theme_text::Typeset as _,
-    theme_tokens::{ItemMark, MaterialExt as _, TabBarShape},
+    theme_tokens::{ItemMark, MaterialExt as _, TabBarShape, TabBarTransitions},
     toggle_control::ThumbMotion,
 };
 
@@ -264,31 +264,32 @@ impl WideRail {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct TabBarMotion {
-    /// The pill's slide between items, for the edge it travels toward (`theme.motion.indicator`). Material 3's
+    /// The pill's slide between items, for the edge it travels toward (`theme.motion.tab_bar`, else `indicator`). Material 3's
     /// active indicator grows in place; one pill sliding is the owner's choice (2026-12-10), after the generic tab
     /// bar's two-edge stretch.
     pub indicator: Transition,
     trailing: Trailing,
     /// The chosen item's icon thickening and its ink crossing over, and the last one's going back
-    /// (`theme.motion.glide`; [`ItemMark::Icon`]).
+    /// (`theme.motion.tab_bar`, else `glide`; [`ItemMark::Icon`]).
     pub mark: Transition,
-    /// A wide rail's width between collapsed and expanded (`theme.motion.indicator`; Compose's default spatial
+    /// A wide rail's width between collapsed and expanded (`theme.motion.tab_bar`, else `indicator`; Compose's default spatial
     /// spring).
     pub rail: Transition,
     /// A floating bar's shape: shrinking and opening again, moving between the bottom and the side, its names coming
-    /// (`theme.motion.indicator`, or on glass that bends the page `theme.material.glass.motion.bar`).
+    /// (`theme.motion.tab_bar`, else `indicator`, or on glass that bends the page `theme.material.glass.motion.bar`).
     pub shape: Transition,
 }
 
 impl TabBarMotion {
     /// The theme's transitions.
     pub fn from_theme(motion: &MotionTokens) -> Self {
+        let motion = TabBarTransitions::of(motion);
         Self {
             indicator: motion.indicator.clone(),
             trailing: Trailing::Derived,
-            mark: motion.glide.clone(),
+            mark: motion.mark,
             rail: motion.indicator.clone(),
-            shape: motion.indicator.clone(),
+            shape: motion.indicator,
         }
     }
 
@@ -799,7 +800,7 @@ impl TabBar {
         let press = glass_transition(
             moving,
             |glass| glass.press,
-            theme.motion.toggle.clone(),
+            TabBarTransitions::of(&theme.motion).press,
             window,
             cx,
         );
@@ -896,7 +897,7 @@ impl TabBar {
             cx,
             |_, _| TabBarState {
                 pill: Pill::Unplaced,
-                lift: ThumbMotion::new(0., reduce_motion),
+                lift: ThumbMotion::stopping(0., reduce_motion),
                 shown: self.selected,
                 items: Vec::new(),
                 touch: Touch::None,
@@ -1017,7 +1018,7 @@ impl TabBar {
         });
 
         let on_select = self.on_select;
-        let hover = cx.theme().motion.hover.clone();
+        let hover = TabBarTransitions::of(&cx.theme().motion).hover;
         // (chosen, pointed at, held) of each item, 0 to 1.
         let looks: Vec<(f32, f32, f32)> = state.update(cx, |state, cx| {
             let reduce = reduce_motion;
@@ -1031,9 +1032,9 @@ impl TabBar {
                     let hot = held.max(on(touch == Touch::Hovered(ix)));
                     if state.items.len() == ix {
                         state.items.push(ItemMotion {
-                            chosen: ThumbMotion::new(chosen, reduce),
-                            hot: ThumbMotion::new(hot, reduce),
-                            held: ThumbMotion::new(held, reduce),
+                            chosen: ThumbMotion::stopping(chosen, reduce),
+                            hot: ThumbMotion::stopping(hot, reduce),
+                            held: ThumbMotion::stopping(held, reduce),
                         });
                     }
                     let item = &mut state.items[ix];

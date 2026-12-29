@@ -303,7 +303,7 @@ pub use theme_text::{TextTokens, TypeStyle, Typeset};
 pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, DialogMetrics, ItemMark, Material, MaterialExt,
     MaterialTokens, MotionTokens, NavMetrics, RadiusTokens, ShadowRecipe, ShadowTokens,
-    SideBarPlace, SizeTokens, TabBarShape, ToggleMetrics,
+    SideBarPlace, SizeTokens, TabBarShape, TabBarTransitions, ToggleMetrics,
 };
 pub use time_dial::{
     DialMode, TimeDial, TimeDialEvent, TimeDialLabel, TimeDialMotion, TimeDialPart, TimeDialState,

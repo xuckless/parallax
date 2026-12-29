@@ -17,13 +17,13 @@ use parallax::widgets::{
     Calendar, CalendarState, Card, Carousel, CarouselDots, CarouselState, Checkbox, CheckboxState,
     ColorPicker, ColorPickerState, Combobox, ComboboxState, ContextMenu, DateField, DateFieldState,
     DatePicker, DatePickerState, Dialog, Disclosure, DropdownMenu, Expander, FloatingToolbar,
-    LevelBar, LevelMode, List, ListRow, ListSection, ListStyle, MenuBuilder as _, MenuItem, Modals,
-    NavigationDrawer, NavigationDrawerItem, Placement, Popover, ProgressBar, Radio, RadioGroup,
-    ScrollView, SearchBar, SegmentItem, SegmentedControl, Select, SelectItem, SelectState,
-    Skeleton, SkeletonShape, Slider, SliderState, SpinButton, SpinButtonState, Spinner,
-    SplitButton, Status, Switch, TabBar, TabBarItem, TabItem, Tabs, TimeDial, TimeDialState,
-    TimeField, TimeFieldState, Toast, ToastTimeout, Toasts, Tooltip, VirtualList, VirtualListState,
-    generic,
+    LevelBar, LevelMode, List, ListRow, ListSection, ListStyle, Material, MenuBuilder as _,
+    MenuItem, Modals, NavigationDrawer, NavigationDrawerItem, Placement, Popover, ProgressBar,
+    Radio, RadioGroup, ScrollView, SearchBar, SegmentItem, SegmentedControl, Select, SelectItem,
+    SelectState, Skeleton, SkeletonShape, Slider, SliderState, SpinButton, SpinButtonState,
+    Spinner, SplitButton, Status, Switch, TabBar, TabBarItem, TabItem, Tabs, TimeDial,
+    TimeDialState, TimeField, TimeFieldState, Toast, ToastTimeout, Toasts, Tooltip, VirtualList,
+    VirtualListState, generic,
 };
 use parallax_charts::{BarChart, LineChart};
 use parallax_command_palette::{Command, CommandGroup, CommandItem, CommandState};
@@ -241,6 +241,7 @@ const PICKS_TURNS: Move = Move {
         (0.18, Step::ClickAt(0.15, 0.5)),
     ],
 };
+const BAR: &[Move] = &[HOVERS, PRESSES, PICKS, PICKS_TURNS];
 const TIP: Move = Move {
     name: "open",
     steps: &[(0.1, Step::Hover), (1.4, Step::Away)],
@@ -1082,6 +1083,18 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "tab-bar/themed",
+        excused: &[
+            (
+                "box.margin",
+                "",
+                "a floating bar keeps its distance from the window's edge",
+            ),
+            (
+                "focus.outline",
+                "",
+                "the name's tooltip on keyboard focus; no outline is drawn",
+            ),
+        ],
         make: Make::Build(|_, window, cx| {
             let on = kept(window, cx, 0usize);
             TabBar::new("tb")
@@ -1098,7 +1111,42 @@ pub const PLATES: &[Plate] = &[
         room: (480., 300.),
         traits: &[Trait::Focusable, Trait::Fills],
         states: &[REST, FOCUS, ACROSS],
-        moves: PICK,
+        moves: BAR,
+        ..BASE
+    },
+    Plate {
+        id: "tab-bar-solid/themed",
+        excused: &[
+            (
+                "box.margin",
+                "",
+                "a floating bar keeps its distance from the window's edge",
+            ),
+            (
+                "focus.outline",
+                "",
+                "the name's tooltip on keyboard focus; no outline is drawn",
+            ),
+        ],
+        make: Make::Build(|_, window, cx| {
+            let solid = Material::Solid(cx.theme().colors.surface);
+            let on = kept(window, cx, 0usize);
+            TabBar::new("tb")
+                .accessibility_label("Tabs")
+                .safe_area(false)
+                .material(solid)
+                .selected(*on.read(cx))
+                .item(TabBarItem::new("Feed").icon(square()))
+                .item(TabBarItem::new("Inbox").icon(square()).badge("12"))
+                .item(TabBarItem::new("Profile").icon(square()))
+                .on_select(keep(&on))
+                .into_any_element()
+        }),
+        width: Some(320.),
+        room: (480., 300.),
+        traits: &[Trait::Focusable, Trait::Fills],
+        states: &[REST, FOCUS, ACROSS],
+        moves: BAR,
         ..BASE
     },
     Plate {

@@ -217,10 +217,12 @@ fn motion(mut m: parallax::widgets::MotionTokens) -> parallax::widgets::MotionTo
     m.close = effects_fast.into();
     // Measured: ModalBottomSheet rising, half way 50 ms, 90 % at 123 ms, no overshoot (ratio 1, 1170).
     m.sheet = Spring::from_ratio_stiffness(1., 1170.).into();
+    m.sheet_close = m.close.clone();
     m.hover = effects_fast.into();
     // Measured: the Switch handle crossing, half way 51 ms, 90 % at 101 ms, no overshoot (ratio 1, 2000).
     m.toggle = Spring::from_ratio_stiffness(1., 2000.).into();
     m.indicator = spatial.into();
+    m.tab_bar = None;
     // FastSpatial (ExpressiveMotionTokens.SpringFastSpatialDamping 0.6 / Stiffness 800): ButtonGroup's press and the
     // floating toolbar's collapse use it (ButtonGroup.kt, FloatingToolbar.kt: MotionSchemeKeyTokens.FastSpatial).
     m.fast_spatial = Spring::from_ratio_stiffness(0.6, 800.).into();

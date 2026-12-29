@@ -363,6 +363,7 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     // 195 ms and overshoots by about 2.7 % (a spring: response 0.4 s, damping 0.75); a segmented control's selection
     // jumps. macos_ui's 1 s tooltip wait; menus fade.
     t.motion.toggle = Spring::from_response(Duration::from_millis(400), 0.75).into();
+    t.motion.tab_bar = None;
     t.motion.indicator = Timing::new(Duration::from_millis(1), Curves::LINEAR).into();
     t.motion.tooltip_show_delay = Duration::from_secs(1);
     // The focus ring: 3 px outside the border, animated in (parity G21).

@@ -323,6 +323,8 @@ fn motion(mut m: parallax::widgets::MotionTokens) -> parallax::widgets::MotionTo
     }
     .into();
     m.toggle = Spring::from_response(Duration::from_millis(250), 1.).into();
+    m.sheet_close = m.close.clone();
+    m.tab_bar = None;
     m.indicator = Spring::from_response(Duration::from_millis(350), 0.86).into();
     // Glass toasts and alerts arrive by the owner's `arrive` (G19, in the widgets); menus and popovers morph (G15).
     m

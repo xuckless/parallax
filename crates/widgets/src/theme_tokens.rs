@@ -14,7 +14,7 @@ use gpui::{
     BackdropMaterial, BoxShadow, CornerShape, Hsla, Pixels, Styled, WindowAppearance, hsla, point,
     px, transparent_black,
 };
-use parallax_motion::{Curves, ReduceMotion, Spring, Timing, Transition};
+use parallax_motion::{Curves, ReduceMotion, Spring, Timing, Transition, curves::Cubic};
 
 use crate::{Appearance, glass::GlassTokens, glass_motion::GlassMotion, text_field::CursorBlink};
 
@@ -765,6 +765,9 @@ pub struct MotionTokens {
     /// A selection indicator moving to the new item: a tab's underline, a segmented control's thumb, a tab bar's
     /// pill (Material's 300 ms emphasized tab indicator; iOS's segment thumb is a spring of about the same length).
     pub indicator: Transition,
+    /// A tab bar's own movements. `None`: it follows `indicator`, `glide`, `hover` and `toggle`, as a look that sets
+    /// those does.
+    pub tab_bar: Option<TabBarTransitions>,
     /// An app bar's scrolled-under tint and its toolbar title fading in as the large title collapses.
     pub bar: Transition,
     /// Whether widgets follow the OS (`System`), always reduce or never do.
@@ -792,25 +795,73 @@ pub struct MotionTokens {
     pub caret_blink: CursorBlink,
 }
 
+/// A tab bar's movements ([`MotionTokens::tab_bar`]). On glass its pill and its shape take
+/// [`GlassMotion::bar`](crate::GlassMotion::bar) instead.
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct TabBarTransitions {
+    /// The pill's slide, a rail's width and a floating bar's shape.
+    pub indicator: Transition,
+    /// The chosen item's icon filling and its ink crossing over.
+    pub mark: Transition,
+    /// An item's answer to the pointer.
+    pub hover: Transition,
+    /// The pill answering a press.
+    pub press: Transition,
+}
+
+impl TabBarTransitions {
+    /// The neutral look's: approved by the owner as they are (2026-12-29).
+    pub fn neutral() -> Self {
+        Self {
+            indicator: Timing::new(Duration::from_millis(250), Curves::EASE_OUT).into(),
+            mark: Spring {
+                overshoot_clamping: true,
+                ..Spring::with_duration(Duration::from_millis(150), 1.)
+            }
+            .into(),
+            hover: Timing::new(Duration::from_millis(100), Curves::EASE).into(),
+            press: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
+        }
+    }
+
+    /// The bar's transitions in `motion`.
+    pub(crate) fn of(motion: &MotionTokens) -> Self {
+        motion.tab_bar.clone().unwrap_or_else(|| Self {
+            indicator: motion.indicator.clone(),
+            mark: motion.glide.clone(),
+            hover: motion.hover.clone(),
+            press: motion.toggle.clone(),
+        })
+    }
+}
+
 /// How long something takes to leave, over how long it took to come: exits run 20 % faster.
 pub(crate) const EXIT: f32 = 0.8;
 
-/// How quickly things settle, radians a second: each kind one and a half times as quick as the one before. A spring of
-/// pace `p` is 90 % there after 3.9 / p seconds and at rest, to the eye, after 6.6 / p.
-pub(crate) struct Pace;
+/// How long things take to settle, in milliseconds: the owner's own numbers, tuned in Scute (its `ui.json`).
+pub(crate) struct Settles;
 
-impl Pace {
-    /// What crosses a part of the window: a sheet, a toast, a swiped row (90 % in 195 ms).
-    pub(crate) const TRAVEL: f32 = 20.;
-    /// What opens beside its trigger or slides inside a control: a menu, a tab's line (90 % in 130 ms).
-    pub(crate) const SURFACE: f32 = 30.;
-    /// What answers a finger in place: a switch's thumb, a tick (90 % in 86 ms).
-    pub(crate) const CONTROL: f32 = 45.;
+impl Settles {
+    /// A popup beside its trigger.
+    pub(crate) const OPEN: f32 = 180.;
+    /// The same going away.
+    pub(crate) const CLOSE: f32 = 140.;
+    /// What slides inside a control: a tab's line, a segment's thumb, a calendar's month.
+    pub(crate) const MOVE: f32 = 190.;
+    /// What comes in from outside: a toast, a swiped row.
+    pub(crate) const ARRIVE: f32 = 220.;
+    /// What answers in place: a switch's thumb, a tick, a press. Shorter, a thumb is across in three frames.
+    pub(crate) const ANSWER: f32 = 150.;
+    /// A sheet, across a good part of the window: at `ARRIVE` it would jump 70 px a frame.
+    pub(crate) const SHEET: f32 = 330.;
 }
 
-/// The one spring of the neutral look at `pace`: critically damped, so it lands without passing its place, and it goes
-/// on from the speed it has when it is sent elsewhere.
-pub(crate) fn settle(pace: f32) -> Spring {
+/// The one spring of the neutral look, 99 % of the way there after `ms`: critically damped, so it lands without passing
+/// its place, and a spring, so sent elsewhere it goes on from the speed it has, as no curve does.
+pub(crate) fn settle(ms: f32) -> Spring {
+    // Critically damped, a hundredth of the way is left after 6.64 / pace seconds.
+    let pace = 6640. / ms;
     Spring {
         overshoot_clamping: true,
         // A thousandth of the way is under a pixel anywhere: no frames are spent on what nobody sees.
@@ -820,33 +871,34 @@ pub(crate) fn settle(pace: f32) -> Spring {
 }
 
 impl MotionTokens {
-    /// The neutral preset: what moves is a spring without a bounce, at one of three paces, and leaves in [`EXIT`] of
-    /// the time it took to come; what only changes colour is a short curve. Following the OS; gpui-base's tooltip
+    /// The neutral preset: what moves is a spring without a bounce (`settle`) and leaves in about [`EXIT`] of the
+    /// time it took to come; what only changes colour is a short curve. Following the OS; gpui-base's tooltip
     /// delays (500 ms to show, 300 ms grace), Flutter's 1.5 s touch tooltip and its 500 ms caret blink.
     pub fn neutral() -> Self {
         MotionTokens {
-            open: settle(Pace::SURFACE).into(),
-            close: settle(Pace::SURFACE / EXIT).into(),
+            open: settle(Settles::OPEN).into(),
+            close: settle(Settles::CLOSE).into(),
             dialog: None,
-            sheet: settle(Pace::TRAVEL).into(),
-            sheet_close: settle(Pace::TRAVEL / EXIT).into(),
-            // Ease-out: the first frame already answers the pointer.
-            hover: Timing::new(Duration::from_millis(100), Curves::EASE_OUT).into(),
-            toggle: settle(Pace::CONTROL).into(),
-            glide: settle(Pace::CONTROL).into(),
-            fast_spatial: settle(Pace::CONTROL).into(),
+            sheet: settle(Settles::SHEET).into(),
+            sheet_close: settle(Settles::SHEET * EXIT).into(),
+            // Scute's ease-out: the first frame already answers the pointer.
+            hover: Timing::new(Duration::from_millis(90), Cubic::new(0.22, 1., 0.36, 1.)).into(),
+            toggle: settle(Settles::ANSWER).into(),
+            glide: settle(Settles::ANSWER).into(),
+            fast_spatial: settle(Settles::MOVE).into(),
             // Flutter's dial turn: `_kDialAnimateDuration` on `standardEasing` (`Curves.fastOutSlowIn`).
             dial: Timing::new(Duration::from_millis(200), Curves::FAST_OUT_SLOW_IN).into(),
-            indicator: settle(Pace::SURFACE).into(),
+            indicator: settle(Settles::MOVE).into(),
+            tab_bar: Some(TabBarTransitions::neutral()),
             bar: Timing::new(Duration::from_millis(150), Curves::EASE).into(),
             reduce_motion: ReduceMotion::System,
             tooltip_show_delay: Duration::from_millis(500),
             tooltip_grace_period: Duration::from_millis(300),
             tooltip_touch_duration: Duration::from_millis(1500),
             touch_press_memory: gpui::GestureTuning::default().multi_tap_interval * 2,
-            swipe: settle(Pace::TRAVEL).into(),
-            refresh_snap: settle(Pace::SURFACE).into(),
-            refresh_dismiss: settle(Pace::SURFACE / EXIT).into(),
+            swipe: settle(Settles::ARRIVE).into(),
+            refresh_snap: settle(Settles::MOVE).into(),
+            refresh_dismiss: settle(Settles::CLOSE).into(),
             // Flutter's scaffold.dart `handleStatusBarTap` @ 3.50.1: `animateTo(0.0, duration: 1000 ms, curve:
             // Curves.easeOutCirc)`: a long, fast-starting glide, so a long way up still reads as one move.
             scroll_to_top: Timing::new(Duration::from_millis(1000), Curves::EASE_OUT_CIRC).into(),

@@ -406,6 +406,7 @@ fn motion(mut m: MotionTokens) -> MotionTokens {
     m.dialog = Some(Spring::from_ratio_stiffness(0.62, 500.).into());
     m.hover = timed(200, Curves::EASE_OUT_QUAD).into();
     m.toggle = timed(100, Curves::EASE_OUT_CUBIC).into();
+    m.tab_bar = None;
     m.indicator = timed(200, Curves::EASE_OUT_QUAD).into();
     m.bar = timed(250, Curves::EASE_OUT_CUBIC).into();
     m.sheet = Spring::from_ratio_stiffness(0.8, 400.).into();
