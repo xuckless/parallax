@@ -896,12 +896,7 @@ pub(crate) fn anchored_list<S: ListOwner>(
         (opacity, highlight),
         cx,
     );
-    popup.content(grow_from_anchor(
-        list,
-        cx.theme().parts.menu_open,
-        opacity,
-        &anchored,
-    ))
+    popup.content(list)
 }
 
 /// The themed listbox of `state`'s rows (see [`anchored_list`]), for a popover (the menu surface: material, border,
@@ -1235,7 +1230,16 @@ fn list_body<S: ListOwner>(
             &scroll,
             crate::ScrollbarAxis::Vertical,
         ));
-    list.into_any_element()
+    match surface {
+        OverlaySurface::Popover => grow_from_anchor(
+            list,
+            cx.theme().parts.menu_open,
+            opacity,
+            &state.read(cx).surface().anchored,
+            cx,
+        ),
+        OverlaySurface::Sheet | OverlaySurface::Native => list.into_any_element(),
+    }
 }
 
 /// As the list opens or closes (`change`: was open, is open): picks where it shows and opens its sheet or native

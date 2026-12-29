@@ -256,7 +256,7 @@ pub struct FieldTokens {
     pub label: LabelPlacement,
 }
 
-/// G9: how a menu, popover, select list or tooltip opens. The neutral look: [`MenuOpen::FromAnchor`].
+/// G9: how a menu, popover, select list or tooltip opens. The neutral look: [`MenuOpen::FromTrigger`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub enum MenuOpen {
@@ -268,6 +268,9 @@ pub enum MenuOpen {
         /// The scale the menu opens from.
         start_scale: f32,
     },
+    /// It opens out of its trigger: one surface from the trigger's box and corner to its own, and back. The words fade.
+    /// A tooltip, and a popover with an arrow, scale instead.
+    FromTrigger,
 }
 
 /// G21: the one focus ring every widget draws ([`focus_ring`](crate::focus_ring)): outside the widget's box, `offset`

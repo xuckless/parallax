@@ -390,6 +390,7 @@ fn parts(t: &mut Theme) {
     p.ring.offset = px(-2.);
     p.ring.animate = true;
     p.arrow.size = px(12.);
+    p.menu_open = MenuOpen::InPlace;
 }
 
 /// Motion from the sources (the recordings in docs/looks-donux.md agree within a frame or two): CSS transitions

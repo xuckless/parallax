@@ -365,7 +365,7 @@ impl Render for TooltipLayer {
         let theme = cx.theme();
         let (colors, size) = (theme.colors, theme.size);
         let metrics = size.control(crate::ControlSize::Small);
-        let menu_open = theme.parts.menu_open;
+        let menu_open = theme.parts.menu_open.scaled();
         let (text, scale) = (theme.text.label_small, cx.text_scale_factor());
         let (surface, edge) = (
             theme.material.tooltip,
@@ -423,11 +423,11 @@ impl Render for TooltipLayer {
                                         .update(cx, |layer, cx| layer.hold(*hovered, window, cx));
                                 })
                             })
-                            .child(info.text.clone())
-                            .into_any_element(),
+                            .child(info.text.clone()),
                         menu_open,
                         reveal,
                         &self.anchored,
+                        cx,
                     )),
             ),
         )

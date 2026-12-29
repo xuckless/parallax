@@ -264,7 +264,6 @@ impl PartTokens {
                 offset: px(2. * ElasticBase::DEFAULT.u),
                 animate: true,
             },
-            // A menu grows out of what opened it, from the generic tooltip's first size: 1/φ.
             // What is pressed gives a little (the owner's 0.97, as the generic button).
             press_morph: PressMorph {
                 scale: Some(ButtonBase::DEFAULT.press_scale),
@@ -272,9 +271,7 @@ impl PartTokens {
             },
             // The tick is drawn as a hand draws it, once its box has filled.
             check: CheckDraw { draw_in: true },
-            menu_open: MenuOpen::FromAnchor {
-                start_scale: 1. / ElasticBase::DEFAULT.phi,
-            },
+            menu_open: MenuOpen::FromTrigger,
             elastic_slider: tokens!(
                 ElasticSliderTokens,
                 ElasticTuning,

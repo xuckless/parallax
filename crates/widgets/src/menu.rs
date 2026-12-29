@@ -40,11 +40,11 @@ use std::{
 use web_time::Instant;
 
 use gpui::{
-    Action, Anchor, AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle,
-    HitboxBehavior, Hsla, InteractiveElement as _, IntoElement, KeyBinding, KeyContext,
-    KeyDownEvent, LongPressEvent, Modifiers, MouseButton, OperatingSystem, ParentElement as _,
-    Pixels, Point, Render, RenderOnce, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, TouchPhase, Window,
+    Action, Anchor, AnyElement, App, Bounds, ClickEvent, Context, Div, ElementId, Entity,
+    FocusHandle, HitboxBehavior, Hsla, InteractiveElement as _, IntoElement, KeyBinding,
+    KeyContext, KeyDownEvent, LongPressEvent, Modifiers, MouseButton, OperatingSystem,
+    ParentElement as _, Pixels, Point, Render, RenderOnce, Role, ScrollHandle, SharedString,
+    Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled, TouchPhase, Window,
     accesskit::HasPopup, accesskit::Toggled, actions, canvas, deferred, div, point,
     prelude::FluentBuilder as _, px,
 };
@@ -1594,7 +1594,7 @@ fn render_menu(
         else {
             continue;
         };
-        let surface = grow_from_anchor(surface, grows, reveal * entered, &anchored);
+        let surface = grow_from_anchor(surface, grows, reveal * entered, &anchored, cx);
         let rtl = LayoutDirection::global(cx).is_rtl();
         let margin = cx.theme().size.overlay_margin;
         submenus.push(
@@ -1618,7 +1618,7 @@ fn render_menu(
         );
     }
     let root = render_level(state, 0, label, accessibility_id, reveal, open, window, cx)?;
-    let root = grow_from_anchor(root, grows, reveal, &state.read(cx).anchored);
+    let root = grow_from_anchor(root, grows, reveal, &state.read(cx).anchored, cx);
     Some(
         div()
             .flex()
@@ -1653,7 +1653,7 @@ fn render_level(
     open: bool,
     window: &mut Window,
     cx: &mut App,
-) -> Option<AnyElement> {
+) -> Option<Stateful<Div>> {
     let menu = state.read(cx);
     let items = menu.items_at(depth)?;
     let level = menu.drawn().get(depth).map(|level| {
@@ -2107,7 +2107,7 @@ fn render_level(
                     .left_0(),
             )
         });
-    Some(element.into_any_element())
+    Some(element)
 }
 
 /// A button that opens a menu below it (WAI-ARIA menu button).

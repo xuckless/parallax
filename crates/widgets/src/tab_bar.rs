@@ -37,7 +37,7 @@ use crate::{
     SizeTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     glass::{held_material, held_shadows, scroll_edge_material},
-    glass_motion::{draws_glass, glass_transition, in_flight, press_growth},
+    glass_motion::{GlassSpring, draws_glass, glass_transition, in_flight, press_growth},
     ink::pressable,
     measure::measure,
     part_draw::{RingPlace, focus_ring, focus_visible, key_fill, key_visible},
@@ -50,6 +50,9 @@ use crate::{
     theme_tokens::{ItemMark, MaterialExt as _, TabBarShape, TabBarTransitions},
     toggle_control::ThumbMotion,
 };
+
+/// The pill's lens landing: a tab bar's movements are its own (the owner's, 2026-12-29).
+const LAND: GlassSpring = GlassSpring::new(37.5, 1.);
 
 type PageOver = Box<dyn FnOnce(Edges<Pixels>, &mut Window, &mut App) -> AnyElement>;
 pub(crate) type SelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -804,7 +807,7 @@ impl TabBar {
             window,
             cx,
         );
-        let land = glass_transition(moving, |glass| glass.close, press.clone(), window, cx);
+        let land = glass_transition(moving, |_| LAND, press.clone(), window, cx);
         let motion = match self.motion {
             Some(build) => build(motion),
             None => motion,

@@ -14,7 +14,7 @@ use gpui::{
 };
 use parallax_motion::{Spring, Transition};
 
-use crate::theme_tokens::EXIT;
+use crate::theme_tokens::Settles;
 use crate::toggle_control::ThumbMotion;
 use crate::{ActiveTheme as _, Material};
 
@@ -28,7 +28,7 @@ pub struct GlassSpring {
 }
 
 impl GlassSpring {
-    const fn new(pace: f32, damping: f32) -> Self {
+    pub(crate) const fn new(pace: f32, damping: f32) -> Self {
         Self { pace, damping }
     }
 }
@@ -69,10 +69,10 @@ impl GlassMotion {
         hover_across: GlassSpring::new(30., 1.),
         hover_up: GlassSpring::new(30., 1.),
         select: GlassSpring::new(14., 0.75),
-        open: GlassSpring::new(30., 1.),
+        // As every popup: there in 180 ms, gone in 140 (`Settles`).
+        open: GlassSpring::new(6640. / Settles::OPEN, 1.),
         cross: GlassSpring::new(16., 0.58),
-        // The opening, as much quicker as every exit is.
-        close: GlassSpring::new(30. / EXIT, 1.),
+        close: GlassSpring::new(6640. / Settles::CLOSE, 1.),
         // A period of .4 s.
         bar: GlassSpring::new(std::f32::consts::TAU / 0.4, 0.85),
     };
@@ -108,10 +108,18 @@ pub(crate) fn popup_transitions(
     window: &Window,
     cx: &App,
 ) -> (Transition, Transition) {
-    (
-        glass_transition(material, |glass| glass.open, open, window, cx),
-        glass_transition(material, |glass| glass.close, close, window, cx),
-    )
+    // A popup only settles: it ends where nobody sees it move, not a tenth of a second after.
+    let settles = |spring: GlassSpring| Spring {
+        overshoot_clamping: true,
+        energy_threshold: 1e-6,
+        ..Spring::from_ratio_stiffness(spring.damping, spring.pace * spring.pace)
+    };
+    match (material, cx.theme().material.glass.motion) {
+        (Material::Backdrop(_), Some(motion)) if draws_glass(window) => {
+            (settles(motion.open).into(), settles(motion.close).into())
+        }
+        _ => (open, close),
+    }
 }
 
 /// Whether `window` draws a backdrop as glass, not as its fallback colour.

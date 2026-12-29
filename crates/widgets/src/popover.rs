@@ -707,20 +707,18 @@ impl RenderOnce for Popover {
             .flatten()
             .and_then(|anchored| arrow_place(anchored, arrow, radius.lg));
         let content = match place {
-            None => content.into_any_element(),
+            None => grow_from_anchor(content, menu_open, reveal, &anchored, cx),
             Some(place) => {
                 let style = self.parts.resolve(PopoverPart::Arrow, &[]);
                 let color = solid_background(&style).unwrap_or(colors.surface);
-                div()
+                let both = div()
                     .relative()
                     .child(content)
-                    .child(arrow_element(place, arrow, color, &style).opacity(reveal))
-                    .into_any_element()
+                    .child(arrow_element(place, arrow, color, &style).opacity(reveal));
+                grow_from_anchor(both, menu_open.scaled(), reveal, &anchored, cx)
             }
         };
-        popup
-            .content(grow_from_anchor(content, menu_open, reveal, &anchored))
-            .into_any_element()
+        popup.content(content).into_any_element()
     }
 }
 

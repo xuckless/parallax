@@ -31,7 +31,7 @@ reduced motion both land at once.
 | `press` | 16 | .60 | a held part swells to 1.08, at most 6 px a side |
 | `hover_across`, `hover_up` | 30, 30 | 1, 1 | under the pointer a glass button widens to 1.04 and rises 8 % of its height |
 | `select` | 14 | .75 | the segmented thumb slides |
-| `open`, `close` | 30, 37.5 | 1 | a popup comes, goes (`EXIT`: exits are 20 % faster) |
+| `open`, `close` | 37, 47 | 1 | a popup comes in 180 ms, goes in 140 |
 | `cross` | 16 | .58 | a dialog or a toast travels to its place |
 | `bar` | 15.7 | .85 | the tab bar's pill settles |
 

@@ -12,6 +12,7 @@ use parallax_motion::{Motion, chain::Look};
 
 use crate::part_tokens::{MenuOpen, RingTokens};
 use crate::popup::OnPosition;
+use crate::unfold::{From, unfold};
 use crate::{
     ActiveTheme as _, ControlSize, Placement, ResolvedPosition, SizeTokens, StyledExt as _, Theme,
 };
@@ -326,7 +327,7 @@ pub(crate) fn record_anchor(cell: &AnchoredCell, then: Option<OnPosition>) -> On
 /// not grow (the default), so nothing is wrapped.
 pub(crate) fn open_scale(open: MenuOpen, reveal: f32) -> Option<f32> {
     match open {
-        MenuOpen::InPlace => None,
+        MenuOpen::InPlace | MenuOpen::FromTrigger => None,
         MenuOpen::FromAnchor { start_scale } => {
             Some(start_scale + (1. - start_scale) * reveal.clamp(0., 1.))
         }
@@ -335,19 +336,41 @@ pub(crate) fn open_scale(open: MenuOpen, reveal: f32) -> Option<f32> {
 
 /// G9: `content` growing from where it is anchored, as the theme's `menu_open` says; unchanged for the default look
 /// or before the popup has reported its place.
-pub(crate) fn grow_from_anchor(
-    content: AnyElement,
+pub(crate) fn grow_from_anchor<E: Styled + IntoElement>(
+    content: E,
     open: MenuOpen,
     reveal: f32,
     anchored: &AnchoredCell,
+    cx: &App,
 ) -> AnyElement {
-    match (open_scale(open, reveal), anchored.get()) {
-        (Some(scale), Some(anchored)) => Look::Scale {
+    match (open, open_scale(open, reveal), anchored.get()) {
+        (_, Some(scale), Some(anchored)) => Look::Scale {
             scale,
             alignment: anchored.grows_from(),
         }
-        .wrap(content),
-        (None, _) | (_, None) => content,
+        .wrap(content.into_any_element()),
+        (MenuOpen::FromTrigger, _, Some(anchored)) if reveal < 1. => unfold(
+            content,
+            reveal,
+            From::Trigger(anchored, cx.theme().radius.md),
+        ),
+        (_, _, _) => content.into_any_element(),
+    }
+}
+
+impl MenuOpen {
+    /// The scale a tooltip, or a popover with an arrow, opens from where menus open out of their trigger: the generic
+    /// tooltip's first size, 1/φ.
+    const SCALED: Self = MenuOpen::FromAnchor {
+        start_scale: 1. / std::f32::consts::GOLDEN_RATIO,
+    };
+
+    /// How a panel opens that is not its trigger grown larger.
+    pub(crate) fn scaled(self) -> Self {
+        match self {
+            MenuOpen::FromTrigger => Self::SCALED,
+            MenuOpen::InPlace | MenuOpen::FromAnchor { .. } => self,
+        }
     }
 }
 

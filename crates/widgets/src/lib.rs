@@ -158,6 +158,7 @@ pub mod search_bar;
 pub mod segmented;
 pub mod tab_bar;
 pub mod tabs;
+mod unfold; // MenuOpen::FromTrigger: a panel opening out of its trigger
 
 pub use a11y_disabled::A11yDisabledExt;
 pub use adaptive::{
