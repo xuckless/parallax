@@ -141,7 +141,7 @@ pub fn focus_ring<E: ParentElement + Styled>(
     if !shown || !theme.parts.ring.visible {
         return element;
     }
-    let (ring, color) = (theme.parts.ring, theme.colors.ring);
+    let (ring, color, squircles) = (theme.parts.ring, theme.colors.ring, theme.radius.shape);
     let (reach, width) = ring_band(ring, theme.size.focus_ring_width, place);
     let p = match ring.animate {
         false => 1.,
@@ -166,10 +166,11 @@ pub fn focus_ring<E: ParentElement + Styled>(
     let style = element.style();
     let length = |length: Option<AbsoluteLength>| length.map_or(px(0.), |l| l.to_pixels(rem));
     let (radii, shape) = (style.corner_radii.clone(), style.corner_shape);
-    // Parallel to the element's own: `RadiusTokens::within`, outwards.
-    let further = match shape {
-        Some(CornerShape::Continuous) => reach * 1.2,
-        _ => reach,
+    // Parallel to the element's own: `RadiusTokens::within`, outwards. An OS look whose theme is circular keeps its ring,
+    // whatever shape it gives a control.
+    let further = match (squircles, shape) {
+        (CornerShape::Continuous, Some(CornerShape::Continuous)) => reach * 1.2,
+        (_, _) => reach,
     };
     let round = |corner| match length(corner) {
         square if square <= px(0.) => reach,
