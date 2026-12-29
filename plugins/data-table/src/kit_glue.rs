@@ -225,6 +225,15 @@ impl KitScrollbar {
         KitScrollbar(self.0.mode(mode))
     }
 
+    /// Rounds the bottom corners of a track that shows: it ends at the corners of the table.
+    pub fn rounded(self, left: Pixels, right: Pixels) -> Self {
+        let track = parallax::widgets::ScrollbarPart::Track;
+        KitScrollbar(
+            self.0
+                .part(track, |track| track.rounded_bl(left).rounded_br(right)),
+        )
+    }
+
     /// Ours redraws with the frame.
     pub fn max_fps(self, _: u32) -> Self {
         self

@@ -2294,7 +2294,7 @@ where
         })
     }
 
-    /// The radius of the header's outer top corners.
+    /// The radius of the outer corners that the header and the scrollbars' tracks fill.
     ///
     /// A bordered table has rounded corners, but GPUI clips content to a
     /// rectangle, so every header part that paints the head background at a
@@ -3354,6 +3354,7 @@ where
         frozen_height: Pixels,
         cx: &App,
     ) -> Option<impl IntoElement> {
+        let corner = self.header_corner_radius(cx).unwrap_or(px(0.));
         Some(
             div()
                 .absolute()
@@ -3363,6 +3364,7 @@ where
                 .w(Scrollbar::width(cx))
                 .child(
                     Scrollbar::vertical(&self.vertical_scroll_handle)
+                        .rounded(px(0.), corner)
                         .viewport_from_layout()
                         .when_some(self.options.scrollbar_mode, |this, mode| this.mode(mode))
                         .max_fps(60),
@@ -3375,6 +3377,7 @@ where
         _: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let corner = self.header_corner_radius(cx).unwrap_or(px(0.));
         div()
             .absolute()
             .left(self.fixed_head_cols_bounds.size.width)
@@ -3383,6 +3386,7 @@ where
             .h(Scrollbar::width(cx))
             .child(
                 Scrollbar::horizontal(&self.horizontal_scroll_handle)
+                    .rounded(corner, corner)
                     .viewport_from_layout()
                     .when_some(self.options.scrollbar_mode, |this, mode| this.mode(mode)),
             )
