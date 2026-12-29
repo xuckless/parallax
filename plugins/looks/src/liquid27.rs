@@ -290,6 +290,7 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     theme.size.menu_max_width = px(250.);
     // Menus open out of their button (parity: "menu morphs out of its button").
     // measure: the start scale (0.2 is the owner's overlays study's menu).
+    theme.parts.ring.visible = true;
     theme.parts.menu_open = MenuOpen::FromAnchor { start_scale: 0.2 };
     // The knobs are capsules (measured: 37 × 24, switch and slider alike). A held switch knob stretches: Framework7's
     // 1.4 times (`toggle-ios.less`); measure: the OS's own.

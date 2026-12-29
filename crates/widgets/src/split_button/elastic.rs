@@ -527,7 +527,7 @@ impl RenderOnce for ElasticSplitButton {
                             width,
                             scale: s,
                             label_width: line_width,
-                            ring: focus.is_focused(window) && window.last_input_was_keyboard(),
+                            ring: crate::part_draw::ring_visible(&focus, window, cx),
                             metrics,
                         };
                         let parts = split_parts(&model, &frame);

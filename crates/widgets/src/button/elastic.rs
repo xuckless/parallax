@@ -1487,7 +1487,7 @@ impl RenderOnce for ElasticButton {
                             label_widths,
                             cap,
                             layout,
-                            ring: ring_focus.is_focused(window) && window.last_input_was_keyboard(),
+                            ring: crate::part_draw::ring_visible(&ring_focus, window, cx),
                         };
                         let parts = button_parts(&model, &frame);
                         let logical = |b: &Bounds<f32>| {

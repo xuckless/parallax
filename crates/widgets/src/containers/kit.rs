@@ -722,7 +722,7 @@ pub fn paint_ring<M: Motion>(
     radius: f32,
     base: &Base,
 ) {
-    if !(state.read(cx).focus.is_focused(window) && window.last_input_was_keyboard()) {
+    if !crate::part_draw::ring_visible(&state.read(cx).focus, window, cx) {
         return;
     }
     let s = window.scale_factor();
