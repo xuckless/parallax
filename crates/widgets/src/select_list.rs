@@ -678,6 +678,8 @@ pub(crate) fn trigger_box(
     let metrics = size.control(look.size);
     let text_style = theme.text.control(look.size);
     let rtl = LayoutDirection::global(cx).is_rtl();
+    // The trailing hit area overhangs the box's end, so its icon stands as far from the edge as the text does.
+    let overhang = -((size.min_touch_target - metrics.icon_size) / 2.).max(Pixels::ZERO);
     let (background, foreground) = match look.disabled {
         true => (colors.muted, colors.muted_foreground),
         false => (colors.background, colors.foreground),
@@ -686,6 +688,8 @@ pub(crate) fn trigger_box(
         .flex()
         .when(rtl, |this| this.flex_row_reverse())
         .flex_grow(1.)
+        // A value longer than the trigger ends in an ellipsis.
+        .min_w_0()
         .items_center()
         .justify_between()
         .gap(metrics.gap)
@@ -712,7 +716,15 @@ pub(crate) fn trigger_box(
                 .refine_style(&look.styles.resolve(SelectPart::Value, states))
                 .child(text),
         )
-        .child(trailing)
+        .child(
+            div()
+                .flex_none()
+                .map(|this| match rtl {
+                    false => this.mr(overhang),
+                    true => this.ml(overhang),
+                })
+                .child(trailing),
+        )
         .refine_style(&look.styles.resolve(SelectPart::Trigger, states))
 }
 
@@ -903,6 +915,8 @@ fn list_body<S: ListOwner>(
     // One row height for every line (a uniform list): two text lines when any option has a description.
     let described = rows.iter().any(|(_, item)| item.description.is_some());
     let small_font = small.size * scale;
+    // The rows' distance from the list's edge, as a menu's: their corners run parallel to it.
+    let inset = metrics.gap / 2.;
     let row_height = size.min_touch_target.max(metrics.height)
         + if described { small_font } else { Pixels::ZERO };
     let width = look
@@ -950,11 +964,22 @@ fn list_body<S: ListOwner>(
                     .items_center()
                     .flex_shrink_0()
                     .gap(metrics.gap)
+                    .w_full()
                     .h(row_height)
-                    .px(metrics.padding_x)
+                    // The text stands under the trigger's.
+                    .px((metrics.padding_x + size.border_width - inset).max(Pixels::ZERO))
                     .typeset(label, scale)
+                    // A line of its own, straight over a row's round corners.
                     .when(divider, |this| {
-                        this.border_t(size.border_width).border_color(colors.border)
+                        this.relative().child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .right_0()
+                                .h(size.border_width)
+                                .bg(colors.border),
+                        )
                     })
             };
             let text = || {
@@ -1045,15 +1070,15 @@ fn list_body<S: ListOwner>(
                                 None => this.aria_active_descendant(),
                                 Some(field) => this.aria_active_descendant_for(field),
                             })
-                            .rounded(RadiusTokens::inside(radius.lg, size.border_width))
-                            // Row look by state: disabled, active, chosen, plain.
-                            .map(|this| match (item.disabled, is_active, chosen) {
-                                (true, _, _) => this.text_color(colors.muted_foreground),
-                                (false, true, _) => this
+                            .rounded(RadiusTokens::inside(radius.lg, inset))
+                            // Row look by state: disabled, active, plain. The chosen row wears its tick, as a menu's:
+                            // a fill of its own would read as a second active row.
+                            .map(|this| match (item.disabled, is_active) {
+                                (true, _) => this.text_color(colors.muted_foreground),
+                                (false, true) => this
                                     .bg(colors.accent.opacity(highlight))
                                     .text_color(colors.accent_foreground),
-                                (false, false, true) => this.bg(colors.muted),
-                                (false, false, false) => this,
+                                (false, false) => this,
                             })
                             .when(!item.disabled, |this| {
                                 this.on_hover(move |hovered, window, cx| {
@@ -1129,6 +1154,7 @@ fn list_body<S: ListOwner>(
             this.accessibility_id(format!("{id}-listbox"))
         })
         // The popup caps its content at the room beside the trigger: the list shrinks to it and scrolls.
+        .relative()
         .flex()
         .flex_col()
         .min_h_0()
@@ -1143,7 +1169,7 @@ fn list_body<S: ListOwner>(
                 .text_color(colors.surface_foreground)
                 .rounded(radius.lg)
                 .refine_style(&edge)
-                .p(size.border_width)
+                .p(inset)
                 .refine_style(&look.styles.resolve(
                     SelectPart::Surface,
                     &trigger_states([
@@ -1173,14 +1199,8 @@ fn list_body<S: ListOwner>(
                 .when(surface == OverlaySurface::Sheet, |this| {
                     this.overscroll(gpui::overscroll::Overscroll::None)
                 }),
-        );
-    let list = div()
-        .relative()
-        // Shrinks with the list inside the popup's capped height (the list scrolls).
-        .flex()
-        .flex_col()
-        .min_h_0()
-        .child(list)
+        )
+        // Inside the list, whose round corners clip it.
         .children(crate::Scrollbars::Auto.bar(
             "listbox-scrollbar",
             &scroll,

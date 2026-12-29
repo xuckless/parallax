@@ -38,7 +38,8 @@ Right to left, both lay their items out from the right. Only the selected panel 
 
 Tabs: muted text, the selected one in `colors.foreground`, a `nav.tab_indicator_thickness` bar in `colors.primary`
 under it (beside it in a column), a `colors.border` line under the row. Segmented: a `colors.muted` track,
-`nav.segmented_height` tall, the thumb `colors.background` with `shadow.sm`, segments sharing the width. Hit areas are
+`nav.segmented_height` tall, the thumb `material.control` (`colors.thumb`: lighter than the track in light and dark) with
+`shadow.sm`, segments sharing the width, a label too long for its own cut with an ellipsis. Hit areas are
 at least the touch target. Reduced motion: the indicator and thumb land at once.
 
 | Widget | Parts | States | Motion |
@@ -67,5 +68,5 @@ activation modes, panels, the indicator, the scrolling row, the drag table and d
 root, part, state and motion rows.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

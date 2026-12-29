@@ -39,12 +39,12 @@ press reach the enclosing context menu. Separators at the ends or doubled are no
 
 ## Size, scrolling, screen readers
 
-The surface is at least four control heights wide and at most `size.menu_max_width` (labels truncate); rows scroll
-past `size.menu_max_height` or the room the window leaves (insets and keyboard included). A dropdown flips above its
-button when only that side has room; a menu opens scrolled to its checked row. Roles: `Menu` (submenus named after
-their row), `MenuItem`, `MenuItemCheckBox`, `MenuItemRadio` with toggled, expanded, disabled, `keyboard_shortcut`,
-position in set; radio runs and labelled sections are `Group`s (a label names its group); the button and submenu
-rows say `has_popup: Menu`. The highlighted row is the tree's focus.
+The surface is at least four control heights wide and at most `size.menu_max_width` (labels truncate); rows scroll past
+`size.menu_max_height` or the room the window leaves (insets and keyboard included). Rows keep a column for ticks only
+where one can be checked. A dropdown flips above its button when only that side has room; a menu opens scrolled to its
+checked row. Roles: `Menu` (submenus named after their row), `MenuItem`, `MenuItemCheckBox`, `MenuItemRadio` with
+toggled, expanded, disabled, `keyboard_shortcut`, position in set; radio runs and labelled sections are `Group`s (a
+label names its group); the button and submenu rows say `has_popup: Menu`. The highlighted row is the tree's focus.
 
 ## Styling ([widgets-styling.md](widgets-styling.md))
 
@@ -80,5 +80,5 @@ context menus (nesting, covered, text field, keyboard corners, reopening), actio
 styling and motion overrides, and the accessibility tree on GPUI's test platform. Demo rows: examples/widgets.
 
 ---
-*Last updated: 2026-12-23 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

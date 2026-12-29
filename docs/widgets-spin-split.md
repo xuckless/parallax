@@ -49,7 +49,7 @@ SplitButton::new("open").label("Open").variant(ButtonVariant::Primary).on_click(
 
 The joined edges (the main action's end, the arrow's start, mirrored in right to left) take the `Joint` part's
 rounding, square by default: a look writes `.part(SplitButtonPart::Joint, |s| s.rounded(px(4.)))`, never physical
-corners. A separator line sits between the halves.
+corners. The halves touch; a separator line stands over their fill where they meet, and neither draws its outline there.
 `variant`, `size` and `disabled` apply to both halves. Screen readers: a group named by the label holding two buttons,
 the main action and the arrow (named by `dropdown_label`, "More options" by default) with a menu popup, expanded while
 the menu is open.
@@ -59,5 +59,5 @@ the menu is open.
 | `Main`, `Arrow` (each forwarded to its button's `Surface`), `Separator`, `Joint` (the joined corners only) | the buttons' own (`Hovered`, `Pressed`, `FocusVisible`, `Disabled`; `Selected` on the open arrow) | the buttons' and the menu's |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

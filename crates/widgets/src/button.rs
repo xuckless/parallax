@@ -77,7 +77,7 @@ pub struct ButtonColors {
     pub active: Hsla,
     /// Text and icons.
     pub foreground: Hsla,
-    /// The outline.
+    /// The outline; clear where the fill is the button's edge, so it never frames a hovered or pressed fill.
     pub border: Hsla,
 }
 
@@ -98,14 +98,14 @@ impl ButtonVariant {
                 c.primary_hover,
                 c.primary_active,
                 c.primary_foreground,
-                c.primary,
+                none,
             ),
             ButtonVariant::Secondary => row(
                 c.secondary,
                 c.secondary_hover,
                 c.secondary_active,
                 c.secondary_foreground,
-                c.secondary,
+                none,
             ),
             ButtonVariant::Outline => row(c.background, c.accent, c.muted, c.foreground, c.border),
             ButtonVariant::Ghost => row(none, c.accent, c.muted, c.foreground, none),
@@ -114,15 +114,15 @@ impl ButtonVariant {
                 c.danger_hover,
                 c.danger_active,
                 c.danger_foreground,
-                c.danger,
+                none,
             ),
-            ButtonVariant::Elevated => row(c.surface, c.accent, c.muted, c.primary, c.surface),
+            ButtonVariant::Elevated => row(c.surface, c.accent, c.muted, c.primary, none),
             ButtonVariant::Fab => row(
                 c.secondary,
                 c.secondary_hover,
                 c.secondary_active,
                 c.secondary_foreground,
-                c.secondary,
+                none,
             ),
             ButtonVariant::Chip => row(c.background, c.accent, c.secondary, c.foreground, c.border),
         }
@@ -160,17 +160,21 @@ impl Activity {
     }
 }
 
-/// The colours a button paints with: its variant's row, or, disabled, muted with no hover or press.
+/// The colours a button paints with: its variant's row, or, disabled, a muted ink and fill with no hover or press. A
+/// variant with no fill of its own (clear, or the page's under an outline) keeps it: disabling never changes a shape.
 fn look(variant: ButtonVariant, disabled: bool, c: &ColorTokens) -> ButtonColors {
+    let row = variant.colors(c);
     if !disabled {
-        return variant.colors(c);
+        return row;
     }
+    let unfilled = row.rest.is_transparent() || !row.border.is_transparent();
+    let rest = if unfilled { row.rest } else { c.muted };
     ButtonColors {
-        rest: c.muted,
-        hover: c.muted,
+        rest,
+        hover: rest,
         active: c.muted,
         foreground: c.muted_foreground,
-        border: c.muted,
+        border: row.border,
     }
 }
 
@@ -552,6 +556,8 @@ impl RenderOnce for Button {
         let enabled = activity == Activity::Enabled;
         let look = look(self.variant, activity == Activity::Disabled, &colors);
         let rest = background(look, self.selected, false, false);
+        let lift = (self.variant == ButtonVariant::Elevated && activity != Activity::Disabled)
+            .then(|| theme.shadow.sm.clone());
 
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| ButtonState {
             focus_handle: cx.focus_handle(),
@@ -652,6 +658,7 @@ impl RenderOnce for Button {
             .border(size.border_width)
             .border_color(look.border)
             .bg(background)
+            .when_some(lift, |v, shadow| v.shadow(shadow))
             .text_color(look.foreground)
             .typeset(text, cx.text_scale_factor())
             .children(icon)
