@@ -78,7 +78,7 @@ pub const KINDS: &[(&str, fn(WindowAppearance) -> BackdropMaterial, Edge)] = &[
 ];
 
 /// What the stained panes are stained with.
-const BLUE: Hsla = hsla(0.587, 1., 0.5, 1.);
+pub const BLUE: Hsla = hsla(0.587, 1., 0.5, 1.);
 
 fn pane(material: BackdropMaterial) -> AnyElement {
     div()
