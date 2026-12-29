@@ -225,7 +225,7 @@ impl DialogModel {
         let (to, dur, curve) = if open {
             (1., self.tuning.scrim_in, Curve::Ease)
         } else {
-            (0., self.tuning.scrim_out, Curve::In)
+            (0., self.tuning.scrim_out, Curve::Ease)
         };
         self.scrim.go(now, to, 0., dur, curve);
         self.focus = if open { Focus::Primary } else { Focus::Trigger };

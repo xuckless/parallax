@@ -26,7 +26,7 @@ use crate::ActiveTheme as _;
 use crate::actions::Confirm;
 use crate::adaptive::{OverlayPresentation, OverlaySurface, open_sheet, present_native_choice};
 use crate::dialog::DialogId;
-use crate::fluid::fitted_line;
+use crate::fluid::Ruler;
 use crate::positioner::below;
 use crate::select::elastic::{ListTarget, Row, SheetList, Shown, key_input};
 use crate::select_list::{ListInput, resolve};
@@ -36,7 +36,6 @@ pub use crate::slider::elastic::{
 };
 use crate::slider::elastic::{dev, even, even_const, rect, rule};
 use crate::switch::elastic::{contrast, mix};
-use crate::text_field::elastic::text_width;
 use crate::text_scale::AtTextScale as _;
 
 // ───────────────────────────── the base numbers ─────────────────────────────
@@ -340,14 +339,14 @@ impl Presence {
         }
     }
 
-    /// Opens or closes from wherever it is: enters ease-out, leaves ease-in and faster; details leave first and
-    /// together, and arrive one stagger apart.
+    /// Opens or closes from wherever it is: enters ease-out, leaves on the same curve and faster, so it answers at once.
+    /// Details leave first and together, and arrive one stagger apart.
     pub fn set(&mut self, now: f64, open: bool, t: &PresenceTuning) {
         self.open = open;
         let (to, dur, curve) = if open {
             (1., t.enter, Curve::Ease)
         } else {
-            (0., t.exit, Curve::In)
+            (0., t.exit, Curve::Ease)
         };
         self.body.go(now, to, 0., dur, curve);
         for (i, row) in self.rows.iter_mut().enumerate() {
@@ -360,7 +359,7 @@ impl Presence {
                     Curve::Ease,
                 );
             } else {
-                row.go(now, 0., 0., t.detail_out, Curve::In);
+                row.go(now, 0., 0., t.detail_out, Curve::Ease);
             }
         }
     }
@@ -2099,7 +2098,8 @@ impl RenderOnce for ElasticOverlay {
         let (metrics, tuning, presentation) = (self.metrics, self.tuning, self.presentation);
         let (icons, demo) = (self.icons, self.demo);
         let has_icons = demo || !icons.is_empty();
-        let font = elastic_font(window, cx);
+        let ruler = Ruler::new(elastic_font(window, cx));
+        let laid = ruler.clone();
         let margin = cx.theme().size.overlay_margin;
         let most = f32::from(window.viewport_size().width - 2. * margin);
         let own = self.width;
@@ -2121,9 +2121,7 @@ impl RenderOnce for ElasticOverlay {
             if let Some(t) = tuning {
                 s.model.set_tuning(t);
             }
-            let words = |text: &str, size: f32| {
-                text_width(window, &SharedString::from(text.to_string()), &font, size)
-            };
+            let words = |text: &str, size: f32| ruler.width(window, text, size);
             s.model.fit(&s.content, has_icons, most, &words);
             match demo {
                 true => s.model.frame(true),
@@ -2194,17 +2192,8 @@ impl RenderOnce for ElasticOverlay {
                             (s.model.word_room(has_icons), hanging)
                         });
                         if let Some((room, font_size)) = room {
-                            let font = elastic_font(window, cx);
                             for item in &mut content.items {
-                                let line = fitted_line(
-                                    window,
-                                    item,
-                                    &font,
-                                    font_size,
-                                    gpui::black(),
-                                    room,
-                                );
-                                *item = line.text.clone();
+                                *item = laid.cut(window, item, font_size, room);
                             }
                         }
                         // The surface blocks the pointer from what it covers.
@@ -2226,10 +2215,7 @@ impl RenderOnce for ElasticOverlay {
                     move |bounds, (content, hitbox, hung), window, cx| {
                         let s = window.scale_factor();
                         let model = paint_state.read(cx).model.clone();
-                        let font = elastic_font(window, cx);
-                        let measure = |text: &str, size: f32| {
-                            text_width(window, &SharedString::from(text.to_string()), &font, size)
-                        };
+                        let measure = |text: &str, size: f32| ruler.width(window, text, size);
                         let frame = Frame {
                             origin: bounds.origin,
                             scale: s,

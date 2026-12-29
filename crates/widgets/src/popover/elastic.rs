@@ -451,7 +451,7 @@ impl Motion for PopoverModel {
                 "exit",
                 t.exit,
                 "enter × 0.8 = .16 s",
-                "Encouraged #1: exits about 20% faster (the owner's .16 s, ease-in).",
+                "Encouraged #1: exits about 20% faster (the owner's .16 s), on the entrance's curve.",
                 When::Spec,
                 Measure::None,
             ),
