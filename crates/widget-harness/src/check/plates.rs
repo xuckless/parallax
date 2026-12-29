@@ -30,6 +30,7 @@ use parallax_data_table::{Column, DataTable, TableDelegate, TableState};
 
 use super::rules::Level;
 use crate::subjects::{self, New};
+use parallax::icons::icon;
 
 /// What a state asks of the builder; everything else a state is comes from real input.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1859,10 +1860,7 @@ fn themed_button(a: Ask, variant: ButtonVariant) -> AnyElement {
 
 /// A plain outlined icon, the same size and weight in every slot.
 fn square() -> impl IntoElement {
-    div()
-        .size_full()
-        .border_2()
-        .border_color(parallax::gpui::black())
+    icon("square")
 }
 
 /// A button that opens something in the window's root.
