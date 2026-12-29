@@ -696,7 +696,8 @@ impl MotionTokens {
         let go = come.mul_f32(EXIT);
         MotionTokens {
             open: Timing::new(come, Curves::EASE_OUT).into(),
-            close: Timing::new(go, Curves::EASE_IN).into(),
+            // The entrance's curve: it answers at once, where an ease-in would hold still first.
+            close: Timing::new(go, Curves::EASE_OUT).into(),
             dialog: None,
             // A critically damped spring that never overshoots, as UIKit's sheet and gorhom's
             // (`overshootClamping`) settle; it keeps the release velocity.
@@ -720,7 +721,7 @@ impl MotionTokens {
             touch_press_memory: gpui::GestureTuning::default().multi_tap_interval * 2,
             swipe: Spring::SNAPPY.into(),
             refresh_snap: Timing::new(come, Curves::EASE_OUT).into(),
-            refresh_dismiss: Timing::new(go, Curves::EASE_IN).into(),
+            refresh_dismiss: Timing::new(go, Curves::EASE_OUT).into(),
             // Flutter's scaffold.dart `handleStatusBarTap` @ 3.50.1: `animateTo(0.0, duration: 1000 ms, curve:
             // Curves.easeOutCirc)`: a long, fast-starting glide, so a long way up still reads as one move.
             scroll_to_top: Timing::new(Duration::from_millis(1000), Curves::EASE_OUT_CIRC).into(),
