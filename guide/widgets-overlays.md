@@ -5,13 +5,15 @@
 The generic popover and dialog are overlay widgets: an `OverlayState` of one `OverlayKind`, drawn by
 `ElasticOverlay`. Their text is the state's `content`; subscribe to the state for `OverlayEvent::Opened(…)` and
 `OverlayEvent::Chosen(i)`. Sizes and feel come from `theme.parts.popover` and `.dialog`; `.metrics(…)` and
-`.tuning(…)` override them for one widget.
+`.tuning(…)` override them for one widget. A closed one is as large as its trigger (a popover's is named by the first of
+`content.items`, a dialog's by `content.action`), and the surface opens over the page: nothing else moves.
 
 ```rust demo=popover
 fn demo_popover(window: &mut Window, cx: &mut App) -> impl IntoElement {
     use parallax::{prelude::*, widgets::overlays::{ElasticOverlay, OverlayKind, OverlayState}};
     let details = window.use_keyed_state("details", cx, |_, cx| {
         let mut popover = OverlayState::new(OverlayKind::Popover, cx);
+        popover.content.items = vec!["Details".into()];
         popover.content.title = "Where files go".into();
         popover.content.lines = vec!["Saved files stay".into(), "on this device.".into()];
         popover
@@ -36,7 +38,8 @@ it. Its state is a `Live<TooltipModel>`; sizes and feel come from `theme.parts.e
 
 ## Dialog and sheet
 
-The dialog's trigger opens a scrim and a panel; Tab cycles between its two buttons, and Escape or the scrim closes it.
+The dialog's trigger opens a scrim and a panel; Tab cycles between its two buttons, and Escape or the scrim closes it. With an empty `content.action` it has no trigger: open it yourself with
+`state.input(Input::Open(true), cx)`.
 
 ```rust demo=dialog
 fn demo_dialog(window: &mut Window, cx: &mut App) -> impl IntoElement {

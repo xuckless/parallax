@@ -13,10 +13,15 @@ use crate::overlays::{
     PresenceTuning, Rule, Side, Tone, When, Words, grow, grown, hold, lerp, moved, row,
 };
 use crate::sizing::step;
-use gpui::SharedString;
+use gpui::{Point, SharedString, point};
 
-/// The harness's trigger.
+/// The trigger's words when the content names none.
 const TRIGGER: SharedString = SharedString::new_static("Quick look");
+
+/// The trigger's words: the first of the content's items.
+pub(crate) fn trigger(c: &Content) -> SharedString {
+    c.items.first().cloned().unwrap_or(TRIGGER)
+}
 
 /// Sizes, logical px; every default derives from [`OverlayBase`] ([`PopoverMetrics::derive`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -91,10 +96,20 @@ impl PopoverMetrics {
         let panel_w =
             hold(lines, b.font, self.pad, self.panel_w, words).max(action_w + 2. * self.pad);
         Self {
-            anchor_w: button(&TRIGGER, self.anchor_w),
+            anchor_w: button(&trigger(c), self.anchor_w),
             action_w,
             panel_w,
             frame_w: self.frame_w.max(panel_w + 20. * b.u),
+            ..self
+        }
+    }
+
+    /// The same with a surface no wider than `room`.
+    pub(crate) fn within(self, room: f32) -> Self {
+        let panel_w = self.panel_w.min(room);
+        Self {
+            panel_w,
+            action_w: self.action_w.min(panel_w - 2. * self.pad),
             ..self
         }
     }
@@ -185,39 +200,9 @@ impl PopoverModel {
     }
 }
 
-impl Motion for PopoverModel {
-    fn apply(&mut self, now: f64, input: Input) {
-        let open = self.presence.open;
-        match input {
-            Input::Open(o) => self.set(now, o),
-            Input::Pick(_) | Input::Key(Key::Escape) => self.set(now, false),
-            Input::Key(Key::Activate) => self.set(now, !open && self.focus == Focus::Trigger),
-            Input::Key(Key::TabNext | Key::TabPrev | Key::Next | Key::Prev) if open => {
-                self.focus = match self.focus {
-                    Focus::Trigger => Focus::Action,
-                    Focus::Action => Focus::Trigger,
-                };
-            }
-            Input::Key(
-                Key::TabNext | Key::TabPrev | Key::Next | Key::Prev | Key::First | Key::Last,
-            )
-            | Input::Hover(_)
-            | Input::Scroll(_)
-            | Input::Press(_)
-            | Input::Move(_)
-            | Input::Release => {}
-        }
-    }
-
-    fn moving(&self, now: f64) -> bool {
-        self.presence.moving(now)
-    }
-
-    fn open(&self) -> bool {
-        self.presence.open
-    }
-
-    fn parts(&self, now: f64, f: &Frame) -> Vec<Piece> {
+impl PopoverModel {
+    /// What is drawn with the surface moved `by` px from its place under the trigger's middle: where the window has room.
+    pub(crate) fn hung(&self, now: f64, f: &Frame, by: Point<f32>) -> Vec<Piece> {
         let m = &self.metrics;
         let s = f.scale;
         let e = self.presence.e(now);
@@ -226,8 +211,9 @@ impl Motion for PopoverModel {
         let row_h = m.base.row();
         let ax = (m.frame_w - m.anchor_w) / 2.;
         let anchor = f.rect(ax, 0., m.anchor_w, m.anchor_h);
-        let top = m.anchor_h + m.gap;
-        let px_ = (m.frame_w - m.panel_w) / 2.;
+        let word = trigger(content);
+        let top = m.anchor_h + m.gap + by.y;
+        let px_ = (m.frame_w - m.panel_w) / 2. + by.x;
         let full = f.rect(px_, top, m.panel_w, m.panel_h());
         let panel = grow(&anchor, &full, e);
         let radius = lerp(m.anchor_r, m.panel_r, e) * s;
@@ -254,8 +240,8 @@ impl Motion for PopoverModel {
             Piece::fill("anchor", anchor, m.anchor_r * s, Tone::Secondary, 1.).hit(Hit::Trigger),
             Piece::text(
                 "anchor-label",
-                f.centred(ax + m.anchor_w / 2., m.anchor_h / 2., &TRIGGER, size, row_h),
-                &TRIGGER,
+                f.centred(ax + m.anchor_w / 2., m.anchor_h / 2., &word, size, row_h),
+                &word,
                 size,
                 Tone::OnSecondary,
                 1.,
@@ -295,6 +281,43 @@ impl Motion for PopoverModel {
             f.ring && (self.focus == Focus::Trigger || e >= 1.),
         ));
         out
+    }
+}
+
+impl Motion for PopoverModel {
+    fn apply(&mut self, now: f64, input: Input) {
+        let open = self.presence.open;
+        match input {
+            Input::Open(o) => self.set(now, o),
+            Input::Pick(_) | Input::Key(Key::Escape) => self.set(now, false),
+            Input::Key(Key::Activate) => self.set(now, !open && self.focus == Focus::Trigger),
+            Input::Key(Key::TabNext | Key::TabPrev | Key::Next | Key::Prev) if open => {
+                self.focus = match self.focus {
+                    Focus::Trigger => Focus::Action,
+                    Focus::Action => Focus::Trigger,
+                };
+            }
+            Input::Key(
+                Key::TabNext | Key::TabPrev | Key::Next | Key::Prev | Key::First | Key::Last,
+            )
+            | Input::Hover(_)
+            | Input::Scroll(_)
+            | Input::Press(_)
+            | Input::Move(_)
+            | Input::Release => {}
+        }
+    }
+
+    fn moving(&self, now: f64) -> bool {
+        self.presence.moving(now)
+    }
+
+    fn open(&self) -> bool {
+        self.presence.open
+    }
+
+    fn parts(&self, now: f64, f: &Frame) -> Vec<Piece> {
+        self.hung(now, f, point(0., 0.))
     }
 
     fn rules(&self) -> Vec<Rule> {

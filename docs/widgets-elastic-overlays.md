@@ -14,8 +14,19 @@ toolbar. They sit next to the OS-look widgets of the same names (`<widget>/elast
   Each model's `rules()` is its geometry table (value, formula, reason); the harness checks it on every frame.
 - **Never resizes with state**: triggers, rows, tabs and bars are one box in every phase; only surfaces grow from their
   anchor and indicators stretch while they travel.
+- **Over the page** ([`ElasticOverlay`](../crates/widgets/src/overlays.rs)): a closed widget is as large as what opens it,
+  and nothing on the page moves when it opens. A popover's or a menu's surface hangs from its trigger, on the side with
+  room; a dialog sits in the middle of the window, a drawer along its start edge, a toolbar over its bottom edge, all clear
+  of the system's bars and the keyboard. A dialog's and a drawer's scrim covers the window and takes every press.
+  - Escape and a press outside close it. Tab goes round an open dialog or drawer; it leaves a popover or a menu, which
+    closes. The focus stays on the trigger; a surface the app opens itself takes the focus and gives it back.
+  - `content.action` names what opens a dialog, a drawer or a toolbar, `content.items[0]` what opens a popover. Without
+    an action there is no trigger: the app sends `Input::Open(true)`, a dialog or a drawer takes no room, and a toolbar is
+    its own capsule where it is laid out. A finger also pulls a drawer out from the window's edge.
+  - An app bar and a bottom app bar span their column; the app sends `Input::Scroll(y)` with its content's offset.
 - Harness: [overlay_kind.rs](../crates/widget-harness/src/subjects/overlay_kind.rs), one subject over all nine
-  (`widget-harness`, picker names Popover to Toolbar).
+  (`widget-harness`, picker names Popover to Toolbar). The page around a widget there (a screen, a hint, sample rows) is
+  the harness's (`ElasticOverlay::demo_page`); an app never sees it.
 
 ---
 *Last updated: 2026-12-08 · Audited for Parallax 0.11.x*

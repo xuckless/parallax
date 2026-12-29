@@ -43,7 +43,8 @@ fn demo_tab_bar(window: &mut Window, cx: &mut App) -> impl IntoElement {
 }
 ```
 
-The app bar is the top bar: its large title collapses as the content under it scrolls:
+The app bar is the top bar: its large title collapses as the content under it scrolls. Send it the content's offset with
+`state.input(Input::Scroll(y), cx)`; a wheel over the bar moves it too:
 
 ```rust demo=app_bar
 fn demo_app_bar(window: &mut Window, cx: &mut App) -> impl IntoElement {

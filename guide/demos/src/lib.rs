@@ -209,6 +209,7 @@ pub fn demo_popover(window: &mut Window, cx: &mut App) -> impl IntoElement {
     use parallax::{prelude::*, widgets::overlays::{ElasticOverlay, OverlayKind, OverlayState}};
     let details = window.use_keyed_state("details", cx, |_, cx| {
         let mut popover = OverlayState::new(OverlayKind::Popover, cx);
+        popover.content.items = vec!["Details".into()];
         popover.content.title = "Where files go".into();
         popover.content.lines = vec!["Saved files stay".into(), "on this device.".into()];
         popover

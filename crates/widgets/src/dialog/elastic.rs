@@ -129,6 +129,19 @@ impl DialogMetrics {
         }
     }
 
+    /// The same with a panel no wider than `room`; the buttons give way together.
+    pub(crate) fn within(self, room: f32) -> Self {
+        let panel_w = self.panel_w.min(room);
+        let buttons = panel_w - 2. * self.pad - self.btn_gap;
+        let k = (buttons / (self.ghost_w + self.primary_w)).min(1.);
+        Self {
+            panel_w,
+            ghost_w: (self.ghost_w * k).floor(),
+            primary_w: (self.primary_w * k).floor(),
+            ..self
+        }
+    }
+
     /// The widget's box.
     pub const fn frame(&self) -> (f32, f32) {
         (self.frame_w, self.frame_h)

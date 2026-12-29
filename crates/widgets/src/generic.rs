@@ -1707,7 +1707,6 @@ impl RenderOnce for Tabs {
         state.update(cx, |s, _| s.disabled = self.disabled);
         let overlay = ElasticOverlay::new(&state)
             .metrics(metrics)
-            .bare()
             .width(self.width);
         match self.tuning {
             Some(tuning) => overlay.tuning(tuning),
@@ -1809,7 +1808,6 @@ impl RenderOnce for TabBar {
         state.update(cx, |s, _| s.disabled = self.disabled);
         let overlay = ElasticOverlay::new(&state)
             .metrics(metrics)
-            .bare()
             .icons(self.icons);
         match self.tuning {
             Some(tuning) => overlay.tuning(tuning),
@@ -1925,8 +1923,7 @@ impl RenderOnce for Menu {
         let overlay = ElasticOverlay::new(&state)
             .metrics(metrics)
             .label(self.title)
-            .presentation(self.presentation)
-            .bare();
+            .presentation(self.presentation);
         match self.tuning {
             Some(tuning) => overlay.tuning(tuning),
             None => overlay,

@@ -8,6 +8,7 @@ use parallax::gpui::{
     AnyElement, App, Context, Entity, IntoElement, SharedString, Window, div, prelude::*, px,
 };
 use parallax::widgets::jiff::civil::{Time, date};
+use parallax::widgets::overlays::{ElasticOverlay, OverlayKind, OverlayState};
 use parallax::widgets::text_field::{Editing, TextField};
 use parallax::widgets::{
     AppBar, Avatar, AvatarGroup, AvatarSize, Badge, BadgeContent, Banner, BottomAppBar, Button,
@@ -869,14 +870,10 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "popover/generic",
-        make: Make::Subject(subjects::popover::new),
-        at: (0.5, 0.1),
-        traits: &[Trait::Raised(Level::Medium)],
-        // Its subject starts open.
-        states: &[
-            state("rest", &[Step::Click, Step::Away]),
-            state("open", &[]),
-        ],
+        make: Make::Build(|a, w, cx| overlay(OverlayKind::Popover, a, w, cx)),
+        traits: &[Trait::Raised(Level::Medium), Trait::Focusable],
+        states: OPENS,
+        moves: POPUP,
         scripts: Some(subjects::popover::new),
         ..BASE
     },
@@ -927,10 +924,11 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "dialog/generic",
-        states: SCRIPTED_OPEN,
-        make: Make::Subject(subjects::dialog::new),
+        states: OPENS,
+        moves: POPUP,
+        make: Make::Build(|a, w, cx| overlay(OverlayKind::Dialog, a, w, cx)),
         room: (560., 460.),
-        traits: &[Trait::Raised(Level::Large)],
+        traits: &[Trait::Raised(Level::Large), Trait::Focusable],
         scripts: Some(subjects::dialog::new),
         ..BASE
     },
@@ -1072,7 +1070,10 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "app-bar/generic",
-        make: Make::Subject(subjects::app_bar::new),
+        make: Make::Build(|a, w, cx| overlay(OverlayKind::AppBar, a, w, cx)),
+        width: Some(320.),
+        // In light its surface is the page's white: only its words and icons show.
+        traits: &[Trait::Fills, Trait::Loose],
         scripts: Some(subjects::app_bar::new),
         room: (560., 460.),
         ..BASE
@@ -1102,7 +1103,9 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "bottom-app-bar/generic",
-        make: Make::Subject(subjects::bottom_app_bar::new),
+        make: Make::Build(|a, w, cx| overlay(OverlayKind::BottomAppBar, a, w, cx)),
+        width: Some(320.),
+        traits: &[Trait::Surface, Trait::Fills],
         scripts: Some(subjects::bottom_app_bar::new),
         room: (560., 460.),
         ..BASE
@@ -1124,9 +1127,11 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "floating-toolbar/generic",
-        make: Make::Subject(subjects::floating_toolbar::new),
+        make: Make::Build(|a, w, cx| overlay(OverlayKind::FloatingToolbar, a, w, cx)),
         scripts: Some(subjects::floating_toolbar::new),
-        traits: &[Trait::Raised(Level::Medium)],
+        states: OPENS,
+        moves: POPUP,
+        traits: &[Trait::Raised(Level::Medium), Trait::Focusable],
         room: (560., 460.),
         ..BASE
     },
@@ -1170,8 +1175,11 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "navigation-drawer/generic",
-        states: SCRIPTED_OPEN,
-        make: Make::Subject(subjects::navigation_drawer::new),
+        states: OPENS,
+        moves: POPUP,
+        // Its trigger is an icon in a target.
+        traits: &[Trait::Loose, Trait::Raised(Level::Large)],
+        make: Make::Build(|a, w, cx| overlay(OverlayKind::Drawer, a, w, cx)),
         scripts: Some(subjects::navigation_drawer::new),
         room: (560., 460.),
         ..BASE
@@ -1758,6 +1766,13 @@ pub const PLATES: &[Plate] = &[
         super::glass::make(4, a, w, cx)
     }),
 ];
+
+/// An app's generic overlay of `kind`, with its default words.
+fn overlay(kind: OverlayKind, a: Ask, window: &mut Window, cx: &mut App) -> AnyElement {
+    let state = window.use_keyed_state("overlay", cx, |_, cx| OverlayState::new(kind, cx));
+    state.update(cx, |s, _| s.disabled = a.disabled);
+    ElasticOverlay::new(&state).into_any_element()
+}
 
 /// What opens it is a themed button, judged as `button/themed`.
 const TRIGGER: &[Excuse] = &[("box.margin", "", "its trigger: see button/themed")];

@@ -75,6 +75,13 @@ impl AppBarMetrics {
         self.large_h - self.small_h
     }
 
+    /// The room the title has at its large size, so that it also fits between the icons once it is small.
+    pub(crate) fn title_room(&self) -> f32 {
+        let beside = 4. * self.pad + 3. * self.base.target;
+        let small = (self.frame_w - beside) * self.large_font / self.small_font;
+        small.min(self.frame_w - 2. * self.large_x).max(0.)
+    }
+
     /// A title row: even(font·√2).
     pub const fn row_of(&self, font: f32) -> f32 {
         even_const(font * self.base.line)

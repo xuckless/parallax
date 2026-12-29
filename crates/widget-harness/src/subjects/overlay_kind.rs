@@ -24,9 +24,14 @@ pub struct OverlaySubject {
 
 /// The subject of `kind`.
 pub fn boxed(kind: OverlayKind, cx: &mut App) -> Box<dyn DynSubject> {
+    let state = cx.new(|cx| OverlayState::new(kind, cx));
+    // Popover and menu open once on arrival, so the widget is plainly there (owner: no proper visible widget).
+    if matches!(kind, OverlayKind::Popover | OverlayKind::Menu) {
+        state.update(cx, |s, cx| s.input(Input::Open(true), cx));
+    }
     Registered::boxed(OverlaySubject {
         kind,
-        state: cx.new(|cx| OverlayState::new(kind, cx)),
+        state,
         feel: RefCell::new(OverlayModel::new(kind, false, 0.)),
     })
 }
@@ -243,6 +248,7 @@ impl Subject for OverlaySubject {
     }
     fn element(&self, hook: PartsHook, _cx: &mut App) -> AnyElement {
         ElasticOverlay::new(&self.state)
+            .demo_page()
             .on_parts(hook)
             .into_any_element()
     }
