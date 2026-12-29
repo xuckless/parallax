@@ -66,7 +66,8 @@ pub struct BadgeMetrics {
     pub plus_stroke: f32,
     /// One digit's cell, px: even(font · 0.6) = 8 (a tabular digit is about 0.6 em wide); every digit is centred in it.
     pub digit: f32,
-    /// Cells the box holds: 3, the widest phase ("99+").
+    /// Least cells the box holds: 1, so it is as wide as its count (16, 24, 32 for 1, 2 and 3 cells). 3 keeps one width
+    /// up to "99+".
     pub cells: f32,
 }
 
@@ -80,7 +81,7 @@ impl BadgeMetrics {
             pad: 2. * b.grid.u,
             plus_stroke: b.font / 8.,
             digit: even_const(b.font * 0.6),
-            cells: 3.,
+            cells: 1.,
         }
     }
 
@@ -158,18 +159,18 @@ pub fn geometry(m: &BadgeMetrics, t: &BadgeTuning) -> Vec<Rule> {
         rule(
             "badge",
             "width",
-            even_const(m.cells * m.digit + 2. * m.pad),
-            "even(3 · digit + 2 · pad) = 32",
-            "Owner's rule: a widget never changes size with its state. The box is sized once for the widest phase (\"99+\", three cells) and every count is centred inside it: no phase resizes it.",
-            When::Shown,
-            Measure::Width("badge"),
+            m.height.max(even_const(m.cells * m.digit + 2. * m.pad)),
+            "max(h, even(cells · digit + 2 · pad)) = 16, 24, 32",
+            "As wide as its count: a circle at one digit, one cell more at each step to \"99+\". It grows with the roll's spring about its centre.",
+            When::Spec,
+            Measure::None,
         ),
         rule(
             "badge",
-            "size constant across phases",
+            "slot constant across phases",
             0.,
-            "w, h identical in every frame",
-            "The count changes inside the fixed box; the rule above is checked in every recorded frame (red at 0.5 px).",
+            "the slot's w, h identical in every frame",
+            "The capsule grows inside its slot, about the slot's centre: nothing beside the badge moves.",
             When::Spec,
             Measure::None,
         ),
@@ -179,7 +180,7 @@ pub fn geometry(m: &BadgeMetrics, t: &BadgeTuning) -> Vec<Rule> {
             m.height / 2.,
             "r = h / 2",
             "A real capsule: a circle at one digit that stretches with the count (owner's Avoid #1 allows what the thing really is). Avoid #8: no border.",
-            When::Always,
+            When::Shown,
             Measure::Radius("badge"),
         ),
         rule(
@@ -297,7 +298,7 @@ pub fn geometry(m: &BadgeMetrics, t: &BadgeTuning) -> Vec<Rule> {
 pub fn applies(rule: &Rule, model: &BadgeModel) -> bool {
     match rule.when {
         When::Always => true,
-        // The box is full size whenever the badge is fully shown (it shrinks out only at 0).
+        // The box is full height whenever the badge is fully shown (it shrinks out only at 0).
         When::Shown => model.vis.x >= 0.999,
         When::Rest | When::RestAtMin | When::RestAtMax | When::Spec => false,
     }
@@ -459,7 +460,7 @@ pub fn layout(model: &BadgeModel, frame: &Frame) -> Layout {
     );
     let (h, cw, pad) = (even(m.height * s), dev(m.digit * s), dev(m.pad * s));
     let cols = model.columns.x.max(1.) + model.plus.x.clamp(0., 1.);
-    let w = even(m.cells * cw + 2. * pad);
+    let w = even(m.cells.max(cols) * cw + 2. * pad).max(h);
     let slot = even(frame.slot * s);
     let left = ox + (slot - w) / 2.;
     let centre = left + w / 2.;

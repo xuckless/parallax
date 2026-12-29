@@ -13,6 +13,7 @@ use gpui::{
 
 use super::kit::*;
 use crate::ActiveTheme as _;
+use crate::sizing::DESIGN_TARGET;
 
 /// The carousel's sizes: every field derives from [`Base`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,9 +28,11 @@ pub struct CarouselMetrics {
     pub gap: f32,
     /// The marker's diameter: 4u = 8.
     pub dot: f32,
-    /// The active marker's width: 3 · dot = 12u = 24 (an elongated capsule; the other dots stay circles).
+    /// The active marker's width: 3 · dot = 12u = 24 (an elongated capsule; the other dots stay circles), or what leaves
+    /// half a dot to its neighbours: 16 under a mouse.
     pub marker_w: f32,
-    /// The distance between dot centres: T = 44, so every dot is a touch target of its own (Fitts).
+    /// The distance between dot centres: T = 44, so every dot is a finger's target of its own (Fitts); under a mouse,
+    /// which points finer, T / 2 = 16.
     pub dot_pitch: f32,
     /// The indicator row's height: T = 44, the dots' hit targets' height.
     pub dots_h: f32,
@@ -38,14 +41,20 @@ pub struct CarouselMetrics {
 impl CarouselMetrics {
     /// Every size from `b`, for a viewport.
     pub const fn derive(b: Base, view_w: f32, view_h: f32) -> Self {
+        let dot = 4. * b.u;
+        let dot_pitch = if b.target < DESIGN_TARGET {
+            even_const(b.target / 2.)
+        } else {
+            b.target
+        };
         Self {
             base: b,
             view_w,
             view_h,
             gap: 4. * b.u,
-            dot: 4. * b.u,
-            marker_w: 12. * b.u,
-            dot_pitch: b.target,
+            dot,
+            marker_w: (3. * dot).min(2. * (dot_pitch - dot)),
+            dot_pitch,
             dots_h: b.target,
         }
     }
@@ -143,7 +152,7 @@ pub fn geometry(m: &CarouselMetrics, t: &CarouselTuning) -> Vec<Rule> {
             "dots",
             "marker width at rest",
             m.marker_w,
-            "3 · dot = 12u = 24",
+            "min(3 · dot, 2 · (pitch − dot)) = 24",
             "An elongated capsule marks the active page (a real capsule: Avoid #1 allows it); the other dots stay 8 px circles. Its edges are whole pixels about the dot's centre.",
             When::Rest,
             Measure::Width("marker"),
@@ -170,8 +179,8 @@ pub fn geometry(m: &CarouselMetrics, t: &CarouselTuning) -> Vec<Rule> {
             "dots",
             "dot pitch",
             m.dot_pitch,
-            "T = 44",
-            "Each dot is drawn at 8 px but takes a 44 px hit target (Fitts; HIG 44 pt, Material 48 dp): a click on its slot springs to that page.",
+            "T = 44; under a mouse T / 2 = 16",
+            "Each dot is drawn at 8 px but takes a 44 px hit target (Fitts; HIG 44 pt, Material 48 dp): a click on its slot springs to that page. A mouse points finer, so its dots stand closer.",
             When::Spec,
             Measure::None,
         ),
@@ -179,8 +188,8 @@ pub fn geometry(m: &CarouselMetrics, t: &CarouselTuning) -> Vec<Rule> {
             "dots",
             "dot hit target (width)",
             m.dot_pitch,
-            "slot = T = 44",
-            "Fitts: a click anywhere in the dot's 44 px slot goes to its page.",
+            "slot = pitch",
+            "Fitts: a click anywhere in the dot's slot goes to its page.",
             When::Always,
             Measure::Width("hit-0"),
         ),

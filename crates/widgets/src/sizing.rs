@@ -31,7 +31,7 @@ use crate::{
 };
 
 /// The control height the owner's paddings were drawn at, px: a touch target.
-const DESIGN_TARGET: f32 = ElasticBase::DEFAULT.target;
+pub(crate) const DESIGN_TARGET: f32 = ElasticBase::DEFAULT.target;
 
 /// `steps` grid units `u` of padding, radius or icon, drawn for a [`DESIGN_TARGET`] control, on a control `target`
 /// tall: the same share of it, even. At the design's own target it is `steps · u`.

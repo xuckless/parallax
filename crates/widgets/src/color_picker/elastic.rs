@@ -12,6 +12,7 @@ use super::Hsb;
 use crate::pickers::{
     Colour, Draw, Frame, Look, PickerBase, PickerTokens, Ptr, Role, Round, Subject, go, rests,
 };
+use crate::sizing::step;
 use crate::slider::elastic::{
     Measure, Rule, STEP, Side, Timed, When, dev, even, even_const, kick_for, rect, rule, spring_for,
 };
@@ -49,7 +50,7 @@ impl ColourMetrics {
     /// Every size from `b`.
     pub const fn derive(b: PickerBase) -> Self {
         let area_w = 128. * b.u;
-        let thumb = 12. * b.u;
+        let thumb = step(12., b.u, b.target);
         Self {
             base: b,
             area_w,
