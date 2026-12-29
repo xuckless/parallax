@@ -36,9 +36,9 @@ Right to left, both lay their items out from the right. Only the selected panel 
 
 ## Look and motion
 
-Tabs: muted text, the selected one in `colors.foreground`, a `nav.tab_indicator_thickness` bar in `colors.primary`
+Tabs: muted text, an `accent` fill that fades in under the pointer and the keyboard (`motion.hover`), the selected one in `colors.foreground`, a `nav.tab_indicator_thickness` bar in `colors.primary`
 under it (beside it in a column), a `colors.border` line under the row. Segmented: a `colors.muted` track,
-`nav.segmented_height` tall, the thumb `material.control` (`colors.thumb`: lighter than the track in light and dark) with
+`nav.segmented_height` tall (a medium button's height), the thumb `material.control` (`colors.thumb`: lighter than the track in light and dark) with
 `shadow.sm`, segments sharing the width, a label too long for its own cut with an ellipsis. Hit areas are
 at least the touch target. Reduced motion: the indicator and thumb land at once.
 

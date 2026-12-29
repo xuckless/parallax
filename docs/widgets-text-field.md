@@ -17,7 +17,7 @@ cx.subscribe(&email, |_, field, event: &TextFieldEvent, cx| { /* Change, Submit,
 | Builder / setter | What it does |
 |---|---|
 | `label`, `placeholder`, `description` | accessible name; dimmed text while empty (AccessKit `placeholder`); helper text under the field (`description`) |
-| `invalid(msg)` / `set_invalid(Option)`, `required` | danger outline, the message in the helper's place (fades in), AccessKit `invalid`; `required` |
+| `invalid(msg)` / `set_invalid(Option)`, `required` | danger outline, the message in the helper's place (fades in; its room opens and closes with it), AccessKit `invalid`; `required` |
 | `configuration` / `set_configuration`, `set_secure` | keyboard, autofill, IME action; `secure` draws it masked (a reveal button flips it) and makes it one line (`multi_line` waits until it is plain again, as Flutter allows no multi-line obscured field) |
 | `editing` / `set_editing` | `Editable`, `ReadOnly` (focus, select, copy) or `Disabled` (no focus or input) |
 | `multi_line(min, max, submit)` | wraps; grows from `min` to `max` rows (`None`: no bound), then scrolls; its first line sits where a one-line field's text does; Enter breaks the line, the `submit` chord submits |
@@ -60,9 +60,11 @@ for 300 ms after each edit or move; `CursorBlink::Steady` for none). Reduce moti
 
 Every value is a theme token ([look.rs](../crates/widgets/src/text_field/look.rs)): fill and text
 `background` / `foreground` (`muted` when disabled), placeholder and helper `muted_foreground`, caret and handles
-`primary`, selection `selection`, outline `input` or `danger` invalid, a theme's focus ring outside it, toolbar `primary`. The least
-height is the medium control's or the touch-target minimum, whichever is larger; the helper text is the small
-control's size.
+`primary`, selection `selection`, outline `input` or `danger` invalid, a theme's focus ring outside it, toolbar `primary`. A one-line field is
+drawn as tall as a button (the medium control), in the middle of a hit area of at least `size.min_touch_target`: a tap
+just above or below it focuses it, and fields in a column do not share that room. A text area keeps the hit area's
+height at least. A `Field` part with its own `min_h` sets the drawn height and gets no room round it. The helper text is
+the small control's size.
 
 ## Tests
 

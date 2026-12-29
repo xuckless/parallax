@@ -65,6 +65,7 @@ use crate::{
         Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectRight, SelectUp,
     },
     glass::morph_material,
+    glass_motion::popup_transitions,
     ink::pressable,
     layout_direction::Mirror,
     logical_anchor,
@@ -877,7 +878,7 @@ pub trait MenuBuilder: Sized {
 
     /// Which row of the theme's `size.controls` the menu's rows read (padding, gap and, off touch, height). A
     /// [`DropdownMenu`] takes its trigger's [`Button::size`] when this is not set; a [`ContextMenu`] takes
-    /// [`ControlSize::Medium`]. While the last input is a touch, a row is still at least `size.min_touch_target` tall.
+    /// [`ControlSize::Medium`]. While the last input is a touch, a row is at least as tall as a medium one.
     fn row_size(mut self, size: ControlSize) -> Self {
         self.options().row_size = Some(size);
         self
@@ -1494,7 +1495,14 @@ fn prepare(
 ) -> f32 {
     state.update(cx, |state, cx| {
         state.items = std::mem::take(&mut options.items).into();
-        let theme = MenuMotion::from_theme(&cx.theme().motion);
+        let mut theme = MenuMotion::from_theme(&cx.theme().motion);
+        (theme.open, theme.close) = popup_transitions(
+            cx.theme().material.menu,
+            (theme.open, theme.close),
+            window,
+            cx,
+        );
+        theme.submenu = theme.open.clone();
         state.motion = match options.motion.take() {
             Some(change) => change(theme),
             None => theme,
@@ -1689,10 +1697,15 @@ fn render_level(
         (true, _, _) | (false, _, _) => surface,
     };
     let metrics = size.control(menu.options.row_size.unwrap_or(ControlSize::Medium));
-    // The existing touch rule: a finger needs the touch target; a pointer takes the row size's own height.
+    // A medium row is as tall as a control's own row: 44 where a finger is the device's pointer, the button's height under
+    // a mouse. After a touch no size is less; rows touch each other, so Android's 48 would add nothing between them.
+    let target = theme.layout.form.control_row.min(size.min_touch_target);
+    let row_height = metrics
+        .height
+        .max(target * (metrics.height / size.control(ControlSize::Medium).height));
     let row_height = match window.last_input_was_touch() {
-        true => metrics.height.max(size.min_touch_target),
-        false => metrics.height,
+        true => row_height.max(target),
+        false => row_height,
     };
     let (body, scale) = (theme.text.body, cx.text_scale_factor());
     let rtl = LayoutDirection::global(cx).is_rtl();

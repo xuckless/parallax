@@ -6,7 +6,7 @@
 use gpui::{App, Bounds, Pixels, ScrollHandle, Window, point};
 use parallax_motion::{Motion, ReduceMotion, Transition};
 
-use crate::glass::stretch;
+use crate::{glass::stretch, glass_motion::in_flight};
 
 /// Where the indicator is: nowhere until the row has been laid out once, then a motion toward the selected child.
 pub(crate) enum Indicator {
@@ -18,6 +18,17 @@ pub(crate) enum Indicator {
 }
 
 impl Indicator {
+    /// Whether it is still on its way: a look's lens stays up until then ([`in_flight`]).
+    pub(crate) fn travels(&self) -> bool {
+        match self {
+            Indicator::Placed { motion, target } => {
+                let off = motion.value().origin - target.origin;
+                in_flight(off.x, target.size.width) || in_flight(off.y, target.size.height)
+            }
+            Indicator::Unplaced => false,
+        }
+    }
+
     /// The indicator's bounds in the row this frame, heading for `selected`'s child (from the row's last layout):
     /// it lands there at once the first time, then moves with `transition`. `None` with nothing selected, or before the
     /// row's first layout, when it asks for one more frame. `strength` is the look's G18 stretch: the bounds lengthen

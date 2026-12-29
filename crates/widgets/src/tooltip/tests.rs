@@ -119,6 +119,8 @@ fn request_offset_reaches_popup_layout_and_preserves_edge_placement(cx: &mut Tes
         let a = cx.debug_bounds("a").expect("a");
         hover(cx, a.center());
         wait(cx, 600);
+        // It opens in that frame and grows out of its trigger: at rest it stands where it was asked to.
+        wait(cx, 600);
         let tip = cx.debug_bounds("tooltip").expect("shown");
         let gap = match side {
             Placement::Top => a.top() - tip.bottom(),

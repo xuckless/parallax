@@ -1,0 +1,52 @@
+gpui: a custom material that reads nothing behind it is drawn at every tier.
+
+What: a registered shader that never calls `backdrop` keeps drawing at the Solid tier and over a native view without a
+picture. One that calls it, or that is not registered, draws its fallback there as before.
+
+Why: the tier says how much of what is behind a pane may be read. A gradient or a ripple reads nothing, and went flat
+under reduced transparency for no reason. The governor never judged such a shader (0269), and still does not. Needs 0154.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/material_shader.rs b/gpui/src/material_shader.rs
+index 766dbbe..353acb7 100644
+--- a/gpui/src/material_shader.rs
++++ b/gpui/src/material_shader.rs
+@@ -64,7 +64,7 @@ pub struct CustomMaterial {
+     pub reach: f32,
+     /// How much of the material shows: 1 all, 0 none. The element's opacity multiplies it when painted.
+     pub opacity: f32,
+-    /// What draws instead at the Solid tier and when the shader can't be drawn.
++    /// What draws instead when the shader can't be drawn, and at the Solid tier when it reads what is behind it.
+     pub fallback: Hsla,
+ }
+ 
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
+index 9832cfc..85e2f6e 100644
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
+@@ -460,12 +460,18 @@ impl Scene {
+                 (!drawn).then(|| backdrop.fallback_quad())
+             }
+             Primitive::CustomMaterial(material) => {
+-                // How much an app's shader blurs is its own: as sharp as clear glass.
+-                let drawn =
+-                    self.can_draw_glass(material.tier, material.reach_bounds(), ScaledPixels(0.));
+-                self.judges_glass |= (drawn || material.tier == MaterialTier::Solid)
+-                    && (self.material_shaders.get(material.material.shader))
+-                        .is_some_and(|shader| shader.reads_backdrop);
++                let reads = (self.material_shaders.get(material.material.shader))
++                    .map(|shader| shader.reads_backdrop);
++                // A shader that reads nothing behind it is no glass: no tier and no native view under it stops it. How
++                // much one blurs is its own: as sharp as clear glass.
++                let drawn = reads == Some(false)
++                    || self.can_draw_glass(
++                        material.tier,
++                        material.reach_bounds(),
++                        ScaledPixels(0.),
++                    );
++                self.judges_glass |=
++                    reads == Some(true) && (drawn || material.tier == MaterialTier::Solid);
+                 (!drawn).then(|| material.fallback_quad())
+             }
+             _ => None,

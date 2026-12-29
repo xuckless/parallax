@@ -19,6 +19,7 @@ div().rounded(px(16.)).backdrop(BackdropMaterial::glass()).bg(rgba(0xffffff10))
   `clear()` (glass without frost or milk) or `frosted(radius)` (blur only). Change fields with the `const fn` setter of
   the same name. Lengths (`bezel`, `depth`, `gap`, `frost`) are logical pixels. `fallback` is what the Solid tier
   draws. `glass()` has a 0 bezel: a flat sheet with a bright edge, not a lens.
+- Liquid glass has constructors of its own (`clear_glass`, `frosted_glass` and more): [liquid-glass.md](liquid-glass.md).
 - Patch 0169 adds `shadow` (soft shadow around the edge, 0 = none), `light_x`/`light_y` (where the light comes from,
   per material) and `shape`: `Window::paint_backdrop_shape(bounds, material, shape)` cuts glass from a drawn
   `BackdropShape::from_coverage(w, h, alpha)` signed distance field. Metal and HLSL carry the row but do not read it yet;

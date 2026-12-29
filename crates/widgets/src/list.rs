@@ -40,6 +40,7 @@ use crate::{
     },
     swipe::{Settle, Swipe, SwipeGeometry, SwipeSide, side_on},
     theme_text::Typeset as _,
+    toggle_control::ThumbMotion,
 };
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -504,6 +505,15 @@ impl RenderOnce for ListSection {
             ListStyle::Grouped => (colors.surface, px(0.), px(0.)),
             ListStyle::InsetGrouped => (colors.surface, lists.inset_margin, radius.lg),
         };
+        // A section filled as the page is needs an edge to be seen: a card's when inset, a line above and below when
+        // it reaches the sides.
+        let edge = match (style, fill == colors.background) {
+            (ListStyle::InsetGrouped, true) => theme.raised(&theme.shadow.sm, colors.border),
+            (ListStyle::Grouped, true) => StyleRefinement::default()
+                .border_y(theme.size.border_width)
+                .border_color(colors.border),
+            (ListStyle::Plain, _) | (_, false) => StyleRefinement::default(),
+        };
         let text = |id: &'static str, content: AnyElement, part: ListPart| {
             div()
                 .id(id)
@@ -616,6 +626,7 @@ impl RenderOnce for ListSection {
                     .rounded(corners)
                     .overflow_hidden()
                     .bg(fill)
+                    .refine_style(&edge)
                     .children(rows)
                     .children(drag)
                     .refine_style(&resolve(ListPart::Section)),
@@ -642,6 +653,8 @@ struct RowState {
     /// How far a reorder moves the row from its place, and where it is headed.
     shift: Motion<f32>,
     shift_target: f32,
+    /// The switch accessory's thumb.
+    switch: ThumbMotion,
 }
 
 /// A row's swipe touch: none, offered (the touch it competes for, by its start position) until it wins or loses,
@@ -1056,6 +1069,14 @@ impl ListRow {
         );
         let sheet = theme.styles.list.of(inherited.style);
 
+        let switched = self
+            .accessories
+            .iter()
+            .find_map(|accessory| match accessory {
+                Accessory::Switch(on) => Some(*on),
+                Accessory::Chevron | Accessory::Checkmark | Accessory::Value(_) => None,
+            });
+        let switched_at = f32::from(u8::from(switched == Some(true)));
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| RowState {
             focus: cx.focus_handle(),
             hovered: false,
@@ -1067,14 +1088,28 @@ impl ListRow {
             touch: SwipeTouch::Idle,
             shift: Motion::new(0.).with_reduce_motion(reduce_motion),
             shift_target: 0.,
+            switch: ThumbMotion::new(switched_at, reduce_motion),
         });
         let focus = self
             .focus
             .clone()
             .unwrap_or_else(|| state.read(cx).focus.clone());
-        let hovered = interactive && (state.read(cx).hovered || self.active);
-        // Hovered or selected rows take the accent fill.
-        let target = match (hovered, selected) {
+        let ringed = cx.theme().parts.ring.visible;
+        // The row the keyboard is on: focused itself, or highlighted in the focused virtual list. Without a ring it takes
+        // the hover fill.
+        let keyed = !ringed
+            && window.last_input_was_keyboard()
+            && (focus.is_focused(window)
+                || self.active
+                    && self
+                        .list_focus
+                        .as_ref()
+                        .is_some_and(|list| list.is_focused(window)));
+        let hovered = interactive && (state.read(cx).hovered || keyed || (ringed && self.active));
+        // A lit row takes the accent fill, and a chosen one a step darker, so the two differ side by side. With a ring
+        // only the chosen one needs a fill.
+        let target = match (selected, hovered) {
+            (true, _) if !ringed => colors.secondary_active,
             (true, _) | (false, true) => colors.accent,
             (false, false) => rest,
         };
@@ -1232,13 +1267,10 @@ impl ListRow {
                 Accessory::Value(value) => Some(value.clone()),
                 Accessory::Chevron | Accessory::Checkmark | Accessory::Switch(_) => None,
             });
-        let switched = self
-            .accessories
-            .iter()
-            .find_map(|accessory| match accessory {
-                Accessory::Switch(on) => Some(*on),
-                Accessory::Chevron | Accessory::Checkmark | Accessory::Value(_) => None,
-            });
+        let thumb = cx.theme().motion.toggle.clone();
+        let thumb_at = state.update(cx, |state, cx| {
+            state.switch.sample(switched_at, Some(thumb), window, cx)
+        });
         let accessories = self.accessories.iter().map(|accessory| {
             let content = match accessory {
                 Accessory::Value(value) => div()
@@ -1265,7 +1297,7 @@ impl ListRow {
                     *on,
                     self.disabled,
                     crate::ControlSize::Medium,
-                    if *on { 1. } else { 0. },
+                    thumb_at,
                     rtl,
                     None,
                     cx,

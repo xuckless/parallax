@@ -1241,7 +1241,7 @@ impl RenderOnce for VirtualList {
                     ScrollViewPart::Root,
                     this,
                     &[],
-                    &focus_and_press(None),
+                    &focus_and_press(None, None),
                     None,
                 )
             });

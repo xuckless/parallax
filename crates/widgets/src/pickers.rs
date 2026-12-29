@@ -427,8 +427,9 @@ pub struct PickerTokens {
 pub(crate) fn go(s: &mut SpringState, target: f32, (k, c): (f32, f32), dt: f32) {
     let was = s.x;
     spring_step(s, target, k, c, dt);
-    // Far from 0 (a date years away, in cells) a step this close to the end is lost in rounding, and it never arrived.
-    if s.x == was && (s.x - target).abs() < 0.02 {
+    // A thousand cells away an `f32` is too coarse for the last steps: the spring would stand short of its target with
+    // a speed that moves nothing, and ask for frames for ever.
+    if s.x == was && (target - s.x).abs() <= s.x.abs() * f32::EPSILON * 128. {
         *s = SpringState { x: target, v: 0. };
     }
 }
@@ -646,7 +647,7 @@ impl<S: Subject> RenderOnce for Picker<S> {
         let label = self.label.clone();
         div()
             .id(("picker", state.entity_id()))
-            .track_focus(&focus.tab_stop(!disabled))
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(S::ROLE)
             .aria_label(label)
             .aria_value(value)

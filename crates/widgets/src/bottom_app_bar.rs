@@ -12,7 +12,10 @@ use gpui::{
     StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
 };
 
-use crate::{ActiveTheme as _, ControlSize, State, StyleSheet, StyledExt as _};
+use crate::{
+    ActiveTheme as _, ControlSize, State, StyleSheet, StyledExt as _,
+    theme_tokens::MaterialExt as _,
+};
 
 /// A bottom app bar's pieces, for [`BottomAppBar::part`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,7 +124,18 @@ impl RenderOnce for BottomAppBar {
             .when_some(self.label, |this, label| this.aria_label(label))
             .w_full()
             .pb(bottom)
-            .bg(theme.material.bar.background())
+            .material(theme.material.bar)
+            .relative()
+            // What parts it from a page of its own colour, as the tab bar's line does. It takes no height.
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(theme.size.border_width)
+                    .bg(theme.colors.border),
+            )
             .when_some(root.background.clone(), |this, background| {
                 this.bg(background)
             })

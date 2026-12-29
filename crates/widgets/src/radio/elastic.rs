@@ -17,8 +17,8 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_disc, paint_mark_box, paint_ring,
-    paint_text, rows, wire,
+    ChoiceBase, ChoiceState, Motion, hitbox, key_tint, logical, paint_disc, paint_fill,
+    paint_mark_box, paint_ring, paint_text, rows, wire,
 };
 use crate::fluid::{Width, fitted_line};
 use crate::sizing::step;
@@ -606,6 +606,9 @@ impl RenderOnce for ElasticRadioGroup {
                             ring: crate::part_draw::ring_visible(&focus, window, cx),
                             metrics,
                         };
+                        // With nothing chosen no dot says where the keyboard is.
+                        let keyed = model.value.is_none()
+                            && crate::part_draw::key_visible(&focus, window, cx);
                         let parts = radio_parts(&model, &frame);
                         for part in parts.iter().filter(|p| p.opacity > 0.) {
                             let b = logical(&part.bounds, s);
@@ -621,15 +624,26 @@ impl RenderOnce for ElasticRadioGroup {
                                     metrics.ring_w,
                                     paints.ring,
                                 ),
-                                (name, Some(i)) if name == NAMES[i][0] => paint_mark_box(
-                                    window,
-                                    &part.bounds,
-                                    s,
-                                    half,
-                                    paints.track,
-                                    model.fill[i].x,
-                                    disabled,
-                                ),
+                                (name, Some(i)) if name == NAMES[i][0] => {
+                                    if keyed {
+                                        let clear = gpui::Hsla {
+                                            a: 0.,
+                                            ..paints.label
+                                        };
+                                        let tint =
+                                            key_tint(clear, paints.label, keyed, model.ring.x, i);
+                                        paint_fill(window, &part.bounds, s, half, tint);
+                                    }
+                                    paint_mark_box(
+                                        window,
+                                        &part.bounds,
+                                        s,
+                                        half,
+                                        paints.track,
+                                        model.fill[i].x,
+                                        disabled,
+                                    )
+                                }
                                 (name, Some(i)) if name == NAMES[i][1] => {
                                     // Smooth while it grows or shrinks; the same disc as the part at rest.
                                     let k = model.dot[i].x.clamp(0., 1.)

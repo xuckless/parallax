@@ -17,7 +17,7 @@ TabBar::new("nav").accessibility_label("Mail")
 | `Bottom` (default; `rail(false)`) | a bar along the bottom edge |
 | `Rail` (`rail(true)`) | an 80 wide column, icon over label (`NavigationRail`) |
 | `WideRail(Collapsed)` | a 96 wide column, icon over label (`theme.size.nav.wide_rail_width`) |
-| `WideRail(Expanded)` | 220 wide (`wide_rail_expanded_width`), items 56 tall, 16 padding, the label (control text) 8 beside the icon, the column padded 20 |
+| `WideRail(Expanded)` | 220 wide (`wide_rail_expanded_width`), items an icon and the medium control's padding above and below (56), that padding at the sides (16), the label (control text) its gap (8) beside the icon, the column padded 20 |
 
 A change of expansion animates the width (`TabBarMotion::rail`, `theme.motion.indicator`); each item switches its
 layout at once, as Compose's item follows `railExpanded`, and the rail clips it while it narrows. The selected item's

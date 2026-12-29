@@ -5,6 +5,8 @@ use gpui::{
     AppContext as _, Context, Render, TestAppContext, VisualTestContext, accesskit::Role as AxRole,
 };
 
+use gpui::px;
+
 use super::*;
 use crate::{
     ButtonVariant,

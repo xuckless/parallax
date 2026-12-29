@@ -3,6 +3,7 @@
 //! an agent reads, `report.json` and the owner's page. Exits 0 when nothing fails, 1 when something does, 2 when it
 //! could not run.
 
+mod clip;
 pub mod glass;
 mod motion;
 mod pixels;
@@ -38,7 +39,9 @@ widget-harness --all --out <dir>              check every widget, one process at
     --against <dir>                           an earlier --all
 widget-harness --plate <widget>/<form> --out <file.png>    one picture
     --state <state>  --dark  --finger  --scale <n>  --time <seconds after the state's last input>
-    --reduced        --paper white|black|text";
+    --reduced        --paper white|black|text
+widget-harness --clip <out.mp4> --photos <light.png> <dark.png>    the glass widgets at work, as a film
+    --time <seconds>                          one picture of it instead";
 
 struct Args(Vec<String>);
 
@@ -60,7 +63,9 @@ const DISPLAYS: [&str; 2] = ["WAYLAND_DISPLAY", "DISPLAY"];
 
 /// Whether the command line asks for the check, not the harness window.
 pub fn asked() -> bool {
-    const OURS: [&str; 6] = ["--list", "--rules", "--all", "--check", "--plate", "--help"];
+    const OURS: [&str; 7] = [
+        "--list", "--rules", "--all", "--check", "--plate", "--clip", "--help",
+    ];
     std::env::args().any(|a| OURS.contains(&a.as_str()))
 }
 
@@ -111,6 +116,8 @@ pub fn command() -> Option<i32> {
         check(name, &args)
     } else if let Some(name) = args.get("--plate") {
         one(name, &args)
+    } else if let Some(to) = args.get("--clip") {
+        clip(to, &args)
     } else {
         println!("{USAGE}");
         return Some(if args.has("--help") { 0 } else { 2 });
@@ -540,6 +547,16 @@ fn all(args: &Args) -> anyhow::Result<i32> {
 }
 
 /// One picture of one state at one time.
+fn clip(to: &str, args: &Args) -> anyhow::Result<i32> {
+    let photos = args.0.iter().position(|a| a == "--photos");
+    let Some([light, dark]) = photos.and_then(|at| args.0.get(at + 1..at + 3)) else {
+        anyhow::bail!("--clip needs --photos <light.png> <dark.png>");
+    };
+    let still = args.get("--time").map(str::parse).transpose()?;
+    clip::film([Path::new(light), Path::new(dark)], Path::new(to), still)?;
+    Ok(0)
+}
+
 fn one(id: &str, args: &Args) -> anyhow::Result<i32> {
     let plate = plates_of(id)?[0];
     let state = args.get("--state").unwrap_or("rest");

@@ -49,6 +49,20 @@ glass needs a picture of it: [live images](../docs/live-images.md#glass-over-a-n
 GlassGroup::new().merge(px(9.)).child(first).child(second)
 ```
 
+The neutral look is glass already: flat frosted panes for bars, menus, popovers, dialogs and toasts, and a clear
+lens over what is held or moves. Cards and fields are solid: over a photo set `theme.material.card = Material::frosted(colour)`.
+The panes are yours too:
+
+```rust
+let page = window.appearance();                                   // glass is light on a light page, dark on a dark one
+div().backdrop(BackdropMaterial::frosted_glass(page));            // flat: for what carries text
+div().backdrop(BackdropMaterial::clear_glass(page).busy());       // a refracting edge; busy: a label over text
+let blue = stained(BackdropMaterial::stained_glass(page, tint));  // blue.material, and blue.ink to write on it
+```
+
+A labelled `Button` in clear glass is busy by itself; `over_text(false)` clears it over a photo. Glass is the only thing
+that bounces: [its springs](../docs/widgets-glass.md#bounce).
+
 Glass behaviours a look can switch on: a glow where you press, morphing popovers, sheet detents, edge fades.
 
 ## Shape, shadow and light
@@ -96,5 +110,5 @@ Reference: [material](../docs/material.md), [shaders](../docs/material-shaders.m
 Next: [HDR](hdr.md). Up: [Looks](looks.md).
 
 ---
-*Last updated: 2026-12-14 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

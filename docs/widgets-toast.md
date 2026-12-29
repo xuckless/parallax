@@ -29,7 +29,7 @@ a toast never reaches a native view or app content under it. Showing an id that 
 | F6 (`.hotkey(…)`) | Focuses the newest toast; Tab reaches its buttons. Escape closes the focused toast; focus moves to the next toast or back where it was |
 | Close button, action | Close; the action runs, then closes. `on_close` hears why (`ToastCloseReason`) |
 | Modes | `Stack` (Sonner: newest in front, `max_visible` 3), `Queue` (Flutter's `ScaffoldMessenger`: one at a time), `Expanded` |
-| Placement | Any `Anchor`, mirrored in right to left, inside the safe area and above the on-screen keyboard (`window.insets()`); width `feedback.toast.width` capped by the window |
+| Placement | Any `Anchor`, mirrored in right to left, inside the safe area and above the on-screen keyboard (`window.insets()`); as wide as the widest shown one's words, from `feedback.toast.min_width` to `width`, capped by the window; the whole width on a compact window |
 
 The countdown is one timer armed for the next deadline (no polling); motion asks for frames only while it moves.
 

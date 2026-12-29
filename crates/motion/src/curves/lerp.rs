@@ -176,7 +176,7 @@ type MaterialField = (
     fn(&BackdropMaterial) -> f32,
     fn(BackdropMaterial, f32) -> BackdropMaterial,
 );
-const MATERIAL_FIELDS: [MaterialField; 32] = [
+const MATERIAL_FIELDS: [MaterialField; 43] = [
     (|m| m.bezel, BackdropMaterial::bezel),
     (|m| m.curve, BackdropMaterial::curve),
     (|m| m.depth, BackdropMaterial::depth),
@@ -209,13 +209,29 @@ const MATERIAL_FIELDS: [MaterialField; 32] = [
     (|m| m.mask_start_y, BackdropMaterial::mask_start_y),
     (|m| m.mask_end_x, BackdropMaterial::mask_end_x),
     (|m| m.mask_end_y, BackdropMaterial::mask_end_y),
+    // A spring past its target would turn the edge's bend inside out: it stops at 0 and 1.
+    (|m| m.refract, |m, refract| m.refract(refract.clamp(0., 1.))),
+    (|m| m.band, BackdropMaterial::band),
+    (|m| m.steepness, BackdropMaterial::steepness),
+    (|m| m.density, BackdropMaterial::density),
+    (|m| m.body, BackdropMaterial::body),
+    (|m| m.rim_path, BackdropMaterial::rim_path),
+    (|m| m.cover, BackdropMaterial::cover),
+    (|m| m.shade, BackdropMaterial::shade),
+    (|m| m.line, BackdropMaterial::line),
+    (|m| m.line_at, BackdropMaterial::line_at),
+    (|m| m.hairline, BackdropMaterial::hairline),
 ];
 
 /// Glass changing into other glass (the owner's glass shader's `arrive`: the bezel, depth and frost settle while the
-/// shine comes up): every field lerps, the colours as `Hsla` does. So `Tween<BackdropMaterial>` is an
+/// shine comes up): every field lerps, the colours as `Hsla` does; the model, which has no between, changes halfway. So `Tween<BackdropMaterial>` is an
 /// `Animatable<BackdropMaterial>`, driven by any `Motion<f32>` progress.
 impl Lerp for BackdropMaterial {
     fn lerp(a: BackdropMaterial, b: BackdropMaterial, t: f32) -> BackdropMaterial {
+        let model = match t < 0.5 {
+            true => a.model,
+            false => b.model,
+        };
         MATERIAL_FIELDS
             .iter()
             .fold(a, |m, (read, write)| {
@@ -223,5 +239,6 @@ impl Lerp for BackdropMaterial {
             })
             .tint(Hsla::lerp(a.tint, b.tint, t))
             .fallback(Hsla::lerp(a.fallback, b.fallback, t))
+            .model(model)
     }
 }

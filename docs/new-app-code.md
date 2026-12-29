@@ -23,18 +23,18 @@ impl Render for Counter {
     }
 }
 
-/// Once per process: the widgets and their theme (no default theme: the app picks, widgets-theme.md).
-pub fn launch(cx: &mut App) {
-    parallax::widgets::init(cx);
-    match parallax::platform::behaviour::device_behaviour() {
-        Ok(row) => Theme::neutral(Appearance::Light, &row).set(cx),
-        Err(error) => log::error!("no behaviour row: {error}"),
-    }
-}
+pub fn launch(cx: &mut App) { parallax::widgets::init(cx); } // once per process
 
 pub fn open_window(cx: &mut App) {
     // The window opens asynchronously: detach the task (dropping it cancels the request); failures are logged.
     cx.open_window(WindowOptions::default(), |window, cx| {
+        // The look (no default theme: the app picks): neutral, light or dark as the OS is, sized for the input and the screen.
+        match parallax::platform::behaviour::device_behaviour() {
+            Ok(row) => Theme::sync_window(window, cx, row, move |appearance, sizing| {
+                Theme::neutral_sized(appearance, &row, &sizing)
+            }).detach(),
+            Err(error) => log::error!("no behaviour row: {error}"),
+        }
         let view = cx.new(|_| Counter { taps: 0 });
         cx.new(|cx| Root::new(view, window, cx))
     })

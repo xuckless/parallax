@@ -26,11 +26,13 @@ use gpui::{
 use parallax_motion::{Motion, Release, Transition};
 
 use crate::{
-    ActiveTheme as _, LayoutDirection, MotionTokens, State, StyleSheet, StyledExt as _,
+    ActiveTheme as _, ControlSize, LayoutDirection, MotionTokens, State, StyleSheet,
+    StyledExt as _,
     measure::measure,
     part_draw::{RingPlace, focus_ring, focus_visible},
     part_style::{apply_part, focus_and_press},
     pointer::{Holder, MOUSE_SLOP},
+    switch::elastic::mix,
 };
 
 /// A carousel's pieces, for [`Carousel::part`] and [`CarouselDots::part`]; one theme sheet (`theme.styles.carousel`)
@@ -470,7 +472,7 @@ impl RenderOnce for Carousel {
             CarouselPart::Viewport,
             viewport,
             &states,
-            &focus_and_press(None),
+            &focus_and_press(None, None),
             None,
         )
         .refine_style(&self.style);
@@ -617,12 +619,14 @@ impl Styled for CarouselDots {
 impl RenderOnce for CarouselDots {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let parts = cx.theme().styles.carousel.then(&self.parts);
-        let colors = cx.theme().colors;
+        let (colors, size) = (cx.theme().colors, cx.theme().size);
         let s = self.state.read(cx);
         let (count, page, position) = (s.count, s.page, s.position.value());
         let rtl = LayoutDirection::global(cx).is_rtl();
-        // (rest size, active size, rest opacity, active opacity): the gradual change's two ends.
-        let (small, large, dim, bright) = (6., 8., 0.3, 0.9);
+        // The gradual change's two ends: the shown page's dot is as wide as the gap between dots, the others three
+        // quarters of it, in the grey that is clear enough to be a control.
+        let large = size.control(ControlSize::Medium).gap;
+        let small = large * 0.75;
         div()
             .id("carousel-dots")
             .debug_selector(|| "carousel-dots".into())
@@ -631,8 +635,8 @@ impl RenderOnce for CarouselDots {
             .when(rtl, |this| this.flex_row_reverse())
             .items_center()
             .justify_center()
-            .gap(px(8.))
-            .h(px(large))
+            .gap(large)
+            .h(large)
             .refine_style(&parts.resolve(CarouselPart::Dots, &[]))
             .children((0..count).map(|ix| {
                 let weight = dot_weight(ix, position);
@@ -643,9 +647,9 @@ impl RenderOnce for CarouselDots {
                 div()
                     .debug_selector(move || format!("carousel-dot-{ix}"))
                     .flex_none()
-                    .size(px(small + (large - small) * weight))
+                    .size(small + (large - small) * weight)
                     .rounded_full()
-                    .bg(colors.foreground.opacity(dim + (bright - dim) * weight))
+                    .bg(mix(colors.input, colors.foreground, weight))
                     .refine_style(&parts.resolve(CarouselPart::Dot, &states))
             }))
             .refine_style(&self.style)

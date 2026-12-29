@@ -1,0 +1,30 @@
+gpui: a window's display is measured at the window's own scale.
+
+What: `Window::display` returns what its platform window answers, not the entry of `Platform::displays` with the same id.
+
+Why: on Wayland the list divides an output's mode by `wl_output.scale`, a whole number: 2 for a monitor at 1.25 or 1.5. A
+2560 px monitor at 1.25 was 1280 px wide instead of 2048, and Parallax, which fits a window's sizes to its screen
+(`Sizing::for_window`), drew everything a step too small. The platform window has always answered with the fractional
+scale. Every other platform gives the same display both ways.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -3891,11 +3891,10 @@ impl Window {
+     }
+ 
+     /// Determine the display on which the window is visible.
+-    pub fn display(&self, cx: &App) -> Option<Rc<dyn PlatformDisplay>> {
+-        cx.platform
+-            .displays()
+-            .into_iter()
+-            .find(|display| Some(display.id()) == self.display_id)
++    pub fn display(&self, _: &App) -> Option<Rc<dyn PlatformDisplay>> {
++        // The window's own answer: on Wayland its bounds use the window's fractional scale, where the list of displays
++        // knows only the output's whole one (2 for a monitor at 1.25).
++        self.platform_window.display()
+     }
+ 
+     /// Show the platform character palette.

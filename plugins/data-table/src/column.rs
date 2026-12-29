@@ -310,8 +310,7 @@ impl Render for DragColumn {
             .opacity(0.9)
             .refine_style(&edge)
             .w(self.width)
-            .min_w(px(100.))
-            .max_w(px(450.))
+            .max_w(cx.theme().size.menu_max_width)
             .child(self.name.clone())
     }
 }

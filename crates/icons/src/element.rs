@@ -5,8 +5,9 @@
 use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
 use gpui::{
-    App, Bounds, Global, Hsla, IntoElement, LineCap, LineJoin, Path, Pixels, RenderOnce,
-    SharedString, StrokeOptions, Styled as _, Window, canvas, point, px,
+    App, Bounds, Element, ElementId, Global, GlobalElementId, Hsla, InspectorElementId,
+    IntoElement, LayoutId, LineCap, LineJoin, Path, Pixels, RenderOnce, SharedString,
+    StrokeOptions, Style, Window, point, px,
 };
 
 use crate::{
@@ -36,7 +37,7 @@ enum Source {
 }
 
 /// One icon. Build with [`icon`], [`Icon::paths`] or [`Icon::morph`].
-#[derive(IntoElement, Clone)]
+#[derive(Clone)]
 pub struct Icon {
     src: Source,
     over: IconOverride,
@@ -102,6 +103,20 @@ impl Icon {
         self
     }
 
+    /// `base` for what this icon does not set itself. An icon is its own element, so a widget that was given one as an
+    /// `AnyElement` finds it (`downcast_mut::<Icon>()`) and dresses it so: a tab bar's chosen item thickens its icon.
+    pub fn or(&mut self, base: IconOverride) {
+        let own = self.over;
+        self.over = IconOverride {
+            size: own.size.or(base.size),
+            stroke: own.stroke.or(base.stroke),
+            cap: own.cap.or(base.cap),
+            join: own.join.or(base.join),
+            color: own.color.or(base.color),
+            min_stroke_device_px: own.min_stroke_device_px.or(base.min_stroke_device_px),
+        };
+    }
+
     /// Several instance overrides at once.
     pub fn style(mut self, over: IconOverride) -> Self {
         self.over = over;
@@ -110,32 +125,80 @@ impl Icon {
 }
 
 impl RenderOnce for Icon {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.try_global::<IconTheme>().cloned().unwrap_or_default();
-        let style = self.over.over(&theme.style);
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        self
+    }
+}
+
+impl Element for Icon {
+    /// The look the icon was laid out with, its colour resolved.
+    type RequestLayoutState = (IconStyle, Hsla);
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, (IconStyle, Hsla)) {
+        let base = cx.try_global::<IconTheme>().map(|theme| theme.style);
+        let style = self.over.over(&base.unwrap_or_default());
         let color = match style.color {
             IconColor::Inherit => window.text_style().color,
             IconColor::Fixed(c) => c,
         };
+        let layout = Style {
+            size: gpui::size(style.size.into(), style.size.into()),
+            flex_grow: 0.,
+            flex_shrink: 0.,
+            ..Style::default()
+        };
+        (window.request_layout(layout, [], cx), (style, color))
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (IconStyle, Hsla),
+        _: &mut Window,
+        _: &mut App,
+    ) {
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        (style, color): &mut (IconStyle, Hsla),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let theme = cx.try_global::<IconTheme>().cloned().unwrap_or_default();
         // A name's grid is its set's (the app's drawings) or Lucide's; drawn paths and morphs are on Lucide's.
-        let (paths, grid) = match self.src {
-            Source::Paths(p) => (p, GRID),
+        let (paths, grid) = match &self.src {
+            Source::Paths(p) => (p.clone(), GRID),
             Source::Name(name) => (
-                theme.set.get(&name).cloned().unwrap_or_else(|| {
+                theme.set.get(name).cloned().unwrap_or_else(|| {
                     log::warn!("icons: no icon named `{name}`");
                     Paths::from(Vec::new())
                 }),
-                theme.set.grid_of(&name),
+                theme.set.grid_of(name),
             ),
         };
-        canvas(
-            |_, _, _| (),
-            move |bounds, (), window, _| {
-                paint_paths_on_grid(&paths, grid, bounds, &style, color, window)
-            },
-        )
-        .size(style.size)
-        .flex_none()
+        paint_paths_on_grid(&paths, grid, bounds, style, *color, window);
     }
 }
 

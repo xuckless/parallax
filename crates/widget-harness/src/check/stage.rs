@@ -96,6 +96,11 @@ impl Lab {
         Ok(Lab { cx, log })
     }
 
+    /// Gives the app a value its plates read.
+    pub fn set(&self, value: impl parallax::gpui::Global) {
+        self.cx.update(|cx| cx.set_global(value));
+    }
+
     /// What the device says it draws of glass by itself.
     pub fn device(&self) -> GpuTier {
         self.log.device.get()
@@ -192,6 +197,12 @@ pub struct Stage {
 }
 
 impl Stage {
+    /// A mouse event at `at` on the page, logical px.
+    pub fn mouse(&self, at: (f32, f32), event: impl FnOnce(&mut VisualTestContext, Point<Pixels>)) {
+        let mut cx = VisualTestContext::from_window(self.window, &self.cx);
+        event(&mut cx, point(px(at.0), px(at.1)));
+    }
+
     /// Moves the clock by `dt` seconds and draws the frame the display then asks for. Returns whether the window
     /// wanted one.
     pub fn step(&self, dt: f64) -> bool {

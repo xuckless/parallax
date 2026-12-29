@@ -10,10 +10,13 @@
 
 use std::time::Duration;
 
-use gpui::{BackdropMaterial, BoxShadow, Hsla, Pixels, Styled, hsla, point, px, transparent_black};
+use gpui::{
+    BackdropMaterial, BoxShadow, Hsla, Pixels, Styled, WindowAppearance, hsla, point, px,
+    transparent_black,
+};
 use parallax_motion::{Curves, ReduceMotion, Spring, Timing, Transition};
 
-use crate::{Appearance, glass::GlassTokens, text_field::CursorBlink};
+use crate::{Appearance, glass::GlassTokens, glass_motion::GlassMotion, text_field::CursorBlink};
 
 /// Colour roles. Widgets name a role, never a colour; a preset fills every role.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -256,6 +259,21 @@ pub enum TabBarShape {
     },
 }
 
+/// How a bottom tab bar and a narrow rail show which item is chosen. An expanded wide rail always marks the whole row.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum ItemMark {
+    /// Its icon's lines are `stroke` times as thick, and icon and label take the full ink. Nothing stands behind it.
+    /// Only icons of the theme's set thicken by themselves; for a picture of your own see
+    /// [`TabBarItem::selected_icon`](crate::TabBarItem::selected_icon).
+    Icon {
+        /// The chosen icon's stroke over the others'.
+        stroke: f32,
+    },
+    /// One pill behind its icon (`item_indicator_width` by `item_indicator_height`), which slides to the next item.
+    Pill,
+}
+
 /// The sizes of the navigation chrome (app_bar.rs, tab_bar.rs, tabs.rs, segmented.rs). Heights are the visible bar,
 /// without the safe area the bar adds below or above it; each item's hit area is still at least `min_touch_target`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -267,6 +285,9 @@ pub struct NavMetrics {
     pub large_title_height: Pixels,
     /// Whether the toolbar title is centred (iOS) or sits at the start after the leading item (Material).
     pub center_title: bool,
+    /// Where the title starts from the bar's edge when nothing stands before it, the large title too, so both line up
+    /// with the rows below. None: `overlay_padding` for the large title, the bar's own padding for the toolbar's.
+    pub title_inset: Option<Pixels>,
     /// A bottom tab bar's height (Material's 80 px navigation bar; iOS's is 49) and a navigation rail's width
     /// (Material's 80).
     pub tab_bar_height: Pixels,
@@ -281,9 +302,12 @@ pub struct NavMetrics {
     pub wide_rail_expanded_width: Pixels,
     /// A tab bar item's icon box (Material's 24 px icons; its label is `theme.text.caption`).
     pub icon_size: Pixels,
-    /// The pill behind a selected tab bar item's icon (Material 3's 64 × 32 active indicator).
+    /// How the chosen item of a bottom bar or a narrow rail is shown.
+    pub item_mark: ItemMark,
+    /// The fill round a tab bar item's icon: the chosen item's pill with [`ItemMark::Pill`] (Material 3's 64 × 32
+    /// active indicator), the item's the keyboard is on without.
     pub item_indicator_width: Pixels,
-    /// The selected item's pill height.
+    /// That fill's height.
     pub item_indicator_height: Pixels,
     /// A tab bar item's badge: its height and least width (Material 3's 16 px large badge).
     pub badge_size: Pixels,
@@ -291,7 +315,7 @@ pub struct NavMetrics {
     pub tab_height: Pixels,
     /// The selected tab's underline thickness.
     pub tab_indicator_thickness: Pixels,
-    /// A segmented control's height (iOS's 32) and the gap between its track and the sliding thumb (iOS's 2).
+    /// A segmented control's height: a medium button's, so the two stand level in a row.
     pub segmented_height: Pixels,
     /// The gap between a segmented control's track and its thumb.
     pub segmented_inset: Pixels,
@@ -303,18 +327,20 @@ impl NavMetrics {
         app_bar_height: px(56.),
         large_title_height: px(52.),
         center_title: false,
+        title_inset: Some(px(16.)),
         tab_bar_height: px(80.),
         tab_bar_shape: TabBarShape::Docked,
         rail_width: px(80.),
         wide_rail_width: px(96.),
         wide_rail_expanded_width: px(220.),
         icon_size: px(24.),
+        item_mark: ItemMark::Icon { stroke: 1.375 },
         item_indicator_width: px(64.),
         item_indicator_height: px(32.),
         badge_size: px(16.),
         tab_height: px(48.),
         tab_indicator_thickness: px(3.),
-        segmented_height: px(32.),
+        segmented_height: px(36.),
         segmented_inset: px(2.),
     };
 }
@@ -364,6 +390,11 @@ impl SizeTokens {
         let k = (medium * sizing.fit).min(px(sizing.target)) / medium;
         let even = |size: Pixels| px(crate::slider::elastic::even(size.as_f32() * k));
         let nav = design.nav;
+        // A tab bar is its icon over its label's line (4/3 of a caption), two units apart, with a unit more room above
+        // and below than the fill round the icon takes.
+        let u = crate::slider::elastic::ElasticBase::DEFAULT.u;
+        let around = |steps: f32| crate::sizing::step(steps, u, sizing.target);
+        let tab_icon = sizing.share(nav.icon_size);
         SizeTokens {
             controls: design.controls.map(|c| ControlMetrics {
                 height: even(c.height),
@@ -385,17 +416,33 @@ impl SizeTokens {
             popover_padding: sizing.share(design.popover_padding),
             dialog_padding: sizing.share(design.dialog_padding),
             toast_padding: sizing.share(design.toast_padding),
+            overlay_offset: sizing.at_fit(design.overlay_offset),
+            overlay_margin: sizing.at_fit(design.overlay_margin),
+            list_max_height: sizing.at_fit(design.list_max_height),
+            menu_max_width: sizing.at_fit(design.menu_max_width),
+            menu_max_height: sizing.at_fit(design.menu_max_height),
+            tooltip_max_width: sizing.at_fit(design.tooltip_max_width),
+            dialogs: DialogMetrics {
+                width: sizing.at_fit(design.dialogs.width),
+                sheet_size: sizing.at_fit(design.dialogs.sheet_size),
+                sheet_max_width: sizing.at_fit(design.dialogs.sheet_max_width),
+            },
             nav: NavMetrics {
                 app_bar_height: sizing.share(nav.app_bar_height),
                 large_title_height: sizing.share(nav.large_title_height),
-                tab_bar_height: sizing.share(nav.tab_bar_height),
+                title_inset: nav.title_inset.map(|inset| sizing.share(inset)),
+                tab_bar_height: tab_icon
+                    + px(2. * u + (sizing.small * 4. / 3.).round() + 2. * around(4.)),
                 rail_width: sizing.share(nav.rail_width),
                 wide_rail_width: sizing.share(nav.wide_rail_width),
-                icon_size: sizing.share(nav.icon_size),
-                item_indicator_width: sizing.share(nav.item_indicator_width),
-                item_indicator_height: sizing.share(nav.item_indicator_height),
+                icon_size: tab_icon,
+                // Even room on all sides.
+                item_indicator_width: tab_icon + px(2. * around(3.)),
+                item_indicator_height: tab_icon + px(2. * around(3.)),
                 tab_height: sizing.share(nav.tab_height),
-                segmented_height: even(nav.segmented_height),
+                segmented_height: even(design.control(ControlSize::Medium).height),
+                wide_rail_expanded_width: sizing.at_fit(nav.wide_rail_expanded_width),
+                badge_size: sizing.at_fit(nav.badge_size),
                 ..nav
             },
             ..design
@@ -749,9 +796,18 @@ impl MotionTokens {
     }
 }
 
+/// How much of its wash [`BackdropMaterial::busy`] glass shows.
+const BUSY_WASH: f32 = BackdropMaterial::clear_glass(WindowAppearance::Light)
+    .busy()
+    .milk;
+
 /// What a surface is made of.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "a plain copied value in every theme; a box would break its constructors"
+)]
 pub enum Material {
     /// One opaque or translucent colour.
     Solid(Hsla),
@@ -779,10 +835,53 @@ impl Material {
         }
     }
 
-    /// The house finish over `colour`: the owner's glass shader's `GLASS` row, its milk tinted toward `colour`,
-    /// which is also what the Solid tier draws.
+    /// The house finish over `colour`: a flat, evenly frosted pane ([`BackdropMaterial::frosted_glass`]) washed with
+    /// `colour`, which is also what the Solid tier draws. A dark wash is never darker than the glass's own, so a pane
+    /// stands off a near-black page.
     pub const fn frosted(colour: Hsla) -> Self {
-        Material::Backdrop(BackdropMaterial::glass().tint(colour).fallback(colour))
+        let glass = BackdropMaterial::frosted_glass(Self::page_of(colour));
+        Material::Backdrop(glass.tint(Self::wash(colour)).fallback(colour))
+    }
+
+    /// What [`Material::frosted`] over `colour` shows on a plain `page`, as one opaque colour: no capture, so a
+    /// long list of such surfaces costs nothing.
+    const fn rested(colour: Hsla, page: Hsla) -> Self {
+        let wash = Self::wash(colour);
+        let milk = BackdropMaterial::frosted_glass(Self::page_of(colour)).milk;
+        Material::Solid(Hsla {
+            l: page.l + (wash.l - page.l) * milk,
+            ..wash
+        })
+    }
+
+    /// The page a surface of `colour` belongs to.
+    const fn page_of(colour: Hsla) -> WindowAppearance {
+        if colour.l < 0.5 {
+            WindowAppearance::Dark
+        } else {
+            WindowAppearance::Light
+        }
+    }
+
+    /// `colour` as frosted glass washes with it.
+    pub(crate) const fn wash(colour: Hsla) -> Hsla {
+        let least = BackdropMaterial::frosted_glass(WindowAppearance::Dark)
+            .tint
+            .l;
+        if colour.l < least {
+            Hsla { l: least, ..colour }
+        } else {
+            colour
+        }
+    }
+
+    /// [`Material::frosted`] for a surface over a dimmed page or over anything at all: washed as busy glass is, so it
+    /// stays bright and its quiet text readable.
+    const fn frosted_bright(colour: Hsla) -> Self {
+        match Self::frosted(colour) {
+            Material::Backdrop(glass) => Material::Backdrop(glass.milk(BUSY_WASH)),
+            solid => solid,
+        }
     }
 }
 
@@ -826,6 +925,10 @@ pub struct MaterialTokens {
     pub tooltip: Material,
     /// A neutral toast (a toast with a status paints its status colour).
     pub toast: Material,
+    /// Cards. The neutral preset paints them solid: over a photo set [`Material::frosted`] instead.
+    pub card: Material,
+    /// The box of a text field one can write in. Solid in the neutral preset, as `card`.
+    pub field: Material,
     /// A sidebar or navigation rail beside content (for apps and looks; no widget draws one yet).
     pub sidebar: Material,
     /// The lens over a control: a slider's thumb, a segmented control's thumb.
@@ -836,19 +939,29 @@ pub struct MaterialTokens {
 }
 
 impl MaterialTokens {
-    /// The neutral preset's materials: the house frosted finish over each raised surface and bar (each `solid`
-    /// role's colour, so the Solid tier looks as `solid` does), the scrim and control thumbs solid.
+    /// The neutral preset's materials: flat frosted glass on every surface that lies over content (its Solid tier is
+    /// the palette's colour), a lens over what is held or moves, springs on glass. The scrim, resting thumbs, cards and
+    /// fields are solid, the last two in the colour the glass would show on a plain page.
     pub const fn frosted(colors: &ColorTokens) -> Self {
         let solid = Self::solid(colors);
         MaterialTokens {
-            surface: Material::frosted(colors.surface),
+            surface: Material::frosted_bright(colors.surface),
             bar: Material::frosted(colors.background),
-            sheet: Material::frosted(colors.surface),
+            sheet: Material::frosted_bright(colors.surface),
             menu: Material::frosted(colors.surface),
             popover: Material::frosted(colors.surface),
             tooltip: Material::frosted(colors.surface),
-            toast: Material::frosted(colors.foreground),
+            toast: Material::frosted_bright(colors.surface),
+            card: Material::rested(colors.surface, colors.background),
+            field: Material::rested(colors.background, colors.background),
             sidebar: Material::frosted(colors.background),
+            glass: GlassTokens {
+                motion: Some(GlassMotion::NEUTRAL),
+                lens: Some(Material::Backdrop(BackdropMaterial::lens(
+                    Material::page_of(colors.background),
+                ))),
+                ..GlassTokens::NEUTRAL
+            },
             ..solid
         }
     }
@@ -867,6 +980,8 @@ impl MaterialTokens {
             popover: raised,
             tooltip: raised,
             toast: Material::Solid(colors.foreground),
+            card: raised,
+            field: ground,
             sidebar: ground,
             control: Material::Solid(colors.thumb),
             glass: GlassTokens::NEUTRAL,
@@ -913,6 +1028,8 @@ mod tests {
             MaterialTokens::frosted(&colors),
             MaterialTokens::solid(&colors),
         );
+        let raised = Material::Solid(colors.surface);
+        let rested = |colour| Material::rested(colour, colors.background);
         let rows = [
             ("surface", frosted.surface, solid.surface, true),
             ("scrim", frosted.scrim, solid.scrim, false),
@@ -921,7 +1038,11 @@ mod tests {
             ("menu", frosted.menu, solid.menu, true),
             ("popover", frosted.popover, solid.popover, true),
             ("tooltip", frosted.tooltip, solid.tooltip, true),
-            ("toast", frosted.toast, solid.toast, true),
+            // Frosted, a toast is light on a light page; solid, it is Material's inverse one.
+            ("toast", frosted.toast, raised, true),
+            // In a list there are many of these: solid, as their glass shows on a plain page.
+            ("card", frosted.card, rested(colors.surface), false),
+            ("field", frosted.field, rested(colors.background), false),
             ("sidebar", frosted.sidebar, solid.sidebar, true),
             ("control", frosted.control, solid.control, false),
         ];

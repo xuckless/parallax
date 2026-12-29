@@ -18,18 +18,36 @@ use gpui::{
     StatefulInteractiveElement, StyleRefinement, Styled, Window, accesskit, div,
     prelude::FluentBuilder as _,
 };
-use parallax_motion::Transition;
+use parallax_motion::{Motion, ReduceMotion, Transition};
 
 use crate::{
     ActiveTheme as _, ControlSize, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     indicator::Indicator,
     ink::pressable,
-    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_draw::{RingPlace, focus_ring, focus_visible, key_visible},
     part_style::{apply_part, focus_and_press},
+    pointer::hover_by_touch,
     roving::{self, Arrows, Slot},
     theme_text::Typeset as _,
 };
+
+/// A tab's fill: whether the pointer is on it, and how lit it is.
+struct Lit {
+    hovered: bool,
+    weight: Motion<f32>,
+    target: f32,
+}
+
+impl Lit {
+    fn new(reduce_motion: ReduceMotion) -> Self {
+        Self {
+            hovered: false,
+            weight: Motion::new(0.).with_reduce_motion(reduce_motion),
+            target: 0.,
+        }
+    }
+}
 
 type ChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
@@ -325,7 +343,24 @@ impl RenderOnce for Tabs {
                 if selected {
                     panel = item.panel.map(|content| (ix, item.label.clone(), content));
                 }
+                // The fill under the pointer and under the keyboard's tab, fading in and out as a row's does.
+                let lit = window.use_keyed_state(
+                    gpui::ElementId::Name(format!("{id}-lit").into()),
+                    cx,
+                    |_, _| Lit::new(reduce_motion),
+                );
+                let hovered = !item.disabled && lit.read(cx).hovered;
+                let on = hovered || key_visible(&handles[ix], window, cx);
+                let fill = lit.update(cx, |lit, cx| {
+                    let to = f32::from(u8::from(on));
+                    if lit.target != to {
+                        lit.target = to;
+                        lit.weight.to(to, cx.theme().motion.hover.clone());
+                    }
+                    lit.weight.sample(window, cx)
+                });
                 let states: Vec<State> = [
+                    hovered.then_some(State::Hovered),
                     selected.then_some(State::Selected),
                     item.disabled.then_some(State::Disabled),
                 ]
@@ -333,9 +368,8 @@ impl RenderOnce for Tabs {
                 .flatten()
                 .collect();
                 // GPUI's paint-time states on the theme's look: keyboard focus always, a press while enabled.
-                let pointer = focus_and_press(
-                    (!item.disabled).then(|| StyleRefinement::default().bg(colors.accent)),
-                );
+                let press = || StyleRefinement::default().bg(colors.accent);
+                let pointer = focus_and_press(None, (!item.disabled).then(press));
                 let handle = handles[ix].clone();
                 let tracked = !item.disabled || handle.is_focused(window);
                 let text = match (item.disabled, selected) {
@@ -363,6 +397,16 @@ impl RenderOnce for Tabs {
                     .typeset(label_role, scale)
                     .text_color(text)
                     .rounded(radius.sm)
+                    .bg(colors.accent.opacity(fill))
+                    .on_hover(move |hovered, window, cx| {
+                        if *hovered && hover_by_touch(window) {
+                            return;
+                        }
+                        lit.update(cx, |lit, cx| {
+                            lit.hovered = *hovered;
+                            cx.notify();
+                        });
+                    })
                     .when(tracked, |this| {
                         this.track_focus(&handle.tab_index(0).tab_stop(stop == Some(ix)))
                     })
@@ -411,14 +455,16 @@ impl RenderOnce for Tabs {
                 .debug_selector(|| "tabs-indicator".into())
                 .absolute()
                 .bg(colors.primary)
-                .rounded(thickness)
+                // Flat where it stands on the list's line, round away from it.
                 .map(|this| match horizontal {
                     true => this
+                        .rounded_t(thickness)
                         .left(bounds.origin.x)
                         .top(bounds.origin.y + bounds.size.height - thickness)
                         .w(bounds.size.width)
                         .h(thickness),
                     false => this
+                        .rounded_r(thickness)
                         .left(bounds.origin.x)
                         .top(bounds.origin.y)
                         .w(thickness)

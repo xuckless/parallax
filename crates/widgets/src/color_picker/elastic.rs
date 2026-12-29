@@ -14,7 +14,8 @@ use crate::pickers::{
 };
 use crate::sizing::step;
 use crate::slider::elastic::{
-    Measure, Rule, STEP, Side, Timed, When, dev, even, even_const, kick_for, rect, rule, spring_for,
+    Measure, Rule, STEP, Side, Timed, When, dev, even, even_const, keep, kick_for, rect, rule,
+    spring_for,
 };
 
 /// Sizes, logical px, derived from [`PickerBase`]; the formula and reason of each is its row in [`geometry`].
@@ -324,8 +325,8 @@ pub fn geometry(m: &ColourMetrics, t: &ColourTuning) -> Vec<Rule> {
             "motion",
             "follows the finger",
             0.,
-            "the thumb sits on the pointer while held",
-            "The owner's touch physics: no lag under the finger; a key press instead slides the thumb with a critically damped spring (ζ = 1, 300 ms), never cutting.",
+            "a drag moves the thumb as far as the finger, at once",
+            "The owner's touch physics: no lag under the finger; a press away from the thumb or a key glides it there on a critically damped spring (ζ = 1, 300 ms), never cutting.",
             When::Spec,
             Measure::None,
         ),
@@ -470,21 +471,16 @@ impl ColourModel {
         let tu = self.tuning;
         let goal = self.targets();
         let before = [self.ax.x, self.ay.x, self.hx.x];
-        // A held thumb sits on the finger: its lane is its value. A free one slides there.
-        for (lane, (held, to)) in [
-            (&mut self.ax, (self.hold == Hold::Area, goal[0])),
-            (&mut self.ay, (self.hold == Hold::Area, goal[1])),
-            (&mut self.hx, (self.hold == Hold::Hue, goal[2])),
-        ] {
-            if held {
-                *lane = SpringState { x: to, v: 0. };
-            } else {
-                go(lane, to, tu.settle, dt);
-            }
+        // A press or a key away from a thumb: it glides there. A drag moves it at once (see `carry`).
+        for (lane, to) in [&mut self.ax, &mut self.ay, &mut self.hx]
+            .into_iter()
+            .zip(goal)
+        {
+            go(lane, to, tu.settle, dt);
         }
         let now = [self.ax.x, self.ay.x, self.hx.x];
         // The slider's velocity filter: vel = vel·0.6 + inst·0.4 per 60 Hz frame, for any step.
-        let keep = 0.6f32.powf(dt * 60.);
+        let keep = keep(dt);
         for i in 0..3 {
             let inst = (now[i] - before[i]) * self.travel[i] / dt;
             self.speed[i] = self.speed[i] * keep + inst * (1. - keep);
@@ -498,10 +494,25 @@ impl ColourModel {
         go(&mut self.sh, grow(self.speed[2]), tu.stretch_spring, dt);
     }
 
+    /// A drag moved the value from `was`: the thumbs go as far at once, whatever they still have to glide.
+    fn carry(&mut self, was: [f32; 3]) {
+        let (goal, dt) = (self.targets(), STEP as f32);
+        for (i, lane) in [&mut self.ax, &mut self.ay, &mut self.hx]
+            .into_iter()
+            .enumerate()
+        {
+            let gone = goal[i] - was[i];
+            self.speed[i] += gone * self.travel[i] / dt * (1. - keep(dt));
+            lane.x = match rests(lane, was[i]) {
+                true => goal[i],
+                false => (lane.x + gone).clamp(0., 1.),
+            };
+        }
+    }
+
     /// Whether anything still moves.
     pub fn moving(&self) -> bool {
         let goal = self.targets();
-        // Held lanes sit on the pointer, so only the stretch springs and the speed can still move.
         !(rests(&self.ax, goal[0])
             && rests(&self.ay, goal[1])
             && rests(&self.hx, goal[2])
@@ -516,12 +527,20 @@ impl ColourModel {
         self.advance_to(timed.t);
         match timed.input {
             ColourInput::Area(s, b) => {
+                let (was, dragged) = (self.targets(), self.hold == Hold::Area);
                 self.hold = Hold::Area;
                 (self.saturation, self.brightness) = (s.clamp(0., 1.), b.clamp(0., 1.));
+                if dragged {
+                    self.carry(was);
+                }
             }
             ColourInput::Hue(h) => {
+                let (was, dragged) = (self.targets(), self.hold == Hold::Hue);
                 self.hold = Hold::Hue;
                 self.hue = (h.clamp(0., 1.) * 360.).min(359.99);
+                if dragged {
+                    self.carry(was);
+                }
             }
             ColourInput::Release => self.hold = Hold::Free,
             ColourInput::Nudge(h, s, b) => {

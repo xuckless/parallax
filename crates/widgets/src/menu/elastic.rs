@@ -11,11 +11,11 @@
 use gpui::{Point, point};
 
 use crate::overlays::{
-    Content, Curve, Frame, Hit, IconSpec, Input, Key, Lift, Measure, Motion, OverlayBase, Piece,
-    Presence, PresenceTuning, Rule, Side, Tone, Travel, Tween, When, Words, clear_edges, grow,
-    grown, hold, lerp, moved, row,
+    Content, Curve, Frame, HOVER_MIX, Hit, IconSpec, Input, Key, Lift, Measure, Motion,
+    OverlayBase, Piece, Presence, PresenceTuning, Rule, Side, Tone, Travel, Tween, When, Words,
+    clear_edges, grow, grown, hold, lerp, moved, row,
 };
-use crate::sizing::step;
+use crate::sizing::{at_font, step};
 
 /// Sizes, logical px; every default derives from [`OverlayBase`] ([`MenuMetrics::derive`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,15 +48,12 @@ pub struct MenuMetrics {
     pub ring_w: f32,
 }
 
-/// How far the hover box mixes surface toward primary (solid colour).
-const HOVER_MIX: f32 = 0.14;
-
 impl MenuMetrics {
     /// Every size from `b`.
     pub const fn derive(b: OverlayBase) -> Self {
         Self {
             base: b,
-            frame_w: 300.,
+            frame_w: at_font(300., b.font, 14.),
             items: 4,
             anchor_w: b.target,
             anchor_r: step(6., b.u, b.target),

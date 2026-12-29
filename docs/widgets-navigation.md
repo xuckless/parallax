@@ -51,11 +51,18 @@ inside the shown one moves focus to the new tab's last focused element or first 
 | Widget | Parts | States | Motion |
 |---|---|---|---|
 | `AppBar` | `Root`, `Bar`, `Leading`, `BackButton`, `Title`, `Actions`, `LargeTitle` | `ScrolledUnder` | `tint`, `title` (`theme.motion.bar`) |
-| `BottomAppBar` ([bottom_app_bar.rs](../crates/widgets/src/bottom_app_bar.rs)): icon actions from the start, `fab` at the end, a toolbar node, the bottom safe area below the bar (as Compose: `Root` is the bar, so a `Root h(80)` row gives 80 plus the inset; its background fills the inset too; the element's own style rows land on the outer box) | `Root`, `Actions`, `Fab` | — | — |
-| `TabBar` | `Root`, `Item`, `Icon`, `Label`, `Badge`, `Indicator`, `Header` | `Selected`, `Pressed`, `FocusVisible`, `Disabled` | `indicator` (`theme.motion.indicator`): one pill slides between items on two edges, the leading one on `indicator`, the trailing one 15% slower unless `trailing` sets it (parallax-motion's [`span`](../crates/motion/src/span.rs)), measured from each item's icon box (beside: the item), first show and reduced motion without animation (the owner's choice over Material's grow, 2026-12-10); `Indicator` rows take the selected item's states; `rail`: a wide rail's width |
+| `BottomAppBar` ([bottom_app_bar.rs](../crates/widgets/src/bottom_app_bar.rs)): icon actions from the start, `fab` at the end, a toolbar node, the bottom safe area below the bar (as Compose: `Root` is the bar, so a `Root h(80)` row gives 80 plus the inset; its background fills the inset too; a hairline along its top, inside it; the element's own style rows land on the outer box) | `Root`, `Actions`, `Fab` | — | — |
+| `TabBar` | `Root`, `Item`, `Icon`, `Label`, `Badge`, `Indicator`, `Header` | `Selected`, `Pressed`, `FocusVisible`, `Disabled` | `mark` (`theme.motion.glide`): the chosen icon thickening, its ink; `indicator` (`theme.motion.indicator`), with `ItemMark::Pill`: one pill slides between items on two edges, the leading one on `indicator`, the trailing one 15% slower unless `trailing` sets it (parallax-motion's [`span`](../crates/motion/src/span.rs)), measured from each item's icon box (beside: the item), first show and reduced motion without animation (the owner's choice over Material's grow, 2026-12-10); `Indicator` rows take the selected item's states; `rail`: a wide rail's width |
 
-Sizes: `size.nav` (`NavMetrics`: 56 px toolbar, 52 px large title, 80 px bar and rail, 64 × 32 pill, 16 px badge);
-`center_title` picks iOS's centred title. The collapse and hiding follow the scroll, not a transition.
+**The chosen item** of a bottom bar or a narrow rail has a thicker icon and the full ink, and nothing behind it
+(`size.nav.item_mark`, `ItemMark::Icon { stroke: 1.375 }`). An `icon(…)` of the theme's set thickens by itself; for your
+own picture give a second one, `TabBarItem::selected_icon`. Pointer: full ink, and a held icon presses in; keyboard: a
+soft round fill behind the icon. `ItemMark::Pill` puts the sliding pill back; the [OS looks](looks.md) have it, and an
+expanded wide rail's row always does.
+
+Sizes: `size.nav` (`NavMetrics`: 56 px toolbar, 52 px large title, 60 px bar, 80 px rail, 16 px badge, shares of them
+under a mouse: a 50 px bar);
+`center_title` picks iOS's centred title; `title_inset` (16) is where a title with nothing before it starts, the large one too. The collapse and hiding follow the scroll, not a transition.
 
 ## Parity
 
@@ -71,12 +78,6 @@ Sizes: `size.nav` (`NavMetrics`: 56 px toolbar, 52 px large title, 80 px bar and
 | Navigation rail | `NavigationRail` | Material rail | drawer | present (`rail(true)`); wide rail: `TabBarLayout::WideRail` ([widgets-wide-rail.md](widgets-wide-rail.md)) |
 | Bottom app bar (actions, FAB at the end) | `BottomAppBar` | `BottomAppBar` | — | present (no notch) |
 | Hide on scroll | `hideOnScroll` (M3) | `hidesBarsOnSwipe` | — | present |
-
-## Tests
-
-`cargo test -p parallax-widgets app_bar tab_bar scroll_link`: the collapse table, large title and heading through
-the window, `EnterAlways`, the back button and pop, safe areas, the rail, hiding, re-selection popping, kept stacks,
-root, part, state and motion rows. Demo and checks: the Navigation screen ([examples-widgets.md](examples-widgets.md)).
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.11.x*

@@ -1239,7 +1239,8 @@ pub(crate) fn render_segments(
         .relative()
         .flex()
         .items_center()
-        .h(metrics.height)
+        // As tall as a text field beside it, and taller with larger letters.
+        .min_h(metrics.height)
         .px(metrics.padding_x)
         .border(size.border_width)
         .border_color(match look.invalid {
@@ -1340,7 +1341,9 @@ pub(crate) fn render_segments(
                 this.aria_active_descendant()
             })
             .aria_invalid(look.invalid)
-            .px(size.border_width)
+            // Room for a letter's own overhang, so the lit segment holds its text.
+            .px(size.border_width * 2.)
+            .py(size.border_width)
             .rounded(radius.sm)
             .when(value.is_none() && !selected, |this| {
                 this.text_color(colors.muted_foreground)

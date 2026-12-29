@@ -28,8 +28,10 @@ use crate::{
     ResolvedPosition, Selectable, State, StyleSheet, StyledExt as _,
     actions::{Cancel, Confirm},
     glass::morph_material,
+    glass_motion::popup_transitions,
     popup::OnPosition,
     surface::SurfaceTier,
+    theme_text::Typeset as _,
     theme_tokens::MaterialExt as _,
 };
 
@@ -566,7 +568,13 @@ impl RenderOnce for Popover {
             }
             state
         });
-        let motion = PopoverMotion::from_theme(&cx.theme().motion);
+        let mut motion = PopoverMotion::from_theme(&cx.theme().motion);
+        (motion.open, motion.close) = popup_transitions(
+            cx.theme().material.popover,
+            (motion.open, motion.close),
+            window,
+            cx,
+        );
         let motion = match self.motion {
             Some(build) => build(motion),
             None => motion,
@@ -592,6 +600,7 @@ impl RenderOnce for Popover {
             theme.material_on(theme.material.popover, self.tier),
             theme.raised(&theme.shadow.md, colors.border),
         );
+        let (body, scale) = (theme.text.body, cx.text_scale_factor());
         let (arrow, menu_open) = (theme.parts.arrow.size, theme.parts.menu_open);
         let anchored = state.read(cx).anchored.clone();
         let surface = match (theme.material.glass.morph, anchored.get()) {
@@ -648,6 +657,8 @@ impl RenderOnce for Popover {
                 this.material(surface)
                     .text_color(colors.surface_foreground)
                     .rounded(radius.lg)
+                    // Its words are the theme's body text, so they follow the screen and the OS's text size.
+                    .typeset(body, scale)
                     .refine_style(&edge)
                     .p(size.popover_padding)
             })

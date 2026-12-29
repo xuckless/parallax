@@ -4,13 +4,15 @@
 use gpui::{App, Hsla, Pixels};
 
 use super::Editing;
-use crate::{ActiveTheme as _, ControlSize};
+use crate::{ActiveTheme as _, ControlSize, Material};
 
 /// One frame's look of a text field.
 pub(crate) struct Tokens {
     /// The field's fill and text: `background` and `foreground`, or `muted` and `muted_foreground` when disabled (as
     /// a disabled button).
     pub surface: Hsla,
+    /// What the box is made of: `theme.material.field`, or the disabled fill.
+    pub material: Material,
     pub on_surface: Hsla,
     /// `muted_foreground`.
     pub placeholder: Hsla,
@@ -33,6 +35,8 @@ pub(crate) struct Tokens {
     /// 48 px `InputDecoration`, as a button's hit area). A larger text scale or more rows grow it; the text keeps
     /// the inherited line height, centred.
     pub height: Pixels,
+    /// The least box a finger hits, which the drawn field stands in the middle of.
+    pub touch: Pixels,
     /// An invalid field's outline and error message: `danger`.
     pub danger: Hsla,
     /// The helper text: `muted_foreground`, the small control's font size, the medium control's gap above it.
@@ -65,12 +69,13 @@ pub(crate) fn tokens(cx: &App, editing: Editing) -> Tokens {
     let medium = size.control(ControlSize::Medium);
     let large = size.control(ControlSize::Large);
     // Editing → (fill, text). To restyle a state: its row.
-    let (surface, on_surface) = match editing {
-        Editing::Editable | Editing::ReadOnly => (colors.background, colors.foreground),
-        Editing::Disabled => (colors.muted, colors.muted_foreground),
+    let (material, on_surface) = match editing {
+        Editing::Editable | Editing::ReadOnly => (theme.material.field, colors.foreground),
+        Editing::Disabled => (Material::Solid(colors.muted), colors.muted_foreground),
     };
     Tokens {
-        surface,
+        surface: material.fill(),
+        material,
         on_surface,
         placeholder: colors.muted_foreground,
         accent: colors.primary,
@@ -82,7 +87,8 @@ pub(crate) fn tokens(cx: &App, editing: Editing) -> Tokens {
         magnifier: colors.selection,
         magnifier_outline: colors.border,
         text_size: theme.text.control(ControlSize::Medium).size,
-        height: medium.height.max(size.min_touch_target),
+        height: medium.height,
+        touch: size.min_touch_target,
         danger: colors.danger,
         helper: colors.muted_foreground,
         helper_text_size: theme.text.body_small.size,

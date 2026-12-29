@@ -288,7 +288,7 @@ pub fn geometry(m: &DatePickerMetrics, t: &DatePickerTuning) -> Vec<Rule> {
             "settle time",
             b.settle_time,
             "300 ms",
-            "Material medium duration.",
+            "Material medium duration; closing takes a fifth less: the calendar leaves first, then the surface.",
             When::Spec,
             Measure::None,
         ),

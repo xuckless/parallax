@@ -20,8 +20,9 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, LayoutDirection, StyledExt as _,
+    ActiveTheme as _, LayoutDirection, State, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
+    part_draw::key_fill,
     roving::{self, Arrows, Slot},
     toggle_control::{
         ActivateHandler, ToggleCore, TogglePart, check_progress, ink, toggle_builders,
@@ -107,6 +108,9 @@ impl RenderOnce for Radio {
         );
         let (checked, disabled) = (self.checked, self.core.disabled);
         let ink = ink(disabled, &colors);
+        let keyed = (self.set_position.is_some() && !checked && look.is(State::FocusVisible))
+            .then(|| key_fill(theme, StyleRefinement::default().bg(colors.accent)))
+            .flatten();
         let mark = match &self.core.slot {
             Some(slot) => div().id("mark").child(slot(toggled)),
             None => div()
@@ -126,6 +130,8 @@ impl RenderOnce for Radio {
             .rounded(radius)
             .border(border)
             .border_color(ink)
+            // The keyboard is on a group with nothing chosen yet.
+            .when_some(keyed, |this, keyed| this.refine_style(&keyed))
             // The dot fades in and out on the check motion.
             .when(shown > 0., |this| {
                 this.child(look.part(TogglePart::Mark, mark.opacity(shown)))

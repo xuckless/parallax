@@ -44,7 +44,8 @@ impl TableTokens {
         self.cell_padding[size as usize]
     }
 
-    /// The table of `colors`: the page background, a muted header, the primary colour faintly on the selected row.
+    /// The table of `colors`: the page background, a muted header, the hover fill under the pointer and a step darker on
+    /// the selected row, as a list's.
     pub fn derive(colors: &ColorTokens, size: &SizeTokens) -> Self {
         let faint = |color: Hsla, alpha: f32| Hsla { a: alpha, ..color };
         TableTokens {
@@ -52,10 +53,10 @@ impl TableTokens {
             head: colors.muted,
             head_foreground: colors.muted_foreground,
             row_border: faint(colors.border, 0.7),
-            active: faint(colors.primary, 0.12),
+            active: colors.secondary_active,
             active_border: faint(colors.primary, 0.6),
             even: faint(colors.foreground, 0.03),
-            hover: faint(colors.foreground, 0.06),
+            hover: colors.accent,
             drag_border: colors.primary,
             // A row is a control's height; a cell's padding is half the control's own, across and between its children.
             row_height: size.controls.map(|control| control.height),

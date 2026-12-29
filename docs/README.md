@@ -150,6 +150,7 @@ How the code works:
 | [hdr-images.md](hdr-images.md) | Patch 0162: HDR images: PNG (`cICP`), AVIF and gain map JPEG decoding, tone mapping to the window's headroom (BT.2390 EETF), the `Rgba16Float` atlas tiles, checks |
 | [live-images.md](live-images.md) | Patches 0214-0216: pictures that change without a redraw (video, camera, HDR frames), and glass that refracts native views |
 | [gpu-textures.md](gpu-textures.md) | Patches 0247 and 0248: drawing with wgpu on GPUI's own device, shown as a live image; the maker's rules, what can go wrong, cost |
+| [liquid-glass.md](liquid-glass.md) | Patches 0290 to 0293: the five kinds of liquid glass, the edge that cannot fold, the busy state, the tiers |
 | [material.md](material.md) | Patch 0150: backdrop materials (`Styled::backdrop`, `BackdropMaterial`), the tier table, how the scene orders a backdrop |
 | [material-layout.md](material-layout.md) | Patch 0150 for renderer patches: the `PaintBackdrop` instance layout and material rows, the plan to draw, how `CornerShape` packs, the test platform's hooks |
 | [material-groups.md](material-groups.md) | Patch 0158: backdrop groups (smooth-union merge, one batch per group), glow from a press point, morph between two rects, the blur mask; the source's light curves |

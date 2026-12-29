@@ -27,10 +27,11 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClipboardItem, Context, CursorStyle, ElementId, Entity, EntityInputHandler,
-    EventEmitter, FocusHandle, Hsla, MouseButton, MouseDownEvent, Pixels, Point, ScrollHandle,
-    SharedString, StyleRefinement, Styled, Subscription, TextInputConfiguration, TouchDragKind,
-    UTF16Selection, Window, WindowId, div, point, prelude::*, px,
+    AnyElement, App, ClipboardItem, Context, CursorStyle, DefiniteLength, ElementId, Entity,
+    EntityInputHandler, EventEmitter, FocusHandle, Hsla, Length, MouseButton, MouseDownEvent,
+    Pixels, Point, ScrollHandle, SharedString, StyleRefinement, Styled, Subscription,
+    TextInputConfiguration, TouchDragKind, UTF16Selection, Window, WindowId, div, point,
+    prelude::*, px,
 };
 use parallax_ext::text_field_a11y::TextFieldA11yExt as _;
 
@@ -50,7 +51,9 @@ use crate::part_draw::{RingPlace, focus_ring};
 use crate::part_style::{Pointer, PointerStyle, apply_part, bare};
 use crate::part_tokens::LabelPlacement;
 use crate::pointer::Holder;
+use crate::reveal::reveal_message;
 use crate::state_style::{State, StyleSheet};
+use crate::theme_tokens::MaterialExt as _;
 use crate::{ActiveTheme as _, StyledExt as _};
 use blink_cursor::BlinkCursor;
 use element::{Shaped, ShapedField, TextElement};
@@ -1595,27 +1598,51 @@ impl Render for TextField {
         };
         let leading = slot(&self.leading, TextFieldPart::Leading, window, cx);
         let trailing = slot(&self.trailing, TextFieldPart::Trailing, window, cx);
-        let field = field
+        let area = look.height.max(look.touch);
+        // The field is drawn as tall as a button. A part that sets its own least height (a look's, a host's bare
+        // field) draws that instead, and gets no room round it.
+        let own_height = parts.resolve(TextFieldPart::Field, &states).min_size.height;
+        let (height, touch) = match own_height {
+            Some(Length::Definite(DefiniteLength::Absolute(own))) => {
+                (own.to_pixels(window.rem_size()), px(0.))
+            }
+            Some(_) => (look.height, px(0.)),
+            None => (look.height, look.touch),
+        };
+        // What a finger's hit area adds above and below the drawn field.
+        let overhang = match lines {
+            Lines::Single => {
+                let drawn = height.max(line_height + look.border_width * 2.);
+                ((touch - drawn) / 2.).max(px(0.))
+            }
+            Lines::Multi => px(0.),
+        };
+        let drawn = div()
+            .id("field-box")
+            .debug_selector(|| "text-field-box".into())
             .w_full()
             .flex()
             .items_center()
-            .min_h(look.height)
+            .min_h(match lines {
+                Lines::Single => height,
+                Lines::Multi => area,
+            })
             .px(look.padding)
-            // A text area is taller than `look.height`, so its first line sits where a one-line field centres its
-            // text: half the field's spare height, less the border, above and below.
+            // A text area is as tall as the hit area and more, so its first line sits where a one-line field centres
+            // its text: half the spare height, less the border, above and below.
             .py(match lines {
                 Lines::Single => px(0.),
-                Lines::Multi => ((look.height - line_height) / 2. - look.border_width).max(px(0.)),
+                Lines::Multi => ((area - line_height) / 2. - look.border_width).max(px(0.)),
             })
             .border(look.border_width)
             .border_color(outline)
             .rounded(look.radius)
-            .bg(look.surface)
+            .material(look.material)
             .text_color(look.on_surface)
             .text_size(text_size)
             .when(floating, |this| this.relative())
             .children(self.label.clone().filter(|_| floating).map(|label| {
-                let frame = label::label_frame(float, text_size, look.height, look.border_width);
+                let frame = label::label_frame(float, text_size, height, look.border_width);
                 let colour = match (self.error.is_some(), focused) {
                     (true, _) => look.danger,
                     (false, true) => look.focus_ring,
@@ -1695,36 +1722,51 @@ impl Render for TextField {
                 };
                 apply_part(&parts, TextFieldPart::Field, this, &states, hover, None)
             });
-        let field = focus_ring(
-            field,
+        let drawn = focus_ring(
+            drawn,
             ElementId::Name(format!("{}-ring", self.id).into()),
             focused,
             RingPlace::Outside,
             window,
             cx,
         );
-        // Helper text, or the error message in its place (Flutter's `InputDecorator`), fading in on error.
-        let helper = match (&self.error, &self.description) {
-            (Some(error), _) => Some(
-                div()
-                    .text_color(look.danger)
-                    .opacity(error_opacity)
-                    .child(error.clone())
-                    .refine_style(&parts.resolve(TextFieldPart::ErrorText, &states)),
-            ),
-            (None, Some(description)) => Some(
-                div()
-                    .text_color(look.helper)
-                    .child(description.clone())
-                    .refine_style(&parts.resolve(TextFieldPart::HelperText, &states)),
-            ),
+        let field = field
+            .w_full()
+            .flex()
+            .items_center()
+            .min_h(touch)
+            .child(drawn);
+        // Helper text, or the error message in its place (Flutter's `InputDecorator`), fading in on error. Its room
+        // opens and closes with it.
+        let message = match (&self.error, &self.description) {
+            (Some(error), _) => Some((error.clone(), true)),
+            (None, Some(description)) => Some((description.clone(), false)),
             (None, None) => None,
-        }
-        .map(|helper| {
-            helper
-                .text_size(px(f32::from(look.helper_text_size) * scale))
-                .mt(look.helper_gap)
-        });
+        };
+        let helper = reveal_message(
+            ElementId::Name(format!("{}-helper", self.id).into()),
+            message,
+            motion.error.clone(),
+            |(text, error)| {
+                let (color, opacity, part) = match error {
+                    true => (look.danger, error_opacity, TextFieldPart::ErrorText),
+                    false => (look.helper, 1., TextFieldPart::HelperText),
+                };
+                let text = div()
+                    .text_color(color)
+                    .opacity(opacity)
+                    .child(text)
+                    .refine_style(&parts.resolve(part, &states))
+                    .text_size(px(f32::from(look.helper_text_size) * scale));
+                // The hit area under the drawn field is part of the gap.
+                div()
+                    .pt((look.helper_gap - overhang).max(px(0.)))
+                    .child(text)
+                    .into_any_element()
+            },
+            window,
+            cx,
+        );
         div()
             .w_full()
             .flex()

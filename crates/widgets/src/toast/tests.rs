@@ -5,8 +5,8 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use gpui::{
-    AppContext as _, Context, Edges, FocusHandle, Modifiers, PointerDevice, Render, TestAppContext,
-    TouchEvent, TouchId, VisualTestContext, WindowInsets, WindowVisibility,
+    AppContext as _, Bounds, Context, Edges, FocusHandle, Modifiers, PointerDevice, Render,
+    TestAppContext, TouchEvent, TouchId, VisualTestContext, WindowInsets, WindowVisibility,
     accesskit::{Live, Role as A11yRole},
     size,
 };
@@ -337,12 +337,14 @@ fn the_close_button_closes(cx: &mut TestAppContext) {
     }
 }
 
-/// The close button's centre: the toast's end, half a touch target in from its edge.
+/// The close mark's centre on a one-line toast: its visible edge is the padding in from the toast's end.
 fn close_centre(cx: &mut VisualTestContext) -> Point<Pixels> {
-    let target = cx.update(|_, cx| cx.theme().size.min_touch_target);
-    let padding = cx.update(|_, cx| cx.theme().size.toast_padding);
+    let size = cx.update(|_, cx| cx.theme().size);
     let toast = bounds(cx, "a");
-    point(toast.right() - padding - target / 2., toast.center().y)
+    point(
+        toast.right() - size.toast_padding - close_mark_width(&size) / 2.,
+        toast.center().y,
+    )
 }
 
 /// A finger event, then a frame drawn (no time passes: the caller moves the clock).

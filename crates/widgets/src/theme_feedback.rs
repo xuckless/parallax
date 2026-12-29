@@ -105,8 +105,11 @@ impl StatusColors {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ToastTokens {
-    /// A toast's width, capped by the window (Sonner's 356).
+    /// The widest a toast grows with its words, capped by the window (Sonner's 356). On a compact window
+    /// ([`crate::SizeClass::Compact`]) every toast takes the width there is.
     pub width: Pixels,
+    /// The narrowest a toast is, however few its words: half its widest.
+    pub min_width: Pixels,
     /// Gap between toasts when the stack is expanded.
     pub gap: Pixels,
     /// How much of each toast behind shows while the stack is collapsed.
@@ -246,12 +249,50 @@ pub struct FeedbackTokens {
 }
 
 impl FeedbackTokens {
-    /// The neutral preset's feedback rows on `colors`.
+    /// The neutral preset's feedback rows on `colors` at `sizing`.
+    pub fn sized(appearance: Appearance, colors: &ColorTokens, sizing: &crate::Sizing) -> Self {
+        let design = Self::neutral(appearance, colors);
+        let (toast, badge) = (design.toast, design.badge);
+        Self {
+            toast: ToastTokens {
+                width: sizing.at_fit(toast.width),
+                min_width: sizing.at_fit(toast.min_width),
+                gap: sizing.at_fit(toast.gap),
+                peek: sizing.at_fit(toast.peek),
+                spacing: sizing.share(toast.spacing),
+                icon: sizing.at_fit(toast.icon),
+                ..toast
+            },
+            progress: ProgressTokens {
+                height: sizing.at_fit(design.progress.height),
+                ..design.progress
+            },
+            spinner: SpinnerTokens {
+                size: sizing.at_fit(design.spinner.size),
+                ..design.spinner
+            },
+            skeleton: SkeletonTokens {
+                line_height: sizing.at_fit(design.skeleton.line_height),
+                line_gap: sizing.at_fit(design.skeleton.line_gap),
+                ..design.skeleton
+            },
+            badge: BadgeTokens {
+                dot: sizing.at_fit(badge.dot),
+                height: sizing.at_fit(badge.height),
+                padding_x: sizing.at_fit(badge.padding_x),
+                ..badge
+            },
+            ..design
+        }
+    }
+
+    /// The neutral preset's feedback rows on `colors`, at the size they were drawn.
     pub fn neutral(appearance: Appearance, colors: &ColorTokens) -> Self {
         Self {
             status: StatusColors::neutral(appearance, colors),
             toast: ToastTokens {
                 width: px(356.),
+                min_width: px(178.),
                 gap: px(14.),
                 peek: px(14.),
                 scale_step: 0.05,
@@ -277,8 +318,16 @@ impl FeedbackTokens {
                 effect: SkeletonEffect::Pulse,
                 period: Duration::from_millis(1500),
                 fill: colors.muted,
-                // flutter_animate's default shimmer colour, 50 % white.
-                highlight: hsla(0., 0., 1., 0.5),
+                // White: flutter_animate's 50 % on a light fill, a glint on a dark one.
+                highlight: hsla(
+                    0.,
+                    0.,
+                    1.,
+                    match appearance {
+                        Appearance::Light => 0.5,
+                        Appearance::Dark => 0.08,
+                    },
+                ),
                 line_height: px(12.),
                 line_gap: px(8.),
             },

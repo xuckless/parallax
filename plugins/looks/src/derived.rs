@@ -5,7 +5,43 @@
 //! then overrides what it knows (Donux). To add a widget: a line here.
 
 use parallax::gpui::{Pixels, Styled};
-use parallax::widgets::{CarouselPart, ColorTokens, SplitButtonPart, ThemeStyles};
+use parallax::widgets::text_field::TextFieldPart;
+use parallax::widgets::{
+    CarouselPart, ColorTokens, ControlSize, FieldPart, ItemMark, SearchBarPart, SplitButtonPart,
+    StyleSheet, Theme, ThemeStyles,
+};
+
+/// `theme` with the field sizes the looks were drawn at, under their own rows: a field as tall as the touch target, and
+/// a search bar the large control's. The neutral theme has since drawn them smaller; the looks are frozen.
+pub(crate) fn kept(mut theme: Theme) -> Theme {
+    let (size, styles) = (&theme.size, &mut theme.styles);
+    let (medium, large) = (
+        size.control(ControlSize::Medium),
+        size.control(ControlSize::Large),
+    );
+    let touch = size.min_touch_target;
+    let field = medium.height.max(touch);
+    let corner = (theme.radius.md * (large.height / medium.height)).round();
+    styles.text_field = StyleSheet::default()
+        .part(TextFieldPart::Field, |s| s.min_h(field))
+        .then(&styles.text_field);
+    for sheet in [&mut styles.date_field, &mut styles.time_field] {
+        *sheet = StyleSheet::default()
+            .part(FieldPart::Field, |s| s.min_h(field))
+            .then(sheet);
+    }
+    styles.search_bar = StyleSheet::default()
+        .part(SearchBarPart::Root, |s| {
+            s.min_h(large.height.max(touch))
+                .px(large.padding_x)
+                .gap(large.gap)
+                .rounded(corner)
+        })
+        .then(&styles.search_bar);
+    // The chosen tab's mark was a pill.
+    theme.size.nav.item_mark = ItemMark::Pill;
+    theme
+}
 
 /// `styles` with the parity widgets' rows from `colors` and the look's control radius `radius`.
 pub(crate) fn rows(mut styles: ThemeStyles, colors: &ColorTokens, radius: Pixels) -> ThemeStyles {

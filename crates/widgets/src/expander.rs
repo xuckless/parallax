@@ -91,8 +91,10 @@ pub enum ExpanderPart {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct ExpanderMotion {
-    /// The content sliding in and out (`theme.motion.open`).
+    /// The content sliding in (`theme.motion.open`).
     pub reveal: Transition,
+    /// The content sliding out (`theme.motion.close`: quicker).
+    pub conceal: Transition,
     /// The arrow turning (`theme.motion.toggle`).
     pub arrow: Transition,
 }
@@ -102,13 +104,21 @@ impl ExpanderMotion {
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
             reveal: motion.open.clone(),
+            conceal: motion.close.clone(),
             arrow: motion.toggle.clone(),
         }
     }
 
-    /// Sets how the content slides.
+    /// Sets how the content slides, in and out.
     pub fn reveal(mut self, transition: impl Into<Transition>) -> Self {
         self.reveal = transition.into();
+        self.conceal = self.reveal.clone();
+        self
+    }
+
+    /// Sets how the content slides out, after [`ExpanderMotion::reveal`].
+    pub fn conceal(mut self, transition: impl Into<Transition>) -> Self {
+        self.conceal = transition.into();
         self
     }
 
@@ -354,7 +364,10 @@ impl RenderOnce for Expander {
             .children(reveal(
                 (id, "reveal"),
                 expanded,
-                motion.reveal,
+                match expanded {
+                    true => motion.reveal,
+                    false => motion.conceal,
+                },
                 content,
                 window,
                 cx,

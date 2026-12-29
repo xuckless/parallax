@@ -419,6 +419,17 @@ pub fn paint_corners(
     }));
 }
 
+/// `fill` of item `i` with its hover tint toward `label` while the keyboard is on it (`keyed`): `at` is where the
+/// keyboard's spring is, in items from the first, so the tint moves from item to item with it.
+pub(crate) fn key_tint(fill: Hsla, label: Hsla, keyed: bool, at: f32, i: usize) -> Hsla {
+    let near = (1. - (at - i as f32).abs()).max(0.);
+    mix(
+        fill,
+        label,
+        crate::overlays::HOVER_MIX * near * f32::from(u8::from(keyed)),
+    )
+}
+
 /// The colours of buttons that touch (the button group's, the split button's, the spin button's): the secondary
 /// button's fills, and the primary one's for a button that is on.
 #[derive(Clone, Copy)]

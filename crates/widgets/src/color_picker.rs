@@ -37,7 +37,7 @@ use crate::{
     ActiveTheme as _, Customize, LayoutDirection, MotionTokens, Slider, SliderEvent, SliderPart,
     SliderState, State, StyleSheet,
     a11y_disabled::A11yDisabledExt as _,
-    part_draw::{RingPlace, focus_ring},
+    part_draw::{RingPlace, focus_ring, key_fill},
     part_style::{Pointer, PointerStyle, apply_part, bare, focus_and_press},
     pointer::Holder,
     roving::{self, Arrows, Slot},
@@ -702,6 +702,11 @@ impl Render for AreaDrag {
 /// [`AreaChannel::index`] order.
 struct AreaView {
     focus: [FocusHandle; 2],
+    /// Where the thumb belonged last frame, and whether a pointer held it.
+    last: ([f32; 2], bool),
+    /// How far it has jumped (a press, a key, a swatch) in all.
+    jumped: [f32; 2],
+    /// How much of `jumped` is drawn.
     thumb: [ThumbMotion; 2],
 }
 
@@ -725,6 +730,20 @@ impl ColorPickerTokens {
         thumb: px(20.),
         swatch: px(24.),
     };
+
+    /// The neutral sizes at `sizing`.
+    pub(crate) fn sized(sizing: &crate::Sizing) -> Self {
+        let Self {
+            area_height,
+            thumb,
+            swatch,
+        } = Self::NEUTRAL;
+        Self {
+            area_height: sizing.share(area_height),
+            thumb: sizing.share(thumb),
+            swatch: sizing.share(swatch),
+        }
+    }
 }
 
 /// A colour picker's visible pieces, for [`ColorPicker::part`]. The states it sets: `Pressed` (the area held by a
@@ -752,8 +771,8 @@ pub enum ColorPickerPart {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct ColorPickerMotion {
-    /// The area thumb's and the sliders' thumbs' slide to a new value after a key, click or screen reader step (a
-    /// held thumb follows the pointer at once).
+    /// The area thumb's and the sliders' thumbs' glide to a new value after a press, a key or a screen reader step
+    /// (a drag moves them at once).
     pub thumb: Transition,
 }
 
@@ -761,7 +780,7 @@ impl ColorPickerMotion {
     /// The theme's transitions.
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
-            thumb: motion.toggle.clone(),
+            thumb: motion.glide.clone(),
         }
     }
 
@@ -961,7 +980,8 @@ impl RenderOnce for ColorPicker {
         let tokens = theme.color_picker;
         let track = theme.size.toggle(crate::ControlSize::Medium).slider_track;
         let reduce_motion = theme.motion.reduce_motion;
-        let shadow = theme.shadow.sm.clone();
+        // The floating shadow: its contact line shows the white rim on the area's white corner.
+        let shadow = theme.shadow.md.clone();
         let motion = ColorPickerMotion::from_theme(&theme.motion);
         let transition = match self.motion.take() {
             Some(customize) => customize(motion),
@@ -989,17 +1009,24 @@ impl RenderOnce for ColorPicker {
         ];
         let view = window.use_keyed_state(("color-area", entity_id), cx, |_, cx| AreaView {
             focus: [cx.focus_handle(), cx.focus_handle()],
-            thumb: at.map(|at| ThumbMotion::new(at, reduce_motion)),
+            last: (at, held),
+            jumped: [0.; 2],
+            thumb: [0.; 2].map(|at| ThumbMotion::new(at, reduce_motion)),
         });
-        // A held thumb follows the finger; a key, click or screen reader step slides it.
-        let slide = (!held).then_some(transition.clone());
+        // As a slider's: drawn short of its real place by the part of its jumps still to go. A drag moves the real
+        // place, so it is followed at once whether or not a glide runs.
         let (mut focus, at) = view.update(cx, |view, cx| {
-            let [x, y] = &mut view.thumb;
-            let at = [
-                x.sample(at[0], slide.clone(), window, cx),
-                y.sample(at[1], slide, window, cx),
-            ];
-            (view.focus.clone(), at)
+            let (last, dragged) = (view.last.0, view.last.1 && held);
+            view.last = (at, held);
+            let drawn = [0, 1].map(|i| {
+                if !dragged {
+                    view.jumped[i] += at[i] - last[i];
+                }
+                let gone =
+                    view.thumb[i].sample(view.jumped[i], Some(transition.clone()), window, cx);
+                (at[i] - (view.jumped[i] - gone)).clamp(0., 1.)
+            });
+            (view.focus.clone(), drawn)
         });
         if let Some(handle) = self.focus_handle.clone() {
             focus[AreaChannel::Saturation.index()] = handle;
@@ -1028,7 +1055,8 @@ impl RenderOnce for ColorPicker {
             .size(tokens.thumb)
             .rounded(radius.full)
             .border(size.border_width * 2.)
-            .border_color(colors.background)
+            // White in dark too: the area is the same, and its black end would hide a black rim.
+            .border_color(gpui::white())
             .shadow(shadow)
             .bg(opaque);
         let thumb = apply_part(
@@ -1306,10 +1334,13 @@ impl RenderOnce for ColorPicker {
         let stop = roving::tab_stop(&slots);
         let swatch_pointer: Vec<PointerStyle> = match disabled {
             true => Vec::new(),
-            false => focus_and_press(None)
-                .into_iter()
-                .chain([bare(State::Hovered, Pointer::Hover)])
-                .collect(),
+            false => focus_and_press(
+                key_fill(cx.theme(), StyleRefinement::default().bg(colors.accent)),
+                None,
+            )
+            .into_iter()
+            .chain([bare(State::Hovered, Pointer::Hover)])
+            .collect(),
         };
         let swatches = self
             .swatches

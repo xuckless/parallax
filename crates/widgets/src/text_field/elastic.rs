@@ -117,11 +117,18 @@ pub struct FieldMetrics {
     pub icon: f32,
     /// Gap between an icon and the value: 4u = 8.
     pub icon_gap: f32,
-    /// Keeps the helper/error row's room whether or not text shows, so setting an error never changes the box size.
+    /// Keeps the helper/error row's room whether or not text shows. Off: the room is there with the text, and opens and
+    /// closes as an error comes and goes.
     pub reserve_helper: bool,
 }
 
 impl FieldMetrics {
+    /// The room under the field for its helper or error row: all of it while `kept` (a helper shows, or the room is
+    /// reserved), else as much as the message's weight (0 to 1).
+    pub(crate) fn helper_room(&self, kept: bool, message: f32) -> f32 {
+        (self.helper_gap + self.helper_row) * if kept { 1. } else { message }
+    }
+
     /// Every size from `b`.
     pub const fn derive(b: FieldBase) -> Self {
         Self {
@@ -138,7 +145,7 @@ impl FieldMetrics {
             helper_row: even_const(b.small * b.line),
             icon: even_const(b.font * b.line),
             icon_gap: step(4., b.u, b.target),
-            reserve_helper: true,
+            reserve_helper: false,
         }
     }
 
@@ -296,7 +303,7 @@ pub fn geometry(m: &FieldMetrics, t: &FieldTuning, cfg: Config) -> Vec<Rule> {
     let mut rows = vec![
         rule("base", "u (grid unit)", b.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x (shared with the switch and slider).", When::Spec, Measure::None),
         rule("base", "target", b.target, "T = 44", "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum). The field is one target tall.", When::Spec, Measure::None),
-        rule("field", "size constant across phases (height)", m.height, "h = T in every phase", "Owner-passed pattern (the Button): the box never changes size when its state changes; the whole field takes the press. Helper room is reserved by `reserve_helper`, so an error never resizes it.", When::Always, Measure::Height("field")).tol(0.5),
+        rule("field", "size constant across phases (height)", m.height, "h = T in every phase", "Owner-passed pattern (the Button): the box never changes size when its state changes; the whole field takes the press. Helper room is under it, not in it, so an error never resizes it.", When::Always, Measure::Height("field")).tol(0.5),
         rule("value", "value slot constant", m.value_left(cfg.lead), "value_left − field_left, every phase", "Changing text crossfades in place at one x and one baseline; the slot never moves.", When::Always, Measure::Distance(("field", Side::Left), ("value", Side::Left))).tol(0.5),
         rule("field", "field radius", m.radius, "r = 6u", "The owner's 13 on the 2 px grid. No border (owner's Avoid #8): a filled surface carries the shape.", When::Spec, Measure::None),
         rule("field", "side padding", m.pad_x, "pad = 6u", "The owner's 14 on the grid; equal at both ends. The label, value and helper text start at this one left edge.", When::Spec, Measure::None),
@@ -1180,8 +1187,11 @@ impl RenderOnce for ElasticField {
             (s.helper.clone(), s.error.clone())
         };
         let reserve_helper = self.reserve_helper.unwrap_or(metrics.reserve_helper);
+        let kept = config.helper || reserve_helper || helper.is_some();
+        // The error look without a message (`invalid`) needs no room.
+        let messaged = error.is_some() || !self.invalid;
         let config = Config {
-            helper: config.helper || reserve_helper || helper.is_some() || error.is_some(),
+            helper: kept || error.is_some(),
             ..config
         };
         let colors = cx.theme().colors_on(self.tier);
@@ -1266,11 +1276,11 @@ impl RenderOnce for ElasticField {
         let font = elastic_font(window, cx);
         let vtop = (metrics.value_top(config.labelled) * scale).round() / scale
             + value_shift(window, &font, &metrics, config.labelled);
-        let total = metrics.height
-            + match config.helper {
-                true => metrics.helper_gap + metrics.helper_row,
-                false => 0.,
-            };
+        let message = match messaged {
+            true => state.read(cx).model.error_weight(),
+            false => 0.,
+        };
+        let total = metrics.height + metrics.helper_room(kept, message);
         let paint_state = state.clone();
         let press_state = state.clone();
         let on_trail = self.on_trail;

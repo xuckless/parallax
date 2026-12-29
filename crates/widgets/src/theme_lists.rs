@@ -157,6 +157,11 @@ impl ListTokens {
             inset_margin: sizing.share(design.inset_margin),
             section_gap: sizing.share(design.section_gap),
             card_padding: sizing.share(design.card_padding),
+            section_padding_y: sizing.at_fit(design.section_padding_y),
+            swipe_action_width: sizing.at_fit(design.swipe_action_width),
+            spinner_size: sizing.at_fit(design.spinner_size),
+            avatar_sizes: design.avatar_sizes.map(|size| sizing.at_fit(size)),
+            scrollbar_min_thumb: sizing.at_fit(design.scrollbar_min_thumb),
             ..design
         }
     }

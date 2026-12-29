@@ -33,7 +33,7 @@ or loses focus after typing (React Aria's `onChangeEnd`). A grey keeps the hue i
 
 | Parts (`ColorPickerPart`) | States set | Motion (`ColorPickerMotion`) | Theme (`theme.color_picker`) |
 |---|---|---|---|
-| `Area`, `AreaThumb`, `SliderTrack`, `SliderThumb` (forwarded to both sliders), `Preview`, `Swatch` | `Pressed` (area held), `FocusVisible` (area thumb, swatch), `Hovered`, `Selected` (swatch), `Disabled` | `thumb` (area and slider thumbs; default `motion.toggle`) | `ColorPickerTokens`: `area_height`, `thumb`, `swatch` |
+| `Area`, `AreaThumb`, `SliderTrack`, `SliderThumb` (forwarded to both sliders), `Preview`, `Swatch` | `Pressed` (area held), `FocusVisible` (area thumb, swatch), `Hovered`, `Selected` (swatch), `Disabled` | `thumb` (area and slider thumbs; default `motion.glide`: after a press or a key, a drag moves them at once) | `ColorPickerTokens`: `area_height`, `thumb`, `swatch` |
 
 The hex field takes the theme's text field look (no part of its own yet).
 
