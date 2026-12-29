@@ -384,7 +384,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.undo_manager.set_pending_intent(EditIntent::Atomic);
         let range_utf16 = self.range_to_utf16(&range);
         self.validated_token_edit = true;
-        self.with_edits_allowed(|state| {
+        self.with_edits_allowed(window, |state, window| {
             state.replace_text_in_range(Some(range_utf16), &new_text, window, cx)
         });
         self.validated_token_edit = false;

@@ -69,6 +69,7 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0269](../patches/0269-governor-recovers-from-solid.patch) | The frame-time governor also judges frames at Solid, so a window gets its glass back (needs 0156) |
 | [0280](../patches/0280-press-ends-without-listeners.patch) | An element disabled or hidden while pressed is not pressed any more: its `active` and `group_active` styles and its coming click go |
 | [0281](../patches/0281-a11y-password-mask-graphemes.patch) | A password's accessibility mask has one bullet per grapheme, a text run's as many as its own characters (belongs to 0081) |
+| [0282](../patches/0282-end-composition-on-app-edit.patch) | `Window::end_text_composition`: an app's own edit ends the input method's composition; `end_composition` on Wayland, X11 and Windows |
 
 ---
 *Last updated: 2026-12-27 · Audited for Parallax 0.11.x*

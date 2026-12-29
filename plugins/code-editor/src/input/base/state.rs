@@ -1465,10 +1465,20 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// The `disabled` and `readonly` modes only reject the changes made by the
     /// user, the programmatic APIs must always be able to update the text.
     /// The undo manager continues to respect the original editability.
-    pub(super) fn with_edits_allowed(&mut self, f: impl FnOnce(&mut Self)) {
+    ///
+    /// An input method's unfinished composition ends: the edit removes its marked range.
+    pub(super) fn with_edits_allowed(
+        &mut self,
+        window: &mut Window,
+        f: impl FnOnce(&mut Self, &mut Window),
+    ) {
+        if self.ime_marked_range.is_some() {
+            window.end_text_composition(&self.focus_handle);
+            window.notify_text_input_changed(&self.focus_handle);
+        }
         let (was_disabled, was_readonly) = (self.disabled, self.readonly);
         (self.disabled, self.readonly) = (false, false);
-        f(self);
+        f(self, window);
         (self.disabled, self.readonly) = (was_disabled, was_readonly);
     }
 
@@ -1482,7 +1492,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         cx: &mut Context<Self>,
     ) {
         let text: SharedString = text.into();
-        self.with_edits_allowed(|this| {
+        self.with_edits_allowed(window, |this, window| {
             this.undo_manager.set_pending_intent(EditIntent::Atomic);
             let range_utf16 = this.range_to_utf16(&(this.cursor()..this.cursor()));
             this.replace_text_in_range_silent(Some(range_utf16), &text, window, cx);
@@ -1501,7 +1511,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         cx: &mut Context<Self>,
     ) {
         let text: SharedString = text.into();
-        self.with_edits_allowed(|this| {
+        self.with_edits_allowed(window, |this, window| {
             this.undo_manager.set_pending_intent(EditIntent::Atomic);
             this.replace_text_in_range_silent(None, &text, window, cx);
             let end = this.active_selection().end;
@@ -1516,7 +1526,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         cx: &mut Context<Self>,
     ) {
         let text: SharedString = text.into();
-        self.with_edits_allowed(|this| {
+        self.with_edits_allowed(window, |this, window| {
             this.undo_manager.set_pending_intent(EditIntent::Atomic);
             let range = 0..this.text.len_utf16();
             this.replace_text_in_range_silent(Some(range), &text, window, cx);

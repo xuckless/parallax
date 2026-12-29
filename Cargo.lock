@@ -12816,15 +12816,3 @@ dependencies = [
  "syn 3.0.10",
  "winnow 1.0.5",
 ]
-
-[[package]]
-name = "zz-try"
-version = "0.11.1"
-dependencies = [
- "env_logger",
- "log",
- "parallax",
- "parallax-desktop-app-lifecycle",
- "parallax-looks",
- "parallax-style",
-]

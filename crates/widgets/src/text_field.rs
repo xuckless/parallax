@@ -444,10 +444,13 @@ impl TextField {
         self.selection
     }
 
-    /// Replaces the text (no [`TextFieldEvent::Change`]: the app made it; it is an undo step), the caret at its end.
+    /// Replaces the text (no [`TextFieldEvent::Change`]: the app made it; it is an undo step), the caret at its end. An
+    /// input method's unfinished composition ends with the text it was in.
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.content = self.normalize_lines(text);
-        self.marked = None;
+        if self.marked.take().is_some() {
+            window.end_text_composition(&self.focus_handle);
+        }
         window.notify_text_input_changed(&self.focus_handle);
         self.select(Selection::collapsed(self.content.len()), window, cx);
         self.record(cx);
