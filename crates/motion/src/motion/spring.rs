@@ -26,7 +26,7 @@ use gpui::{SpringConfig, SpringState};
 
 use super::{
     components::{MAX_COMPONENTS, MotionValue},
-    driver::{Driver, Frame},
+    driver::{Driver, Frame, Turn},
 };
 
 /// How a spring's stiffness and damping are given (Reanimated's two mutually exclusive config forms).
@@ -169,7 +169,13 @@ impl Spring {
         form && positive(self.mass) && positive(self.energy_threshold)
     }
 
-    pub(super) fn driver<T: MotionValue>(self, from: T, velocity: T, target: T) -> SpringDriver<T> {
+    pub(super) fn driver<T: MotionValue>(
+        self,
+        from: T,
+        velocity: T,
+        target: T,
+        turn: Turn,
+    ) -> SpringDriver<T> {
         let (from, velocity, targets) = (
             from.to_components(),
             velocity.to_components(),
@@ -178,7 +184,7 @@ impl Spring {
         // `config.skipAnimation = !checkIfConfigIsValid(config)`.
         let skip = !self.check_if_config_is_valid();
         let lanes = std::array::from_fn(|i| {
-            (i < T::COMPONENTS).then(|| self.lane(from[i], velocity[i], targets[i], skip))
+            (i < T::COMPONENTS).then(|| self.lane(from[i], velocity[i], targets[i], turn, skip))
         });
         SpringDriver {
             spring: self,
@@ -190,16 +196,15 @@ impl Spring {
     }
 
     /// `onStart` for one component; `skip` lands it on the target at once.
-    fn lane(&self, value: f32, velocity: f32, to_value: f32, skip: bool) -> Lane {
+    fn lane(&self, value: f32, velocity: f32, to_value: f32, turn: Turn, skip: bool) -> Lane {
         let x0 = value - to_value;
         // Clip velocity that would drive the first frame away from the new target.
         // Inertia is only preserved when it already points toward toValue.
-        let velocity =
-            if (to_value > value && velocity < 0.0) || (to_value < value && velocity > 0.0) {
-                0.0
-            } else {
-                velocity
-            };
+        let away = (to_value > value && velocity < 0.0) || (to_value < value && velocity > 0.0);
+        let velocity = match (away, turn) {
+            (true, Turn::Stops) => 0.0,
+            (true, Turn::KeepsSpeed) | (false, _) => velocity,
+        };
         let (config, skip) = match self.form {
             SpringForm::Physical { stiffness, damping } => {
                 (SpringConfig::new(stiffness, damping, self.mass), skip)
@@ -230,6 +235,7 @@ impl Spring {
                 velocity,
             },
             start_value: x0,
+            away: away && turn == Turn::KeepsSpeed,
             initial_energy,
             done: skip || initial_energy == 0.0,
         }
@@ -263,6 +269,8 @@ struct Lane {
     state: SpringState,
     /// Reanimated's `startValue`: the start's displacement from the target.
     start_value: f32,
+    /// Sent back at speed: it first goes on past its start, which is no overshoot.
+    away: bool,
     initial_energy: f32,
     done: bool,
 }
@@ -339,7 +347,12 @@ fn is_animation_terminating(lane: &Lane, to_value: f32, spring: &Spring) -> bool
             to_value + start_value
         };
         let right_bound = left_bound + start_value.abs();
-        if current < left_bound || current > right_bound {
+        let (low, high) = match (lane.away, start_value >= 0.0) {
+            (true, true) => (left_bound, f32::INFINITY),
+            (true, false) => (f32::NEG_INFINITY, right_bound),
+            (false, _) => (left_bound, right_bound),
+        };
+        if current < low || current > high {
             return true;
         }
     }
@@ -465,7 +478,7 @@ mod tests {
 
     /// Runs a spring on one value at 60 Hz until it settles; returns the frames.
     fn run(spring: Spring, from: f32, velocity: f32, to: f32) -> Vec<Frame<f32>> {
-        let mut driver = spring.driver(from, velocity, to);
+        let mut driver = spring.driver(from, velocity, to, Turn::Stops);
         let mut frames = Vec::new();
         for frame in 0..600u64 {
             let next = driver.frame(Duration::from_micros(frame * 16_667));
@@ -610,8 +623,8 @@ mod tests {
 
     #[test]
     fn a_long_frame_advances_at_most_64_ms() {
-        let mut capped = Spring::GENTLE.driver(0.0_f32, 0.0, 100.0);
-        let mut stepped = Spring::GENTLE.driver(0.0_f32, 0.0, 100.0);
+        let mut capped = Spring::GENTLE.driver(0.0_f32, 0.0, 100.0, Turn::Stops);
+        let mut stepped = Spring::GENTLE.driver(0.0_f32, 0.0, 100.0, Turn::Stops);
         capped.frame(Duration::ZERO);
         stepped.frame(Duration::ZERO);
         assert_eq!(
@@ -627,6 +640,7 @@ mod tests {
             point(px(0.), px(0.)),
             point(px(0.), px(0.)),
             point(px(100.), px(0.)),
+            Turn::Stops,
         );
         driver.frame(Duration::ZERO);
         let frame = driver.frame(Duration::from_millis(16));

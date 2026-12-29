@@ -23,6 +23,7 @@ pub use controller::{
 pub use curved::CurvedAnimation;
 pub(crate) use curved::{curve_value, latch_direction};
 pub use decay::{Decay, DecayBounds};
+pub(crate) use driver::Turn;
 pub use driver::{Driver, Frame, Release, Simulated, Timing, Transition, central_difference};
 pub use element::{MotionElement, MotionExt};
 pub use reduce::{AppReduceMotion, MotionKind, ReduceMotion, Reduced};

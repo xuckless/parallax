@@ -102,12 +102,23 @@ pub enum Release<T> {
     Decay(Decay<T>),
 }
 
+/// What a spring does with a speed that leads away from its new target.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Turn {
+    /// Starts from rest (Reanimated).
+    #[default]
+    Stops,
+    /// Goes on with it, slows down and turns ([`Motion::keeping_speed`](super::Motion::keeping_speed)).
+    KeepsSpeed,
+}
+
 impl Transition {
     pub(crate) fn driver<T: MotionValue>(
         self,
         from: T,
         velocity: T,
         target: T,
+        turn: Turn,
     ) -> Box<dyn Driver<T>> {
         match self {
             Transition::Timing(timing) => Box::new(TimingDriver {
@@ -116,7 +127,7 @@ impl Transition {
                 from,
                 target,
             }),
-            Transition::Spring(spring) => Box::new(spring.driver(from, velocity, target)),
+            Transition::Spring(spring) => Box::new(spring.driver(from, velocity, target, turn)),
         }
     }
 }

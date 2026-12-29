@@ -9,7 +9,7 @@ use web_time::Instant;
 use super::{
     components::{Components, MAX_COMPONENTS, MotionValue, zero},
     decay::Decay,
-    driver::{Driver, Release, Transition},
+    driver::{Driver, Release, Transition, Turn},
     reduce::{MotionKind, REDUCED_DURATION_SCALE, ReduceMotion, Reduced},
     ticker::Ticker,
 };
@@ -50,6 +50,7 @@ pub struct Motion<T: MotionValue> {
     state: State<T>,
     reduce_motion: ReduceMotion,
     kind: MotionKind,
+    turn: Turn,
 }
 
 impl<T: MotionValue> Motion<T> {
@@ -61,6 +62,7 @@ impl<T: MotionValue> Motion<T> {
             state: State::Rest,
             reduce_motion: ReduceMotion::System,
             kind: MotionKind::Motion,
+            turn: Turn::Stops,
         }
     }
 
@@ -75,6 +77,13 @@ impl<T: MotionValue> Motion<T> {
     /// [`MotionKind::Motion`]).
     pub fn with_kind(mut self, kind: MotionKind) -> Self {
         self.kind = kind;
+        self
+    }
+
+    /// Lets a spring that is sent back go on at the speed it has: it slows down, turns and comes back, as a thing with
+    /// weight does. Without it a spring sent away from where it was going starts from rest (Reanimated's rule).
+    pub fn keeping_speed(mut self) -> Self {
+        self.turn = Turn::KeepsSpeed;
         self
     }
 
@@ -112,9 +121,10 @@ impl<T: MotionValue> Motion<T> {
         if current || !finite {
             return;
         }
-        let driver = transition
-            .into()
-            .driver(self.value(), self.velocity(), target.clone());
+        let driver =
+            transition
+                .into()
+                .driver(self.value(), self.velocity(), target.clone(), self.turn);
         self.start(driver, Some(target));
     }
 

@@ -10,7 +10,7 @@
 
 use std::{collections::VecDeque, time::Duration};
 
-use crate::motion::{Components, Driver, Frame, MAX_COMPONENTS, MotionValue, Transition};
+use crate::motion::{Components, Driver, Frame, MAX_COMPONENTS, MotionValue, Transition, Turn};
 
 /// One step of a component's sequence.
 #[derive(Clone)]
@@ -71,7 +71,12 @@ impl Channel {
                             Transition::Timing(timing) => Some(self.ended + timing.duration),
                             Transition::Spring(_) => None,
                         },
-                        driver: transition.driver(self.value, self.velocity, target),
+                        driver: transition.driver(
+                            self.value,
+                            self.velocity,
+                            target,
+                            Turn::default(),
+                        ),
                         started: self.ended,
                     },
                 });
