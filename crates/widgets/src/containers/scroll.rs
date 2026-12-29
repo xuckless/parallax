@@ -459,6 +459,14 @@ impl Motion for ScrollModel {
 }
 
 impl ScrollModel {
+    /// Puts the thumb's width and fade where they are going, for reduced motion. Its wait before it fades, and the
+    /// content a finger moves, run as they do.
+    fn land_thumb(&mut self) {
+        let at = |on: f32| SpringState { x: on, v: 0. };
+        self.grow = at(f32::from(u8::from(self.hovering || self.grab.is_some())));
+        self.shown = at(self.show_target());
+    }
+
     fn in_zone(&self, x: f32) -> bool {
         // A hidden thumb has nothing to grab: the whole width scrolls the content.
         self.scrollbar != Scrollbars::Hidden && x >= self.zone_left()
@@ -596,6 +604,7 @@ impl ParentElement for ElasticScroll {
 impl RenderOnce for ElasticScroll {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.containers.scroll;
+        let reduced = cx.theme().motion.reduce_motion.resolve(cx.reduce_motion());
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         let (width, scrollbars) = (self.width, self.scrollbars);
@@ -605,6 +614,9 @@ impl RenderOnce for ElasticScroll {
             s.model.tuning = tuning;
             s.model.width = width;
             s.model.scrollbar = scrollbars;
+            if reduced {
+                s.model.land_thumb();
+            }
         });
         let model = state.read(cx).model.clone();
         let m = model.metrics;
