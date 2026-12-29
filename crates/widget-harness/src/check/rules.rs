@@ -166,7 +166,7 @@ pub const RULES: &[Rule] = &[
     rule(
         "centre.y",
         Fail,
-        0.6,
+        0.5,
         "px",
         "optical centring: capitals and icons on the middle line",
     ),
@@ -543,14 +543,23 @@ fn words<'a>(still: &'a Still) -> Vec<Words<'a>> {
         .filter(|i| i.kind == Kind::Ink && !still.hidden(i))
         .collect();
     ink.sort_by(|a, b| a.rect.x.total_cmp(&b.rect.x));
+    let shapes: Vec<Rect> = (still.drawn().filter(|i| i.solid()))
+        .map(|i| i.rect)
+        .collect();
     let mut rows: Vec<Words> = Vec::new();
     for glyph in ink {
         let r = glyph.rect;
+        // Two tabs side by side hold two words, however near they come.
+        let parted = |row: &Rect| {
+            (shapes.iter())
+                .any(|s| s.holds(&r, 0.) && s.x > row.centre().0 && s.x >= row.right() - 1.)
+        };
         let near = rows.iter_mut().find(|row| {
             let tall = row.rect.h.max(r.h);
             // A chosen part of a date has its own colour and ground.
             row.glyphs[0].fill == glyph.fill
                 && r.x - row.rect.right() < 0.45 * tall
+                && !parted(&row.rect)
                 && r.y < row.rect.bottom()
                 && r.bottom() > row.rect.y
         });
@@ -960,8 +969,18 @@ fn overlap(s: &Still) -> Vec<Finding> {
 /// Every row of words lies inside the smallest shape it stands on: its button, its row, its panel.
 fn on_surface(s: &Still) -> Vec<Finding> {
     let mut out = Vec::new();
+    let window = Rect {
+        x: 0.,
+        y: 0.,
+        w: self_w(s),
+        h: self_h(s),
+    };
     for row in words(s) {
-        let (x, y) = row.rect.centre();
+        // What the window cuts off is cut from the words and from their surface alike.
+        let Some(row_seen) = row.rect.cut(&window) else {
+            continue;
+        };
+        let (x, y) = row_seen.centre();
         let own = s
             .drawn()
             .filter(|i| i.solid() && (i.kind == Kind::Glass || i.fill.is_some_and(|f| f.a > 0.02)))
@@ -969,15 +988,15 @@ fn on_surface(s: &Still) -> Vec<Finding> {
             .filter_map(|i| i.seen())
             .filter(|r| r.x < x && x < r.right() && r.y < y && y < r.bottom())
             // A thumb or a caret under a letter carries no words.
-            .filter(|r| r.w > row.rect.w * 0.5 && r.h > row.rect.h * 0.8)
+            .filter(|r| r.w > row_seen.w * 0.5 && r.h > row_seen.h * 0.8)
             .min_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h)));
         let Some(own) = own else { continue };
-        let past = own.gaps(&row.rect).map(|g| s.logical(-g));
+        let past = own.gaps(&row_seen).map(|g| s.logical(-g));
         let got = past.iter().copied().fold(0., f32::max);
         if got > find("text.surface").limit {
             let what = format!(
                 "words {:.0} px wide reach {got:.1} px outside their own {:.0}x{:.0} surface",
-                s.logical(row.rect.w),
+                s.logical(row_seen.w),
                 s.logical(own.w),
                 s.logical(own.h)
             );
