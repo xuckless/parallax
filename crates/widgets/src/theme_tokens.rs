@@ -657,8 +657,11 @@ pub struct MotionTokens {
     pub sheet: Transition,
     /// A control's colour following the pointer.
     pub hover: Transition,
-    /// A switch's or slider's thumb moving to its new value (a drag follows the finger without it).
+    /// A switch's thumb moving to its new value (a drag follows the finger without it).
     pub toggle: Transition,
+    /// A slider's thumb and fill travelling to where a press, a key or the app put the value: short, with no bounce. A
+    /// drag moves them at once, on top of what is left of it.
+    pub glide: Transition,
     /// A shape or size change that follows a press or a toggle at once: a button group's pressed item growing, a
     /// floating toolbar collapsing into its FAB (Material's `FastSpatial` spring, damping ratio 0.6, stiffness 800).
     pub fast_spatial: Transition,
@@ -718,6 +721,12 @@ impl MotionTokens {
             .into(),
             hover: Timing::new(Duration::from_millis(100), Curves::EASE).into(),
             toggle: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
+            // Critically damped, so it never bounces, and a spring, so a held key's steps run into one movement.
+            glide: Spring {
+                overshoot_clamping: true,
+                ..Spring::with_duration(come, 1.)
+            }
+            .into(),
             // The same short timed move as `toggle`: the neutral look does not bounce; Material's spring is a look's.
             fast_spatial: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
             // Flutter's dial turn: `_kDialAnimateDuration` on `standardEasing` (`Curves.fastOutSlowIn`).
