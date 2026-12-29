@@ -8,10 +8,8 @@
 
 //! The generic menu: a trigger and a surface of rows. One highlight travels between rows; rows stagger in.
 
-use gpui::{Point, point};
-
 use crate::overlays::{
-    Content, Curve, Frame, HOVER_MIX, Hit, IconSpec, Input, Key, Lift, Measure, Motion,
+    Content, Curve, Frame, HOVER_MIX, Hang, Hit, IconSpec, Input, Key, Lift, Measure, Motion,
     OverlayBase, Piece, Presence, PresenceTuning, Rule, Side, Tone, Travel, Tween, When, Words,
     clear_edges, grow, grown, hold, lerp, moved, row,
 };
@@ -272,8 +270,19 @@ impl MenuModel {
         self.open_to(now, false);
     }
 
-    /// What is drawn with the surface moved `by` px from its place under the trigger's middle: where the window has room.
-    pub(crate) fn hung(&self, now: f64, f: &Frame, by: Point<f32>) -> Vec<Piece> {
+    /// Where the lit row is, or the chosen one, with the padding, px from the surface's top.
+    pub(crate) fn marked(&self) -> Option<(f32, f32)> {
+        let pad = self.metrics.pad;
+        let row = self.lit.unwrap_or(self.chosen);
+        (row < self.rows()).then(|| {
+            let (a, b) = Self::span(&self.metrics, row);
+            (a - pad, b + pad)
+        })
+    }
+
+    /// What is drawn with the surface where `hang` puts it: where the window has room.
+    pub(crate) fn hung(&self, now: f64, f: &Frame, hang: &Hang) -> Vec<Piece> {
+        let by = hang.by;
         let m = &self.metrics;
         let s = f.scale;
         let e = self.presence.e(now);
@@ -285,8 +294,10 @@ impl MenuModel {
             (m.frame_w - m.panel_w) / 2. + by.x,
             m.base.target + m.gap + by.y,
         );
-        let full = f.rect(pl, pt, m.panel_w, m.panel_h());
+        let full = f.rect(pl, pt, m.panel_w, hang.h);
         let panel = grow(&anchor, &full, e);
+        // Where the content starts, scrolled.
+        let pt = pt - hang.at;
         let cy = m.base.target / 2.;
         let mut out = Vec::new();
         // Behind the trigger: it grows out from under it, so a closed menu shows the trigger alone and nothing covers
@@ -476,7 +487,7 @@ impl Motion for MenuModel {
     }
 
     fn parts(&self, now: f64, f: &Frame) -> Vec<Piece> {
-        self.hung(now, f, point(0., 0.))
+        self.hung(now, f, &Hang::all(self.metrics.panel_h()))
     }
 
     fn rules(&self) -> Vec<Rule> {

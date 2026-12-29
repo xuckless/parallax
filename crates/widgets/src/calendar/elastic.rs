@@ -703,6 +703,20 @@ impl CalendarModel {
         m
     }
 
+    /// The top and bottom of the row the keys are on, in a calendar `width` wide, logical px from its top.
+    pub(crate) fn marked(&self, m: &CalendarMetrics, width: f32) -> (f32, f32) {
+        let cell = m.cell_for(width);
+        let cursors = self.cursors();
+        // Level → the cursor's row, a row's height (as the drawn grids).
+        let (row, h) = match self.level {
+            Level::Days => (self.target().1, cell),
+            Level::Months => (cursors[3], 2. * cell),
+            Level::Years => (cursors[5], cell),
+        };
+        let top = m.header_h + m.weekday_h + row * h;
+        (top, top + h)
+    }
+
     /// The indicator's resting place on the days (world column, row).
     fn target(&self) -> (f32, f32) {
         match self.selected {

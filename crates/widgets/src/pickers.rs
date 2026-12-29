@@ -12,16 +12,17 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, Bounds, ContentMask, Context, Entity, EventEmitter, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, RenderOnce, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, TouchDragKind, Window,
-    canvas, div, point, px, size,
+    MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, RenderOnce, ScrollEvent,
+    SharedString, StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, TouchDragKind,
+    Window, canvas, div, note_vertical_scroll_room, point, px, size,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
-use crate::overlays::Room;
+use crate::overlays::{Curve, OverlayBase, Room, Tween};
 use crate::slider::elastic::{Clock, Part, Rule, Timed, elastic_font};
 use crate::switch::elastic::{contrast, mix};
+use crate::text_field::elastic::field_fill;
 use crate::{DeferredPopover, GlobalState, TouchHold, TouchPointer, on_touch_pointer};
 
 /// The picker family's base numbers. Every widget's metrics and tuning derive from these, as the switch's do.
@@ -87,7 +88,7 @@ pub enum Role {
     Background,
     /// Text on the page.
     Foreground,
-    /// A field's fill (the theme's quiet action colour).
+    /// A field's fill: a quiet one that is seen on the page.
     Field,
     /// The selection: indicators, hands, highlights.
     Primary,
@@ -106,7 +107,7 @@ impl Role {
         match (self, disabled) {
             (Role::Background, _) => c.background,
             (Role::Foreground, false) => c.foreground,
-            (Role::Field, false) => c.secondary,
+            (Role::Field, false) => field_fill(&c),
             (Role::Primary, false) => c.primary,
             (Role::OnPrimary, false) => c.primary_foreground,
             (Role::Quiet, _) => c.muted_foreground,
@@ -372,6 +373,11 @@ pub trait Subject: Clone + std::fmt::Debug + PartialEq + 'static {
     fn over(&self, _m: &Self::Metrics, _f: &Frame) -> Option<Over> {
         None
     }
+    /// Where on the open surface the item with the keys lies, top and bottom, logical px from the surface's top: a
+    /// surface lower than its content (a low window) scrolls to it.
+    fn marked(&self, _m: &Self::Metrics) -> Option<(f32, f32)> {
+        None
+    }
     /// What a press outside an open surface, or the focus leaving it, does.
     fn dismiss(&self) -> Option<Self::Input> {
         None
@@ -457,6 +463,10 @@ pub struct PickerState<S: Subject> {
     focused: bool,
     /// Counts among the window's open popups while its surface is open, so an OS view steps back.
     popup: Option<DeferredPopover>,
+    /// How far the content of an open surface is scrolled, logical px, in a window lower than it.
+    scroll: Tween,
+    /// How far it scrolls.
+    range: f32,
 }
 
 /// The value changed.
@@ -479,6 +489,35 @@ impl<S: Subject> PickerState<S> {
             touch: TouchHold::IDLE,
             focused: false,
             popup: None,
+            scroll: Tween::rest(0.),
+            range: 0.,
+        }
+    }
+
+    /// Scrolls an open surface to `to`; whether there was a way to go.
+    fn scroll_to(&mut self, to: f32, cx: &mut Context<Self>) -> bool {
+        let to = to.clamp(0., self.range);
+        let goes = to != self.scroll.at(self.model.time());
+        if goes {
+            self.scroll = Tween::rest(to);
+            cx.notify();
+        }
+        goes
+    }
+
+    /// Scrolls an open surface so that what the keys are on shows.
+    fn follow_keys(&mut self, m: &S::Metrics, height: f32, cx: &App) {
+        let Some((a, b)) = self.model.marked(m).filter(|_| self.range > 0.) else {
+            return;
+        };
+        let shown = height - self.range;
+        let to = self.scroll.to.max(b - shown).min(a).clamp(0., self.range);
+        match cx.theme().motion.reduce_motion.resolve(cx.reduce_motion()) {
+            true => self.scroll = Tween::rest(to),
+            false => {
+                let (now, dur) = (self.model.time(), OverlayBase::DEFAULT.lead);
+                self.scroll.go(now, to, 0., dur, Curve::Ease);
+            }
         }
     }
 
@@ -581,6 +620,45 @@ fn resolved<S: Subject>(
     (metrics, tuning.unwrap_or(t))
 }
 
+/// Whether part `name` keeps its place while an open surface's content scrolls: the surface, its ring, and the boxes in
+/// the page.
+fn stays(over: &Over, name: &str) -> bool {
+    name == over.surface || ["ring", "frame", "field-box"].contains(&name)
+}
+
+/// Makes the surface `(full, low).1` px high instead of its full height, its content scrolled `by` px and cut at its
+/// edge. The surface's box and corner radius, device px.
+fn lower(
+    draws: &mut [Draw],
+    over: &Over,
+    (full, low): (f32, f32),
+    by: f32,
+    s: f32,
+) -> Option<(Bounds<f32>, f32)> {
+    let (surface, radius) = draws
+        .iter()
+        .find(|d| d.part.name == over.surface)
+        .map(|d| (d.part.bounds, d.radius))?;
+    // It grows from the closed widget's height to `low`, in step with the full one.
+    let closed = over.closed.1 * s;
+    let grown = (surface.size.height - closed) * (low - over.closed.1) / (full - over.closed.1);
+    let less = surface.size.height - (closed + grown).round();
+    let down = (by * s).round();
+    for draw in draws.iter_mut().filter(|d| stays(over, d.part.name)) {
+        draw.part.bounds.origin.y += down;
+    }
+    for draw in draws
+        .iter_mut()
+        .filter(|d| d.part.name == over.surface || d.part.name == "ring")
+    {
+        draw.part.bounds.size.height -= less;
+    }
+    let mut surface = surface;
+    surface.origin.y += down;
+    surface.size.height -= less;
+    Some((surface, radius))
+}
+
 impl<S: Subject> RenderOnce for Picker<S> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (metrics, tuning) = resolved::<S>(cx, self.metrics, self.tuning);
@@ -620,22 +698,41 @@ impl<S: Subject> RenderOnce for Picker<S> {
         // The surface lies over the page from its first frame to its last; at rest the closed widget is in the page.
         let up = over.is_some_and(|o| o.open || o.shown > 0.);
         let open = over.is_some_and(|o| o.open);
+        // The window less its margins: the surface is never higher, and its content scrolls in it.
+        let margin = cx.theme().size.overlay_margin;
+        let room = {
+            let inner = Room::of(window, cx).inner;
+            Bounds::from_corners(
+                inner.origin + point(margin, margin),
+                inner.bottom_right() - point(margin, margin),
+            )
+        };
+        let low = match up {
+            true => {
+                let least = over.map_or(0., |o| o.closed.1);
+                full.1.min(f32::from(room.size.height).max(least).floor())
+            }
+            false => full.1,
+        };
         state.update(cx, |s, cx| {
+            s.range = full.1 - low;
+            if !up {
+                s.scroll = Tween::rest(0.);
+            }
             if s.popup.is_some() != open {
                 s.popup = open.then(|| GlobalState::register_deferred_popover(cx));
             }
         });
         // From the widget's place in the page to the open surface's: the least move that keeps all of it in the window.
-        let shift = move |at: Point<Pixels>, window: &Window, cx: &App| {
+        let shift = move |at: Point<Pixels>| {
             if !up {
                 return Point::default();
             }
-            let room = Room::of(window, cx).inner;
             let end =
                 |lo: Pixels, hi: Pixels, at: Pixels, len: f32| at.min(hi - px(len)).max(lo) - at;
             point(
                 end(room.left(), room.right(), at.x, full.0),
-                end(room.top(), room.bottom(), at.y, full.1),
+                end(room.top(), room.bottom(), at.y, low),
             )
         };
         let nodes = state.read(cx).model.a11y(&metrics, width);
@@ -683,15 +780,18 @@ impl<S: Subject> RenderOnce for Picker<S> {
                     .model
                     .key(event.keystroke.key.as_str(), shift);
                 if let Some(input) = input.filter(|_| !key_state.read(cx).disabled) {
-                    key_state.update(cx, |s, cx| s.input(input, cx));
+                    key_state.update(cx, |s, cx| {
+                        s.input(input, cx);
+                        s.follow_keys(&metrics, full.1, cx);
+                    });
                     cx.stop_propagation();
                 }
             })
             .child({
                 let body = canvas(
-                    move |bounds, window, cx| {
-                        let by = shift(bounds.origin, window, cx);
-                        let open = Bounds::new(bounds.origin + by, size(px(full.0), px(full.1)));
+                    move |bounds, window, _| {
+                        let by = shift(bounds.origin);
+                        let open = Bounds::new(bounds.origin + by, size(px(full.0), px(low)));
                         let hitbox = match over {
                             Some(o) if o.open => {
                                 window.insert_hitbox(open, gpui::HitboxBehavior::BlockMouse)
@@ -737,16 +837,26 @@ impl<S: Subject> RenderOnce for Picker<S> {
                                 }
                             });
                         }
-                        let model = paint_state.read(cx).model.clone();
-                        let disabled = paint_state.read(cx).disabled;
+                        let (model, disabled, scroll, range) = {
+                            let st = paint_state.read(cx);
+                            (st.model.clone(), st.disabled, st.scroll, st.range)
+                        };
+                        let shown = over.map_or(0., |o| o.shown);
+                        // The content goes up by its scroll, and back down as the surface closes.
+                        let at = scroll.at(model.time());
+                        let up_by = (at * shown * s).round() / s;
                         let frame = Frame {
-                            origin: bounds.origin + by * over.map_or(0., |o| o.shown),
+                            origin: bounds.origin + by * shown - point(px(0.), px(up_by)),
                             width,
                             scale: s,
                             ring: crate::part_draw::ring_visible(&ring_focus, window, cx),
                             measure: &measure,
                         };
-                        let draws = model.draws(&metrics, &frame);
+                        let mut draws = model.draws(&metrics, &frame);
+                        let cut = match over.filter(|_| up && range > 0.) {
+                            Some(o) => lower(&mut draws, &o, (full.1, low), up_by, s),
+                            None => None,
+                        };
                         let logical = |b: &Bounds<f32>| {
                             Bounds::new(
                                 point(px(b.origin.x / s), px(b.origin.y / s)),
@@ -775,23 +885,38 @@ impl<S: Subject> RenderOnce for Picker<S> {
                                     |window| paint_draw(draw, &b, s, disabled, &font, window, cx),
                                 )
                             };
-                            match &draw.clip {
+                            // Content that is cut follows the surface's round corners.
+                            let round = cut
+                                .filter(|_| over.is_some_and(|o| !stays(&o, draw.part.name)))
+                                .map(|(b, radius)| {
+                                    ContentMask::rounded(
+                                        logical(&b),
+                                        gpui::Corners::all(px(radius / s)),
+                                        gpui::CornerShape::Circular,
+                                    )
+                                });
+                            window.with_content_mask(round, |window| match &draw.clip {
                                 Some(clip) => window.with_content_mask(
                                     Some(ContentMask::rect(logical(clip))),
                                     |window| paint(window, cx),
                                 ),
                                 None => paint(window, cx),
-                            }
+                            });
                         }
                         if let Some(hook) = &on_parts {
                             let parts: Vec<Part> = draws.iter().map(|d| d.part.clone()).collect();
                             hook(&parts, window, cx);
                         }
-                        if model.moving() && matches!(paint_state.read(cx).clock, Clock::Live(_)) {
+                        if (model.moving() || !scroll.done(model.time()))
+                            && matches!(paint_state.read(cx).clock, Clock::Live(_))
+                        {
                             window.request_animation_frame();
                         }
                         // An opening surface is pressed where it will be.
-                        let origin = bounds.origin + by * f32::from(u8::from(open));
+                        let origin = match open {
+                            true => bounds.origin + by - point(px(0.), px(at)),
+                            false => bounds.origin,
+                        };
                         let rel = move |p: Point<Pixels>| {
                             (f32::from(p.x - origin.x), f32::from(p.y - origin.y))
                         };
@@ -852,6 +977,26 @@ impl<S: Subject> RenderOnce for Picker<S> {
                                             st.input(input, cx);
                                         }
                                     });
+                                }
+                            });
+                        }
+                        if open && range > 0. {
+                            note_vertical_scroll_room(
+                                &hitbox,
+                                move || (px(-at), px(range)),
+                                window,
+                            );
+                            let (scroll_state, inside) = (paint_state.clone(), hitbox.clone());
+                            window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                                if phase.bubble() && inside.is_hovered(window) {
+                                    let line = event.delta.pixel_delta(px(16.), inside.bounds.size);
+                                    let goes = scroll_state.update(cx, |st, cx| {
+                                        let at = st.scroll.at(st.model.time());
+                                        st.scroll_to(at - f32::from(line.y), cx)
+                                    });
+                                    if goes {
+                                        cx.stop_propagation();
+                                    }
                                 }
                             });
                         }

@@ -33,6 +33,8 @@ use crate::{
     part_style::{Pointer, apply_part, bare},
     pointer::hover_by_touch,
     press_morph,
+    switch::elastic::mix,
+    text_field::elastic::field_fill,
     theme_text::Typeset as _,
 };
 
@@ -180,6 +182,9 @@ fn look(variant: ButtonVariant, disabled: bool, c: &ColorTokens) -> ButtonColors
     }
 }
 
+/// How far a field's fill goes to its text's colour under a pointer, and while pressed.
+const FIELD_STEPS: (f32, f32) = (0.05, 0.1);
+
 /// The background a button rests at, or animates to while hovered.
 fn background(look: ButtonColors, selected: bool, hovered: bool, pressed: bool) -> Hsla {
     match (pressed, hovered, selected) {
@@ -284,6 +289,8 @@ pub struct Button {
     parts: StyleSheet<ButtonPart>,
     motion: Option<Customize<ButtonMotion>>,
     variant: ButtonVariant,
+    /// It stands for a field, which its fill alone shows ([`Button::field`]).
+    field: bool,
     size: ControlSize,
     selected: bool,
     over_text: bool,
@@ -317,6 +324,7 @@ impl Button {
             parts: StyleSheet::default(),
             motion: None,
             variant: ButtonVariant::Secondary,
+            field: false,
             size: ControlSize::Medium,
             selected: false,
             toggled: None,
@@ -342,6 +350,12 @@ impl Button {
     /// Sets the variant: which colour roles the button paints with.
     pub fn variant(mut self, variant: ButtonVariant) -> Self {
         self.variant = variant;
+        self
+    }
+
+    /// Fills it as a field: a trigger that shows a value one can change, seen on the page by its fill.
+    pub(crate) fn field(mut self) -> Self {
+        self.field = true;
         self
     }
 
@@ -566,7 +580,21 @@ impl RenderOnce for Button {
         let metrics = size.control(self.size);
         let activity = Activity::of(self.disabled, self.loading);
         let enabled = activity == Activity::Enabled;
-        let look = look(self.variant, activity == Activity::Disabled, &colors);
+        let look = match (
+            look(self.variant, activity == Activity::Disabled, &colors),
+            activity,
+        ) {
+            (look, Activity::Enabled | Activity::Busy) if self.field => {
+                let fill = field_fill(&colors);
+                ButtonColors {
+                    rest: fill,
+                    hover: mix(fill, look.foreground, FIELD_STEPS.0),
+                    active: mix(fill, look.foreground, FIELD_STEPS.1),
+                    ..look
+                }
+            }
+            (look, _) => look,
+        };
         let rest = background(look, self.selected, false, false);
         let lift = (self.variant == ButtonVariant::Elevated && activity != Activity::Disabled)
             .then(|| theme.shadow.sm.clone());

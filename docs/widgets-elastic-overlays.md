@@ -20,8 +20,10 @@ toolbar. They sit next to the OS-look widgets of the same names (`<widget>/elast
   and nothing on the page moves when it opens. A popover's or a menu's surface hangs from its trigger, on the side with
   room; a dialog sits in the middle of the window, a drawer along its start edge, a toolbar over its bottom edge, all clear
   of the system's bars and the keyboard. A dialog's and a drawer's scrim covers the window and takes every press.
-  - Escape and a press outside close it. Tab goes round an open dialog or drawer; it leaves a popover or a menu, which
-    closes. The focus stays on the trigger; a surface the app opens itself takes the focus and gives it back.
+  - Escape closes it, and a press outside too, except a toolbar: people press the text they format. Tab goes round an
+    open dialog or drawer; it leaves a popover or a menu, which closes. The focus stays on the trigger; a surface the app opens itself takes the focus and gives it back.
+  - A surface is never taller than the window less its margins (`theme.size.overlay_margin`), a popover's or a menu's than
+    the roomier side of its trigger. Its content then scrolls inside, and the arrow keys and Tab bring their item into view.
   - `content.action` names what opens a dialog, a drawer or a toolbar, `content.items[0]` what opens a popover. Without
     an action there is no trigger: the app sends `Input::Open(true)`, a dialog or a drawer takes no room, and a toolbar is
     its own capsule where it is laid out. A finger also pulls a drawer out from the window's edge.
