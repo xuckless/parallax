@@ -42,8 +42,8 @@ impl Spec for Scroll {
         to.tuning = from.tuning;
     }
     const GRAPHED: (&'static str, &'static str) = ("thumb", "content");
-    fn model(_cx: &App) -> ScrollModel {
-        ScrollModel::new(ScrollMetrics::DESIGN, 0.)
+    fn model(cx: &App) -> ScrollModel {
+        ScrollModel::new(cx.theme().parts.containers.scroll.metrics, 0.)
     }
     fn element(state: &Entity<ContainerState<ScrollModel>>, hook: PartsHook, tuned: &ScrollModel, cx: &mut App) -> AnyElement {
         let c = cx.theme().colors;
