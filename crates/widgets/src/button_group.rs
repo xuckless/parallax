@@ -242,21 +242,35 @@ fn grown(widths: &[f32], pressed: usize, progress: f32, limit: f32) -> Vec<f32> 
     widths
 }
 
-/// Per-group state kept across frames: the press, its growth, and the items' widths at rest.
+/// Per-group state kept across frames: the press, each item's growth, and the items' widths at rest.
 struct GroupState {
     press: Press,
-    growth: Motion<f32>,
+    growth: Vec<Motion<f32>>,
     natural: Vec<f32>,
 }
 
 impl GroupState {
-    /// Steps the press, moving the growth when its target changed.
+    /// Steps the press, moving the growth when its target changed. An item another press took over from settles by
+    /// itself while the new one grows.
     fn feed(&mut self, input: PressInput, transition: &Transition) {
-        let before = self.press.target();
+        let before = self.press;
         self.press = self.press.step(input);
-        if self.press.target() != before {
-            self.growth.to(self.press.target(), transition.clone());
+        let (left, now) = (before.item(), self.press.item());
+        let changed = [
+            (left != now).then_some((left, 0.)),
+            (left != now || before.target() != self.press.target())
+                .then_some((now, self.press.target())),
+        ];
+        for (item, target) in changed.into_iter().flatten() {
+            if let Some(growth) = item.and_then(|ix| self.growth.get_mut(ix)) {
+                growth.to(target, transition.clone());
+            }
         }
+    }
+
+    /// Whether no item is grown, so the widths laid out are the items' own.
+    fn at_rest(&self) -> bool {
+        self.press == Press::Idle && self.growth.iter().all(|growth| growth.value() <= 0.)
     }
 }
 
@@ -443,28 +457,44 @@ impl RenderOnce for ButtonGroup {
             cx,
             |_, _| GroupState {
                 press: Press::Idle,
-                growth: Motion::new(0.).with_reduce_motion(reduce_motion),
+                growth: Vec::new(),
                 natural: Vec::new(),
             },
         );
         let widths = state.update(cx, |state, cx| {
+            state
+                .growth
+                .resize_with(count, || Motion::new(0.).with_reduce_motion(reduce_motion));
             // A held item that stopped being pressable (disabled, removed) never sees its mouse up: release it here.
             if matches!(state.press, Press::Held(ix) if pressable.get(ix) != Some(&true)) {
                 state.feed(PressInput::Up, &motion.press);
             }
-            let at = state.growth.value();
-            state.feed(PressInput::Frame(at), &motion.press);
-            let progress = state.growth.sample(window, cx);
-            state.natural.resize(count, 0.);
-            // A moving growth asks for its own frames.
-            if state.press.needs_frames() && !state.growth.is_animating() {
-                window.request_animation_frame();
-            }
-            state
+            let at = state
                 .press
                 .item()
-                .filter(|_| grows && state.natural.iter().all(|w| *w > 0.))
-                .map(|ix| grown(&state.natural, ix, progress, limit))
+                .and_then(|ix| state.growth.get(ix))
+                .map_or(0., Motion::value);
+            state.feed(PressInput::Frame(at), &motion.press);
+            let progress: Vec<f32> = state
+                .growth
+                .iter_mut()
+                .map(|growth| growth.sample(window, cx))
+                .collect();
+            state.natural.resize(count, 0.);
+            // A moving growth asks for its own frames.
+            if state.press.needs_frames() && !state.growth.iter().any(Motion::is_animating) {
+                window.request_animation_frame();
+            }
+            let grown_now = grows && !state.at_rest() && state.natural.iter().all(|w| *w > 0.);
+            grown_now.then(|| {
+                progress
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, progress)| **progress > 0.)
+                    .fold(state.natural.clone(), |widths, (ix, progress)| {
+                        grown(&widths, ix, *progress, limit)
+                    })
+            })
         });
 
         // A connected item's corners: its outer edges full, its inner ones `inner`, start and end mirrored right to
@@ -557,7 +587,7 @@ impl RenderOnce for ButtonGroup {
                     move |bounds: gpui::Bounds<Pixels>, _: &mut Window, cx: &mut App| {
                         let width = bounds.size.width.as_f32();
                         state.update(cx, |state, _| {
-                            let resting = state.press == Press::Idle;
+                            let resting = state.at_rest();
                             let changed = state.natural.get(ix) != Some(&width);
                             if resting && changed && ix < state.natural.len() {
                                 state.natural[ix] = width;
