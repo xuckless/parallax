@@ -11,8 +11,8 @@
 use std::time::Duration;
 
 use gpui::{
-    BackdropMaterial, BoxShadow, Hsla, Pixels, Styled, WindowAppearance, hsla, point, px,
-    transparent_black,
+    BackdropMaterial, BoxShadow, CornerShape, Hsla, Pixels, Styled, WindowAppearance, hsla, point,
+    px, transparent_black,
 };
 use parallax_motion::{Curves, ReduceMotion, Spring, Timing, Transition};
 
@@ -247,16 +247,29 @@ pub struct DialogMetrics {
 pub enum TabBarShape {
     /// Edge to edge, down through the bottom safe area (Material's navigation bar, iOS before 26).
     Docked,
-    /// A capsule as wide as its items, centred, `margin` above the screen's bottom edge whatever the safe area
-    /// (iOS 26's floating bar). Each item is `item_width` wide and sits `inset` inside the capsule.
+    /// A bar as wide as its items, centred, `margin` above the screen's bottom edge whatever the safe area
+    /// (iOS 26's floating bar), over the content. Each item is `item_width` wide and sits `inset` inside the bar.
+    /// With [`ItemMark::Filled`] (the neutral look) the bar also stands at the side of a wide window, shrinks as
+    /// content scrolls ([`TabBar::shrink_on_scroll`](crate::TabBar::shrink_on_scroll)) and is made of
+    /// [`MaterialTokens::tab_bar`].
     Floating {
-        /// The gap under the capsule, to the screen's bottom edge.
+        /// The gap to the screen's edges.
         margin: Pixels,
-        /// Each item's width.
+        /// Each item's width; narrower when the items would not fit.
         item_width: Pixels,
-        /// The gap between the capsule and its items.
+        /// The gap between the bar and its items.
         inset: Pixels,
     },
+}
+
+/// Where along the window's height a floating tab bar at the side stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SideBarPlace {
+    /// In the middle.
+    Middle,
+    /// At the top, its margin under an app bar.
+    Top,
 }
 
 /// How a bottom tab bar and a narrow rail show which item is chosen. An expanded wide rail always marks the whole row.
@@ -268,6 +281,13 @@ pub enum ItemMark {
     /// [`TabBarItem::selected_icon`](crate::TabBarItem::selected_icon).
     Icon {
         /// The chosen icon's stroke over the others'.
+        stroke: f32,
+    },
+    /// Its icon is filled, and icon and label take the full ink. Nothing stands behind it. An icon of the theme's set
+    /// with no filled form is drawn `stroke` times as thick instead (docs/icons.md); for a picture of your own see
+    /// [`TabBarItem::selected_icon`](crate::TabBarItem::selected_icon).
+    Filled {
+        /// That icon's stroke over the others'.
         stroke: f32,
     },
     /// One pill behind its icon (`item_indicator_width` by `item_indicator_height`), which slides to the next item.
@@ -293,6 +313,10 @@ pub struct NavMetrics {
     pub tab_bar_height: Pixels,
     /// Whether the bottom tab bar is docked to the edge or floats as a capsule.
     pub tab_bar_shape: TabBarShape,
+    /// The corners of a floating bar, shrunk too: `Circular` is round ends and a circle, `Continuous` a squircle.
+    pub tab_bar_corners: CornerShape,
+    /// Where along the window's height a floating bar at the side stands.
+    pub side_bar_place: SideBarPlace,
     /// A navigation rail's width.
     pub rail_width: Pixels,
     /// A collapsed wide navigation rail's width (Material 3 Expressive's 96, `NavigationRailCollapsedTokens`).
@@ -329,12 +353,18 @@ impl NavMetrics {
         center_title: false,
         title_inset: Some(px(16.)),
         tab_bar_height: px(80.),
-        tab_bar_shape: TabBarShape::Docked,
+        tab_bar_shape: TabBarShape::Floating {
+            margin: px(20.),
+            item_width: px(72.),
+            inset: px(6.),
+        },
+        tab_bar_corners: CornerShape::Circular,
+        side_bar_place: SideBarPlace::Middle,
         rail_width: px(80.),
         wide_rail_width: px(96.),
         wide_rail_expanded_width: px(220.),
         icon_size: px(24.),
-        item_mark: ItemMark::Icon { stroke: 1.375 },
+        item_mark: ItemMark::Filled { stroke: 1.375 },
         item_indicator_width: px(64.),
         item_indicator_height: px(32.),
         badge_size: px(16.),
@@ -433,6 +463,18 @@ impl SizeTokens {
                 title_inset: nav.title_inset.map(|inset| sizing.share(inset)),
                 tab_bar_height: tab_icon
                     + px(2. * u + (sizing.small * 4. / 3.).round() + 2. * around(4.)),
+                tab_bar_shape: match nav.tab_bar_shape {
+                    TabBarShape::Docked => TabBarShape::Docked,
+                    TabBarShape::Floating {
+                        margin,
+                        item_width,
+                        inset,
+                    } => TabBarShape::Floating {
+                        margin: sizing.share(margin),
+                        item_width: sizing.share(item_width),
+                        inset: sizing.share(inset),
+                    },
+                },
                 rail_width: sizing.share(nav.rail_width),
                 wide_rail_width: sizing.share(nav.wide_rail_width),
                 icon_size: tab_icon,
@@ -442,7 +484,8 @@ impl SizeTokens {
                 tab_height: sizing.share(nav.tab_height),
                 segmented_height: even(design.control(ControlSize::Medium).height),
                 wide_rail_expanded_width: sizing.at_fit(nav.wide_rail_expanded_width),
-                badge_size: sizing.at_fit(nav.badge_size),
+                // Small beside the icon, and never smaller than its digits need.
+                badge_size: sizing.share(px(14.)).max(px(sizing.small)),
                 ..nav
             },
             ..design
@@ -817,6 +860,9 @@ const BUSY_WASH: f32 = BackdropMaterial::clear_glass(WindowAppearance::Light)
     .busy()
     .milk;
 
+/// [`Material::smoke`]'s blur (5.8 px standard deviation: words behind it are no longer words) and how much of its wash it shows.
+const SMOKE: (f32, f32) = (11., 0.58);
+
 /// What a surface is made of.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
@@ -857,6 +903,19 @@ impl Material {
     pub const fn frosted(colour: Hsla) -> Self {
         let glass = BackdropMaterial::frosted_glass(Self::page_of(colour));
         Material::Backdrop(glass.tint(Self::wash(colour)).fallback(colour))
+    }
+
+    /// Smoked glass over `colour`: clear glass, its rim bending the page, blurred only so far that shapes and colours
+    /// behind it stay known and words do not, and washed with `colour` so icons read over anything.
+    pub const fn smoke(colour: Hsla) -> Self {
+        let glass = BackdropMaterial::clear_glass(Self::page_of(colour));
+        Material::Backdrop(
+            glass
+                .frost(SMOKE.0)
+                .milk(SMOKE.1)
+                .tint(Self::wash(colour))
+                .fallback(colour),
+        )
     }
 
     /// What [`Material::frosted`] over `colour` shows on a plain `page`, as one opaque colour: no capture, so a
@@ -931,6 +990,9 @@ pub struct MaterialTokens {
     pub scrim: Material,
     /// App bars and tab bars at rest (an app bar tints over it while content scrolls under it).
     pub bar: Material,
+    /// A floating tab bar ([`TabBarShape::Floating`]): smoked glass in the neutral preset. Any material will do, and its
+    /// edge, its motion and the icons' ink follow it. One bar's: [`TabBar::material`](crate::TabBar::material).
+    pub tab_bar: Material,
     /// Sheets: a dialog presented from an edge.
     pub sheet: Material,
     /// Menus and select lists.
@@ -963,6 +1025,7 @@ impl MaterialTokens {
         MaterialTokens {
             surface: Material::frosted_bright(colors.surface),
             bar: Material::frosted(colors.background),
+            tab_bar: Material::smoke(colors.surface),
             sheet: Material::frosted_bright(colors.surface),
             menu: Material::frosted(colors.surface),
             popover: Material::frosted(colors.surface),
@@ -991,6 +1054,7 @@ impl MaterialTokens {
             surface: raised,
             scrim: Material::Solid(colors.overlay),
             bar: ground,
+            tab_bar: ground,
             sheet: raised,
             menu: raised,
             popover: raised,

@@ -12,6 +12,7 @@ use gpui::{
 
 use crate::{
     IconColor, IconOverride, IconSet, IconStyle, Seg,
+    filled::{Filled, filled},
     morph::MORPHS,
     set::Paths,
     style::{GRID, stroke_width_on_grid},
@@ -41,6 +42,8 @@ enum Source {
 pub struct Icon {
     src: Source,
     over: IconOverride,
+    /// How far it is on its way to its chosen look, and that look's stroke over its own ([`Icon::chosen`]).
+    chosen: Option<(f32, f32)>,
 }
 
 /// The icon called `name` in the theme's set (nothing is drawn, and a warning logged, for an unknown name).
@@ -48,6 +51,7 @@ pub fn icon(name: impl Into<SharedString>) -> Icon {
     Icon {
         src: Source::Name(name.into()),
         over: IconOverride::default(),
+        chosen: None,
     }
 }
 
@@ -57,6 +61,7 @@ impl Icon {
         Self {
             src: Source::Paths(paths),
             over: IconOverride::default(),
+            chosen: None,
         }
     }
 
@@ -115,6 +120,13 @@ impl Icon {
             color: own.color.or(base.color),
             min_stroke_device_px: own.min_stroke_device_px.or(base.min_stroke_device_px),
         };
+    }
+
+    /// `amount` (0 to 1) of the way to its chosen look: filled, what stood inside its outline left as gaps. An icon that
+    /// no longer reads when filled (a magnifier), or with no closed outline, gets lines `stroke` times as thick instead.
+    pub fn chosen(mut self, amount: f32, stroke: f32) -> Self {
+        self.chosen = Some((amount.clamp(0., 1.), stroke));
+        self
     }
 
     /// Several instance overrides at once.
@@ -198,7 +210,30 @@ impl Element for Icon {
                 theme.set.grid_of(name),
             ),
         };
-        paint_paths_on_grid(&paths, grid, bounds, style, *color, window);
+        let lines = |style: &IconStyle, color: Hsla, window: &mut Window| {
+            paint_paths_on_grid(&paths, grid, bounds, style, color, window)
+        };
+        let drawing = fingerprint(&paths);
+        match self.chosen {
+            None | Some((0., _)) => lines(style, *color, window),
+            Some((amount, stroke)) => match filled(drawing, &paths) {
+                None => {
+                    let mut style = *style;
+                    style.stroke *= 1. + (stroke - 1.) * amount;
+                    lines(&style, *color, window)
+                }
+                // The fill grows from the middle out to the outline, which stays: the filled form's own lines come
+                // over the icon's before those go.
+                Some(form) => {
+                    if amount < 1. {
+                        lines(style, color.opacity((2. - 2. * amount).min(1.)), window);
+                    }
+                    paint_fill(&form, amount, drawing, grid, bounds, style, *color, window);
+                    let color = color.opacity((2. * amount).min(1.));
+                    paint_paths_on_grid(&form.lines, grid, bounds, style, color, window);
+                }
+            },
+        }
     }
 }
 
@@ -224,12 +259,7 @@ pub fn paint_paths_on_grid(
     window: &mut Window,
 ) {
     let dpr = window.scale_factor();
-    let snap = |v: f32| (v * dpr).round() / dpr;
-    let side = snap(f32::from(style.size));
-    let origin = [
-        snap(f32::from(bounds.origin.x) + (f32::from(bounds.size.width) - side) / 2.),
-        snap(f32::from(bounds.origin.y) + (f32::from(bounds.size.height) - side) / 2.),
-    ];
+    let (origin, side) = square(bounds, style, dpr);
     let k = side / grid;
     let at = |p: [f32; 2]| point(px(origin[0] + p[0] * k), px(origin[1] + p[1] * k));
     let width = stroke_width_on_grid(style, side, grid, dpr);
@@ -237,10 +267,7 @@ pub fn paint_paths_on_grid(
     // a repaint for something else on screen strokes no icon that stayed put. One that moved (a scroll) builds again,
     // as its curves hold window positions.
     let key = PathKey::for_paint(paths, grid, origin, side, width, style);
-    let built = PATH_CACHE.with(|cache| {
-        if let Some(built) = cache.borrow().get(&key) {
-            return built;
-        }
+    let built = cached(key, || {
         let mut built_paths = Vec::new();
         for segs in paths {
             let mut b = gpui::PathBuilder::stroke(px(width)).with_style(gpui::PathStyle::Stroke(
@@ -273,13 +300,79 @@ pub fn paint_paths_on_grid(
                 built_paths.push(path);
             }
         }
-        let built: Arc<[Path]> = built_paths.into();
-        cache.borrow_mut().insert(key, built.clone());
-        built
+        built_paths
     });
     for path in built.iter() {
         window.paint_path(path.clone(), color);
     }
+}
+
+/// The square an icon of `style` takes in `bounds`, on whole device pixels: its origin and side.
+fn square(bounds: Bounds<Pixels>, style: &IconStyle, dpr: f32) -> ([f32; 2], f32) {
+    let snap = |v: f32| (v * dpr).round() / dpr;
+    let side = snap(f32::from(style.size));
+    let origin = [
+        snap(f32::from(bounds.origin.x) + (f32::from(bounds.size.width) - side) / 2.),
+        snap(f32::from(bounds.origin.y) + (f32::from(bounds.size.height) - side) / 2.),
+    ];
+    (origin, side)
+}
+
+/// Fills a filled form's polygons, `grown` (0 to 1) of their size about the drawing's middle, in the square its lines are
+/// stroked in.
+#[allow(clippy::too_many_arguments, reason = "paint_paths_on_grid's, and two")]
+fn paint_fill(
+    form: &Filled,
+    grown: f32,
+    drawing: u64,
+    grid: f32,
+    bounds: Bounds<Pixels>,
+    style: &IconStyle,
+    color: Hsla,
+    window: &mut Window,
+) {
+    let (origin, side) = square(bounds, style, window.scale_factor());
+    let k = side / grid;
+    // Kept as a stroke's paths are; no stroke is 0 wide.
+    let key = PathKey {
+        fingerprint: drawing,
+        ..PathKey::for_paint(&[], grid, origin, side, 0., style)
+    };
+    let middle = grid / 2.;
+    let at = |v: f32, origin: f32| px(origin + (middle + (v - middle) * grown) * k);
+    let build = || {
+        // Even-odd, GPUI's default: a hole is a polygon inside a polygon.
+        let mut b = gpui::PathBuilder::fill();
+        for polygon in &form.fill {
+            for (ix, p) in polygon.iter().enumerate() {
+                let at = point(at(p[0], origin[0]), at(p[1], origin[1]));
+                match ix {
+                    0 => b.move_to(at),
+                    _ => b.line_to(at),
+                }
+            }
+            b.close();
+        }
+        b.build().into_iter().collect()
+    };
+    // A fill on its way is another every frame: only the whole one is kept.
+    let built = match grown {
+        1. => cached(key, build),
+        _ => build().into(),
+    };
+    for path in built.iter() {
+        window.paint_path(path.clone(), color);
+    }
+}
+
+/// The paths `build` makes for `key`, from the cache once made.
+fn cached(key: PathKey, build: impl FnOnce() -> Vec<Path>) -> Arc<[Path]> {
+    if let Some(built) = PATH_CACHE.with_borrow(|cache| cache.get(&key)) {
+        return built;
+    }
+    let built: Arc<[Path]> = build().into();
+    PATH_CACHE.with_borrow_mut(|cache| cache.insert(key, built.clone()));
+    built
 }
 
 /// What a built icon path depends on: the drawing's content (a fingerprint, so a freed drawing's address

@@ -18,9 +18,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    Along, AnyElement, App, AppContext as _, Axis, Bounds, Context, Div, Entity, FocusHandle, Hsla,
-    InteractiveElement, Interactivity, IntoElement, KeyDownEvent, MouseButton, ParentElement,
-    Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
+    Along, AnyElement, App, AppContext as _, Axis, Bounds, Context, Div, Edges, Entity,
+    FocusHandle, Hsla, InteractiveElement, Interactivity, IntoElement, KeyDownEvent, MouseButton,
+    ParentElement, Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
     StatefulInteractiveElement, StyleRefinement, Styled, Window, accesskit, div, point,
     prelude::FluentBuilder as _, px,
 };
@@ -51,6 +51,7 @@ use crate::{
     toggle_control::ThumbMotion,
 };
 
+type PageOver = Box<dyn FnOnce(Edges<Pixels>, &mut Window, &mut App) -> AnyElement>;
 pub(crate) type SelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// A tab bar's pieces, for [`TabBar::part`] and [`TabBar::part_state`].
@@ -77,8 +78,15 @@ pub enum TabBarPart {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TabBarLayout {
-    /// A bar along the bottom edge (Material's `NavigationBar`), the default.
+    /// By the window's width, the default: at the bottom of a compact one, at the start side of a wider one. Only the neutral look's floating bar goes to the side, and only where
+    /// something places it (a [`crate::Scaffold`], [`TabBar::over`]); any other is [`TabBarLayout::Bottom`]. In a
+    /// window too low for the column the bar stays at the bottom.
+    ByWidth,
+    /// A bar along the bottom edge (Material's `NavigationBar`), whatever the width.
     Bottom,
+    /// The neutral look's floating bar at the start side whatever the width; in a look whose bar
+    /// is docked, [`TabBarLayout::Rail`].
+    Side,
     /// A narrow column at the start edge, each icon over its label (Material's `NavigationRail`).
     Rail,
     /// Material 3 Expressive's `WideNavigationRail`: collapsed, a column like `Rail`; expanded, wider, each label
@@ -90,8 +98,8 @@ impl TabBarLayout {
     /// Whether the items stand in a column at the start edge.
     fn is_rail(self) -> bool {
         match self {
-            TabBarLayout::Bottom => false,
-            TabBarLayout::Rail | TabBarLayout::WideRail(_) => true,
+            TabBarLayout::ByWidth | TabBarLayout::Bottom => false,
+            TabBarLayout::Side | TabBarLayout::Rail | TabBarLayout::WideRail(_) => true,
         }
     }
 }
@@ -267,6 +275,9 @@ pub struct TabBarMotion {
     /// A wide rail's width between collapsed and expanded (`theme.motion.indicator`; Compose's default spatial
     /// spring).
     pub rail: Transition,
+    /// A floating bar's shape: shrinking and opening again, moving between the bottom and the side, its names coming
+    /// (`theme.motion.indicator`, or on glass that bends the page `theme.material.glass.motion.bar`).
+    pub shape: Transition,
 }
 
 impl TabBarMotion {
@@ -277,7 +288,14 @@ impl TabBarMotion {
             trailing: Trailing::Derived,
             mark: motion.glide.clone(),
             rail: motion.indicator.clone(),
+            shape: motion.indicator.clone(),
         }
+    }
+
+    /// A floating bar's shape: shrinking, opening, moving to the side and back.
+    pub fn shape(mut self, transition: impl Into<Transition>) -> Self {
+        self.shape = transition.into();
+        self
     }
 
     /// A wide rail's collapse and expansion.
@@ -331,6 +349,7 @@ pub struct TabBarItem {
     icon: Option<AnyElement>,
     selected_icon: Option<AnyElement>,
     badge: Option<AnyElement>,
+    dot: bool,
     badge_label: Option<SharedString>,
     disabled: bool,
 }
@@ -343,6 +362,7 @@ impl TabBarItem {
             icon: None,
             selected_icon: None,
             badge: None,
+            dot: false,
             badge_label: None,
             disabled: false,
         }
@@ -365,6 +385,12 @@ impl TabBarItem {
     /// A badge over the icon (a count, a dot): drawn in the theme's danger pill.
     pub fn badge(mut self, badge: impl IntoElement) -> Self {
         self.badge = Some(badge.into_any_element());
+        self
+    }
+
+    /// A small dot over the icon: something new, uncounted.
+    pub fn dot(mut self) -> Self {
+        self.dot = true;
         self
     }
 
@@ -406,6 +432,63 @@ struct ItemMotion {
     held: ThumbMotion,
 }
 
+/// An item's icon `chosen` (0 to 1) of the way to the chosen one's look: `mark`'s for an icon of the theme's set, at the
+/// bar's icon size; its own second picture fading in, when it has one.
+fn item_icon(
+    icon: Option<AnyElement>,
+    selected_icon: Option<AnyElement>,
+    chosen: f32,
+    mark: ItemMark,
+    cx: &App,
+) -> Option<AnyElement> {
+    let theme = cx.theme();
+    let (size, stroke) = (theme.size.nav.icon_size, theme.parts.icons.style.stroke);
+    let own_marks = matches!(
+        theme.size.nav.item_mark,
+        ItemMark::Icon { .. } | ItemMark::Filled { .. }
+    );
+    let dress = |icon: Option<AnyElement>, chosen: f32| {
+        let mut icon = icon?;
+        if let (true, Some(own)) = (own_marks, icon.downcast_mut::<Icon>()) {
+            let thicker = match mark {
+                ItemMark::Icon { stroke } => f32::lerp(1., stroke, chosen),
+                ItemMark::Filled { .. } | ItemMark::Pill => 1.,
+            };
+            own.or(IconOverride {
+                size: Some(size),
+                stroke: Some(stroke * thicker),
+                ..IconOverride::default()
+            });
+            if let ItemMark::Filled { stroke } = mark {
+                *own = std::mem::replace(own, parallax_icons::icon("")).chosen(chosen, stroke);
+            }
+        }
+        Some(icon)
+    };
+    let Some(selected_icon) = selected_icon else {
+        return dress(icon, chosen);
+    };
+    // Two pictures in one place, one fading into the other.
+    let layer = |icon: Option<AnyElement>, opacity: f32| {
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .opacity(opacity)
+            .children(icon)
+    };
+    Some(
+        div()
+            .relative()
+            .size(size)
+            .child(layer(dress(icon, 0.), 1. - chosen))
+            .child(layer(dress(Some(selected_icon), 0.), chosen))
+            .into_any_element(),
+    )
+}
+
 /// How far a held item's icon presses in.
 const HELD_SCALE: f32 = 0.97;
 
@@ -442,7 +525,6 @@ struct TabBarState {
 ///   [`TabBar::hide_on_scroll`] it slides away as content scrolls forward and comes back on a scroll back.
 ///
 /// Each item's node id is `<id>-item-<index>`; the list's is `<id>`.
-#[derive(IntoElement)]
 pub struct TabBar {
     id: SharedString,
     base: Stateful<Div>,
@@ -453,6 +535,13 @@ pub struct TabBar {
     selected: Option<usize>,
     activation: Activation,
     layout: TabBarLayout,
+    material: Option<Material>,
+    labels: Option<bool>,
+    /// The page it lies over, when it places itself.
+    over: Option<PageOver>,
+    /// This frame's state, when something laid it over a page already.
+    hosted: Option<Box<floating::Now>>,
+    shrink: ScrollSource,
     header: Option<AnyElement>,
     hide: ScrollSource,
     under: ScrollSource,
@@ -474,7 +563,12 @@ impl TabBar {
             items: Vec::new(),
             selected: None,
             activation: Activation::Automatic,
-            layout: TabBarLayout::Bottom,
+            layout: TabBarLayout::ByWidth,
+            material: None,
+            labels: None,
+            over: None,
+            hosted: None,
+            shrink: ScrollSource::None,
             header: None,
             hide: ScrollSource::None,
             under: ScrollSource::None,
@@ -527,6 +621,46 @@ impl TabBar {
     /// Content above a rail's items (a menu button, a FAB: `WideNavigationRail`'s header). A bottom bar ignores it.
     pub fn header(mut self, header: impl IntoElement) -> Self {
         self.header = Some(header.into_any_element());
+        self
+    }
+
+    /// What this bar is made of, in place of `theme.material.tab_bar` (`theme.material.bar` for a docked one):
+    /// [`Material::smoke`], any glass, a frosted pane or a plain colour. Its edge, its bounce and the icons' ink follow.
+    pub fn material(mut self, material: Material) -> Self {
+        self.material = Some(material);
+        self
+    }
+
+    /// Whether a floating bar shows the items' names: under the icons at the bottom, beside them at the side. Off, but
+    /// in a [`TabBarLayout::WideRail`] that is expanded. Without them a mouse gets them as tooltips; a screen reader
+    /// reads them always. A docked bar always shows them.
+    pub fn labels(mut self, labels: bool) -> Self {
+        self.labels = Some(labels);
+        self
+    }
+
+    /// Shrinks a floating bottom bar to a round one with the chosen icon alone as `handle`'s content scrolls forward; a
+    /// scroll back, a tap on it or the keyboard's focus opens it. At the side the bar takes no height and stays.
+    pub fn shrink_on_scroll(mut self, handle: &ScrollHandle) -> Self {
+        self.shrink = ScrollSource::Handle(handle.clone());
+        self
+    }
+
+    /// The bar over a page, for a window without a [`crate::Scaffold`]: `page` builds it, given the room the bar takes
+    /// at its edges (safe area included), to add inside its scroll. The box fills its parent.
+    ///
+    /// ```ignore
+    /// bar.over(|room, _, _| {
+    ///     div().id("page").size_full().overflow_y_scroll().pb(room.bottom).pl(room.left).pr(room.right).child(rows)
+    /// })
+    /// ```
+    pub fn over<P: IntoElement>(
+        mut self,
+        page: impl FnOnce(Edges<Pixels>, &mut Window, &mut App) -> P + 'static,
+    ) -> Self {
+        self.over = Some(Box::new(|room, window, cx| {
+            page(room, window, cx).into_any_element()
+        }));
         self
     }
 
@@ -588,14 +722,60 @@ impl InteractiveElement for TabBar {
 
 impl StatefulInteractiveElement for TabBar {}
 
+/// Its own element type, so a [`crate::Scaffold`] tells a tab bar from any other bar and lays it over the page.
+impl IntoElement for TabBar {
+    type Element = floating::TabBarElement;
+
+    fn into_element(self) -> Self::Element {
+        floating::TabBarElement::new(self)
+    }
+}
+
 impl RenderOnce for TabBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        match floating::shape(cx) {
+            Some(shape) => floating::render(self, shape, window, cx).into_any_element(),
+            None => self.docked(window, cx).into_any_element(),
+        }
+    }
+}
+
+impl TabBar {
+    /// The room a bar at the bottom of `window` takes, the safe area included: what a toast or a button of your own
+    /// stands clear of. A page needs none of this in a [`crate::Scaffold`] or [`TabBar::over`].
+    pub fn bottom_room(window: &Window, cx: &App) -> Pixels {
+        floating::bottom_room(window, cx).unwrap_or_else(|| {
+            cx.theme().size.nav.tab_bar_height + window.insets().safe_area.bottom
+        })
+    }
+
+    /// The bar of a look that docks it, and of one whose floating bar marks an item by a pill.
+    fn docked(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        if let Some(page) = self.over.take() {
+            let rail = self.layout.is_rail();
+            let page = div()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .child(page(Edges::default(), window, cx));
+            return div()
+                .size_full()
+                .flex()
+                .map(
+                    |this| match (rail, crate::LayoutDirection::global(cx).is_rtl()) {
+                        (true, false) => this.child(self).child(page),
+                        (true, true) => this.child(page).child(self),
+                        (false, _) => this.flex_col().child(page).child(self),
+                    },
+                )
+                .into_any_element();
+        }
         let theme = cx.theme();
         let (colors, size, nav, radius) = (theme.colors, theme.size, theme.size.nav, theme.radius);
         let (caption, badge_role, bar, edge_fade) = (
             theme.text.caption,
             theme.text.caption_small,
-            theme.material.bar,
+            self.material.unwrap_or(theme.material.bar),
             theme.material.glass.edge_fade,
         );
         let wide = WideRail::of(&size, &theme.lists);
@@ -674,12 +854,18 @@ impl RenderOnce for TabBar {
                     Expansion::Collapsed => ItemLayout::Stacked,
                 },
             ),
-            TabBarLayout::Bottom | TabBarLayout::Rail => (0., ItemLayout::Stacked),
+            TabBarLayout::ByWidth
+            | TabBarLayout::Bottom
+            | TabBarLayout::Side
+            | TabBarLayout::Rail => (0., ItemLayout::Stacked),
         };
         // The chosen item told by its icon: the stroke's factor. Otherwise by a pill, as a wide rail's rows are.
         let thicker = match (nav.item_mark, item_layout) {
-            (ItemMark::Icon { stroke }, ItemLayout::Stacked) => Some(stroke),
-            (ItemMark::Icon { .. }, ItemLayout::Beside) | (ItemMark::Pill, _) => None,
+            (ItemMark::Icon { stroke } | ItemMark::Filled { stroke }, ItemLayout::Stacked) => {
+                Some(stroke)
+            }
+            (ItemMark::Icon { .. } | ItemMark::Filled { .. }, ItemLayout::Beside)
+            | (ItemMark::Pill, _) => None,
         };
         // (icon box width, its height, the label's text role) per item layout.
         let (icon_width, icon_height, label_role) = match (item_layout, thicker) {
@@ -737,7 +923,10 @@ impl RenderOnce for TabBar {
             TabBarLayout::WideRail(_) => {
                 nav.wide_rail_width + (nav.wide_rail_expanded_width - nav.wide_rail_width) * spread
             }
-            TabBarLayout::Bottom | TabBarLayout::Rail => nav.rail_width,
+            TabBarLayout::ByWidth
+            | TabBarLayout::Bottom
+            | TabBarLayout::Side
+            | TabBarLayout::Rail => nav.rail_width,
         };
         let extent = match (rail, floating) {
             (true, _) => rail_width + start_inset,
@@ -828,7 +1017,6 @@ impl RenderOnce for TabBar {
         });
 
         let on_select = self.on_select;
-        let icon_stroke = cx.theme().parts.icons.style.stroke;
         let hover = cx.theme().motion.hover.clone();
         // (chosen, pointed at, held) of each item, 0 to 1.
         let looks: Vec<(f32, f32, f32)> = state.update(cx, |state, cx| {
@@ -865,47 +1053,18 @@ impl RenderOnce for TabBar {
             .enumerate()
             .map(|(ix, item)| {
                 let selected = self.selected == Some(ix);
-                let badge = item.badge;
+                let dot = item.dot && item.badge.is_none();
+                let badge = item
+                    .badge
+                    .or_else(|| dot.then(|| gpui::Empty.into_any_element()));
+                let badge_size = nav.badge_size * if dot { 0.5 } else { 1. };
                 let (chosen, hot, held) = looks[ix];
                 let shown = key_visible(&handles[ix], window, cx);
-                let dress = |icon: Option<AnyElement>, stroke: f32| {
-                    let mut icon = icon?;
-                    if let (ItemMark::Icon { .. }, Some(own)) =
-                        (nav.item_mark, icon.downcast_mut::<Icon>())
-                    {
-                        own.or(IconOverride {
-                            size: Some(nav.icon_size),
-                            stroke: Some(icon_stroke * stroke),
-                            ..IconOverride::default()
-                        });
-                    }
-                    Some(icon)
+                let mark = match thicker {
+                    Some(_) => nav.item_mark,
+                    None => ItemMark::Pill,
                 };
-                let stroke = f32::lerp(1., thicker.unwrap_or(1.), chosen);
-                let icon = match item.selected_icon {
-                    None => dress(item.icon, stroke),
-                    // Two pictures in one place, one fading into the other.
-                    Some(selected_icon) => {
-                        let layer = |icon: Option<AnyElement>, opacity: f32| {
-                            div()
-                                .absolute()
-                                .inset_0()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .opacity(opacity)
-                                .children(icon)
-                        };
-                        Some(
-                            div()
-                                .relative()
-                                .size(nav.icon_size)
-                                .child(layer(dress(item.icon, 1.), 1. - chosen))
-                                .child(layer(dress(Some(selected_icon), 1.), chosen))
-                                .into_any_element(),
-                        )
-                    }
-                };
+                let icon = item_icon(item.icon, item.selected_icon, chosen, mark, cx);
                 let item_label = item.label.clone();
                 Destination {
                     id: format!("{}-item-{ix}", self.id).into(),
@@ -964,9 +1123,9 @@ impl RenderOnce for TabBar {
                                     .left(nav.icon_size - size.overlay_offset),
                                 ItemLayout::Beside => this.relative().flex_none(),
                             })
-                            .min_w(nav.badge_size)
-                            .h(nav.badge_size)
-                            .px(size.overlay_offset)
+                            .min_w(badge_size)
+                            .h(badge_size)
+                            .when(!dot, |this| this.px(size.overlay_offset))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -1253,6 +1412,7 @@ impl RenderOnce for TabBar {
             .when(floating.is_none(), |this| {
                 this.refine_style(&parts.resolve(TabBarPart::Root, &[]))
             })
+            .into_any_element()
     }
 }
 
@@ -1340,6 +1500,10 @@ impl Render for TabStacks {
             }))
     }
 }
+
+mod floating;
+
+pub(crate) use floating::TabBarElement;
 
 #[cfg(test)]
 mod tests;

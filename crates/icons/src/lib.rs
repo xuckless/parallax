@@ -9,6 +9,7 @@
 #[path = "generated/lucide.rs"]
 mod lucide;
 mod element;
+mod filled;
 mod morph;
 mod names;
 mod path;

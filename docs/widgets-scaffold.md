@@ -21,7 +21,7 @@ Scaffold::new("home")
 |---|---|---|
 | `app_bar` | an [`AppBar`](widgets-navigation.md) | linked to the body's scroll unless the app linked it (`AppBar::scroll`), so a flexible or large title collapses with it; with a drawer and no leading item or back, it shows a menu button |
 | body (children) | anything | scrolls by default; `.fixed()` for full-height layouts (a `Split`, a navigation shell), which scroll their own parts |
-| `bottom_bar` | a `TabBar` or `BottomAppBar` | they pad themselves by the safe area; left out while the keyboard covers it |
+| `bottom_bar` | a `TabBar` or `BottomAppBar` | they pad themselves by the safe area; left out while the keyboard covers it. A [floating tab bar](widgets-tab-bar.md) lies over the body, which leaves it room, and moves to the side of a wide window; give the bar itself, not one inside another element |
 | `drawer` | a [`NavigationDrawer`](widgets-navigation-drawer.md), built each render | a `Dialog` start-edge sheet, edge to edge as Material's `Drawer` (no close button, no side or bottom padding): scrim, focus trap, Escape, back; read app state through an entity |
 | `title_bar_child` | a title, a search field | in the desktop title bar's drag region, when the Scaffold draws one |
 | toasts | `Toasts::show` | Root's toast host, unchanged |

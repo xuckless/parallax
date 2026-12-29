@@ -47,7 +47,7 @@ use crate::{
     ActiveTheme as _, AppBar, Button, ButtonVariant, Dialog, DialogPart, LayoutDirection, Modals,
     Placement, ScrollView, Scrollbars, Space, StyledExt as _, TouchHold, TouchPointer, VStack,
     dialog::Builder, on_touch_pointer, slider::elastic::ElasticBase, surface::SurfaceTier,
-    theme_text::Typeset as _,
+    tab_bar::TabBarElement, theme_text::Typeset as _,
 };
 
 /// Flutter `DrawerController`'s `_kEdgeDragWidth`: the strip at the leading edge a swipe opens the drawer from.
@@ -220,7 +220,9 @@ impl Scaffold {
         self
     }
 
-    /// The bar at the bottom: a [`crate::BottomAppBar`] or a [`crate::TabBar`] (each pads itself by the safe area).
+    /// The bar at the bottom: a [`crate::BottomAppBar`] or a [`crate::TabBar`] (each pads itself by the safe area). A
+    /// floating tab bar lies over the body, which leaves it room at its end, and moves to the side of a wide window
+    /// ([`crate::TabBarLayout`]). Give the bar itself: inside another element it stands in a row of its own.
     pub fn bottom_bar(mut self, bar: impl IntoElement) -> Self {
         self.bottom_bar = Some(bar.into_any_element());
         self
@@ -462,16 +464,26 @@ impl RenderOnce for Scaffold {
         let app_bar = self.app_bar.map(|bar| bar.in_scaffold(&handle, menu, cx));
         // Flutter's `contentBottom`: the keyboard covers the bottom bar (left out) and the body ends above it.
         let keyboard_up = self.resize_to_avoid_bottom_inset && keyboard > px(0.);
-        let bottom_bar = self.bottom_bar.filter(|_| !keyboard_up);
+        let mut bottom_bar = self.bottom_bar.filter(|_| !keyboard_up);
+        // A floating tab bar lies over the body, at the bottom or at the side, and says what room to leave for it.
+        let floating = bottom_bar
+            .as_mut()
+            .and_then(|bar| bar.downcast_mut::<TabBarElement>())
+            .and_then(|bar| bar.bar()?.host(window, cx));
         // Each body edge no bar keeps clear (Flutter's `removeTopPadding` / `removeBottomPadding` and `SafeArea`).
         let top = match has_app_bar || title_bar.is_some() {
             true => px(0.),
             false => safe.top,
         };
-        let bottom = match (keyboard_up, bottom_bar.is_some()) {
-            (true, _) => keyboard.max(safe.bottom),
-            (false, true) => px(0.),
-            (false, false) => safe.bottom,
+        let bottom = match (keyboard_up, floating, bottom_bar.is_some()) {
+            (true, ..) => keyboard.max(safe.bottom),
+            (false, Some(room), _) => room.bottom,
+            (false, None, true) => px(0.),
+            (false, None, false) => safe.bottom,
+        };
+        let (left, right) = match floating {
+            Some(room) => (room.left, room.right),
+            None => (safe.left, safe.right),
         };
         let body = match self.kind {
             Body::Scrolls(scrollbars) => {
@@ -483,8 +495,8 @@ impl RenderOnce for Scaffold {
                         VStack::new(gap)
                             .pt(top + margin)
                             .pb(bottom + margin)
-                            .pl(safe.left + margin)
-                            .pr(safe.right + margin)
+                            .pl(left + margin)
+                            .pr(right + margin)
                             .children(self.body),
                     )
                     .into_any_element()
@@ -496,10 +508,24 @@ impl RenderOnce for Scaffold {
                 .min_h_0()
                 .pt(top)
                 .pb(bottom)
-                .pl(safe.left)
-                .pr(safe.right)
+                .pl(left)
+                .pr(right)
                 .children(self.body)
                 .into_any_element(),
+        };
+        let (body, bottom_bar) = match floating {
+            None => (body, bottom_bar),
+            Some(_) => {
+                let over = div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .child(body)
+                    .children(bottom_bar);
+                (over.into_any_element(), None)
+            }
         };
         // Flutter's edge drag area: `_kEdgeDragWidth` plus the window's padding on the drawer's side.
         let strip = tokens.edge_drag_width + if rtl { safe.right } else { safe.left };

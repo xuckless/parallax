@@ -231,11 +231,12 @@ fn the_bar_and_the_rail_keep_clear_of_the_safe_area(cx: &mut TestAppContext) {
     cx.simulate_insets_change(insets.clone());
     settle(cx);
     let bar = cx.debug_bounds("bar").expect("the bar");
-    assert_eq!(bar.size.height, px(60. + 34.));
+    // It floats its margin above the edge, inside the home indicator's strip.
+    assert_eq!(bar.size.height, px(60. + 20.));
     let item = Tree::last(cx).bounds("bar-item-0");
     assert!(
-        item.bottom() <= bar.bottom() - px(34.),
-        "{item:?} above the home indicator"
+        item.bottom() <= bar.bottom() - px(20.),
+        "{item:?} above its margin"
     );
     assert!(
         item.size.height >= px(48.) && item.size.width >= px(48.),
@@ -246,32 +247,31 @@ fn the_bar_and_the_rail_keep_clear_of_the_safe_area(cx: &mut TestAppContext) {
     cx.simulate_insets_change(insets);
     settle(cx);
     let rail = cx.debug_bounds("bar").expect("the rail");
-    assert_eq!(rail.size.width, px(80. + 20.));
-    assert!(Tree::last(cx).bounds("bar-item-0").left() >= px(20.));
+    assert_eq!(rail.size.width, px(20. + 20. + 60.));
+    assert!(Tree::last(cx).bounds("bar-item-0").left() >= px(20. + 20.));
     assert_eq!(
         Tree::last(cx).node("bar").orientation(),
         Some(Orientation::Vertical)
     );
 }
 
-/// Compose's `WideNavigationRail`: collapsed 96 wide with icons over labels, expanded 220 with each label beside its
-/// icon in a 56 tall item; a header sits above a rail's items and a bottom bar ignores it. (name, build, width, label
-/// beside the icon, header shown)
+/// A wide rail: collapsed as slim as a rail, expanded as wide as its longest label beside its icon; a header sits above
+/// a rail's items and a bottom bar ignores it. (name, build, a rail, label beside the icon, header shown)
 #[gpui::test]
 fn a_wide_rail_widens_and_puts_labels_beside_icons(cx: &mut TestAppContext) {
-    type Row = (&'static str, Build, Option<Pixels>, bool, bool);
+    type Row = (&'static str, Build, bool, bool, bool);
     let rows: [Row; 4] = [
         (
             "collapsed",
             |b| b.layout(TabBarLayout::WideRail(Expansion::Collapsed)),
-            Some(px(96.)),
+            true,
             false,
             false,
         ),
         (
             "expanded",
             |b| b.layout(TabBarLayout::WideRail(Expansion::Expanded)),
-            Some(px(220.)),
+            true,
             true,
             false,
         ),
@@ -281,25 +281,26 @@ fn a_wide_rail_widens_and_puts_labels_beside_icons(cx: &mut TestAppContext) {
                 b.layout(TabBarLayout::WideRail(Expansion::Expanded))
                     .header(div().debug_selector(|| "header".into()).size(px(40.)))
             },
-            Some(px(220.)),
+            true,
             true,
             true,
         ),
         (
             "a bottom bar ignores the header",
             |b| b.header(div().debug_selector(|| "header".into()).size(px(40.))),
-            None,
+            false,
             false,
             false,
         ),
     ];
-    for (name, build, width, beside, header) in rows {
+    for (name, build, is_rail, beside, header) in rows {
         let (ref mut cx, _, _) = open(cx, 0, build);
-        if let Some(width) = width {
+        if is_rail {
             let rail = cx.debug_bounds("bar").expect("the rail");
-            assert_eq!(rail.size.width, width, "{name}: width");
+            assert_eq!(rail.size.width > px(20. + 60.), beside, "{name}: {rail:?}");
             let item = Tree::last(cx).bounds("bar-item-0");
-            assert_eq!(item.size.height == px(48.), beside, "{name}: {item:?}");
+            assert_eq!(item.size.height, px(48.), "{name}: {item:?}");
+            assert_eq!(item.size.width > px(48.), beside, "{name}: {item:?}");
         }
         let header_bounds = cx.debug_bounds("header");
         assert_eq!(header_bounds.is_some(), header, "{name}: header");
@@ -314,7 +315,7 @@ fn a_wide_rail_widens_and_puts_labels_beside_icons(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_bar_hides_on_scroll(cx: &mut TestAppContext) {
     let (ref mut cx, view, _) = open(cx, 0, |b| b);
-    let rows = [(0., 60.), (30., 30.), (500., 0.), (470., 30.)];
+    let rows = [(0., 80.), (30., 50.), (500., 0.), (470., 30.)];
     for (offset, height) in rows {
         view.update(cx, |this, cx| {
             this.scroll.set_offset(point(px(0.), px(-offset)));

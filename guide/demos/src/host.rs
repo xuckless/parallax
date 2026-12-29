@@ -107,6 +107,9 @@ pub const DEMOS: &[(&str, Demo)] = &[
     ("list_layout", |w, cx| {
         crate::demo_list_layout(w, cx).into_any_element()
     }),
+    ("floating_tab_bar", |w, cx| {
+        crate::demo_floating_tab_bar(w, cx).into_any_element()
+    }),
     ("flexible_title", |w, cx| {
         crate::demo_flexible_title(w, cx).into_any_element()
     }),
