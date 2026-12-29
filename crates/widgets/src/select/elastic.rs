@@ -1605,7 +1605,7 @@ impl RenderOnce for ElasticSelect {
         self.width
             .apply(root, min, min, self.max_w)
             .h(px(total))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(gpui::Role::ComboBox)
             .aria_label(a11y_label)
             .aria_expanded(open_now)
