@@ -1697,10 +1697,15 @@ fn render_level(
         (true, _, _) | (false, _, _) => surface,
     };
     let metrics = size.control(menu.options.row_size.unwrap_or(ControlSize::Medium));
-    // The existing touch rule: a finger needs the touch target; a pointer takes the row size's own height.
+    // A medium row is as tall as a control's own row: 44 where a finger is the device's pointer, the button's height under
+    // a mouse. A finger on the glass also gets the platform's least target.
+    let target = theme.layout.form.control_row.min(size.min_touch_target);
+    let row_height = metrics
+        .height
+        .max(target * (metrics.height / size.control(ControlSize::Medium).height));
     let row_height = match window.last_input_was_touch() {
-        true => metrics.height.max(size.min_touch_target),
-        false => metrics.height,
+        true => row_height.max(size.min_touch_target),
+        false => row_height,
     };
     let (body, scale) = (theme.text.body, cx.text_scale_factor());
     let rtl = LayoutDirection::global(cx).is_rtl();
