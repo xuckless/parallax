@@ -16,14 +16,14 @@ use parallax::widgets::{
     Banner, BottomAppBar, Button, ButtonGroup, ButtonGroupSelection, ButtonPart, ButtonVariant,
     Calendar, CalendarState, Card, Carousel, CarouselDots, CarouselState, Checkbox, CheckboxState,
     ColorPicker, ColorPickerState, Combobox, ComboboxState, ContextMenu, DateField, DateFieldState,
-    DatePicker, DatePickerState, Dialog, Disclosure, DropdownMenu, Expander, FloatingToolbar,
-    LevelBar, LevelMode, List, ListRow, ListSection, ListStyle, Material, MenuBuilder as _,
-    MenuItem, Modals, NavigationDrawer, NavigationDrawerItem, Placement, Popover, ProgressBar,
-    Radio, RadioGroup, ScrollView, SearchBar, SegmentItem, SegmentedControl, Select, SelectItem,
-    SelectState, Skeleton, SkeletonShape, Slider, SliderState, SpinButton, SpinButtonState,
-    Spinner, SplitButton, Status, Switch, TabBar, TabBarItem, TabItem, Tabs, TimeDial,
-    TimeDialState, TimeField, TimeFieldState, Toast, ToastTimeout, Toasts, Tooltip, VirtualList,
-    VirtualListState, generic,
+    DatePicker, DatePickerState, Dialog, Disclosure, DropdownMenu, Expander, Expansion,
+    FloatingToolbar, LevelBar, LevelMode, List, ListRow, ListSection, ListStyle, Material,
+    MenuBuilder as _, MenuItem, Modals, NavigationDrawer, NavigationDrawerItem, Placement, Popover,
+    ProgressBar, Radio, RadioGroup, ScrollView, SearchBar, SegmentItem, SegmentedControl, Select,
+    SelectItem, SelectState, Skeleton, SkeletonShape, Slider, SliderState, SpinButton,
+    SpinButtonState, Spinner, SplitButton, Status, Switch, TabBar, TabBarItem, TabItem, Tabs,
+    TimeDial, TimeDialState, TimeField, TimeFieldState, Toast, ToastIcon, ToastTimeout, Toasts,
+    Tooltip, VirtualList, VirtualListState, generic,
 };
 use parallax_charts::{BarChart, LineChart};
 use parallax_command_palette::{Command, CommandGroup, CommandItem, CommandState};
@@ -1035,6 +1035,39 @@ pub const PLATES: &[Plate] = &[
         ..BASE
     },
     Plate {
+        id: "toast-change/themed",
+        excused: TRIGGER,
+        make: Make::Build(|_, window, cx| {
+            let step = kept(window, cx, 0usize);
+            let at = *step.read(cx);
+            Button::new("op")
+                .variant(ButtonVariant::Secondary)
+                .child("Save")
+                .on_click(move |_, window, cx| {
+                    let toast = match at {
+                        0 => Toast::new("Uploading").icon(ToastIcon::Spinner),
+                        1 => Toast::new("Uploaded")
+                            .description("Three photos are on the server now.")
+                            .status(Status::Success),
+                        _ => Toast::new("A second one"),
+                    };
+                    let id = if at < 2 { "up" } else { "two" };
+                    let toast = toast.id(id).timeout(ToastTimeout::Never);
+                    shown(Toasts::show(window, cx, toast));
+                    set(&step, at + 1, window, cx);
+                })
+                .into_any_element()
+        }),
+        room: (520., 400.),
+        traits: &[Trait::Raised(Level::Large)],
+        states: OPEN_ONLY,
+        moves: &[Move {
+            name: "change",
+            steps: &[(0.1, Step::Click), (0.7, Step::Click), (1.3, Step::Click)],
+        }],
+        ..BASE
+    },
+    Plate {
         id: "toast/generic",
         make: Make::Subject(subjects::toast::new),
         scripts: Some(subjects::toast::new),
@@ -1235,6 +1268,39 @@ pub const PLATES: &[Plate] = &[
         ..BASE
     },
     Plate {
+        id: "floating-toolbar-fab/themed",
+        make: Make::Build(|_, window, cx| {
+            let open = kept(window, cx, true);
+            let shown = *open.read(cx);
+            FloatingToolbar::new("ft")
+                .accessibility_label("Format")
+                .expansion(match shown {
+                    true => Expansion::Expanded,
+                    false => Expansion::Collapsed,
+                })
+                .buttons(
+                    ["Bold", "Italic"]
+                        .map(|name| Button::new(name).variant(ButtonVariant::Ghost).child(name)),
+                )
+                .fab(
+                    Button::new("fab")
+                        .variant(ButtonVariant::Fab)
+                        .accessibility_label("Tools")
+                        .icon(icon("plus"))
+                        .on_click(move |_, window, cx| set(&open, !shown, window, cx)),
+                )
+                .into_any_element()
+        }),
+        at: (0.88, 0.5),
+        traits: &[Trait::Raised(Level::Medium), Trait::Loose],
+        states: &[REST],
+        moves: &[Move {
+            name: "fold",
+            steps: &[(0.1, Step::Click), (0.9, Step::Key("enter"))],
+        }],
+        ..BASE
+    },
+    Plate {
         id: "floating-toolbar/generic",
         make: Make::Build(|a, w, cx| overlay(OverlayKind::FloatingToolbar, a, w, cx)),
         scripts: Some(subjects::floating_toolbar::new),
@@ -1423,6 +1489,27 @@ pub const PLATES: &[Plate] = &[
             .into_any_element()
         }),
         traits: &[Trait::Loose],
+        ..BASE
+    },
+    Plate {
+        id: "badge-count/themed",
+        make: Make::Build(|_, window, cx| {
+            let count = kept(window, cx, 8usize);
+            let shown = *count.read(cx);
+            Badge::new(
+                "ba",
+                BadgeContent::Count(shown),
+                Button::new("ba-b")
+                    .child("Inbox")
+                    .on_click(move |_, window, cx| set(&count, shown + 1, window, cx)),
+            )
+            .into_any_element()
+        }),
+        traits: &[Trait::Loose],
+        moves: &[Move {
+            name: "count",
+            steps: &[(0.1, Step::Click), (0.6, Step::Click), (1.1, Step::Click)],
+        }],
         ..BASE
     },
     Plate {
