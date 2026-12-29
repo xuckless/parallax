@@ -90,6 +90,7 @@ text_scaled! {
     crate::tooltip::elastic::TooltipMetrics { text(base.font); rows(row); }
     crate::skeleton::elastic::SkeletonMetrics { text(line_h); rows(pitch); }
     crate::containers::list::ListMetrics { text(font); holds(row: font); }
+    crate::containers::swipe::SwipeMetrics { text(font); wide(action_w); holds(row: font); }
     crate::containers::expander::ExpanderMetrics { text(font); holds(header: font); }
     crate::calendar::elastic::CalendarMetrics {
         text(font); text(title_font); rows(row);
