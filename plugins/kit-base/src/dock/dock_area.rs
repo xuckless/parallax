@@ -1533,7 +1533,7 @@ impl DockArea {
             .size_from_pointer(pointer)
             .min(sizing.clamp(Pixels::MAX));
 
-        let strip = self.renderer.closed_dock_extent(placement);
+        let strip = self.renderer.closed_dock_extent_in(placement, cx);
         let Some(pane) = self.docks.get_mut(&placement) else {
             return;
         };
@@ -1566,7 +1566,7 @@ impl DockArea {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let strip = self.renderer.closed_dock_extent(placement);
+        let strip = self.renderer.closed_dock_extent_in(placement, cx);
         let Some(pane) = self.docks.get_mut(&placement) else {
             return;
         };
@@ -1770,7 +1770,7 @@ impl DockArea {
         let size = if dock.is_open() {
             dock.size()
         } else {
-            self.renderer.closed_dock_extent(placement)
+            self.renderer.closed_dock_extent_in(placement, cx)
         };
         if size <= px(0.) {
             if pane.dock.live_size().is_none() {
@@ -2347,6 +2347,12 @@ pub trait DockAreaRenderer: 'static {
             DockPlacement::Bottom => CLOSED_BOTTOM_STRIP,
             _ => px(0.),
         }
+    }
+
+    /// [`Self::closed_dock_extent`] for a skin whose tab bar follows the
+    /// theme's sizes: this is what the area asks. The default is that number.
+    fn closed_dock_extent_in(&self, placement: DockPlacement, _: &App) -> Pixels {
+        self.closed_dock_extent(placement)
     }
 
     /// One dock's chrome around its content: the title strip, the collapse

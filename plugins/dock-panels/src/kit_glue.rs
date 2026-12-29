@@ -474,7 +474,7 @@ impl StatefulInteractiveElement for Tab {}
 impl RenderOnce for Tab {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let metrics = theme.size.control(ControlSize::Small);
+        let metrics = theme.size.control(ControlSize::Medium);
         let (dock, colors) = (&theme.dock, &theme.colors);
         let (selected, tab_foreground, active, border) = (
             self.selected,
@@ -487,7 +487,7 @@ impl RenderOnce for Tab {
             .flex()
             .flex_row_dir(cx)
             .items_center()
-            .h(metrics.height)
+            .h_full()
             .px(metrics.padding_x)
             .gap(metrics.gap)
             .flex_shrink_0()
@@ -505,6 +505,14 @@ impl RenderOnce for Tab {
         tab.style().refine(&self.style);
         tab
     }
+}
+
+/// A tab strip's height, and the title row's that stands in for one: a control's, and enough for a finger.
+pub(crate) fn tab_bar_height(cx: &App) -> Pixels {
+    let size = &cx.theme().size;
+    size.control(ControlSize::Medium)
+        .height
+        .max(size.min_touch_target)
 }
 
 /// GPUI Kit's `TabBar`: a prefix, a strip of tabs that scrolls, the empty space after the last tab, and a suffix.
@@ -585,7 +593,7 @@ impl RenderOnce for TabBar {
             .flex_row_dir(cx)
             .items_center()
             .w_full()
-            .h(theme.size.control(ControlSize::Small).height)
+            .h(tab_bar_height(cx))
             .flex_shrink_0()
             .bg(dock.tab_bar)
             .border_b_1()

@@ -16,8 +16,12 @@ use parallax_kit_base::dock::{
 };
 
 use crate::{
-    DockSkin, SkinShared, invalid_panel::InvalidPanel, kit_glue::ActiveTheme as _, panel_handle,
-    report_user_toggle, resizable::render_resize_handle_with, tab_panel::TabGroupSkin,
+    DockSkin, SkinShared,
+    invalid_panel::InvalidPanel,
+    kit_glue::{ActiveTheme as _, tab_bar_height},
+    panel_handle, report_user_toggle,
+    resizable::render_resize_handle_with,
+    tab_panel::TabGroupSkin,
 };
 use parallax_kit_base::resizable::{HandleEdge, ResizeHandleContext, resize_handle};
 
@@ -39,6 +43,13 @@ impl DockAreaRenderer for DockSkin {
                 CLOSED_BOTTOM_STRIP
             }
             _ => px(0.),
+        }
+    }
+
+    fn closed_dock_extent_in(&self, placement: DockPlacement, cx: &App) -> Pixels {
+        match self.closed_dock_extent(placement) > px(0.) {
+            true => tab_bar_height(cx),
+            false => px(0.),
         }
     }
 
