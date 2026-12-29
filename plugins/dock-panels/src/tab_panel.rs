@@ -21,6 +21,7 @@ use parallax::gpui::{
     SharedString, Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled as _, Window,
     div, prelude::FluentBuilder as _, px, rems,
 };
+use parallax::widgets::ControlSize;
 use parallax_kit_base::dock::{
     AnyDrag, DockPlacement, DragPanel, DropIndicator, NodeId, PaneNode, PaneRef, PanelId,
     TabGroupContext, TabGroupRenderer,
@@ -567,6 +568,7 @@ impl TabGroupSkin {
         // between the two the same way.
         let rtl = parallax::widgets::LayoutDirection::global(cx).is_rtl();
 
+        let metrics = cx.theme().size.control(ControlSize::Medium);
         let droppable = group.is_droppable();
         let tabs_count = group.panels().len();
         let active_ix = group.active_ix();
@@ -605,7 +607,6 @@ impl TabGroupSkin {
                         // Overlap the first tab by 1px so their borders don't double up.
                         .inset_e(-px(1.), cx)
                         .border_e(px(1.), cx)
-                        .border_b_1()
                         .h_full()
                         .border_color(cx.theme().colors.border)
                         .bg(cx.theme().dock.tab_bar)
@@ -664,14 +665,10 @@ impl TabGroupSkin {
                                                     .hover(cx.theme().colors.secondary_hover)
                                                     .active(cx.theme().colors.secondary_active),
                                             )
-                                            // The 20px XS button has a 12px icon:
-                                            // 4px inside plus 8px outside matches
-                                            // the label's 12px leading padding.
-                                            // Offset the label's own 12px right
-                                            // padding and the tab's 4px gap so the
-                                            // text-to-icon distance is also 12px.
-                                            .ms(-px(8.), cx)
-                                            .me(rems(0.5), cx)
+                                            // Its hit area runs from the label's end to
+                                            // the tab's edge, the mark in the middle.
+                                            .ms(-metrics.gap, cx)
+                                            .me(-metrics.padding_x, cx)
                                             .tab_stop(false)
                                             .debug_selector(|| CLOSE_BUTTON_SELECTOR.to_string())
                                             .on_click({
@@ -817,7 +814,6 @@ impl TabGroupSkin {
                         .items_center()
                         .top_0()
                         .inset_e(px(0.), cx)
-                        .border_b_1()
                         .h_full()
                         .border_color(cx.theme().colors.border)
                         .bg(cx.theme().dock.tab_bar)

@@ -20,7 +20,7 @@ place, and the resize handles of the splits. Ported from GPUI Kit (`e226cb2`, `c
   lays it out.
 
 Touch: the tabs drag and drop with a pointer and a press-drag; there is no long press to start a drag and the tab bar, and the
-strip a closed bottom dock keeps, is as tall as a control or the touch target. To check on phones: dragging a tab, the dock toggle buttons, the ellipsis menu as a sheet.
+strip a closed bottom dock keeps, is as tall as a control or the touch target; a tab is at most a tooltip wide and its title ends in an ellipsis. To check on phones: dragging a tab, the dock toggle buttons, the ellipsis menu as a sheet.
 
 ---
 *Last updated: 2026-12-15 · Audited for Parallax 0.11.x*
