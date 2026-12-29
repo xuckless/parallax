@@ -162,17 +162,16 @@ impl Element for Unfold {
             true => (1. - grows * (1. - t) / CLEAR.0.max(grows * CLEAR.1)).clamp(0., t),
             false => 1.,
         };
-        if words > 0. {
-            let mask = ContentMask {
+        // Painted from the first frame, seen or not: what is painted takes keys and presses.
+        let mask = ContentMask {
+            bounds: shape,
+            rounded: RoundedMask {
                 bounds: shape,
-                rounded: RoundedMask {
-                    bounds: shape,
-                    radii,
-                },
-            };
-            window.with_content_mask(Some(mask), |window| {
-                window.with_element_opacity(Some(words), |window| self.panel.paint(window, cx));
-            });
-        }
+                radii,
+            },
+        };
+        window.with_content_mask(Some(mask), |window| {
+            window.with_element_opacity(Some(words), |window| self.panel.paint(window, cx));
+        });
     }
 }
