@@ -222,13 +222,14 @@ impl Element for Icon {
                     style.stroke *= 1. + (stroke - 1.) * amount;
                     lines(&style, *color, window)
                 }
-                // The filled form comes up over the lines, which go once it is there: the outline never thins.
+                // The fill grows from the middle out to the outline, which stays: the filled form's own lines come
+                // over the icon's before those go.
                 Some(form) => {
                     if amount < 1. {
                         lines(style, color.opacity((2. - 2. * amount).min(1.)), window);
                     }
+                    paint_fill(&form, amount, drawing, grid, bounds, style, *color, window);
                     let color = color.opacity((2. * amount).min(1.));
-                    paint_fill(&form, drawing, grid, bounds, style, color, window);
                     paint_paths_on_grid(&form.lines, grid, bounds, style, color, window);
                 }
             },
@@ -317,9 +318,12 @@ fn square(bounds: Bounds<Pixels>, style: &IconStyle, dpr: f32) -> ([f32; 2], f32
     (origin, side)
 }
 
-/// Fills a filled form's polygons, in the square its lines are stroked in.
+/// Fills a filled form's polygons, `grown` (0 to 1) of their size about the drawing's middle, in the square its lines are
+/// stroked in.
+#[allow(clippy::too_many_arguments, reason = "paint_paths_on_grid's, and two")]
 fn paint_fill(
     form: &Filled,
+    grown: f32,
     drawing: u64,
     grid: f32,
     bounds: Bounds<Pixels>,
@@ -334,12 +338,14 @@ fn paint_fill(
         fingerprint: drawing,
         ..PathKey::for_paint(&[], grid, origin, side, 0., style)
     };
-    let built = cached(key, || {
+    let middle = grid / 2.;
+    let at = |v: f32, origin: f32| px(origin + (middle + (v - middle) * grown) * k);
+    let build = || {
         // Even-odd, GPUI's default: a hole is a polygon inside a polygon.
         let mut b = gpui::PathBuilder::fill();
         for polygon in &form.fill {
             for (ix, p) in polygon.iter().enumerate() {
-                let at = point(px(origin[0] + p[0] * k), px(origin[1] + p[1] * k));
+                let at = point(at(p[0], origin[0]), at(p[1], origin[1]));
                 match ix {
                     0 => b.move_to(at),
                     _ => b.line_to(at),
@@ -348,7 +354,12 @@ fn paint_fill(
             b.close();
         }
         b.build().into_iter().collect()
-    });
+    };
+    // A fill on its way is another every frame: only the whole one is kept.
+    let built = match grown {
+        1. => cached(key, build),
+        _ => build().into(),
+    };
     for path in built.iter() {
         window.paint_path(path.clone(), color);
     }

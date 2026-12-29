@@ -193,8 +193,9 @@ fn derive(paths: &[Vec<Seg>], least: f32) -> Option<Filled> {
                 other != ix && closed(around) && within(points, around, 0.)
             })
     };
-    let (mut fill, mut lines, mut inner): (Vec<Vec<Point>>, Vec<Vec<Seg>>, Vec<&Vec<Point>>) =
-        (Vec::new(), Vec::new(), Vec::new());
+    let mut fill: Vec<Vec<Point>> = Vec::new();
+    let mut lines: Vec<Vec<Seg>> = Vec::new();
+    let mut inner: Vec<&Vec<Point>> = Vec::new();
     let outlines: Vec<usize> = (0..subpaths.len()).filter(|ix| is_outline(*ix)).collect();
     for (ix, (segs, points)) in subpaths.iter().enumerate() {
         if outlines.contains(&ix) {
