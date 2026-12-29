@@ -55,6 +55,16 @@ pub fn ramp(t0: f64, t1: f64, a: (f32, f32), b: (f32, f32)) -> Vec<(f64, (f32, f
         .collect()
 }
 
+impl<S: Pick> PickerSubject<S> {
+    /// The spec's width is the design's, for a finger: narrower as the theme's targets are smaller.
+    fn width(&self, cx: &App) -> f32 {
+        let design = parallax::widgets::pickers::PickerTokens::default();
+        let here = &cx.theme().parts.pickers;
+        let k = here.calendar.metrics.base.target / design.calendar.metrics.base.target;
+        (self.spec.width * k / 2.).round() * 2.
+    }
+}
+
 impl<S: Pick> Subject for PickerSubject<S> {
     type Model = S;
     type Input = S::Input;
@@ -69,8 +79,8 @@ impl<S: Pick> Subject for PickerSubject<S> {
     fn scripts(&self) -> &'static [(&'static str, &'static str)] {
         self.spec.scripts
     }
-    fn element(&self, hook: PartsHook, _cx: &mut App) -> AnyElement {
-        Picker::new(&self.state, self.spec.width)
+    fn element(&self, hook: PartsHook, cx: &mut App) -> AnyElement {
+        Picker::new(&self.state, self.width(cx))
             .label(self.spec.name)
             .on_parts(hook)
             .into_any_element()
@@ -122,7 +132,7 @@ impl<S: Pick> Subject for PickerSubject<S> {
         let measure = |t: &str, size: f32| super::text_width(window, &font, t, size);
         let frame = Frame {
             origin,
-            width: self.spec.width,
+            width: self.width(cx),
             scale: window.scale_factor(),
             ring: false,
             measure: &measure,

@@ -29,6 +29,12 @@ pub enum Edge {
 
 /// The kinds of glass: (plate, material, edge). When 0.11.2's own constructors land, they go here.
 pub const KINDS: &[(&str, fn() -> BackdropMaterial, Edge)] = &[
+    // No finish of ours: a bend set by hand, that proves the bend's rules can pass. Not a pattern to copy.
+    (
+        "glass-probe/material",
+        || BackdropMaterial::clear().bezel(14.).depth(3.).ior(1.3),
+        Edge::Refracts,
+    ),
     (
         "glass-clear/material",
         BackdropMaterial::clear,
@@ -191,17 +197,38 @@ pub fn judge(lab: &Lab, plate: &Plate, look: Look) -> anyhow::Result<Vec<Finding
                 );
             }
         }
+        let curve = |from: usize, step: isize| -> String {
+            let line = (0..18).map(|i| shift(from.saturating_add_signed(step * i), middle).round());
+            line.map(|v| format!("{v:+}")).collect::<Vec<_>>().join(" ")
+        };
+        say(
+            "glass.curve",
+            at_edge,
+            true,
+            format!(
+                "{name}, px each pixel is bent by, from the first edge in: {}; from the other: {}",
+                curve(0, 1),
+                curve(map.w - 1, -1)
+            ),
+        );
         // Every line, corners too, from just inside the shape.
         let (mut fold, mut crease, mut fringe) = (0f32, 0f32, 0f32);
         for line in 0..map.h {
-            let inset = corner_inset(line, map.h, ROUND) as usize + 2;
+            // A straight side is on whole pixels, so its first is glass; on a corner it may be half page.
+            let inset = match corner_inset(line, map.h, ROUND) {
+                depth if depth < 0.01 => 0,
+                depth => depth as usize + 2,
+            };
+            let mut furthest = f32::MIN;
             for a in inset..map.w.saturating_sub(inset + 2) {
                 let (here, next, after) = (
                     map.at(a, line)[1],
                     map.at(a + 1, line)[1],
                     map.at(a + 2, line)[1],
                 );
-                fold = fold.max(here - next);
+                // However slowly it runs back: from the furthest place seen so far.
+                furthest = furthest.max(here);
+                fold = fold.max(furthest - next);
                 crease = crease.max(((after - next) - (next - here)).abs());
                 let c = map.at(a, line);
                 fringe = fringe.max((c[0] - c[2]).abs());
@@ -210,7 +237,7 @@ pub fn judge(lab: &Lab, plate: &Plate, look: Look) -> anyhow::Result<Vec<Finding
         say(
             "glass.fold",
             fold,
-            fold > 1.01,
+            fold > 1.5,
             format!("the page runs {fold:.0} px backwards {name}"),
         );
         say(
