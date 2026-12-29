@@ -793,7 +793,8 @@ fn the_list_fits_the_room(cx: &mut TestAppContext) {
         let (list, combobox) = (bounds(A11yRole::ListBox), bounds(A11yRole::ComboBox));
         let height = (list.y1 - list.y0) / 2.;
         assert!(height <= at_most && height > 100., "{name}: {height}");
-        assert_eq!(list.y1 <= combobox.y0, above, "{name}");
+        // The list keeps off the drawn trigger, over the invisible room round it.
+        assert_eq!(list.y0 < combobox.y0, above, "{name}");
     }
 }
 

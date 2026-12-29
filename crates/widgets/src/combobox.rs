@@ -14,6 +14,7 @@
 //! active option's label in the field. Built on the ported `ComboboxRoot`, the [`TextField`] and the list in
 //! [`crate::select_list`]. See docs/widgets-select.md.
 
+use crate::hit_reach::{hit_reach, reach};
 use crate::i18n::{Text, text};
 use std::rc::Rc;
 
@@ -634,6 +635,22 @@ impl RenderOnce for Combobox {
         let size = cx.theme().size;
         let metrics = size.control(self.size);
         let touch = size.min_touch_target;
+        let one_line = size.control(ControlSize::Medium).height;
+        let field_reach = reach(
+            touch,
+            one_line,
+            cx.theme()
+                .text
+                .control(ControlSize::Medium)
+                .line(cx.text_scale_factor())
+                + size.border_width * 2.,
+            &cx.theme()
+                .styles
+                .text_field
+                .resolve(TextFieldPart::Field, &[]),
+            window,
+        );
+        let field_height = one_line.max(touch) - field_reach * 2.;
         let caret_end =
             (metrics.padding_x + size.border_width - (touch - metrics.icon_size) / 2.).max(px(0.));
         let text_end = metrics.padding_x + metrics.icon_size + metrics.gap;
@@ -683,6 +700,9 @@ impl RenderOnce for Combobox {
                     // stands in here.
                     .map(|this| match in_sheet {
                         true => this
+                            .flex()
+                            .items_center()
+                            .min_h(field_height)
                             .px(cx.theme().size.control(self.size).padding_x)
                             .child(text.clone()),
                         false => this.child(field.clone()),
@@ -691,22 +711,29 @@ impl RenderOnce for Combobox {
             .child(
                 div()
                     .absolute()
-                    .occlude()
-                    .when(!disabled, |this| {
-                        this.on_mouse_down(MouseButton::Left, press_caret)
-                    })
                     .top_0()
                     // A one-line field's height, whatever stands under it.
-                    .h(size.control(ControlSize::Medium).height.max(touch))
-                    .flex()
-                    .items_center()
+                    .h(field_height)
                     .map(|this| match rtl {
                         true => this.left(caret_end),
                         false => this.right(caret_end),
                     })
-                    .child(trailing(clear, &look, cx)),
+                    .child(hit_reach(
+                        "caret-hit",
+                        field_reach,
+                        div()
+                            .occlude()
+                            .when(!disabled, |this| {
+                                this.on_mouse_down(MouseButton::Left, press_caret)
+                            })
+                            .flex()
+                            .items_center()
+                            .h(field_height + field_reach * 2.)
+                            .child(trailing(clear, &look, cx)),
+                    )),
             );
-        let popup = anchored_list(&state, visual, look, &focus_handle, window, cx);
+        // The field and the ▾ each bring their own hit area.
+        let popup = anchored_list(&state, visual, look, &focus_handle, px(0.), window, cx);
 
         // The field holds focus, so it is the combobox (APG's editable combobox: role and states on the input; its
         // value is its text); the root takes no focus and no role of its own.

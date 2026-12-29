@@ -354,6 +354,9 @@ impl Form {
                 cx,
             );
             let labelled = !row.label.is_empty();
+            let wraps = width_of(row.label.clone(), window)
+                + if row.required { marker } else { px(0.) }
+                > label_w;
             let label_id = SharedString::from(format!("{form_name}-label-{ix}"));
             let label = labelled.then(|| {
                 // Its value is the name the control takes; the `*` stays out of it.
@@ -395,17 +398,35 @@ impl Form {
                 RowControl::Linked(control) => wrapper.child(control(link)),
             };
             match placement {
-                Placement::Beside => HStack::new(t.column_gap)
-                    .items_start()
-                    .child(div().flex_none().w(label_w).pt(label_top).children(label))
+                // The label is as tall as the control up to its first row, its caps in the middle, so it stands on a
+                // field's baseline however tall the field is drawn. A label that wraps starts on a `control_row`'s.
+                Placement::Beside => div()
+                    .flex()
+                    .flex_col()
+                    .w_full()
                     .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .child(control)
-                            .children(help),
+                        HStack::new(t.column_gap)
+                            .items_stretch()
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .flex_none()
+                                    .w(label_w)
+                                    .map(|this| match wraps {
+                                        true => this.pt(label_top),
+                                        false => {
+                                            this.max_h(px(t.control_row.into())).justify_center()
+                                        }
+                                    })
+                                    .children(label),
+                            )
+                            .child(div().flex().flex_col().flex_1().min_w_0().child(control)),
+                    )
+                    .child(
+                        HStack::new(t.column_gap)
+                            .child(div().flex_none().w(label_w))
+                            .child(div().flex_1().min_w_0().children(help)),
                     )
                     .into_any_element(),
                 Placement::Above => VStack::new(t.part_gap)

@@ -11,6 +11,7 @@
 //! option is its accessibility active descendant; closing gives focus back to the trigger. See
 //! docs/widgets-select.md.
 
+use crate::hit_reach::hit_reach;
 use crate::i18n::{Text, text};
 use std::rc::Rc;
 
@@ -33,7 +34,7 @@ use crate::{
         ClearAction, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT,
         RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, SelectMotion, SelectPart, Target,
         TypeAhead, TypeSpace, anchored_list, present, resolve, trailing, transition, trigger_box,
-        trigger_states, type_ahead, typed_text,
+        trigger_reach, trigger_states, type_ahead, typed_text,
     },
     theme_text::Typeset as _,
     type_ahead::LISTBOX_TIMEOUT,
@@ -562,7 +563,8 @@ impl RenderOnce for Select {
                 (disabled, State::Disabled),
             ]),
         );
-        let popup = anchored_list(&state, visual, look, &focus_handle, window, cx);
+        let reach = trigger_reach(&look, &states, window, cx);
+        let popup = anchored_list(&state, visual, look, &focus_handle, reach, window, cx);
         // The line under the trigger: the error while invalid, else the description (React Aria's `useField`).
         let help = match (self.invalid, self.error, self.description) {
             (true, Some(error), _) => Some((error, cx.theme().colors.danger)),
@@ -680,7 +682,8 @@ impl RenderOnce for Select {
                     }
                 })
             })
-            .child(root)
+            // Round the root, so a screen reader's touch finds the whole hit area too.
+            .child(hit_reach("hit", reach, root))
             .when_some(help, |this, (text, color)| {
                 this.child(
                     div()
