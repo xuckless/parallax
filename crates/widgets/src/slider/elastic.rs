@@ -840,7 +840,8 @@ pub fn measure(rule: &Rule, parts: &[Part], scale: f32) -> Option<f32> {
 
 /// Whether `rule` holds for `model` now.
 pub fn applies(rule: &Rule, model: &ElasticModel) -> bool {
-    let rest = !model.moving();
+    // A finger holding the knob past an end stands still, but nothing is where it rests.
+    let rest = !model.moving() && matches!(model.hold, Hold::Free { .. });
     match rule.when {
         When::Always => true,
         When::Rest => rest,
