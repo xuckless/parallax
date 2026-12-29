@@ -32,7 +32,7 @@ pub struct MenuMetrics {
     pub anchor_r: f32,
     /// Gap trigger to surface: 4u = 8.
     pub gap: f32,
-    /// Least surface width: 220 (the owner's 220); longer words make it wider.
+    /// Least surface width: T = 44. The surface is as wide as its widest row, and never narrower than the trigger.
     pub panel_w: f32,
     /// Surface padding: 3u = 6 (the owner's 6).
     pub pad: f32,
@@ -61,7 +61,7 @@ impl MenuMetrics {
             anchor_w: b.target,
             anchor_r: step(6., b.u, b.target),
             gap: step(4., b.u, b.target),
-            panel_w: 220.,
+            panel_w: b.target,
             pad: step(3., b.u, b.target),
             row_h: b.target,
             row_r: step(4., b.u, b.target),
@@ -90,7 +90,7 @@ impl MenuMetrics {
     }
 
     /// The widths for `c`'s words, at most `most`: the trigger holds the widest label, so a pick never resizes it, and
-    /// the surface is at least as wide as the trigger.
+    /// the surface is as wide as its widest row: the same words and one glyph, so the trigger's width.
     pub(crate) fn fitted(self, c: &Content, most: f32, words: Words) -> Self {
         let words = hold(&c.items, self.base.font, self.inset(), 0., words);
         let anchor_w = self.anchor_w.max(words + self.gap + self.glyph).min(most);
@@ -544,11 +544,11 @@ impl Motion for MenuModel {
             row(
                 "panel",
                 "surface width",
-                m.panel_w,
-                "owner 220",
-                "The owner's 220 px menu.",
+                0.,
+                "panel_right − anchor_right = 0",
+                "As wide as the widest row needs, which is the trigger's own width: no empty room beside the words.",
                 When::RestAtMax,
-                Measure::Width("panel"),
+                Measure::Distance(("anchor", Side::Right), ("panel", Side::Right)),
             ),
             row(
                 "panel",
@@ -606,12 +606,12 @@ impl Motion for MenuModel {
             ),
             row(
                 "hover",
-                "highlight width",
-                m.panel_w - 2. * m.pad,
-                "panel_w − 2·pad = 208",
+                "inset right",
+                m.pad,
+                "pad",
                 "Flush to the padding on both sides.",
                 When::Rest,
-                Measure::Width("hover"),
+                Measure::Distance(("hover", Side::Right), ("panel", Side::Right)),
             ),
             row(
                 "hover",
