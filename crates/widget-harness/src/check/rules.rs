@@ -1513,7 +1513,18 @@ pub fn focus(rest: &Still, focused: &Still) -> Vec<Finding> {
         out.push(focused.finding("focus.reach", 0., "Tab does not stop at it"));
     }
     // The widget's own edge: a field may colour it, an outline goes round it.
-    let edge = painted(rest).unwrap_or(rest.body).grow(0.5);
+    // An item inside it (a tab with no fill at rest) may take a fill of its own: that is the widget's too.
+    let filled = focused.drawn().filter(|i| {
+        i.kind == Kind::Quad
+            && i.fill.is_some_and(|f| f.a > 0.02)
+            && i.border.is_none_or(|b| b.a <= 0.02)
+            && rest.body.holds(&i.rect, 0.5)
+    });
+    let edge = filled
+        .fold(painted(rest).unwrap_or(rest.body), |edge, i| {
+            edge.join(&i.rect)
+        })
+        .grow(0.5);
     let mut best = 1f32;
     let (mut changed, mut outside) = (0, 0);
     for ((x, y, a), b) in (rest.image.enumerate_pixels()).zip(focused.image.pixels()) {
