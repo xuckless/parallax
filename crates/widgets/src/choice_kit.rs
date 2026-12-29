@@ -434,15 +434,30 @@ pub(crate) fn paint_box_corners(
     radii: [f32; 4],
     color: Hsla,
 ) {
+    window.paint_quad(set.shaped(cornered(b, scale, radii, color)));
+}
+
+/// [`paint_box_corners`] for a button of a group or a track of segments, with the edge the theme may ask for.
+pub(crate) fn paint_button(
+    window: &mut Window,
+    cx: &App,
+    b: &Bounds<f32>,
+    scale: f32,
+    radii: [f32; 4],
+    color: Hsla,
+) {
+    let quad = crate::theme_contrast::edged(cornered(b, scale, radii, color), cx);
+    window.paint_quad(crate::ActiveTheme::theme(cx).radius.shaped(quad));
+}
+
+fn cornered(b: &Bounds<f32>, scale: f32, radii: [f32; 4], color: Hsla) -> gpui::PaintQuad {
     let [top_left, top_right, bottom_right, bottom_left] = radii.map(px);
-    window.paint_quad(
-        set.shaped(gpui::fill(logical(b, scale), color).corner_radii(Corners {
-            top_left,
-            top_right,
-            bottom_right,
-            bottom_left,
-        })),
-    );
+    gpui::fill(logical(b, scale), color).corner_radii(Corners {
+        top_left,
+        top_right,
+        bottom_right,
+        bottom_left,
+    })
 }
 
 /// `fill` of item `i` with its hover tint toward `label` while the keyboard is on it (`keyed`): `at` is where the

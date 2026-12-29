@@ -7,7 +7,7 @@
 //! The open-popup registry: which popups are open, in the order they opened. A popup opened from inside another
 //! (a select's menu in a popover) is how a press outside the outer one is told from a press in the inner one.
 
-use std::rc::{Rc, Weak};
+use std::sync::{Arc, Weak};
 
 use gpui::{App, Global};
 
@@ -15,8 +15,9 @@ use gpui::{App, Global};
 ///
 /// Handed out by [`GlobalState::register_deferred_popover`]; drop it to close
 /// the context again. The registry only ever weighs the token's liveness and
-/// its place among the others, so there is nothing inside to read.
-pub struct DeferredPopover(Rc<()>);
+/// its place among the others, so there is nothing inside to read. An `Arc`, so
+/// public state that keeps one stays `Send`.
+pub struct DeferredPopover(Arc<()>);
 
 /// App-wide state widgets share: the open-popup registry. A GPUI global, created by [`crate::init`].
 pub struct GlobalState {
@@ -49,7 +50,7 @@ impl GlobalState {
     /// Whether a deferred popup that opened after `popover` is still open,
     /// which is how a popup opened from inside another one appears here.
     pub fn has_deferred_popover_after(popover: &DeferredPopover, cx: &App) -> bool {
-        let token = Rc::downgrade(&popover.0);
+        let token = Arc::downgrade(&popover.0);
         cx.try_global::<Self>().is_some_and(|state| {
             state
                 .deferred_popovers
@@ -71,12 +72,12 @@ impl GlobalState {
     /// application believing a popup is open forever.
     pub fn register_deferred_popover(cx: &mut App) -> DeferredPopover {
         Self::init(cx);
-        let token = Rc::new(());
+        let token = Arc::new(());
         let state = cx.global_mut::<Self>();
         state
             .deferred_popovers
             .retain(|popover| popover.strong_count() > 0);
-        state.deferred_popovers.push(Rc::downgrade(&token));
+        state.deferred_popovers.push(Arc::downgrade(&token));
         DeferredPopover(token)
     }
 }

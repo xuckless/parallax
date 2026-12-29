@@ -60,9 +60,15 @@ several Activities send the same values.
 - Linux: `gsettings set org.gnome.desktop.interface enable-animations false` (GNOME).
 - macOS / iOS: System Settings > Accessibility > Display; on the simulator, Settings > Accessibility > Motion.
 
+## More contrast
+
+`observe_system_colors` tells it ([system-colors.md](system-colors.md)); the neutral look follows it through
+`Theme::sync_neutral` ([widgets-theme.md](widgets-theme-os.md#more-contrast)).
+
 ## Text scale in hello
 
-`App::text_scale_factor` (Android's font scale, iOS Dynamic Type, the browser's font size, GNOME's text scaling) only
+`App` keeps the platform's answer until a change is reported, which redraws every window
+([patch 0296](../patches/0296-text-scale-read-once.patch)). `App::text_scale_factor` (Android's font scale, iOS Dynamic Type, the browser's font size, GNOME's text scaling) only
 reports the setting; an app scales its own text. examples/hello does, as the demo: every text size and the fields'
 line height go through `text_px` ([lib.rs](../examples/hello/src/lib.rs)), and `on_text_scale_factor_change` logs
 `text scale <f>` and redraws every window. Android: `adb shell settings put system font_scale 1.3`.

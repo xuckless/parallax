@@ -44,6 +44,7 @@ mod text_scale;
 pub mod theme;
 mod theme_charts;
 mod theme_code;
+mod theme_contrast;
 mod theme_diff;
 mod theme_dock;
 mod theme_rich_text;

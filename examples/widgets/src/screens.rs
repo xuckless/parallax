@@ -11,6 +11,7 @@ use parallax::gpui::{
     prelude::*,
     px,
 };
+use parallax::icons::icon;
 use parallax::motion::navigator::{Navigator, Route};
 use parallax::widgets::{
     ActiveTheme, AppBar, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState,
@@ -961,27 +962,14 @@ fn navigation(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement
         .tabs(sections.map(|(label, panel)| TabItem::new(label).panel(div().py(gap).child(panel))))
         .on_change(change(cx, |screens, ix| screens.section = ix));
     let stacks = s.stacks.clone();
-    let icon = |round: bool| {
-        div()
-            .size_full()
-            .border_2()
-            .border_color(colors.foreground)
-            .map(|this| {
-                if round {
-                    this.rounded_full()
-                } else {
-                    this.rounded_sm()
-                }
-            })
-    };
     let bar = TabBar::new("nav-bar")
         .accessibility_label("Tabs")
         .safe_area(false)
         .selected(stacks.read(cx).selected())
-        .item(TabBarItem::new("Feed").icon(icon(true)))
+        .item(TabBarItem::new("Feed").icon(icon("house")))
         .item(
             TabBarItem::new("Inbox")
-                .icon(icon(false))
+                .icon(icon("mail"))
                 .badge("2")
                 .badge_label("2 unread"),
         )

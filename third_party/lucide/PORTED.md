@@ -17,7 +17,8 @@ win over a Lucide name or alias spelt the same. At 1.89.0 they shadow Lucide's `
 `sliders-vertical`; ours is `sliders-horizontal`) and `undo` (ours are `chevrons-right`, `redo-2`, `share-2`,
 `undo-2`). The generator prints these clashes on every run.
 
-The morph pairs in `crates/icons/src/morph.rs` are original, not ported.
+The morph pairs in `crates/icons/src/morph.rs` start and end at Lucide's drawings, cut anew so that both have the same commands. The
+filled forms in `crates/icons/src/filled.rs` are derived from Lucide's outlines; Lucide has none.
 
 History: 2026-12-04, 101 icons hand-ported from commit `2f44fd7ca3943a86f73de4416ab316c8261eb232`; 2026-12-08, the
 whole set generated from 1.89.0. Every one of the 101 draws the same as before (`italic`'s strings now come from

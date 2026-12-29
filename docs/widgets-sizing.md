@@ -65,12 +65,14 @@ trigger is then as wide as its grown words need.
 
 ```rust
 let row = parallax::platform::behaviour::device_behaviour()?;
-self.sync = Some(Theme::sync_window(window, cx, row, move |appearance, sizing| {
+self.sync = Some(Theme::sync_neutral(window, cx, row));
+// or, to change something:
+self.sync = Some(Theme::sync_window_and_contrast(window, cx, row, move |appearance, sizing| {
     Theme::neutral_sized(appearance, &row, &sizing)
 }));
 ```
 
-It follows the OS's light or dark setting and the screen the window is on. A user's zoom is `sizing.fitted(1.25)`,
+It follows the OS's light or dark and contrast settings and the screen the window is on. A user's zoom is `sizing.fitted(1.25)`,
 held between 0.6 and 1.5. For other sizes change `target` or a font on the value before you pass it on, or one widget's
 numbers in `theme.parts` ([hackable-widgets.md](hackable-widgets.md)).
 

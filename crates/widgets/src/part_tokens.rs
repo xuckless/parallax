@@ -33,6 +33,9 @@ pub struct PartTokens {
     pub menu_preview: crate::menu::preview::MenuPreviewTokens,
     /// G21: focus ring.
     pub ring: RingTokens,
+    /// Whether the generic fields and buttons, which only their fill shows, also have an edge, in `colors.input`. Off;
+    /// [`Theme::with_contrast`](crate::Theme::with_contrast) turns it on.
+    pub edges: bool,
     /// G23: popover arrow.
     pub arrow: ArrowTokens,
     /// G22: stepper buttons on time and date fields.

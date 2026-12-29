@@ -62,7 +62,8 @@ impl GlassTokens {
 /// A container whose glass children melt into one piece of glass where they come close: a toolbar's buttons, a
 /// segmented control's thumb and track, a tab cluster. The merge radius is the theme's
 /// (`theme.material.glass.merge`) unless [`GlassGroup::merge`] sets one. At most 16 members merge. Members' own
-/// shadows land above the glass, so give shadows to the group.
+/// shadows land above the glass, so give shadows to the group. Two groups that may lie exactly over each other stay two when
+/// each is inside an element with an id of its own.
 #[derive(IntoElement)]
 pub struct GlassGroup {
     base: Div,

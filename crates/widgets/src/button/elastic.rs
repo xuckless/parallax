@@ -32,6 +32,7 @@ use crate::slider::elastic::{
 };
 use crate::switch::elastic::{contrast, mix};
 use crate::text_scale::AtTextScale as _;
+use crate::theme_contrast::edged;
 
 /// The button's base numbers. Every default in [`ButtonMetrics`] and [`ButtonTuning`] derives from these: change a
 /// base, call [`ButtonMetrics::derive`], and every size hanging off it follows. The structural rules (whole-pixel
@@ -1550,10 +1551,11 @@ impl RenderOnce for ElasticButton {
                                     )));
                                 }
                                 "bg" => window.paint_quad(
-                                    cx.theme().radius.shaped(
+                                    cx.theme().radius.shaped(edged(
                                         gpui::fill(b, fill)
                                             .corner_radii(gpui::Corners::all(radius(0.))),
-                                    ),
+                                        cx,
+                                    )),
                                 ),
                                 "ring" => {
                                     let grow = metrics.ring_gap + metrics.ring_w;

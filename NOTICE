@@ -121,6 +121,8 @@ Glass UI (https://github.com/bilalgursen/liquid-glass) @ 64e8148 and GPUI-Glass 
 @ d061267, licensed under the MIT License (LICENSE-LIQUID-GLASS-UI in each crate, third_party/liquid-glass-ui/LICENSE).
 Copyright (c) 2026 Bilal Abdullah Gürşen, Copyright (c) 2026 unzoid, Copyright (c) 2026 ktiays, Copyright (c) 2026
 Glass HQ, Copyright (c) 2025-2026 ktiays (IPR), Copyright (c) 2024-Present ktiays (Respring).
+The same patches (their frosted finish, light line, touch light and union of panes) and parallax-widgets' glass_ink.rs include the
+Parallax owner's own glass code, contributed under the Apache License 2.0 (third_party/owner-glass/PORTED.md).
 
 parallax-gpui includes code ported from libultrahdr (https://github.com/google/libultrahdr) @ 979c537, its
 gain map, transfer function and gamut maths (patch 0162, hdr_image/gainmap_math.rs, decode.rs), licensed under

@@ -28,6 +28,13 @@ controls: `Card::new("c").content(|tier, _, _| Switch::new("s", on).tier(tier))`
 `.tier(tier)`; Popover: `.content_on`). Controls with no tier are Ground
 ([widgets-surface.md](../../../docs/widgets-surface.md)).
 
+**The OS's settings**: `Theme::sync_neutral(window, cx, row)`, or `Theme::sync_window_and_contrast(window, cx, row, build)` for a
+theme of your own, follows light, dark, more contrast and the screen; `parallax::app` has it. Text size, reduced motion and less
+transparency are followed by the widgets themselves.
+
+**Corners** are `theme.radius.{sm, md, lg, dialog, card, full}`, shares of the control's height: read them, never type one
+([corner shapes](../../../docs/corner-shapes.md)).
+
 **Check a layout by eye**: in a debug build press Ctrl/Cmd+Shift+I (Alt+Shift+I on the web) in any `Root`
 window, then **Pick an element**: padding, gaps, baselines, small tap targets, low contrast and overflow are painted
 ([inspector.md](../../../docs/inspector.md)).

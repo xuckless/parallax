@@ -239,7 +239,8 @@ impl RenderOnce for LevelBar {
             Some((_, None)) | None => colors.primary,
         };
         let resolve = |part| parts.resolve(part, &[] as &[State]);
-        let trough = colors.foreground.opacity(0.1);
+        // As quiet as a slider's: both are the part not reached yet.
+        let trough = colors.slider_track;
 
         let shape = match mode {
             LevelMode::Continuous => None,

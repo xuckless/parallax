@@ -41,6 +41,7 @@ pub use crate::slider::elastic::{
 use crate::slider::elastic::{dev, even, even_const, rect, rule};
 use crate::switch::elastic::{contrast, mix};
 use crate::text_scale::AtTextScale as _;
+use crate::theme_contrast::edged;
 use crate::{DeferredPopover, GlobalState, Placement};
 use crate::{TouchHold, TouchPointer, on_touch_pointer};
 
@@ -2034,6 +2035,10 @@ pub fn paint_pieces(
                 Look::Fill(radius, tone, to) => {
                     let quad = gpui::fill(b, palette.color(*tone, *to, o))
                         .corner_radii(gpui::Corners::all(round(*radius)));
+                    let quad = match tone {
+                        Tone::Secondary => edged(quad, cx),
+                        _ => quad,
+                    };
                     window.paint_quad(cx.theme().radius.shaped(quad));
                 }
                 Look::Ring(radius) => window.paint_quad(cx.theme().radius.shaped(gpui::quad(

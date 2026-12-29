@@ -12,9 +12,9 @@ use parallax::gpui::{
     Pixels, Point, Render, Styled as _, TestAppContext, VisualTestContext, Window, div, point, px,
     size,
 };
-use parallax::platform::{Target, behaviour::behaviour};
+use parallax::platform::{Contrast, Target, behaviour::behaviour};
 use parallax::widgets::slider::elastic::{Clock, Part, Timed};
-use parallax::widgets::{self, ActiveTheme as _, Appearance, Root, Theme};
+use parallax::widgets::{self, ActiveTheme as _, Appearance, LayoutDirection, Root, Theme};
 
 use super::plates::{Ask, Make, Plate, Step, Trait};
 use super::record::{Frame, Log, Recorder, Rect, Shared};
@@ -45,6 +45,32 @@ pub struct Look {
     pub scale: f32,
     pub reduce: bool,
     pub paper: Paper,
+    pub person: Person,
+}
+
+/// What the person set in the OS besides light and dark, and the room the window leaves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Person {
+    /// The OS's text size.
+    pub text: f32,
+    /// A language read from the right.
+    pub rtl: bool,
+    /// More contrast.
+    pub contrast: bool,
+    /// Less transparency.
+    pub opaque: bool,
+    /// The window's size, logical px, instead of the plate's.
+    pub room: Option<(f32, f32)>,
+}
+
+impl Person {
+    pub const USUAL: Person = Person {
+        text: 1.,
+        rtl: false,
+        contrast: false,
+        opaque: false,
+        room: None,
+    };
 }
 
 impl Look {
@@ -54,6 +80,7 @@ impl Look {
         scale: 2.,
         reduce: false,
         paper: Paper::Plain,
+        person: Person::USUAL,
     };
 
     pub fn name(&self) -> String {
@@ -124,20 +151,32 @@ impl Lab {
             Appearance::Light
         };
         self.cx.update(|cx| {
-            Theme::neutral(appearance, &row).set(cx);
+            let contrast = match look.person.contrast {
+                true => Contrast::More,
+                false => Contrast::Standard,
+            };
+            Theme::neutral(appearance, &row)
+                .with_contrast(contrast)
+                .set(cx);
+            match look.person.rtl {
+                true => LayoutDirection::Rtl,
+                false => LayoutDirection::Ltr,
+            }
+            .set_global(cx);
+            cx.set_text_scale_factor(look.person.text);
             cx.set_reduce_motion(look.reduce);
-            cx.set_reduce_transparency(false);
+            cx.set_reduce_transparency(look.person.opaque);
             cx.set_material_tier_cap(MaterialTier::Full);
         });
         let body = Rc::new(Cell::new(Bounds::default()));
         let parts = Rc::new(RefCell::new(Vec::new()));
         let subject: Rc<RefCell<Option<Rc<dyn DynSubject>>>> = Rc::default();
         let (make, width) = (plate.make, plate.width);
+        let room = look.person.room.unwrap_or(plate.room);
         let window = {
             let (body, parts, subject) = (body.clone(), parts.clone(), subject.clone());
-            self.cx.open_headless_window(
-                size(px(plate.room.0), px(plate.room.1)),
-                move |window, cx| {
+            self.cx
+                .open_headless_window(size(px(room.0), px(room.1)), move |window, cx| {
                     if let Make::Subject(new) = make {
                         let made: Rc<dyn DynSubject> = Rc::from(new(window, cx));
                         if ask.disabled {
@@ -155,8 +194,7 @@ impl Lab {
                         paper: look.paper,
                     });
                     cx.new(|cx| Root::new(host, window, cx))
-                },
-            )?
+                })?
         };
         let platform = self.cx.test_window(window.into());
         platform.simulate_scale_factor_change(look.scale);

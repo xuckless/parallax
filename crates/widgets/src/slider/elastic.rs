@@ -1721,6 +1721,27 @@ impl RenderOnce for ElasticSlider {
                                 log::warn!("elastic slider: {error}");
                             }
                         }
+                        if let Some(thumb) = parts.iter().find(|part| part.name == "thumb")
+                            && crate::part_draw::ring_visible(&focus, window, cx)
+                        {
+                            let theme = cx.theme();
+                            let width = theme
+                                .parts
+                                .ring
+                                .width
+                                .unwrap_or(theme.size.focus_ring_width);
+                            let color = theme.colors.ring;
+                            let around =
+                                logical(&thumb.bounds).dilate(theme.parts.ring.offset + width);
+                            window.paint_quad(gpui::quad(
+                                around,
+                                gpui::Corners::all(around.size.width.min(around.size.height) / 2.),
+                                gpui::transparent_black(),
+                                width,
+                                color,
+                                gpui::BorderStyle::Solid,
+                            ));
+                        }
                         if let Some(hook) = &on_parts {
                             hook(&parts, window, cx);
                         }
