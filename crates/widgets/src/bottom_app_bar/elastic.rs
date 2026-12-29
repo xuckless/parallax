@@ -12,7 +12,6 @@ use crate::overlays::{
     PresenceTuning, Rule, Side, Tone, Tween, When, grown, lerp, moved, row,
 };
 use crate::sizing::step;
-use crate::slider::elastic::even_const;
 
 const ICONS: [IconSpec; 4] = [
     IconSpec::Name("home"),
@@ -30,7 +29,7 @@ pub struct BottomAppBarMetrics {
     pub frame_w: f32,
     /// Widget height: 140.
     pub frame_h: f32,
-    /// Bar height: even(T·φ) = 72.
+    /// Bar height: action button + 2 · 2u = 64 (Material's docked toolbar).
     pub bar_h: f32,
     /// Icon buttons: 4.
     pub items: usize,
@@ -51,15 +50,16 @@ pub struct BottomAppBarMetrics {
 impl BottomAppBarMetrics {
     /// Every size from `b`.
     pub const fn derive(b: OverlayBase) -> Self {
+        let fab = b.target + step(6., b.u, b.target);
         Self {
             base: b,
             frame_w: 300.,
             frame_h: 140.,
-            bar_h: even_const(b.target * b.phi),
+            bar_h: fab + 2. * step(2., b.u, b.target),
             items: 4,
             pad: step(4., b.u, b.target),
             icon: step(12., b.u, b.target),
-            fab: b.target + step(6., b.u, b.target),
+            fab,
             fab_r: step(8., b.u, b.target),
             slop: 4. * b.u,
             ring_w: b.u,
@@ -69,7 +69,7 @@ impl BottomAppBarMetrics {
     /// The owner's design.
     pub const DESIGN: Self = Self::derive(OverlayBase::DEFAULT);
 
-    /// The action button's inset from the bar's top and bottom: (bar − fab)/2 = 8.
+    /// The action button's inset from the bar's top and bottom: (bar − fab)/2 = 4.
     pub fn fab_inset(&self) -> f32 {
         (self.bar_h - self.fab) / 2.
     }
@@ -224,7 +224,7 @@ impl Motion for BottomAppBarModel {
         let shown_y = bar_top + m.fab_inset();
         let hidden_y = m.frame_h - m.fab - 4. * m.base.u * 2.;
         let fab_y = lerp(hidden_y, shown_y, e);
-        let fab_cx = m.frame_w - 2. * m.fab_inset() - m.fab / 2.;
+        let fab_cx = m.frame_w - m.pad - m.fab / 2.;
         let fab = f.about(fab_cx, fab_y + m.fab / 2., m.fab, m.fab);
         out.push(
             Piece::fill("fab", fab, m.fab_r * s, Tone::Primary, 1.)
@@ -278,8 +278,8 @@ impl Motion for BottomAppBarModel {
                 "bar",
                 "bar height",
                 m.bar_h,
-                "even(T·φ) = 72",
-                "Golden ratio over the target; shared with the tab bar.",
+                "fab + 2·2u = 64",
+                "The action button and one small space around it (Material's docked toolbar is 64).",
                 When::RestAtMax,
                 Measure::Height("bar"),
             ),
@@ -314,7 +314,7 @@ impl Motion for BottomAppBarModel {
                 "fab",
                 "inset above",
                 m.fab_inset(),
-                "(bar − fab)/2 = 8",
+                "(bar − fab)/2 = 4",
                 "Centred in the bar: equal inset above and below.",
                 When::RestAtMax,
                 Measure::Distance(("bar", Side::Top), ("fab", Side::Top)),
@@ -323,7 +323,7 @@ impl Motion for BottomAppBarModel {
                 "fab",
                 "inset below",
                 m.fab_inset(),
-                "(bar − fab)/2 = 8",
+                "(bar − fab)/2 = 4",
                 "Equal inset.",
                 When::RestAtMax,
                 Measure::Distance(("fab", Side::Bottom), ("bar", Side::Bottom)),
@@ -331,9 +331,9 @@ impl Motion for BottomAppBarModel {
             row(
                 "fab",
                 "inset right",
-                2. * m.fab_inset(),
-                "2·inset = 16",
-                "Twice the vertical inset (Material's 16 dp).",
+                m.pad,
+                "4u = 8",
+                "As the first icon's on the other side.",
                 When::Always,
                 Measure::Distance(("fab", Side::Right), ("bar", Side::Right)),
             ),

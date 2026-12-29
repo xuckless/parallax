@@ -31,13 +31,13 @@ pub struct TabBarMetrics {
     pub items: usize,
     /// Column width: even(T·φ) = 72.
     pub col_w: f32,
-    /// Bar height: 72 (= column width: the bar is a row of squares).
+    /// Bar height: top + indicator + gap + label + top = 64 (Material's navigation bar).
     pub bar_h: f32,
     /// Indicator height: even(T/√2) = 32.
     pub ind_h: f32,
     /// Indicator width: even(ind_h·φ) = 52.
     pub ind_w: f32,
-    /// Space above the indicator: 6u = 12.
+    /// Space above the indicator, and under the label: 3u = 6.
     pub top: f32,
     /// Gap indicator to label: 2u = 4.
     pub gap: f32,
@@ -54,17 +54,18 @@ impl TabBarMetrics {
     pub const fn derive(b: OverlayBase) -> Self {
         let col_w = even_const(b.target * b.phi);
         let ind_h = even_const(b.target / b.line);
+        let (top, gap, label_font) = (step(3., b.u, b.target), 2. * b.u, 12.);
         Self {
             base: b,
             items: 4,
             col_w,
-            bar_h: col_w,
+            bar_h: top + ind_h + gap + even_const(label_font * b.line) + top,
             ind_h,
             ind_w: even_const(ind_h * b.phi),
-            top: step(6., b.u, b.target),
-            gap: 2. * b.u,
+            top,
+            gap,
             icon: step(12., b.u, b.target),
-            label_font: 12.,
+            label_font,
             ring_w: b.u,
         }
     }
@@ -82,7 +83,7 @@ impl TabBarMetrics {
         self.items as f32 * self.col_w
     }
 
-    /// Space under the label: bar − top − indicator − gap − label = 8.
+    /// Space under the label: bar − top − indicator − gap − label = 6.
     pub fn bottom(&self) -> f32 {
         self.bar_h - self.top - self.ind_h - self.gap - self.label_row()
     }
@@ -99,11 +100,13 @@ impl TabBarMetrics {
             false => {
                 let ind_h = self.ind_h.max(self.label_row() + 4. * b.u);
                 let ind_w = hold(&c.items, self.label_font, b.label_pad(), self.ind_w, words);
+                let bar_h = b.target.max(ind_h + 2. * self.top);
                 Self {
                     ind_h,
                     ind_w,
+                    top: (bar_h - ind_h) / 2.,
                     col_w: self.col_w.max(ind_w + 2. * b.u),
-                    bar_h: ind_h + 2. * self.top,
+                    bar_h,
                     ..self
                 }
             }
@@ -355,7 +358,7 @@ impl Motion for TabBarModel {
                 "target",
                 b.target,
                 "T = 44",
-                "Fitts: a whole column (72 × 72) is the target.",
+                "Fitts: a whole column (72 × 64) is the target.",
                 When::Spec,
                 Measure::None,
             ),
@@ -372,8 +375,8 @@ impl Motion for TabBarModel {
                 "column",
                 "column height",
                 m.bar_h,
-                "= column width",
-                "A row of squares.",
+                "top + ind + gap + label + top = 64",
+                "What is in it and one space above and below (Material's bar is 64).",
                 When::Always,
                 Measure::Height("column"),
             ),
@@ -417,8 +420,8 @@ impl Motion for TabBarModel {
                 "indicator",
                 "space above",
                 m.top,
-                "6u = 12",
-                "Equal to Material's 12 dp top inset.",
+                "3u = 6",
+                "Material's 6 dp above its indicator in the 64 dp bar.",
                 When::Always,
                 Measure::Distance(("bar", Side::Top), ("indicator", Side::Top)),
             ),
@@ -435,8 +438,8 @@ impl Motion for TabBarModel {
                 "label",
                 "space below",
                 m.bottom(),
-                "bar − top − ind − gap − label = 8",
-                "What is left of the 72 px bar.",
+                "bar − top − ind − gap − label = 6",
+                "As above the indicator.",
                 When::Spec,
                 Measure::None,
             ),
@@ -444,7 +447,7 @@ impl Motion for TabBarModel {
                 "column",
                 "column size constant: height",
                 m.bar_h,
-                "= column width",
+                "top + ind + gap + label + top = 64",
                 "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
                 When::Always,
                 Measure::Height("column"),

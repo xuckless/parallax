@@ -25,7 +25,7 @@ pub struct AppBarMetrics {
     pub frame_w: f32,
     /// The collapsed bar's height: T + 2·pad = 56 (Material's small bar).
     pub small_h: f32,
-    /// The expanded bar's height: even(small·φ²) = 146.
+    /// The expanded bar's height: the small bar, the large title's row and the space below it = 106.
     pub large_h: f32,
     /// Inset of the icons from the edge: 3u = 6.
     pub pad: f32,
@@ -37,7 +37,7 @@ pub struct AppBarMetrics {
     pub large_font: f32,
     /// The expanded title's left inset: 8u = 16.
     pub large_x: f32,
-    /// The expanded title's space below: 8u = 16.
+    /// The expanded title's space below: 4u = 8.
     pub large_below: f32,
     /// Content row height: T = 44; gap 4u = 8; radius 4u = 8.
     pub content_h: f32,
@@ -51,17 +51,19 @@ impl AppBarMetrics {
         let pad = step(3., b.u, b.target);
         let small_h = b.target + 2. * pad;
         let small_font = b.font + 2. * b.u;
+        let large_font = even_const(small_font * b.phi);
+        let large_below = step(4., b.u, b.target);
         Self {
             base: b,
             frame_w: 300.,
             small_h,
-            large_h: even_const(small_h * b.phi * b.phi),
+            large_h: small_h + even_const(large_font * b.line) + large_below,
             pad,
             icon: step(12., b.u, b.target),
             small_font,
-            large_font: even_const(small_font * b.phi),
+            large_font,
             large_x: step(8., b.u, b.target),
-            large_below: step(8., b.u, b.target),
+            large_below,
             content_h: b.target,
             ring_w: b.u,
         }
@@ -70,7 +72,7 @@ impl AppBarMetrics {
     /// The owner's design.
     pub const DESIGN: Self = Self::derive(OverlayBase::DEFAULT);
 
-    /// How far the content scrolls before the bar is collapsed: large − small = 90.
+    /// How far the content scrolls before the bar is collapsed: large − small = 50.
     pub fn range(&self) -> f32 {
         self.large_h - self.small_h
     }
@@ -344,8 +346,8 @@ impl Motion for AppBarModel {
                 "bar",
                 "expanded height",
                 m.large_h,
-                "even(small·φ²) = 146",
-                "Golden ratio squared over the small bar; near Material's 152.",
+                "small + title row + 4u = 106",
+                "The icons' row, the title's own row and one space under it: no empty band over the title.",
                 When::Spec,
                 Measure::None,
             ),
@@ -416,7 +418,7 @@ impl Motion for AppBarModel {
                 "motion",
                 "bar follows scroll",
                 1.,
-                "bar height = lerp(146, 56, scroll/90)",
+                "bar height = lerp(106, 56, scroll/50)",
                 "Follow the finger: the body is direct.",
                 When::Spec,
                 Measure::None,

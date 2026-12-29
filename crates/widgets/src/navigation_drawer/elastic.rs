@@ -86,9 +86,9 @@ impl DrawerMetrics {
         even_const((self.base.font + 2. * self.base.u) * self.base.line)
     }
 
-    /// Where the first destination starts: 12u + title + 8u = 66.
+    /// Where the first destination starts: under the title's row, which is as tall as a destination: inset + T = 56.
     pub const fn items_top(&self) -> f32 {
-        12. * self.base.u + self.title_row() + 8. * self.base.u
+        self.inset + self.base.target
     }
 
     /// The destination box's radius, concentric with the panel's corner: panel radius minus the inset (4).
@@ -434,7 +434,7 @@ impl Motion for DrawerModel {
             "title",
             f.line(
                 left + m.inset + m.base.u * 2.,
-                12. * m.base.u + tr / 2.,
+                m.inset + m.base.target / 2.,
                 &title,
                 title_font,
                 tr,
