@@ -497,6 +497,12 @@ impl Slider {
         self
     }
 
+    /// The value above the track with no label either.
+    pub fn show_value(mut self, show: bool) -> Self {
+        self.edits.push(Box::new(move |e| e.show_value(show)));
+        self
+    }
+
     /// The width, logical px.
     pub fn width(mut self, width: f32) -> Self {
         self.edits.push(Box::new(move |e| e.width(width)));

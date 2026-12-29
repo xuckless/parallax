@@ -9,7 +9,9 @@ contract: [widgets-styling.md](widgets-styling.md).
 **The generic slider is [`ElasticSlider`](../crates/widgets/src/slider/elastic.rs)** (owner, 2026-12-04): the knob
 follows the finger, rubber-bands past the ends and stretches with speed; every size and timing is a row of its
 `GEOMETRY` table (formula and reason), shown and checked live by the [widget harness](widget-harness.md). The OS
-looks keep `Slider` below. Its sizes and feel are fields (`ElasticMetrics`, `ElasticTuning`; theme
+looks keep `Slider` below. With no label there is no row above
+the track and no value (`.show_value(true)` brings the value back); the empty track is `theme.colors.slider_track`, as
+`Slider`'s. Its sizes and feel are fields (`ElasticMetrics`, `ElasticTuning`; theme
 `theme.parts.elastic_slider`; instance `.metrics(..)` / `.tuning(..)` win): [hackable-widgets.md](hackable-widgets.md).
 
 ```rust

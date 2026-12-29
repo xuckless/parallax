@@ -1137,7 +1137,7 @@ pub fn elastic_parts(model: &ElasticModel, frame: &Frame) -> Vec<Part> {
         Part {
             name: "value",
             bounds: rect(ox + w - dev(value_w), oy, dev(value_w), row),
-            opacity: 1.,
+            opacity: if row > 0. { 1. } else { 0. },
         },
         Part {
             name: "rail",
@@ -1389,6 +1389,7 @@ type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
 pub struct ElasticSlider {
     state: Entity<ElasticSliderState>,
     label: SharedString,
+    show_value: bool,
     width: Width,
     max_w: Option<f32>,
     metrics: Option<ElasticMetrics>,
@@ -1404,6 +1405,7 @@ impl ElasticSlider {
         Self {
             state: state.clone(),
             label: "Volume".into(),
+            show_value: false,
             width: Width::Fill,
             max_w: None,
             metrics: None,
@@ -1417,6 +1419,12 @@ impl ElasticSlider {
     /// fill, track and text resolve against it (docs/widgets-surface.md).
     pub fn tier(mut self, tier: crate::surface::SurfaceTier) -> Self {
         self.tier = tier;
+        self
+    }
+
+    /// The value above the track with no label either (a labelled slider always shows it).
+    pub fn show_value(mut self, show: bool) -> Self {
+        self.show_value = show;
         self
     }
 
@@ -1478,10 +1486,19 @@ impl RenderOnce for ElasticSlider {
         // Instance over theme over the derived default (the theme's tokens default to it).
         let tokens = cx.theme().parts.elastic_slider;
         let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
+        // With neither a label nor a value asked for there is no row above the track, and no room for one.
+        let metrics = match self.show_value || !self.label.is_empty() {
+            true => metrics,
+            false => ElasticMetrics {
+                label_row: 0.,
+                gap: 0.,
+                ..metrics
+            },
+        };
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let colors = cx.theme().colors_on(self.tier);
         let paints = Paints {
-            rail: colors.secondary,
+            rail: colors.slider_track,
             fill: colors.primary,
             bubble: colors.foreground,
             bubble_text: colors.background,
