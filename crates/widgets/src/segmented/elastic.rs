@@ -381,7 +381,7 @@ impl Motion for SegmentedModel {
 
     fn moving(&self) -> bool {
         let rest = |s: &SpringState, at: f32| s.v == 0. && s.x == at;
-        !(rest(&self.x, self.target()) && rest(&self.stretch, 1.))
+        !(rest(&self.x, self.target()) && rest(&self.stretch, self.stretch_target()))
     }
 
     fn held(&self) -> bool {
