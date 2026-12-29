@@ -39,13 +39,12 @@ press reach the enclosing context menu. Separators at the ends or doubled are no
 
 ## Size, scrolling, screen readers
 
-The surface is at least four control heights wide and at most `size.menu_max_width` (labels truncate); rows scroll
-past `size.menu_max_height` or the room the window leaves (insets and keyboard included). A menu with a checkable row
-keeps a column for the ticks before every row and label; one without has none. A dropdown flips above its
-button when only that side has room; a menu opens scrolled to its checked row. Roles: `Menu` (submenus named after
-their row), `MenuItem`, `MenuItemCheckBox`, `MenuItemRadio` with toggled, expanded, disabled, `keyboard_shortcut`,
-position in set; radio runs and labelled sections are `Group`s (a label names its group); the button and submenu
-rows say `has_popup: Menu`. The highlighted row is the tree's focus.
+The surface is at least four control heights wide and at most `size.menu_max_width` (labels truncate); rows scroll past
+`size.menu_max_height` or the room the window leaves (insets and keyboard included). Rows keep a column for ticks only
+where one can be checked. A dropdown flips above its button when only that side has room; a menu opens scrolled to its
+checked row. Roles: `Menu` (submenus named after their row), `MenuItem`, `MenuItemCheckBox`, `MenuItemRadio` with
+toggled, expanded, disabled, `keyboard_shortcut`, position in set; radio runs and labelled sections are `Group`s (a
+label names its group); the button and submenu rows say `has_popup: Menu`. The highlighted row is the tree's focus.
 
 ## Styling ([widgets-styling.md](widgets-styling.md))
 
