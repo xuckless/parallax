@@ -40,7 +40,7 @@ by the field's own label; its placeholder is read as the hint. The magnifier is 
 | Pill with leading and trailing slots | input prefix and suffix | `leading`, `trailing` | `leadingIcon`, `trailingIcon` | present |
 | Hint text | placeholder | `hintText` | `placeholder` | present (the field's) |
 | Submit with the query | `PressEnter` | `onSubmitted` | `onSearch` | present |
-| Tap on the bar focuses the field | — | `onTap` | expands | the magnifier only |
+| Tap on the bar focuses the field | — | `onTap` | expands | present (the hit area round the pill too) |
 | Search box role | — | text field | `searchbox` (`useSearchField`) | present |
 | Clear button, Escape clears | `cleanable` | app's trailing | `useSearchField` | app's trailing; Escape not bound |
 | Suggestions view (`SearchAnchor`, expanded `SearchBar`) | — | `SearchAnchor` | `expanded` content | not done |

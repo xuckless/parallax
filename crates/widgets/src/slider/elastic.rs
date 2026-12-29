@@ -921,7 +921,7 @@ pub struct ElasticModel {
 
 /// How much of the knob's filtered speed a step of `dt` s keeps. The original filters per 60 Hz frame,
 /// vel = vel·0.6 + inst·0.4: the same filter for any step length.
-fn keep(dt: f32) -> f32 {
+pub(crate) fn keep(dt: f32) -> f32 {
     0.6f32.powf(dt * 60.)
 }
 

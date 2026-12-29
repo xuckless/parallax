@@ -58,11 +58,11 @@ impl Look {
     pub fn theme(self, appearance: Appearance, behaviour: &Behaviour) -> Theme {
         match self {
             Look::Neutral => Theme::neutral(appearance, behaviour),
-            Look::Matter => matter::theme(appearance, behaviour),
-            Look::Liquid27 => liquid27::theme(appearance, behaviour),
-            Look::LaptopLiquid27 => laptop_liquid27::theme(appearance, behaviour),
-            Look::Doors11 => doors11::theme(appearance, behaviour),
-            Look::Donux => donux::theme(appearance, behaviour),
+            Look::Matter => derived::kept(matter::theme(appearance, behaviour)),
+            Look::Liquid27 => derived::kept(liquid27::theme(appearance, behaviour)),
+            Look::LaptopLiquid27 => derived::kept(laptop_liquid27::theme(appearance, behaviour)),
+            Look::Doors11 => derived::kept(doors11::theme(appearance, behaviour)),
+            Look::Donux => derived::kept(donux::theme(appearance, behaviour)),
         }
     }
 
@@ -76,9 +76,9 @@ impl Look {
         system: &SystemColors,
     ) -> Theme {
         match self {
-            Look::Matter => matter::theme_dynamic(appearance, behaviour, system),
-            Look::Donux => donux::theme_dynamic(appearance, behaviour, system),
-            Look::Doors11 => doors11::theme_dynamic(appearance, behaviour, system),
+            Look::Matter => derived::kept(matter::theme_dynamic(appearance, behaviour, system)),
+            Look::Donux => derived::kept(donux::theme_dynamic(appearance, behaviour, system)),
+            Look::Doors11 => derived::kept(doors11::theme_dynamic(appearance, behaviour, system)),
             Look::Neutral | Look::Liquid27 | Look::LaptopLiquid27 => {
                 self.theme(appearance, behaviour)
             }

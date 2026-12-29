@@ -3,8 +3,8 @@
 //! [`Banner`](crate::Banner) and [`Expander`](crate::Expander).
 
 use gpui::{
-    AnyElement, App, ElementId, IntoElement, ParentElement as _, Pixels, Styled as _, Window, div,
-    prelude::FluentBuilder as _,
+    AnyElement, App, ElementId, Entity, IntoElement, ParentElement as _, Pixels, Styled as _,
+    Window, div, prelude::FluentBuilder as _,
 };
 use parallax_motion::Transition;
 
@@ -14,6 +14,15 @@ use crate::{ActiveTheme as _, measure::measure, toggle_control::ThumbMotion};
 struct Reveal {
     amount: ThumbMotion,
     height: Option<Pixels>,
+}
+
+/// The reveal `id`, made as far open as `open` says.
+fn state(id: ElementId, open: bool, window: &mut Window, cx: &mut App) -> Entity<Reveal> {
+    let reduce = cx.theme().motion.reduce_motion;
+    window.use_keyed_state(id, cx, |_, _| Reveal {
+        amount: ThumbMotion::new(f32::from(u8::from(open)), reduce),
+        height: None,
+    })
 }
 
 /// `content` revealed as far as `open` has got on `transition` (at once under reduced motion); `None` once closed, so
@@ -26,12 +35,8 @@ pub(crate) fn reveal(
     window: &mut Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
-    let reduce = cx.theme().motion.reduce_motion;
-    let target = if open { 1. } else { 0. };
-    let state = window.use_keyed_state(id.into(), cx, |_, _| Reveal {
-        amount: ThumbMotion::new(target, reduce),
-        height: None,
-    });
+    let target = f32::from(u8::from(open));
+    let state = state(id.into(), open, window, cx);
     let (amount, height) = state.update(cx, |state, cx| {
         let amount = state.amount.sample(target, Some(transition), window, cx);
         (amount.clamp(0., 1.), state.height)
@@ -79,6 +84,8 @@ pub(crate) fn reveal_message<M: Clone + 'static>(
     let id = id.into();
     let last = window.use_keyed_state((id.clone(), "last"), cx, |_, _| None::<M>);
     let open = message.is_some();
+    // Made before there is a message to draw, so the first one opens from nothing too.
+    state(id.clone(), open, window, cx);
     if open {
         last.update(cx, |last, _| last.clone_from(&message));
     }

@@ -1012,8 +1012,9 @@ fn the_label_floats_on_focus_or_text_and_the_notch_widens_it(cx: &mut TestAppCon
         let label = cx.debug_bounds("floating-label");
         assert_eq!(label.is_some(), floated.is_some(), "{name}");
         let Some(label) = label else { continue };
+        let field_box = cx.debug_bounds("text-field-box").expect("the drawn field");
         assert_eq!(
-            label.top() < px(0.),
+            label.top() < field_box.top(),
             floated == Some(true),
             "{name}: top {:?}",
             label.top()

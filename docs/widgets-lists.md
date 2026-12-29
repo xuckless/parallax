@@ -21,7 +21,7 @@ List::new("settings").list_style(ListStyle::InsetGrouped).section(
   the value in `on_click`) and screen readers hear a switch and its state, not a button with a value; a `trailing`
   switch is a control of its own in a list item.
 - **A row with `on_click`** is a focusable button (Tab, Enter, Space, tap, a screen reader's Click); without, a list
-  item. `selected(bool)` sets the selected look and `aria-selected`; `disabled(true)` mutes it and skips it.
+  item. `selected(bool)` sets the selected look (a step darker than the hover fill) and `aria-selected`; `disabled(true)` mutes it and skips it.
 - **Swipe actions**: `trailing_actions` / `leading_actions` ([`SwipeAction`](../crates/widgets/src/list.rs),
   `destructive()`, `tint`). A horizontal drag competes with the list's vertical pan through GPUI's touch arena
   (`TouchDragKind::Horizontal`: the behaviour table's touch slop decides), so a vertical drag still scrolls and a tap

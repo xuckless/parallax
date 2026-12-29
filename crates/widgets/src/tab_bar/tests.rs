@@ -231,7 +231,7 @@ fn the_bar_and_the_rail_keep_clear_of_the_safe_area(cx: &mut TestAppContext) {
     cx.simulate_insets_change(insets.clone());
     settle(cx);
     let bar = cx.debug_bounds("bar").expect("the bar");
-    assert_eq!(bar.size.height, px(80. + 34.));
+    assert_eq!(bar.size.height, px(60. + 34.));
     let item = Tree::last(cx).bounds("bar-item-0");
     assert!(
         item.bottom() <= bar.bottom() - px(34.),
@@ -314,7 +314,7 @@ fn a_wide_rail_widens_and_puts_labels_beside_icons(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_bar_hides_on_scroll(cx: &mut TestAppContext) {
     let (ref mut cx, view, _) = open(cx, 0, |b| b);
-    let rows = [(0., 80.), (30., 50.), (500., 0.), (470., 30.)];
+    let rows = [(0., 60.), (30., 30.), (500., 0.), (470., 30.)];
     for (offset, height) in rows {
         view.update(cx, |this, cx| {
             this.scroll.set_offset(point(px(0.), px(-offset)));
@@ -355,7 +355,7 @@ fn root_part_state_and_motion_take_effect(cx: &mut TestAppContext) {
         assert_eq!(Tree::last(cx).bounds(id).size.width, px(width), "{name}");
     }
 
-    // The pill slides to the new tab on the theme's transition, or the app's: done in 300 ms on the theme's, still
+    // In a theme that marks the chosen item with a pill, it slides to the new tab on the theme's transition, or the app's: done in 300 ms on the theme's, still
     // on its way on a 10 s one.
     let motions: [(&str, Build, bool); 2] = [
         ("theme", |b| b, true),
@@ -374,6 +374,12 @@ fn root_part_state_and_motion_take_effect(cx: &mut TestAppContext) {
     ];
     for (name, build, arrived) in motions {
         let (ref mut cx, _, _) = open(cx, 0, build);
+        cx.update(|_, cx| {
+            let mut theme = cx.theme().clone();
+            theme.size.nav.item_mark = crate::ItemMark::Pill;
+            theme.set(cx);
+        });
+        settle(cx);
         let at = Tree::last(cx).bounds("bar-item-3").center();
         cx.simulate_click(at, Modifiers::none());
         cx.update(|window, cx| window.draw(cx).clear(cx));

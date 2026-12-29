@@ -287,7 +287,7 @@ pub fn geometry(m: &DatePickerMetrics, t: &DatePickerTuning) -> Vec<Rule> {
             "settle time",
             b.settle_time,
             "300 ms",
-            "Material medium duration.",
+            "Material medium duration; closing takes 0.61 of it, so it is gone a fifth sooner than it came.",
             When::Spec,
             Measure::None,
         ),
@@ -377,8 +377,13 @@ impl DatePickerModel {
         while self.time + STEP <= t + 1e-9 {
             let (dt, tu) = (STEP as f32, self.tuning);
             let to = self.target();
-            go(&mut self.grow, to, tu.settle, dt);
-            go(&mut self.detail, self.grow.x, tu.detail, dt);
+            // It closes faster than it opens, as every exit does.
+            let pace = |spring| match self.open {
+                true => spring,
+                false => sooner(spring, CLOSE),
+            };
+            go(&mut self.grow, to, pace(tu.settle), dt);
+            go(&mut self.detail, self.grow.x, pace(tu.detail), dt);
             self.time += STEP;
         }
         self.field.advance_to(t);
@@ -447,6 +452,15 @@ impl DatePickerModel {
             }
         }
     }
+}
+
+/// The closing springs' share of the opening ones' time. More than the theme's fifth off: on one spring the last line of
+/// the calendar goes later than its first day stands, and with this the closing is a fifth shorter to the eye.
+const CLOSE: f32 = 0.61;
+
+/// The spring (ω², 2ζω) in `share` of its time.
+fn sooner((k, c): (f32, f32), share: f32) -> (f32, f32) {
+    (k / (share * share), c / share)
 }
 
 /// The overlap of two device rectangles.
@@ -561,13 +575,17 @@ impl Subject for DatePickerModel {
             width: m.cal_w(),
             ..*f
         };
-        let visible = k > 0. && d > 0.;
+        // Under the field row, never behind its words: a closing surface has nothing left to show once it is down to the
+        // row.
+        let row_bottom = dev((m.pad * k + m.field.height) * s);
+        let below = rect(ox, oy + row_bottom, w, (h - row_bottom).max(0.));
+        let visible = k > 0. && d > 0. && h > row_bottom;
         out.extend(
             self.calendar
                 .draws(&m.calendar, &cal)
                 .into_iter()
                 .map(|mut d| {
-                    d.clip = Some(meet(card, d.clip.unwrap_or(card)));
+                    d.clip = Some(meet(below, d.clip.unwrap_or(below)));
                     d.part.opacity *= f32::from(u8::from(visible));
                     d
                 }),

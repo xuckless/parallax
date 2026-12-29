@@ -82,8 +82,8 @@ fn segmented() -> AnyElement {
         .into_any_element()
 }
 
-/// G4 and G1: (name, parts, press point, build, frames asked by the press). A morph or a ripple moves, so a frame is
-/// asked; the default asks none.
+/// G4 and G1: (name, parts, press point, build, frames asked by the press). The default's fill fades, so it asks
+/// for a few; a morph or a ripple moves too, and asks for more.
 #[gpui::test]
 fn a_press_asks_for_frames_only_while_a_part_moves(cx: &mut TestAppContext) {
     type Row = (
@@ -163,14 +163,15 @@ fn a_press_asks_for_frames_only_while_a_part_moves(cx: &mut TestAppContext) {
             true,
         ),
     ];
-    // A segmented control's thumb follows a press by itself, so its rows compare with its own default's.
+    // A button's fill and a segmented control's thumb follow a press by themselves, so their rows compare with their own
+    // default's.
     let mut baseline = 0;
     for (name, parts, at, build, frames) in rows {
         let cx = &mut open(cx, ReduceMotion::Never, parts, build);
         let asked = frames_after_press(cx, at);
         match name {
-            "segmented, default" => baseline = asked,
-            _ if name.starts_with("segmented") => {
+            "button, default" | "segmented, default" => baseline = asked,
+            _ if name.starts_with("segmented") || name.starts_with("button") => {
                 assert!(asked > baseline, "{name}: {asked} frames")
             }
             _ => assert_eq!(asked > 0, frames, "{name}"),

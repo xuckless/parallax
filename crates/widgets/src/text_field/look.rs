@@ -35,6 +35,8 @@ pub(crate) struct Tokens {
     /// 48 px `InputDecoration`, as a button's hit area). A larger text scale or more rows grow it; the text keeps
     /// the inherited line height, centred.
     pub height: Pixels,
+    /// The least box a finger hits, which the drawn field stands in the middle of.
+    pub touch: Pixels,
     /// An invalid field's outline and error message: `danger`.
     pub danger: Hsla,
     /// The helper text: `muted_foreground`, the small control's font size, the medium control's gap above it.
@@ -85,7 +87,8 @@ pub(crate) fn tokens(cx: &App, editing: Editing) -> Tokens {
         magnifier: colors.selection,
         magnifier_outline: colors.border,
         text_size: theme.text.control(ControlSize::Medium).size,
-        height: medium.height.max(size.min_touch_target),
+        height: medium.height,
+        touch: size.min_touch_target,
         danger: colors.danger,
         helper: colors.muted_foreground,
         helper_text_size: theme.text.body_small.size,
