@@ -1280,8 +1280,8 @@ const TOOLBAR: [(
 };
 
 /// An edit from `old` to `new`, formatted: the mask first (only once composition ends: an IME's composing text is
-/// not yet what was typed), refusing text it cannot hold unless the old text was already invalid (gpui-base: never
-/// trap a bad default), then the max length (Flutter's `LengthLimitingTextInputFormatter`).
+/// not yet what was typed), refusing text it would drop a part of (text it only has to shape again, as after typing in
+/// the middle, is fine) unless the old text was already so (gpui-base: never trap a bad default), then the max length (Flutter's `LengthLimitingTextInputFormatter`).
 fn format(
     mask: &MaskPattern,
     max_length: Option<MaxLength>,
@@ -1290,7 +1290,7 @@ fn format(
 ) -> TextEditingValue {
     let new = match (mask.is_none(), new.composing.is_some()) {
         (true, _) | (false, true) => new,
-        (false, false) if !mask.is_valid(&new.text) && mask.is_valid(&old.text) => {
+        (false, false) if !mask.holds(&new.text) && mask.holds(&old.text) => {
             return old;
         }
         (false, false) => {

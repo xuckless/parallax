@@ -2,7 +2,6 @@
 
 What the widgets still get wrong, seen on screen before 0.11.1. The rest: [known-gaps.md](known-gaps.md).
 
-- A masked field refuses text typed or pasted before its last character when the raw edit doesn't fit the mask (`text_field.rs`).
 - A button disabled while held keeps its pressed fill once enabled again, until the next click.
 
 ---
