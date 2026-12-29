@@ -200,6 +200,11 @@ impl ThumbMotion {
         }
     }
 
+    /// Where it heads for.
+    pub(crate) fn target(&self) -> f32 {
+        self.target
+    }
+
     /// Heads for `target`, animated with `transition` or, with none (a drag holds the thumb), at once; returns this
     /// frame's position.
     pub(crate) fn sample(

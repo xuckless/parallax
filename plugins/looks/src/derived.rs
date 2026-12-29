@@ -7,8 +7,8 @@
 use parallax::gpui::{Pixels, Styled};
 use parallax::widgets::text_field::TextFieldPart;
 use parallax::widgets::{
-    CarouselPart, ColorTokens, ControlSize, FieldPart, ItemMark, SearchBarPart, SplitButtonPart,
-    StyleSheet, Theme, ThemeStyles,
+    CarouselPart, ColorTokens, ControlSize, FieldPart, ItemMark, NavMetrics, SearchBarPart,
+    SplitButtonPart, StyleSheet, TabBarShape, Theme, ThemeStyles,
 };
 
 /// `theme` with the field sizes the looks were drawn at, under their own rows: a field as tall as the touch target, and
@@ -38,7 +38,10 @@ pub(crate) fn kept(mut theme: Theme) -> Theme {
                 .rounded(corner)
         })
         .then(&styles.search_bar);
-    // The chosen tab's mark was a pill.
+    // The neutral bar floats and fills the chosen icon; a look's was docked, its mark a pill.
+    if theme.size.nav.tab_bar_shape == NavMetrics::NEUTRAL.tab_bar_shape {
+        theme.size.nav.tab_bar_shape = TabBarShape::Docked;
+    }
     theme.size.nav.item_mark = ItemMark::Pill;
     theme
 }

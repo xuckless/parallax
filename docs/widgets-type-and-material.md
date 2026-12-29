@@ -55,7 +55,8 @@ pressed: `.part_state(SliderPart::Thumb, State::Pressed, |s| s.backdrop(Backdrop
 |---|---|---|
 | `surface` | centred dialog | `colors.surface` |
 | `scrim` | the dimmed layer behind a modal | `colors.overlay` (solid) |
-| `bar` | app bar at rest (it tints over it while content scrolls under), tab bar | `colors.background` |
+| `bar` | app bar at rest (it tints over it while content scrolls under), docked tab bar | `colors.background` |
+| `tab_bar` | the [floating tab bar](widgets-tab-bar.md): `Material::smoke`, clear glass blurred until words are no longer words, with enough wash for its icons | `colors.surface` |
 | `sheet` | a dialog presented from an edge | `colors.surface` |
 | `menu` | menus, select and combobox lists | `colors.surface` |
 | `popover` | popovers (and the date picker's popup) | `colors.surface` |

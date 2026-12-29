@@ -38,12 +38,9 @@ Items: label (the name), `icon`, `badge` slots (`badge_label` is read after the 
 top end corner, as Flutter's `Badge` on a `NavigationBar` icon, whatever the indicator's size), `disabled`. A tab list for
 screen readers and the keyboard (APG Tabs: one Tab stop, arrows, Home/End, automatic or manual activation). A click,
 tap, Enter or Space calls `on_select`, on the selected item too: `TabStacks::select` pops that stack to its root
-(iOS, React Navigation). `rail(true)`: Material's navigation rail at the start edge (Up/Down). `hide_on_scroll` slides
-the bottom bar away (`EnterAlways`). Pads itself by the bottom (rail: start) safe area. `theme.size.nav.tab_bar_shape`
-picks the bottom bar's shape: `Docked` (edge to edge) or `Floating { margin, item_width, inset }`, a capsule as wide as
-its items, `margin` from the screen's bottom and side edges (iOS 26's bar; more items than fit narrow toward the touch
-minimum); there the bar's material and `Root` row style the
-capsule. `TabStacks` draws only the shown stack: hidden tabs keep their navigators and page views but cost nothing per
+(iOS, React Navigation). `hide_on_scroll` slides the bottom bar away (`EnterAlways`). `theme.size.nav.tab_bar_shape`
+picks the shape: `Floating { margin, item_width, inset }`, [the neutral look's](widgets-tab-bar.md), or `Docked`, a frosted
+bar from edge to edge with labels, padded by the safe area, and `rail(true)` its rail at the start edge. `TabStacks` draws only the shown stack: hidden tabs keep their navigators and page views but cost nothing per
 frame; element state a page does not own (an untracked `ScrollView`'s offset) starts over when its tab shows again,
 so a page keeps what must survive (a `ScrollHandle`) in its view. Only the shown navigator hears back. Each tab is a focus scope ([motion-navigator.md](motion-navigator.md#how-it-works)): switching tabs from
 inside the shown one moves focus to the new tab's last focused element or first control; focus on the tab bar stays.
@@ -52,16 +49,13 @@ inside the shown one moves focus to the new tab's last focused element or first 
 |---|---|---|---|
 | `AppBar` | `Root`, `Bar`, `Leading`, `BackButton`, `Title`, `Actions`, `LargeTitle` | `ScrolledUnder` | `tint`, `title` (`theme.motion.bar`) |
 | `BottomAppBar` ([bottom_app_bar.rs](../crates/widgets/src/bottom_app_bar.rs)): icon actions from the start, `fab` at the end, a toolbar node, the bottom safe area below the bar (as Compose: `Root` is the bar, so a `Root h(80)` row gives 80 plus the inset; its background fills the inset too; a hairline along its top, inside it; the element's own style rows land on the outer box) | `Root`, `Actions`, `Fab` | — | — |
-| `TabBar` | `Root`, `Item`, `Icon`, `Label`, `Badge`, `Indicator`, `Header` | `Selected`, `Pressed`, `FocusVisible`, `Disabled` | `mark` (`theme.motion.glide`): the chosen icon thickening, its ink; `indicator` (`theme.motion.indicator`), with `ItemMark::Pill`: one pill slides between items on two edges, the leading one on `indicator`, the trailing one 15% slower unless `trailing` sets it (parallax-motion's [`span`](../crates/motion/src/span.rs)), measured from each item's icon box (beside: the item), first show and reduced motion without animation (the owner's choice over Material's grow, 2026-12-10); `Indicator` rows take the selected item's states; `rail`: a wide rail's width |
+| `TabBar` | `Root`, `Item`, `Icon`, `Label`, `Badge`, `Indicator`, `Header` | `Selected`, `Pressed`, `FocusVisible`, `Disabled` | `mark` (`theme.motion.glide`): the chosen icon filling, its ink; `shape`: a floating bar shrinking, opening, moving to the side; `indicator` (`theme.motion.indicator`), with `ItemMark::Pill`: one pill slides between items on two edges, the leading one on `indicator`, the trailing one 15% slower unless `trailing` sets it (parallax-motion's [`span`](../crates/motion/src/span.rs)), measured from each item's icon box (beside: the item), first show and reduced motion without animation (the owner's choice over Material's grow, 2026-12-10); `Indicator` rows take the selected item's states; `rail`: a wide rail's width |
 
-**The chosen item** of a bottom bar or a narrow rail has a thicker icon and the full ink, and nothing behind it
-(`size.nav.item_mark`, `ItemMark::Icon { stroke: 1.375 }`). An `icon(…)` of the theme's set thickens by itself; for your
-own picture give a second one, `TabBarItem::selected_icon`. Pointer: full ink, and a held icon presses in; keyboard: a
-soft round fill behind the icon. `ItemMark::Pill` puts the sliding pill back; the [OS looks](looks.md) have it, and an
-expanded wide rail's row always does.
+The neutral look's bar floats over the content, fills the chosen icon, shrinks on scroll and moves to the side of a wide
+window: [widgets-tab-bar.md](widgets-tab-bar.md), with its surfaces and the room a page leaves for it.
 
-Sizes: `size.nav` (`NavMetrics`: 56 px toolbar, 52 px large title, 60 px bar, 80 px rail, 16 px badge, shares of them
-under a mouse: a 50 px bar);
+Sizes: `size.nav` (`NavMetrics`: 56 px toolbar, 52 px large title, 60 px bar, 80 px docked rail, 14 px badge, shares of them
+under a mouse);
 `center_title` picks iOS's centred title; `title_inset` (16) is where a title with nothing before it starts, the large one too. The collapse and hiding follow the scroll, not a transition.
 
 ## Parity
@@ -75,10 +69,11 @@ under a mouse: a 50 px bar);
 | Stretch on overscroll | `stretch` | large title grows | — | deferred |
 | Bottom bar with badges, re-tap pops to root | `CupertinoTabScaffold` | `UITabBarController` | bottom tabs | present |
 | Re-tap at the root scrolls to top | — | iOS | `useScrollToTop` | deferred: needs the page's scroll handle |
+| Bar shrinking on scroll | — | iOS 26's `tabBarMinimizeBehavior` | — | present (`shrink_on_scroll`) |
 | Navigation rail | `NavigationRail` | Material rail | drawer | present (`rail(true)`); wide rail: `TabBarLayout::WideRail` ([widgets-wide-rail.md](widgets-wide-rail.md)) |
 | Bottom app bar (actions, FAB at the end) | `BottomAppBar` | `BottomAppBar` | — | present (no notch) |
 | Hide on scroll | `hideOnScroll` (M3) | `hidesBarsOnSwipe` | — | present |
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
