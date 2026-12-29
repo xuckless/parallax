@@ -45,10 +45,49 @@ use crate::{
     toggle_control::touch_drag_layer,
 };
 
-/// The dial's sizes below are Material's, for its 48 px touch target; a denser theme's dial is as much smaller as its
-/// own target is, all of them together.
+/// The face's side: a calendar's week, at most Material's 256.
+fn dial_side(size: &SizeTokens) -> Pixels {
+    (size.min_touch_target * 7.).min(px(DIAL_SIZE))
+}
+
+/// The distances on the face below are Material's, for its 256 px dial; a denser theme's are as much shorter as its dial
+/// is smaller. The selector is the theme's touch target.
 fn dial_scale(size: &SizeTokens) -> f32 {
-    size.min_touch_target.as_f32() / (DOT_RADIUS * 2.)
+    dial_side(size).as_f32() / DIAL_SIZE
+}
+
+/// The sizes round the face, from the theme's.
+struct Frame {
+    /// The face's side ([`dial_side`]).
+    dial: Pixels,
+    /// The hour's and the minute's tile, the generic dial's height.
+    tile: (Pixels, Pixels),
+    separator: Pixels,
+    /// AM and PM, one over the other.
+    period: (Pixels, Pixels),
+    /// What each of the two takes above or below the tile, so a finger hits it as well as at Material's size.
+    period_overhang: Pixels,
+    /// Between the header's parts, and between it and the face.
+    gap: Pixels,
+}
+
+impl Frame {
+    fn of(theme: &crate::Theme) -> Self {
+        let size = &theme.size;
+        let height = px(theme.parts.pickers.time_dial.metrics.tile_h);
+        // Material's proportions at that height.
+        let k = height.as_f32() / HOUR_MINUTE_SIZE.1;
+        let half = height / 2.;
+        Self {
+            dial: dial_side(size),
+            tile: (px(HOUR_MINUTE_SIZE.0 * k).round(), height),
+            separator: px(SEPARATOR_WIDTH * k).round(),
+            period: (px(DAY_PERIOD_SIZE.0 * k).round(), half),
+            period_overhang: (px(DAY_PERIOD_SIZE.1 / 2.).min(size.min_touch_target) - half)
+                .max(px(0.)),
+            gap: size.popover_padding,
+        }
+    }
 }
 
 /// `_kTwoPi`.
@@ -71,12 +110,8 @@ const HAND_WIDTH: f32 = 2.;
 /// `_TimePickerDefaultsM3.hourMinuteSize` and `dayPeriodPortraitSize`.
 const HOUR_MINUTE_SIZE: (f32, f32) = (96., 80.);
 const DAY_PERIOD_SIZE: (f32, f32) = (52., 80.);
-/// The header row's gap and the separator's width (`_DialTimePickerHeader`'s `spacing: 12`, `_TimeSelectorSeparator`).
-const HEADER_SPACING: f32 = 12.;
+/// The separator's width (`_TimeSelectorSeparator`).
 const SEPARATOR_WIDTH: f32 = 24.;
-/// The dial's padding under the header (`_TimePickerState.build`'s portrait `dialPadding`: 36 less half of
-/// 2 × kMinInteractiveDimension − 80).
-const DIAL_TOP: f32 = 28.;
 
 /// Whether the dial picks the hour or the minute (Flutter's `_HourMinuteMode`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -823,9 +858,10 @@ impl RenderOnce for TimeDial {
         let scale = cx.text_scale_factor().min(2.);
         let state = self.state.clone();
         let k = dial_scale(&cx.theme().size);
-        let dot = DOT_RADIUS * k;
+        let dot = cx.theme().size.min_touch_target.as_f32() / 2.;
         // Two digits and their leading fill the toggle's height at Material's own ratio, 57 in 80 at most.
-        let display = display.min(px(HOUR_MINUTE_SIZE.1 * k * 0.7));
+        let frame = Frame::of(cx.theme());
+        let display = display.min(frame.tile.1 * 0.7);
         let (time, mode, cycle, theta, radius, gesture, face, focus) = state.update(cx, |s, cx| {
             s.scale = k;
             let theta = s.theta.sample(window, cx) as f64;
@@ -888,8 +924,8 @@ impl RenderOnce for TimeDial {
                 .parts(
                     StyleSheet::default()
                         .part(ButtonPart::Surface, |s| {
-                            s.w(px(HOUR_MINUTE_SIZE.0 * k))
-                                .h(px(HOUR_MINUTE_SIZE.1 * k))
+                            s.w(frame.tile.0)
+                                .h(frame.tile.1)
                                 .text_size(display)
                                 .line_height(gpui::relative(1.))
                         })
@@ -908,8 +944,8 @@ impl RenderOnce for TimeDial {
             .id((self.id.clone(), "separator"))
             .debug_selector(|| "time-dial-separator".into())
             .aria_hidden(true)
-            .w(px(SEPARATOR_WIDTH * k))
-            .h(px(HOUR_MINUTE_SIZE.1 * k))
+            .w(frame.separator)
+            .h(frame.tile.1)
             .flex()
             .items_center()
             .justify_center()
@@ -918,7 +954,6 @@ impl RenderOnce for TimeDial {
             .text_color(colors.foreground)
             .child(":")
             .refine_style(&parts.resolve(TimeDialPart::Separator, &[]));
-        let half = px(DAY_PERIOD_SIZE.1 * k / 2.);
         let period_button = |is_pm: bool| {
             let toggled = state.clone();
             let name = if is_pm { "pm" } else { "am" };
@@ -934,11 +969,17 @@ impl RenderOnce for TimeDial {
                 .label(period(is_pm))
                 .parts(
                     StyleSheet::default()
-                        .part(ButtonPart::Root, |s| s.min_h(px(0.)))
+                        .part(ButtonPart::Root, |s| {
+                            let over = frame.period_overhang;
+                            match is_pm {
+                                false => s.min_h(px(0.)).pt(over).mt(-over),
+                                true => s.min_h(px(0.)).pb(over).mb(-over),
+                            }
+                        })
                         .part(ButtonPart::Surface, move |s| {
                             corners(
-                                s.w(px(DAY_PERIOD_SIZE.0 * k))
-                                    .h(half)
+                                s.w(frame.period.0)
+                                    .h(frame.period.1)
                                     .min_h(px(0.))
                                     .px(px(0.))
                                     .border_1()
@@ -960,7 +1001,7 @@ impl RenderOnce for TimeDial {
             .debug_selector(|| "time-dial-header".into())
             .flex()
             .items_center()
-            .gap(px(HEADER_SPACING * k))
+            .gap(frame.gap)
             .child(
                 div()
                     .flex()
@@ -985,7 +1026,7 @@ impl RenderOnce for TimeDial {
             .refine_style(&parts.resolve(TimeDialPart::Header, &[]));
 
         // The face, laid out as `_DialPainter` paints it on the face's last measured size.
-        let side = face.map_or(f64::from(DIAL_SIZE * k), |face| {
+        let side = face.map_or(f64::from(frame.dial), |face| {
             f64::from(face.size.width.min(face.size.height))
         });
         let center = side / 2.;
@@ -1149,7 +1190,7 @@ impl RenderOnce for TimeDial {
             .track_focus(&focus.clone().tab_index(0).tab_stop(true))
             .relative()
             .flex_none()
-            .size(px(DIAL_SIZE * k))
+            .size(frame.dial)
             .rounded_full()
             .bg(colors.muted)
             .child(hand_line)
@@ -1276,7 +1317,7 @@ impl RenderOnce for TimeDial {
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(DIAL_TOP * k))
+            .gap(frame.gap)
             .child(header)
             .child(face_el)
             .refine_style(&parts.resolve(TimeDialPart::Root, &[]))

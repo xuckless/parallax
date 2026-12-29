@@ -247,6 +247,7 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     // An inset grouped list: 52 rows, 16 from the screen's edges and inside the section.
     theme.lists.row_min_height = px(52.);
     theme.lists.row_padding_x = px(16.);
+    theme.lists.row_padding_y = px(8.);
     theme.lists.inset_margin = px(16.);
     // Toggles (small, medium, large), (indicator, mark, switch w, switch h, slider thumb height). The OS has one
     // switch and one slider (measured in the simulator): a 63 × 28 switch whose 37 × 24 knob sits 2 from the ends, a

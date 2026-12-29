@@ -6,7 +6,7 @@ theme ([widgets-styling.md](widgets-styling.md)). Facts come from libadwaita's p
 
 ## Expander
 
-[expander.rs](../crates/widgets/src/expander.rs): AdwExpanderRow. A header [`Button`](widgets-button.md) with a title,
+[expander.rs](../crates/widgets/src/expander.rs): AdwExpanderRow. A header [`Button`](widgets-button.md) (a list row's room above and below when it has two lines) with a title,
 a subtitle and an arrow that turns from down to up, the row's children revealed below it by the shared slide-down
 reveal ([reveal.rs](../crates/widgets/src/reveal.rs): the content's measured height, clipped from nothing). An optional
 [`Switch`](widgets-toggles.md) (`enable_switch`) turns the expansion off.

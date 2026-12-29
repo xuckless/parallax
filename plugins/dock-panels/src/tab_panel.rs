@@ -30,11 +30,10 @@ use crate::{
     ClosePanel, PanelControl, PanelHandle, PanelStyle, PanelView, SkinShared, ToggleZoom,
     kit_glue::{
         ActiveTheme as _, Button, ButtonCustomVariant, IconName, LogicalStyledExt as _, PopupMenu,
-        Tab, TabBar, h_flex, spring,
+        Tab, TabBar, h_flex, spring, tab_bar_height,
     },
     toggle_dock_by_user,
 };
-use parallax::widgets::ControlSize;
 
 /// Names the tab bar's zoom button in the debug-bounds map, so a test can ask
 /// a really-drawn frame whether the control was offered.
@@ -467,7 +466,7 @@ impl TabGroupSkin {
             .id("tab-title")
             .flex_row_dir(cx)
             .justify_between()
-            .h(cx.theme().size.control(ControlSize::Small).height)
+            .h(tab_bar_height(cx))
             .py_2()
             .ps(rems(0.75), cx)
             .pe(rems(0.5), cx)

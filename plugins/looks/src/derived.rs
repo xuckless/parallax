@@ -4,15 +4,15 @@
 //! button's steppers are buttons, rounded by the look's button sheet. A look calls [`rows`] after building its sheet,
 //! then overrides what it knows (Donux). To add a widget: a line here.
 
-use parallax::gpui::{Pixels, Styled};
+use parallax::gpui::{Pixels, Styled, px};
 use parallax::widgets::text_field::TextFieldPart;
 use parallax::widgets::{
-    CarouselPart, ColorTokens, ControlSize, FieldPart, ItemMark, SearchBarPart, SplitButtonPart,
-    StyleSheet, Theme, ThemeStyles,
+    CardPart, CarouselPart, ColorTokens, ControlSize, ExpanderPart, FieldPart, ItemMark,
+    NavigationDrawerPart, SearchBarPart, SplitButtonPart, StyleSheet, Theme, ThemeStyles,
 };
 
-/// `theme` with the field sizes the looks were drawn at, under their own rows: a field as tall as the touch target, and
-/// a search bar the large control's. The neutral theme has since drawn them smaller; the looks are frozen.
+/// `theme` with the sizes the looks were drawn at, under their own rows: a field as tall as the touch target, a search
+/// bar and a drawer's rows the large control's. The neutral theme has since drawn them smaller; the looks are frozen.
 pub(crate) fn kept(mut theme: Theme) -> Theme {
     let (size, styles) = (&theme.size, &mut theme.styles);
     let (medium, large) = (
@@ -38,6 +38,19 @@ pub(crate) fn kept(mut theme: Theme) -> Theme {
                 .rounded(corner)
         })
         .then(&styles.search_bar);
+    let (padding, between) = (large.padding_x, theme.lists.card_padding);
+    theme.styles.navigation_drawer = StyleSheet::default()
+        .part(NavigationDrawerPart::Item, |s| {
+            s.min_h(large.height.max(touch)).px(padding).rounded(corner)
+        })
+        .part(NavigationDrawerPart::ItemIndicator, |s| s.rounded(corner))
+        .then(&theme.styles.navigation_drawer);
+    theme.styles.expander = StyleSheet::default()
+        .part(ExpanderPart::Header, |s| s.py(px(0.)))
+        .then(&theme.styles.expander);
+    theme.styles.card = StyleSheet::default()
+        .part(CardPart::Content, |s| s.pt(between))
+        .then(&theme.styles.card);
     // The chosen tab's mark was a pill.
     theme.size.nav.item_mark = ItemMark::Pill;
     theme

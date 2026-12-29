@@ -273,6 +273,11 @@ impl RenderOnce for Expander {
             })
         };
         let dim = colors.muted_foreground;
+        // Two lines need a list row's room above and below them.
+        let room = match subtitle {
+            Some(_) => cx.theme().lists.row_padding_y,
+            None => gpui::px(0.),
+        };
         let header = Button::new((id.clone(), "header"))
             .debug_selector(|| "expander-header".into())
             .variant(ButtonVariant::Ghost)
@@ -282,7 +287,7 @@ impl RenderOnce for Expander {
             .flex_1()
             .parts(
                 StyleSheet::default()
-                    .part(ButtonPart::Surface, |s| s.justify_start())
+                    .part(ButtonPart::Surface, move |s| s.justify_start().py(room))
                     .then(&parts.forward(ExpanderPart::Header, ButtonPart::Surface)),
             )
             .disabled(state == Disclosure::Off)

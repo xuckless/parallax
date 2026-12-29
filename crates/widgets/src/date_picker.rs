@@ -766,7 +766,10 @@ impl PanelContent {
         div()
             .flex()
             .gap(gap)
-            .child(div().flex().flex_col().gap(gap / 2.).children(presets))
+            // No presets, no column: an empty one would push the calendar off the middle by its gap.
+            .when(!self.presets.is_empty(), |this| {
+                this.child(div().flex().flex_col().gap(gap / 2.).children(presets))
+            })
             .child(
                 div()
                     .flex()

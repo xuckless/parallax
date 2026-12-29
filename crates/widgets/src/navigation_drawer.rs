@@ -271,10 +271,10 @@ impl RenderOnce for NavigationDrawer {
         let (colors, size, corner) = (
             theme.colors_on(self.tier),
             theme.size,
-            theme.control_radius(ControlSize::Large),
+            theme.control_radius(ControlSize::Medium),
         );
         let (label_role, headline_role) = (theme.text.label_large, theme.text.label);
-        let metrics = size.control(ControlSize::Large);
+        let metrics = size.control(ControlSize::Medium);
         let parts = &theme
             .styles
             .navigation_drawer

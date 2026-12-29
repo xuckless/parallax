@@ -374,7 +374,11 @@ impl RenderOnce for RadioGroup {
             .collect::<Vec<_>>();
 
         let entries = Rc::new(entries);
-        let gap = cx.theme().size.control(crate::ControlSize::Medium).gap;
+        // One under the other the rows touch, as a list's: each one's hit area holds its room.
+        let gap = match self.axis {
+            Axis::Horizontal => cx.theme().size.control(crate::ControlSize::Medium).gap,
+            Axis::Vertical => gpui::px(0.),
+        };
         let rtl = LayoutDirection::global(cx).is_rtl();
         self.base
             .flex()

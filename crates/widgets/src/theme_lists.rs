@@ -151,7 +151,8 @@ impl ListTokens {
         ListTokens {
             row_min_height: sizing.share(design.row_min_height),
             row_padding_x: sizing.share(design.row_padding_x),
-            row_padding_y: sizing.share(design.row_padding_y),
+            // Three units: one line fits the row's least height.
+            row_padding_y: sizing.share(px(6.)),
             row_gap: sizing.share(design.row_gap),
             leading_size: sizing.share(design.leading_size),
             inset_margin: sizing.share(design.inset_margin),

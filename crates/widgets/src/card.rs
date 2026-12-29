@@ -240,7 +240,7 @@ impl RenderOnce for Card {
         // The card's own surface is the tier above the one it sits on; everything on it resolves against that.
         let (colors, radius) = (theme.colors_on(inner), theme.radius);
         let ring = ring_shadows(theme, &theme.shadow.sm);
-        let padding = theme.lists.card_padding;
+        let (padding, related) = (theme.lists.card_padding, theme.space.related);
         let edge = theme.raised(&theme.shadow.sm, colors.border);
         let reduce_motion = theme.motion.reduce_motion;
         let motion = CardMotion::from_theme(&theme.motion);
@@ -309,12 +309,20 @@ impl RenderOnce for Card {
             }
             (Activity::Pressable, false) | (Activity::Static | Activity::Disabled, _) => Vec::new(),
         };
-        // One padding round the card's edge and between its parts: each part pads above itself, the last below too.
+        // One padding round the card's edge and over its footer; the words stand closer to their title. Each part pads
+        // above itself, the last below too.
         let (body, foot) = (!children.is_empty(), self.footer.is_some());
+        let under_title = match self.header {
+            Some(_) => related,
+            None => padding,
+        };
         let slot = |content: Vec<AnyElement>, part: CardPart, last: bool| {
             div()
                 .px(padding)
-                .pt(padding)
+                .pt(match part {
+                    CardPart::Content => under_title,
+                    _ => padding,
+                })
                 .when(last, |this| this.pb(padding))
                 .children(content)
                 .refine_style(&resolve(part))

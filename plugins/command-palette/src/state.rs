@@ -12,12 +12,13 @@ use crate::kit_glue::{
 };
 use parallax::gpui::{
     AbsoluteLength, AnyElement, App, AppContext as _, AvailableSpace, Context, DefiniteLength,
-    Entity, FocusHandle, Focusable, FontFallbacks, FontFeatures, FontStyle, FontWeight,
+    Edges, Entity, FocusHandle, Focusable, FontFallbacks, FontFeatures, FontStyle, FontWeight,
     InteractiveElement, IntoElement, KeyBinding, Keystroke, ListSizingBehavior, ParentElement,
     Pixels, Render, Role, ScrollStrategy, SharedString, Size, StatefulInteractiveElement as _,
     StyleRefinement, Styled, Subscription, TextOverflow, WhiteSpace, Window, div,
     prelude::FluentBuilder as _, px, size,
 };
+use parallax::widgets::ControlSize;
 use parallax::widgets::actions::{Cancel, Confirm, SelectDown, SelectUp};
 use parallax::widgets::i18n::{Text, text};
 use parallax::widgets::text_field::TextFieldPart;
@@ -189,6 +190,15 @@ pub struct CommandState {
     _subscriptions: Vec<Subscription>,
 }
 
+/// Between a row's parts, and the room inside its edges: the theme's control gap and table cell.
+fn row_spacing(cx: &App) -> (Pixels, Edges<Pixels>) {
+    let theme = cx.theme();
+    (
+        theme.size.control(ControlSize::Medium).gap,
+        theme.table.cell_padding(ControlSize::Medium),
+    )
+}
+
 impl CommandState {
     /// Create an empty palette.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -196,8 +206,14 @@ impl CommandState {
             // The palette's own frame draws the border, so the field is bare, with the search icon in front.
             InputState::new("command-query", cx)
                 .leading(|_, cx| {
-                    icon(IconName::Search)
-                        .color(cx.theme().colors.muted_foreground)
+                    let control = cx.theme().size.control(ControlSize::Medium);
+                    div()
+                        .pr(control.gap)
+                        .child(
+                            icon(IconName::Search)
+                                .size(control.icon_size)
+                                .color(cx.theme().colors.muted_foreground),
+                        )
                         .into_any_element()
                 })
                 .part(TextFieldPart::Field, |style| {
@@ -1063,13 +1079,17 @@ impl CommandState {
     /// The frame every item row shares, so that the measured height matches the
     /// rendered one.
     fn item_row(&self, selected: bool, window: &Window, cx: &App) -> parallax::gpui::Div {
+        let theme = cx.theme();
+        let (gap, padding) = row_spacing(cx);
         div()
             .flex_row_dir(cx)
             .items_center()
             .w_full()
-            .gap_2()
-            .px_2()
-            .py_1p5()
+            .gap(gap)
+            .px(padding.left)
+            .py(padding.top)
+            // As tall as a list's row, and enough for a finger.
+            .min_h(theme.lists.row_min_height.max(theme.size.min_touch_target))
             .text_sm()
             .rounded(self.item_radius(window, cx))
             .when(selected, |this| {
@@ -1079,10 +1099,11 @@ impl CommandState {
     }
 
     fn heading_row(&self, heading: SharedString, cx: &App) -> parallax::gpui::Div {
+        let (_, padding) = row_spacing(cx);
         div()
             .w_full()
-            .px_2()
-            .py_1p5()
+            .px(padding.left)
+            .py(padding.top * 2.)
             .text_xs()
             .font_medium()
             .text_color(cx.theme().colors.muted_foreground)
@@ -1215,7 +1236,7 @@ impl CommandState {
             None => h_flex()
                 .flex_row_dir(cx)
                 .flex_1()
-                .gap_2()
+                .gap(row_spacing(cx).0)
                 .items_center()
                 .when_some(item.icon.clone(), |this, icon| {
                     this.child(icon.size(px(16.)).color(icon_color))

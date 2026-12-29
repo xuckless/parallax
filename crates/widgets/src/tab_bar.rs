@@ -33,8 +33,8 @@ use parallax_motion::{
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, Expansion, Material, MotionTokens, SizeTokens, State,
-    StyleSheet, StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, Expansion, ListTokens, Material, MotionTokens,
+    SizeTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     glass::{held_material, held_shadows, scroll_edge_material},
     glass_motion::{draws_glass, glass_transition, in_flight, press_growth},
@@ -220,33 +220,34 @@ impl<P: Copy + Eq> Destination<'_, P> {
     }
 }
 
-/// An expanded wide rail's sizes, from the medium control's (Material's numbers at a finger's sizes).
+/// An expanded wide rail's sizes, from the theme's.
 struct WideRail {
-    /// An item's side padding (`FullWidthLeadingSpace`), and above and below its icon.
+    /// An item's side padding.
     padding: Pixels,
     /// Between icon and label (`IconLabelSpace`).
     gap: Pixels,
-    /// An item's height (`NavigationRailHorizontalItemTokens.ActiveIndicatorHeight`).
+    /// An item's height.
     item: Pixels,
-    /// The column's side padding (`WNRItemHorizontalPadding`).
+    /// The column's side padding.
     side: Pixels,
+    /// Between items.
+    between: Pixels,
+    /// Between a header and the first item.
+    header: Pixels,
 }
 
 impl WideRail {
-    fn of(size: &SizeTokens) -> Self {
+    /// The rows of a menu or a drawer: a control tall, two units apart.
+    fn of(size: &SizeTokens, lists: &ListTokens) -> Self {
         let control = size.control(ControlSize::Medium);
-        let (padding, gap) = (control.padding_x, control.gap);
         Self {
-            padding,
-            gap,
-            item: size.nav.icon_size + padding * 2.,
-            side: size.overlay_padding + gap,
+            padding: control.padding_x,
+            gap: control.gap,
+            item: control.height.max(size.min_touch_target),
+            side: size.overlay_padding,
+            between: size.overlay_offset,
+            header: lists.section_gap,
         }
-    }
-
-    /// The space under a header (`NavigationRailBaselineItemTokens.HeaderSpaceMinimum`).
-    fn header_gap(&self) -> Pixels {
-        self.side * 2.
     }
 }
 
@@ -597,7 +598,7 @@ impl RenderOnce for TabBar {
             theme.material.bar,
             theme.material.glass.edge_fade,
         );
-        let wide = WideRail::of(&size);
+        let wide = WideRail::of(&size, &theme.lists);
         // An expanded wide rail's labels (`NavigationRailHorizontalItemTokens.LabelTextFont`, label large).
         let wide_label = theme.text.control(ControlSize::Medium);
         let under_transition = theme.motion.bar.clone();
@@ -955,14 +956,13 @@ impl RenderOnce for TabBar {
                     // (Doors 11's 3 px pipe) and so drew the badge over it.
                     let badge = badge.map(|badge| {
                         div()
-                            .absolute()
-                            .top(-size.overlay_offset)
-                            // Beside its label a badge grows back over the icon, not over the words.
+                            // Beside its label it stands at the row's end, as a drawer's.
                             .map(|this| match item_layout {
-                                ItemLayout::Stacked => {
-                                    this.left(nav.icon_size - size.overlay_offset)
-                                }
-                                ItemLayout::Beside => this.right(-size.overlay_offset),
+                                ItemLayout::Stacked => this
+                                    .absolute()
+                                    .top(-size.overlay_offset)
+                                    .left(nav.icon_size - size.overlay_offset),
+                                ItemLayout::Beside => this.relative().flex_none(),
                             })
                             .min_w(nav.badge_size)
                             .h(nav.badge_size)
@@ -998,6 +998,10 @@ impl RenderOnce for TabBar {
                         .wrap(icon),
                         false => icon,
                     });
+                    let (on_icon, at_end) = match item_layout {
+                        ItemLayout::Stacked => (badge, None),
+                        ItemLayout::Beside => (None, badge),
+                    };
                     let icon = div()
                         .relative()
                         .flex()
@@ -1016,7 +1020,7 @@ impl RenderOnce for TabBar {
                                 .justify_center()
                                 .size(nav.icon_size)
                                 .children(icon)
-                                .children(badge),
+                                .children(on_icon),
                         )
                         .refine_style(&parts.resolve(TabBarPart::Icon, states));
                     let label = div()
@@ -1092,6 +1096,7 @@ impl RenderOnce for TabBar {
                     .children(item_anchor)
                     .child(icon)
                     .child(label)
+                    .children(at_end)
                 })
             })
             .collect();
@@ -1119,7 +1124,10 @@ impl RenderOnce for TabBar {
 
         let header = self.header.filter(|_| rail).map(|header| {
             div()
-                .pb(wide.header_gap())
+                .pb(match item_layout {
+                    ItemLayout::Beside => wide.header - wide.between,
+                    ItemLayout::Stacked => (size.overlay_padding + wide.gap) * 2.,
+                })
                 .child(header)
                 .refine_style(&parts.resolve(TabBarPart::Header, &[]))
         });
@@ -1159,7 +1167,10 @@ impl RenderOnce for TabBar {
                         ItemLayout::Stacked => this.items_center(),
                     })
                     .px(rail_side)
-                    .gap(size.overlay_padding)
+                    .gap(match item_layout {
+                        ItemLayout::Beside => wide.between,
+                        ItemLayout::Stacked => size.overlay_padding,
+                    })
                     .size_full()
                     .pt(safe.top + size.overlay_padding)
                     .when(rtl, |this| {

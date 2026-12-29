@@ -8,7 +8,8 @@ Two display widgets of the [lists](widgets-lists.md) batch; styling contract: [w
 `lists.card_padding`) with `header`, `media` (edge to edge, clipped to the corners), content (children) and `footer`
 slots, after Flutter's `Card`. Without a click it is a named group whose children are read and reached one by one;
 with `on_click` the whole card is one button (Tab, Enter, Space, pointer, tap, a screen reader's Click), so a
-pressable card holds no other controls. `disabled(true)` mutes it and lays it flat, without shadow or edge. One padding stands round the edge and between the parts.
+pressable card holds no other controls. `disabled(true)` mutes it and lays it flat, without shadow or edge. One padding stands round the edge and over the footer;
+under a header the content starts `Space::Related` lower.
 
 | Parts (`CardPart`) | States | Motion (`CardMotion`) |
 |---|---|---|

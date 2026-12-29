@@ -19,7 +19,7 @@ Ported from GPUI Kit (`e226cb2`): `Command`, `CommandState`, `CommandItem`, `Com
   (the fork's own, patch 0017).
 
 Touch: no touch code of its own; rows react to hover and click, so a tap confirms. To check on phones: the search field with the
-soft keyboard, row height against the touch target.
+soft keyboard. Rows are as tall as a list's, and at least the touch target.
 
 ---
 *Last updated: 2026-12-23 · Audited for Parallax 0.11.x*

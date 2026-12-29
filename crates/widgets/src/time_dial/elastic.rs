@@ -21,7 +21,7 @@ use crate::slider::elastic::{
 pub struct DialMetrics {
     /// The base numbers these were derived from.
     pub base: PickerBase,
-    /// The dial's diameter: 128u = 256 (Material 3's 256 dp dial).
+    /// The dial's diameter: 7T, a calendar's week, at most 128u = 256 (Material 3's 256 dp dial).
     pub dial_d: f32,
     /// The readout tile's height: even(T·φ) = 70.
     pub tile_h: f32,
@@ -53,7 +53,10 @@ impl DialMetrics {
         let tile_h = even_const(b.target * b.phi);
         Self {
             base: b,
-            dial_d: 128. * b.u,
+            dial_d: {
+                let (most, week) = (128. * b.u, 7. * b.target);
+                if week < most { week } else { most }
+            },
             tile_h,
             colon_w: even_const(b.target / b.phi),
             knob_d: b.target,

@@ -45,8 +45,9 @@ here it is the keyboard's stop. `labels` localises the names.
 |---|---|---|
 | `Root`, `Header`, `HourToggle` and `MinuteToggle` (forwarded to their buttons' `Surface`), `Separator`, `Period` (each of AM and PM, forwarded), `Face`, `Number`, `SelectedNumber`, `Selector`, `Hand` (its background colours the line), `Centre` | the buttons' own (`Selected` on the current mode and period); `Face`: `Pressed` while picked, `FocusVisible` | `hand` |
 
-Defaults are Flutter's M3 sizes for a 48 px touch target, all scaled together to the theme's `min_touch_target` (`_TimePickerDefaultsM3`: dial 256, selector 48, centre 8, hand 2, toggles 96 × 80,
-period 52 × 80) with the theme's tokens: face `muted`, hand and selector `primary`, labels `foreground` and
+The dial is seven touch targets wide, at most Flutter's 256 (224 for a mouse), and its selector one; the rings, the hand and
+the centre keep Flutter's M3 proportions to it (`_TimePickerDefaultsM3`: centre 8, hand 2). The toggles are as tall as the
+generic dial's readout (52, 72 for a finger) at Flutter's 96 : 80, `popover_padding` over the face, with the theme's tokens: face `muted`, hand and selector `primary`, labels `foreground` and
 `primary_foreground`, toggles the secondary button, toggle text `text.display`, labels `text.body` (OS scale up to 2).
 The labels are placed for the face's measured size; a label is a box the selector's size, so restyle its text, not its
 size. The labels under the selector are clipped to its circle; the inner ring stands 38 inside the outer one (Flutter: 28), clear of
