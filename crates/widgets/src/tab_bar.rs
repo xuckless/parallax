@@ -19,10 +19,9 @@ use std::rc::Rc;
 
 use gpui::{
     Along, AnyElement, App, AppContext as _, Axis, Bounds, Context, Div, Entity, FocusHandle,
-    FontWeight, InteractiveElement, Interactivity, IntoElement, KeyDownEvent, ParentElement,
-    Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
-    StatefulInteractiveElement, StyleRefinement, Styled, Window, accesskit, div,
-    prelude::FluentBuilder as _, px,
+    InteractiveElement, Interactivity, IntoElement, KeyDownEvent, ParentElement, Pixels, Render,
+    RenderOnce, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement,
+    StyleRefinement, Styled, Window, accesskit, div, prelude::FluentBuilder as _, px,
 };
 use parallax_motion::{
     Motion, Transition,
@@ -31,8 +30,8 @@ use parallax_motion::{
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, Expansion, MotionTokens, State, StyleSheet,
-    StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, Expansion, MotionTokens, SizeTokens, State,
+    StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     glass::scroll_edge_material,
     ink::pressable,
@@ -215,14 +214,35 @@ impl<P: Copy + Eq> Destination<'_, P> {
     }
 }
 
-/// An expanded wide rail's item: its height (`NavigationRailHorizontalItemTokens.ActiveIndicatorHeight`), its side
-/// padding (`FullWidthLeadingSpace`), the gap between icon and label (`IconLabelSpace`); the column's side padding
-/// (`WNRItemHorizontalPadding`) and the space under a header (`NavigationRailBaselineItemTokens.HeaderSpaceMinimum`).
-const WIDE_ITEM_HEIGHT: Pixels = px(56.);
-const WIDE_ITEM_PADDING: Pixels = px(16.);
-const WIDE_ICON_LABEL_GAP: Pixels = px(8.);
-const WIDE_RAIL_PADDING: Pixels = px(20.);
-const HEADER_GAP: Pixels = px(40.);
+/// An expanded wide rail's sizes, from the medium control's (Material's numbers at a finger's sizes).
+struct WideRail {
+    /// An item's side padding (`FullWidthLeadingSpace`), and above and below its icon.
+    padding: Pixels,
+    /// Between icon and label (`IconLabelSpace`).
+    gap: Pixels,
+    /// An item's height (`NavigationRailHorizontalItemTokens.ActiveIndicatorHeight`).
+    item: Pixels,
+    /// The column's side padding (`WNRItemHorizontalPadding`).
+    side: Pixels,
+}
+
+impl WideRail {
+    fn of(size: &SizeTokens) -> Self {
+        let control = size.control(ControlSize::Medium);
+        let (padding, gap) = (control.padding_x, control.gap);
+        Self {
+            padding,
+            gap,
+            item: size.nav.icon_size + padding * 2.,
+            side: size.overlay_padding + gap,
+        }
+    }
+
+    /// The space under a header (`NavigationRailBaselineItemTokens.HeaderSpaceMinimum`).
+    fn header_gap(&self) -> Pixels {
+        self.side * 2.
+    }
+}
 
 /// The transitions a tab bar runs; defaults from `theme.motion`. Change them with [`TabBar::motion`]. Hiding on
 /// scroll follows the scroll and runs no transition.
@@ -525,6 +545,7 @@ impl RenderOnce for TabBar {
             theme.material.bar,
             theme.material.glass.edge_fade,
         );
+        let wide = WideRail::of(&size);
         // An expanded wide rail's labels (`NavigationRailHorizontalItemTokens.LabelTextFont`, label large).
         let wide_label = theme.text.control(ControlSize::Medium);
         let under_transition = theme.motion.bar.clone();
@@ -796,7 +817,6 @@ impl RenderOnce for TabBar {
                         .refine_style(&parts.resolve(TabBarPart::Icon, states));
                     let label = div()
                         .typeset(label_role, scale)
-                        .when(selected, |this| this.font_weight(FontWeight::SEMIBOLD))
                         .child(item_label)
                         .refine_style(&parts.resolve(TabBarPart::Label, states));
                     row.flex()
@@ -807,9 +827,9 @@ impl RenderOnce for TabBar {
                             }
                             ItemLayout::Beside => this
                                 .justify_start()
-                                .gap(WIDE_ICON_LABEL_GAP)
-                                .h(WIDE_ITEM_HEIGHT)
-                                .px(WIDE_ITEM_PADDING),
+                                .gap(wide.gap)
+                                .h(wide.item)
+                                .px(wide.padding),
                         })
                         .map(|this| match (rail, floating) {
                             (true, _) => this,
@@ -853,7 +873,7 @@ impl RenderOnce for TabBar {
 
         let header = self.header.filter(|_| rail).map(|header| {
             div()
-                .pb(HEADER_GAP)
+                .pb(wide.header_gap())
                 .child(header)
                 .refine_style(&parts.resolve(TabBarPart::Header, &[]))
         });
@@ -868,7 +888,7 @@ impl RenderOnce for TabBar {
                 (true, _) => this
                     .flex_col()
                     .map(|this| match item_layout {
-                        ItemLayout::Beside => this.items_start().px(WIDE_RAIL_PADDING),
+                        ItemLayout::Beside => this.items_start().px(wide.side),
                         ItemLayout::Stacked => this.items_center(),
                     })
                     .gap(size.overlay_padding)
