@@ -1195,7 +1195,7 @@ pub struct ElasticSliderState {
 /// The model's clock.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Clock {
-    /// Seconds since the app's epoch, read from the system clock every frame.
+    /// Seconds since the app's epoch, read from the app's clock every frame (a test app's virtual one included).
     Live(web_time::Instant),
     /// A time a harness sets; nothing advances on its own.
     Virtual(f64),
@@ -1204,16 +1204,13 @@ pub enum Clock {
 impl Clock {
     /// A live clock starting now.
     pub fn live(cx: &App) -> Self {
-        Clock::Live(parallax_motion::animation_time(
-            web_time::Instant::now(),
-            cx,
-        ))
+        Clock::Live(parallax_motion::animation_now(cx))
     }
 
     /// The time now, seconds: the animations' time, which the dev overlay can slow down.
     pub fn now(&self, cx: &App) -> f64 {
         match self {
-            Clock::Live(epoch) => parallax_motion::animation_time(web_time::Instant::now(), cx)
+            Clock::Live(epoch) => parallax_motion::animation_now(cx)
                 .saturating_duration_since(*epoch)
                 .as_secs_f64(),
             Clock::Virtual(t) => *t,
