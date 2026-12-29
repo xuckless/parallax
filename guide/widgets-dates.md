@@ -19,8 +19,8 @@ fn demo_calendar(window: &mut Window, cx: &mut App) -> impl IntoElement {
 }
 ```
 
-Date picker (`date_picker::elastic`): a date field that grows into the calendar in place. It reserves its open
-size (`DatePickerMetrics::open_w()` by `open_h()`), so nothing below it moves.
+Date picker (`date_picker::elastic`): a date field that grows into the calendar, over the page: its box stays the
+field's, so nothing around it moves. Escape, Tab and a press outside close it.
 
 ```rust demo=date_picker
 fn demo_date_picker(window: &mut Window, cx: &mut App) -> impl IntoElement {

@@ -10,8 +10,9 @@ use jiff::civil;
 use parallax_motion::touch_physics::SpringState;
 
 use crate::calendar::elastic::{CalendarInput, CalendarMetrics, CalendarModel, CalendarTuning};
+use crate::overlays::{OverlayBase, clear_of};
 use crate::pickers::{
-    Colour, Draw, Frame, Look, PickerBase, PickerTokens, Ptr, Role, Subject, go, rests,
+    Colour, Draw, Frame, Look, Over, PickerBase, PickerTokens, Ptr, Role, Subject, go, rests,
 };
 use crate::slider::elastic::{
     Measure, Rule, STEP, Side, Timed, When, dev, even, even_const, rect, rule, spring_for,
@@ -150,17 +151,17 @@ pub fn geometry(m: &DatePickerMetrics, t: &DatePickerTuning) -> Vec<Rule> {
         rule(
             "frame",
             "size constant across phases (width)",
-            m.open_w(),
-            "7·cell + 2·pad",
-            "Owner rule (the Button): the box is sized once for the widest phase (open); the surface morphs inside it, so nothing around the picker moves.",
+            0.,
+            "frame_right − field_box_right = 0",
+            "The box in the page is the field's, open or closed: the calendar opens over the page, so nothing around the picker moves and no empty room is kept.",
             When::Always,
-            Measure::Width("frame"),
+            Measure::Distance(("field-box", Side::Right), ("frame", Side::Right)),
         ),
         rule(
             "frame",
             "size constant across phases (height)",
-            m.open_h(),
-            "2·pad + T + gap + calendar",
+            m.field.height,
+            "h = T",
             "As the width.",
             When::Always,
             Measure::Height("frame"),
@@ -257,10 +258,10 @@ pub fn geometry(m: &DatePickerMetrics, t: &DatePickerTuning) -> Vec<Rule> {
         ),
         rule(
             "motion",
-            "card grows inside the reserved box",
+            "card grows over the page",
             0.,
-            "card = overlay opening inside the frame (open size)",
-            "Allowed by design: an overlay opening, not a widget resizing: the reserved box is the open size at all times (frame rows above), so nothing around the picker moves; the card grows from the field's rectangle by one spring.",
+            "a popup over the field, kept inside the window",
+            "Allowed by design: an overlay opening, not a widget resizing: the box in the page stays the field's (frame rows above), so nothing around the picker moves; the card grows from the field's rectangle by one spring, and moves only as far as the window's edge asks.",
             When::Spec,
             Measure::None,
         ),
@@ -377,8 +378,19 @@ impl DatePickerModel {
         while self.time + STEP <= t + 1e-9 {
             let (dt, tu) = (STEP as f32, self.tuning);
             let to = self.target();
-            go(&mut self.grow, to, tu.settle, dt);
-            go(&mut self.detail, self.grow.x, tu.detail, dt);
+            // Opening, the surface leads and the calendar follows it. Closing takes the exits' share of the time: the
+            // calendar leaves first, in a third of it, and the surface follows once hardly any of it is seen.
+            let exit = OverlayBase::DEFAULT.surface_out / 3.;
+            let quick = |n: f32| (tu.settle.0 / (n * n), tu.settle.1 / n);
+            let (grow, grow_to, detail, detail_to) = match self.open {
+                true => (tu.settle, to, tu.detail, self.grow.x),
+                false => {
+                    let stay = f32::from(u8::from(self.detail.x > 0.25));
+                    (quick(2. * exit), stay, quick(exit), to)
+                }
+            };
+            go(&mut self.detail, detail_to, detail, dt);
+            go(&mut self.grow, grow_to, grow, dt);
             self.time += STEP;
         }
         self.field.advance_to(t);
@@ -501,6 +513,19 @@ impl Subject for DatePickerModel {
         (m.open_w(), m.open_h())
     }
 
+    fn over(&self, m: &DatePickerMetrics, f: &Frame) -> Option<Over> {
+        Some(Over {
+            closed: (self.field.layout(&m.field, f).0 / f.scale, m.field.height),
+            open: self.open,
+            shown: self.grow.x.clamp(0., 1.),
+            surface: "card",
+        })
+    }
+
+    fn dismiss(&self) -> Option<DatePickerInput> {
+        self.open.then_some(DatePickerInput::Open(false))
+    }
+
     fn draws(&self, m: &DatePickerMetrics, f: &Frame) -> Vec<Draw> {
         let s = f.scale;
         let (ox, oy) = (
@@ -517,11 +542,11 @@ impl Subject for DatePickerModel {
         );
         let radius = dev(lerp(m.field.radius(), m.open_radius()) * s);
         let card = rect(ox, oy, w, h);
-        // The reserved box is the open size, always (owner rule, the Button): the surface grows inside it and the
-        // widget's neighbours never move.
+        // The widget's box in the page is the field's, open or closed: the surface grows over the page, and the widget's
+        // neighbours never move.
         let mut out = vec![Draw::new(
             "frame",
-            rect(ox, oy, even(m.open_w() * s), even(m.open_h() * s)),
+            rect(ox, oy, field_w, even(m.field.height * s)),
             0.,
             Look::Bare,
         )];
@@ -562,13 +587,27 @@ impl Subject for DatePickerModel {
             ..*f
         };
         let visible = k > 0. && d > 0.;
+        // Never over the field row: under it, down to the surface's edge.
+        let under = dev((m.pad * k + m.field.height) * s);
+        let area = rect(ox, oy + under, w, (h - under).max(0.));
+        let full = rect(
+            ox,
+            oy + dev((m.pad + m.field.height) * s),
+            even(m.open_w() * s),
+            even(m.open_h() * s) - dev((m.pad + m.field.height) * s),
+        );
+        // It leaves before the edge comes, and nothing at the edge is ever cut.
+        let shown = f32::from(u8::from(visible)) * d * d;
         out.extend(
             self.calendar
                 .draws(&m.calendar, &cal)
                 .into_iter()
                 .map(|mut d| {
-                    d.clip = Some(meet(card, d.clip.unwrap_or(card)));
-                    d.part.opacity *= f32::from(u8::from(visible));
+                    d.clip = Some(meet(area, d.clip.unwrap_or(area)));
+                    if d.look != Look::Bare {
+                        d.part.opacity *=
+                            shown * clear_of(&d.part.bounds, &area, &full, 8. * m.base.u * s);
+                    }
                     d
                 }),
         );
@@ -629,7 +668,7 @@ impl Subject for DatePickerModel {
             (true, "escape") if self.calendar.level != crate::calendar::elastic::Level::Days => {
                 self.calendar.key(key, shift).map(DatePickerInput::Calendar)
             }
-            (_, "escape") => Some(DatePickerInput::Open(false)),
+            (true, "escape") => Some(DatePickerInput::Open(false)),
             // Enter on a year or month grid zooms in; on the days it closes.
             (true, "enter") if self.calendar.level == crate::calendar::elastic::Level::Days => {
                 Some(DatePickerInput::Open(false))

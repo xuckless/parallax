@@ -8,6 +8,7 @@
 
 use std::rc::Rc;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, Bounds, ContentMask, Context, Entity, EventEmitter, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
@@ -18,9 +19,10 @@ use gpui::{
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
+use crate::overlays::Room;
 use crate::slider::elastic::{Clock, Part, Rule, Timed, elastic_font};
 use crate::switch::elastic::{contrast, mix};
-use crate::{TouchHold, TouchPointer, on_touch_pointer};
+use crate::{DeferredPopover, GlobalState, TouchHold, TouchPointer, on_touch_pointer};
 
 /// The picker family's base numbers. Every widget's metrics and tuning derive from these, as the switch's do.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -291,6 +293,19 @@ pub struct Frame<'a> {
     pub measure: &'a dyn Fn(&str, f32) -> f32,
 }
 
+/// A widget's surface over the page (see [`Subject::over`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Over {
+    /// The box the widget has in the page, open or closed, logical px.
+    pub closed: (f32, f32),
+    /// Whether the surface is open, or opening.
+    pub open: bool,
+    /// How far it is open, 0..=1.
+    pub shown: f32,
+    /// The name of the part that is the surface: it casts the theme's floating shadow as it opens.
+    pub surface: &'static str,
+}
+
 /// A pointer event, logical px from the widget's top-left.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ptr {
@@ -352,6 +367,15 @@ pub trait Subject: Clone + std::fmt::Debug + PartialEq + 'static {
     /// Takes the metrics each frame, for a model whose motion depends on them (the colour picker's thumb travel).
     /// Most models need nothing.
     fn fit(&mut self, _m: &Self::Metrics) {}
+    /// For a widget whose open surface lies over the page: the closed box and how open it is. [`Subject::size`] is then
+    /// the open surface's. None: all of the widget is in the page.
+    fn over(&self, _m: &Self::Metrics, _f: &Frame) -> Option<Over> {
+        None
+    }
+    /// What a press outside an open surface, or the focus leaving it, does.
+    fn dismiss(&self) -> Option<Self::Input> {
+        None
+    }
     /// The geometry table.
     fn rules(m: &Self::Metrics, t: &Self::Tuning) -> Vec<Rule>;
     /// Whether `rule` holds now.
@@ -401,7 +425,12 @@ pub struct PickerTokens {
 
 /// Steps `s` toward `target` with a spring `(k, c)`.
 pub(crate) fn go(s: &mut SpringState, target: f32, (k, c): (f32, f32), dt: f32) {
+    let was = s.x;
     spring_step(s, target, k, c, dt);
+    // Far from 0 (a date years away, in cells) a step this close to the end is lost in rounding, and it never arrived.
+    if s.x == was && (s.x - target).abs() < 0.02 {
+        *s = SpringState { x: target, v: 0. };
+    }
 }
 
 /// Whether `s` rests at `target`.
@@ -425,6 +454,8 @@ pub struct PickerState<S: Subject> {
     touch: TouchHold,
     /// Whether the model was last told it has focus (see [`Subject::focus`]).
     focused: bool,
+    /// Counts among the window's open popups while its surface is open, so an OS view steps back.
+    popup: Option<DeferredPopover>,
 }
 
 /// The value changed.
@@ -446,6 +477,7 @@ impl<S: Subject> PickerState<S> {
             focus: cx.focus_handle(),
             touch: TouchHold::IDLE,
             focused: false,
+            popup: None,
         }
     }
 
@@ -569,7 +601,42 @@ impl<S: Subject> RenderOnce for Picker<S> {
         };
         let font = elastic_font(window, cx);
         let width = self.width;
-        let (w, h) = S::size(&metrics, width);
+        let full = S::size(&metrics, width);
+        let over = {
+            let measure = |text: &str, size: f32| measure_text(window, &font, text, size);
+            state.read(cx).model.over(
+                &metrics,
+                &Frame {
+                    origin: Point::default(),
+                    width,
+                    scale: window.scale_factor(),
+                    ring: false,
+                    measure: &measure,
+                },
+            )
+        };
+        let (w, h) = over.map_or(full, |o| o.closed);
+        // The surface lies over the page from its first frame to its last; at rest the closed widget is in the page.
+        let up = over.is_some_and(|o| o.open || o.shown > 0.);
+        let open = over.is_some_and(|o| o.open);
+        state.update(cx, |s, cx| {
+            if s.popup.is_some() != open {
+                s.popup = open.then(|| GlobalState::register_deferred_popover(cx));
+            }
+        });
+        // From the widget's place in the page to the open surface's: the least move that keeps all of it in the window.
+        let shift = move |at: Point<Pixels>, window: &Window, cx: &App| {
+            if !up {
+                return Point::default();
+            }
+            let room = Room::of(window, cx).inner;
+            let end =
+                |lo: Pixels, hi: Pixels, at: Pixels, len: f32| at.min(hi - px(len)).max(lo) - at;
+            point(
+                end(room.left(), room.right(), at.x, full.0),
+                end(room.top(), room.bottom(), at.y, full.1),
+            )
+        };
         let nodes = state.read(cx).model.a11y(&metrics, width);
         let value = SharedString::from(state.read(cx).model.value_text());
         let on_parts = self.on_parts;
@@ -579,11 +646,12 @@ impl<S: Subject> RenderOnce for Picker<S> {
         let label = self.label.clone();
         div()
             .id(("picker", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.tab_stop(!disabled))
             .role(S::ROLE)
             .aria_label(label)
             .aria_value(value)
             .aria_disabled(disabled)
+            .when_some(over, |this, o| this.aria_expanded(o.open))
             .relative()
             .w(px(w))
             .h(px(h))
@@ -618,12 +686,20 @@ impl<S: Subject> RenderOnce for Picker<S> {
                     cx.stop_propagation();
                 }
             })
-            .child(
-                canvas(
-                    move |bounds, window, _| {
-                        window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal)
+            .child({
+                let body = canvas(
+                    move |bounds, window, cx| {
+                        let by = shift(bounds.origin, window, cx);
+                        let open = Bounds::new(bounds.origin + by, size(px(full.0), px(full.1)));
+                        let hitbox = match over {
+                            Some(o) if o.open => {
+                                window.insert_hitbox(open, gpui::HitboxBehavior::BlockMouse)
+                            }
+                            _ => window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+                        };
+                        (hitbox, by)
                     },
-                    move |bounds, hitbox, window, cx| {
+                    move |bounds, (hitbox, by), window, cx| {
                         let s = window.scale_factor();
                         let measure_font = font.clone();
                         let text_system = window.text_system().clone();
@@ -652,6 +728,9 @@ impl<S: Subject> RenderOnce for Picker<S> {
                         if paint_state.read(cx).focused != on {
                             paint_state.update(cx, |st, cx| {
                                 st.focused = on;
+                                if let Some(input) = st.model.dismiss().filter(|_| !on) {
+                                    st.input(input, cx);
+                                }
                                 if let Some(input) = st.model.focus(on) {
                                     st.input(input, cx);
                                 }
@@ -660,7 +739,7 @@ impl<S: Subject> RenderOnce for Picker<S> {
                         let model = paint_state.read(cx).model.clone();
                         let disabled = paint_state.read(cx).disabled;
                         let frame = Frame {
-                            origin: bounds.origin,
+                            origin: bounds.origin + by * over.map_or(0., |o| o.shown),
                             width,
                             scale: s,
                             ring: crate::part_draw::ring_visible(&ring_focus, window, cx),
@@ -674,15 +753,25 @@ impl<S: Subject> RenderOnce for Picker<S> {
                             )
                         };
                         for draw in draws.iter().filter(|d| d.part.opacity > 0.) {
+                            if let Some(o) = over.filter(|o| up && o.surface == draw.part.name) {
+                                let shadow: Vec<_> = (cx.theme().shadow.md.iter())
+                                    .map(|b| gpui::BoxShadow {
+                                        color: b.color.opacity(o.shown),
+                                        ..*b
+                                    })
+                                    .collect();
+                                window.paint_drop_shadows(
+                                    logical(&draw.part.bounds),
+                                    gpui::Corners::all(px(draw.radius / s)),
+                                    gpui::CornerShape::default(),
+                                    &shadow,
+                                );
+                            }
                             let paint = |window: &mut Window, cx: &mut App| {
-                                paint_draw(
-                                    draw,
-                                    &logical(&draw.part.bounds),
-                                    s,
-                                    disabled,
-                                    &font,
-                                    window,
-                                    cx,
+                                let b = logical(&draw.part.bounds);
+                                window.with_element_opacity(
+                                    Some(draw.part.opacity.min(1.)),
+                                    |window| paint_draw(draw, &b, s, disabled, &font, window, cx),
                                 )
                             };
                             match &draw.clip {
@@ -700,7 +789,8 @@ impl<S: Subject> RenderOnce for Picker<S> {
                         if model.moving() && matches!(paint_state.read(cx).clock, Clock::Live(_)) {
                             window.request_animation_frame();
                         }
-                        let origin = bounds.origin;
+                        // An opening surface is pressed where it will be.
+                        let origin = bounds.origin + by * f32::from(u8::from(open));
                         let rel = move |p: Point<Pixels>| {
                             (f32::from(p.x - origin.x), f32::from(p.y - origin.y))
                         };
@@ -752,6 +842,18 @@ impl<S: Subject> RenderOnce for Picker<S> {
                                 },
                             );
                         }
+                        if open {
+                            let (out_state, inside) = (paint_state.clone(), hitbox.clone());
+                            window.on_mouse_event(move |_: &MouseDownEvent, phase, window, cx| {
+                                if phase.capture() && !inside.is_hovered(window) {
+                                    out_state.update(cx, |st, cx| {
+                                        if let Some(input) = st.model.dismiss() {
+                                            st.input(input, cx);
+                                        }
+                                    });
+                                }
+                            });
+                        }
                         let press_state = paint_state.clone();
                         let press_step = step.clone();
                         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
@@ -798,8 +900,14 @@ impl<S: Subject> RenderOnce for Picker<S> {
                         });
                     },
                 )
-                .size_full(),
-            )
+                .size_full();
+                match up {
+                    true => gpui::deferred(body)
+                        .with_priority(crate::POPUP_PRIORITY)
+                        .into_any_element(),
+                    false => body.into_any_element(),
+                }
+            })
     }
 }
 
