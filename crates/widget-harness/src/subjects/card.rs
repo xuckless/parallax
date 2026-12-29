@@ -36,11 +36,12 @@ impl Spec for Card {
     fn element(state: &Entity<ContainerState<CardModel>>, hook: PartsHook, tuned: &CardModel, cx: &mut App) -> AnyElement {
         let c = cx.theme().colors;
         let well = c.secondary;
+        let inner_r = cx.theme().parts.containers.card.metrics.inner_r;
         ElasticCard::new(state)
             .pressable(true)
             .tuning(tuned.tuning).on_parts(hook)
-                        // A content card on the grid: media 96 (concentric radius 8), 8 gap, a 16/24 title, 4 gap, 14/20 body ×2.
-            .child(div().h(px(96.)).rounded(px(CardMetrics::DESIGN.inner_r)).bg(well))
+                        // A content card on the grid: media 96 (the card's concentric radius), 8 gap, a 16/24 title, 4 gap, 14/20 body ×2.
+            .child(div().h(px(96.)).rounded(px(inner_r)).bg(well))
             .child(div().mt(px(8.)).h(px(24.)).text_size(px(16.)).line_height(px(24.)).text_color(c.foreground).child("Quiet hours"))
             .child(
                 div()
