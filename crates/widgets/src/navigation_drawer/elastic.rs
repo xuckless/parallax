@@ -475,8 +475,10 @@ impl Motion for DrawerModel {
         ));
         let rise = |r: f32| f.len(2. * m.base.u * (1. - r));
         let mut rings = Vec::new();
+        // The last destination has arrived when the panel has, however many there are.
+        let late = (0.4 / (m.items.max(2) - 1) as f32).min(0.1);
         for i in 0..m.items {
-            let r = ((frac - 0.2 - i as f32 * 0.1) / 0.4).clamp(0., 1.);
+            let r = ((frac - 0.2 - i as f32 * late) / 0.4).clamp(0., 1.);
             let (ia, ib) = Self::span(m, i);
             let hit = f.rect(left + m.inset, ia, iw, t);
             out.push(Piece::area("item", hit, r).hit(Hit::Item(i)));
@@ -658,7 +660,7 @@ impl Motion for DrawerModel {
                 "motion",
                 "rows arrive",
                 0.4,
-                "r_i = (open − .2 − .1·i)/.4",
+                "r_i = (open − .2 − min(.1, .4/(n − 1))·i)/.4",
                 "Overlap: the panel moves first, rows settle a beat later one after another; driven by the panel's position, so they follow a finger and reverse with it.",
                 When::Spec,
                 Measure::None,
