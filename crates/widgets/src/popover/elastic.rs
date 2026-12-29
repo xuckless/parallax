@@ -9,12 +9,12 @@
 //! closes it.
 
 use crate::overlays::{
-    Content, Frame, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
+    Content, Frame, Hang, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
     PresenceTuning, Rule, Side, Tone, When, Words, clear_edges, grow, grown, hold, lerp, moved,
     row,
 };
 use crate::sizing::{at_font, step};
-use gpui::{Point, SharedString, point};
+use gpui::SharedString;
 
 /// The trigger's words when the content names none.
 const TRIGGER: SharedString = SharedString::new_static("Quick look");
@@ -202,8 +202,16 @@ impl PopoverModel {
 }
 
 impl PopoverModel {
-    /// What is drawn with the surface moved `by` px from its place under the trigger's middle: where the window has room.
-    pub(crate) fn hung(&self, now: f64, f: &Frame, by: Point<f32>) -> Vec<Piece> {
+    /// Where the action is, when it has the keys, with the padding, px from the surface's top.
+    pub(crate) fn marked(&self) -> Option<(f32, f32)> {
+        let m = &self.metrics;
+        let end = m.panel_h();
+        (self.focus == Focus::Action).then_some((end - 2. * m.pad - m.base.target, end))
+    }
+
+    /// What is drawn with the surface where `hang` puts it: where the window has room.
+    pub(crate) fn hung(&self, now: f64, f: &Frame, hang: &Hang) -> Vec<Piece> {
+        let by = hang.by;
         let m = &self.metrics;
         let s = f.scale;
         let e = self.presence.e(now);
@@ -215,12 +223,12 @@ impl PopoverModel {
         let word = trigger(content);
         let top = m.anchor_h + m.gap + by.y;
         let px_ = (m.frame_w - m.panel_w) / 2. + by.x;
-        let full = f.rect(px_, top, m.panel_w, m.panel_h());
+        let full = f.rect(px_, top, m.panel_w, hang.h);
         let panel = grow(&anchor, &full, e);
         let radius = lerp(m.anchor_r, m.panel_r, e) * s;
         let inner = px_ + m.pad;
         let rise = |r: f32| f.len(2. * m.base.u * (1. - r));
-        let mut y = top + m.pad;
+        let mut y = top + m.pad - hang.at;
         let title_y = y + row_h / 2.;
         y += row_h + m.title_gap;
         let body_y = [y + row_h / 2., y + row_h * 1.5];
@@ -319,7 +327,7 @@ impl Motion for PopoverModel {
     }
 
     fn parts(&self, now: f64, f: &Frame) -> Vec<Piece> {
-        self.hung(now, f, point(0., 0.))
+        self.hung(now, f, &Hang::all(self.metrics.panel_h()))
     }
 
     fn rules(&self) -> Vec<Rule> {

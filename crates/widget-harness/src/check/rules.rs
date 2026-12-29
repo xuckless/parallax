@@ -652,7 +652,13 @@ fn whole(s: &Still) -> Vec<Finding> {
     }
     // GPUI rounds a quad's edges itself, which hides the fault: a generic widget's own parts are read before that.
     let limit = find("pixel.whole").limit;
-    let parts = s.parts.iter().filter(|p| p.opacity > 0.).map(|p| {
+    // A part drawn as a stroke (an arc, a tick) has round or slanting edges: they lie on no grid.
+    let stroke = |r: &Rect| {
+        s.drawn()
+            .filter(|i| i.kind == Kind::Path)
+            .any(|i| r.gaps(&i.rect).iter().all(|gap| gap.abs() < 2.))
+    };
+    let parts = s.parts.iter().filter(|p| p.opacity > 0.).filter_map(|p| {
         let b = p.bounds;
         let r = Rect {
             x: b.origin.x,
@@ -660,7 +666,7 @@ fn whole(s: &Still) -> Vec<Finding> {
             w: b.size.width,
             h: b.size.height,
         };
-        (p.name.to_string(), off_whole(&r))
+        (!stroke(&r)).then(|| (p.name.to_string(), off_whole(&r)))
     });
     let quads = s
         .drawn()

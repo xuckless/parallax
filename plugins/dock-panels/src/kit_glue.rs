@@ -255,6 +255,7 @@ type BuildMenu = Rc<dyn Fn(PopupMenu, &mut Window, &mut App) -> PopupMenu>;
 pub struct Button {
     id: ElementId,
     inner: parallax::widgets::Button,
+    icon: Option<IconName>,
     tooltip: Option<SharedString>,
     menu: Option<(BuildMenu, Anchor)>,
 }
@@ -265,13 +266,14 @@ impl Button {
         Self {
             inner: parallax::widgets::Button::new(id.clone()),
             id,
+            icon: None,
             tooltip: None,
             menu: None,
         }
     }
 
     pub fn icon(mut self, icon: IconName) -> Self {
-        self.inner = self.inner.icon(icon.element());
+        self.icon = Some(icon);
         self
     }
 
@@ -380,9 +382,13 @@ impl RenderOnce for Button {
         let Button {
             id,
             inner,
+            icon,
             tooltip,
             menu,
         } = self;
+        // As large as the theme's own small close and clear buttons draw theirs.
+        let mark = cx.theme().size.control(ControlSize::Small).icon_size;
+        let inner = inner.when_some(icon, |inner, icon| inner.icon(icon.element().size(mark)));
         match (menu, tooltip) {
             (Some((build, anchor)), _) => {
                 let items = build(PopupMenu::new(cx), window, cx).items;

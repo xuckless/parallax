@@ -179,7 +179,8 @@ pub fn applies(rule: &Rule, model: &ProgressModel) -> bool {
     let rest = !model.moving();
     match rule.when {
         When::Always => true,
-        When::Rest => rest,
+        // At nothing there is no fill to measure.
+        When::Rest => rest && model.target > 0.,
         When::RestAtMin => rest && model.target <= 0.,
         When::RestAtMax => rest && model.target >= 1.,
         When::Shown | When::Spec => false,

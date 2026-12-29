@@ -13,7 +13,7 @@ use gpui::{
 
 use super::elastic::{
     ListFrame, ListIn, ListMetrics, ListModel, ListTarget, ListTuning, Row, Shown, key_input,
-    list_parts, paint_list, row_layout,
+    list_paints, list_parts, paint_list, row_layout,
 };
 use super::{SelectEvent, SelectItem};
 use crate::ActiveTheme as _;
@@ -21,7 +21,7 @@ use crate::select_list::{
     ListInput, ListPopup, Target, TypeAhead, resolve, transition, type_ahead, typed_text,
 };
 use crate::slider::elastic::{Clock, Part, Timed, elastic_font};
-use crate::text_field::elastic::{Paints, logical};
+use crate::text_field::elastic::logical;
 use crate::text_scale::AtTextScale as _;
 use crate::type_ahead::LISTBOX_TIMEOUT;
 
@@ -228,7 +228,7 @@ impl RenderOnce for ElasticSelectList {
             s.model.tuning = tuning;
         });
         let fm = cx.theme().parts.elastic_field.metrics.at_text_scale(cx);
-        let paints = Paints::of(cx, disabled, &fm.base);
+        let paints = list_paints(cx, disabled, &fm.base);
         let font = elastic_font(window, cx);
         let width = self.width;
         let height = list_height(&metrics, count);

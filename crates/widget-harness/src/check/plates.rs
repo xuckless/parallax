@@ -598,15 +598,13 @@ pub const PLATES: &[Plate] = &[
             let value = kept(window, cx, 40f32);
             let slider = generic::Slider::new("sl", *value.read(cx))
                 .width(240.)
+                .disabled(a.disabled)
                 .on_change(keep_ref(&value));
-            div()
-                .when(a.disabled, |d| d.opacity(0.5))
-                .child(slider)
-                .into_any_element()
+            slider.into_any_element()
         }),
         at: (0.4067, 0.75),
         traits: &[Trait::Drags, Trait::Focusable, Trait::Edged],
-        states: &[REST, HOVER, PRESS, FOCUS],
+        states: PRESSABLE,
         moves: &[Move {
             name: "pick",
             steps: &[

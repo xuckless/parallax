@@ -1205,6 +1205,8 @@ pub struct ElasticSliderState {
     pub(crate) last: f32,
     /// A finger's drag on the track, which the model takes as a press, moves and a release.
     touch: TouchHold,
+    /// Whether it takes no input (its element's `disabled`).
+    disabled: bool,
 }
 
 /// The model's clock.
@@ -1297,6 +1299,16 @@ impl ElasticSliderState {
             focus: cx.focus_handle(),
             last: value,
             touch: TouchHold::IDLE,
+            disabled: false,
+        }
+    }
+
+    /// Takes no pointer and no key while `on`; a held knob is let go where it is.
+    fn disable(&mut self, on: bool) {
+        self.disabled = on;
+        if let (true, Hold::Held { .. }) = (on, &self.model.hold) {
+            let target = (self.value() - self.min) / (self.max - self.min);
+            self.model.hold = Hold::Free { target };
         }
     }
 
@@ -1348,7 +1360,7 @@ impl ElasticSliderState {
     }
 
     fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
-        if super::chorded(&event.keystroke.modifiers) {
+        if self.disabled || super::chorded(&event.keystroke.modifiers) {
             return;
         }
         // ARIA slider pattern: arrows step (a hundredth of the range when continuous); Page and Shift take a
@@ -1404,6 +1416,7 @@ pub struct ElasticSlider {
     state: Entity<ElasticSliderState>,
     label: SharedString,
     show_value: bool,
+    disabled: bool,
     width: Width,
     max_w: Option<f32>,
     metrics: Option<ElasticMetrics>,
@@ -1420,6 +1433,7 @@ impl ElasticSlider {
             state: state.clone(),
             label: "Volume".into(),
             show_value: false,
+            disabled: false,
             width: Width::Fill,
             max_w: None,
             metrics: None,
@@ -1439,6 +1453,12 @@ impl ElasticSlider {
     /// The value above the track with no label either (a labelled slider always shows it).
     pub fn show_value(mut self, show: bool) -> Self {
         self.show_value = show;
+        self
+    }
+
+    /// Disabled: no pointer or keys, the theme's disabled colours.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 
@@ -1511,13 +1531,21 @@ impl RenderOnce for ElasticSlider {
         };
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let colors = cx.theme().colors_on(self.tier);
+        let disabled = self.disabled;
+        let ink = |on: Hsla| match disabled {
+            true => colors.disabled_foreground,
+            false => on,
+        };
         let paints = Paints {
-            rail: colors.slider_track,
-            fill: colors.primary,
+            rail: match disabled {
+                true => colors.muted,
+                false => colors.slider_track,
+            },
+            fill: ink(colors.primary),
             bubble: colors.foreground,
             bubble_text: colors.background,
-            label: colors.muted_foreground,
-            value: colors.foreground,
+            label: ink(colors.muted_foreground),
+            value: ink(colors.foreground),
         };
         let state = self.state.clone();
         // The clock advances the model before anything is measured, so every part reads the same instant.
@@ -1530,6 +1558,7 @@ impl RenderOnce for ElasticSlider {
                 |m| m.moving(),
             );
             s.model.tuning = tuning;
+            s.disable(disabled);
         });
         let (model, value, focus) = {
             let s = state.read(cx);
@@ -1547,9 +1576,10 @@ impl RenderOnce for ElasticSlider {
         let key_state = state.clone();
         let root = div()
             .id(("elastic-slider", state.entity_id()))
-            .track_focus(&focus.clone().tab_stop(true))
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(Role::Slider)
             .aria_label(label.clone())
+            .aria_disabled(disabled)
             .aria_numeric_value(f64::from(value))
             .aria_min_numeric_value(f64::from(min_value))
             .aria_max_numeric_value(f64::from(max_value));
@@ -1706,7 +1736,7 @@ impl RenderOnce for ElasticSlider {
                                 && press_hit.is_hovered(window)
                             {
                                 press_state.update(cx, |s, cx| {
-                                    if s.touch.press(window) {
+                                    if !s.disabled && s.touch.press(window) {
                                         window.focus(&s.focus, cx);
                                         s.input(Input::Press(along(event.position)), cx)
                                     }
@@ -1719,7 +1749,7 @@ impl RenderOnce for ElasticSlider {
                             &paint_state,
                             TouchDragKind::Horizontal,
                             |s| &mut s.touch,
-                            move |_, _, window| hitbox.is_hovered(window),
+                            move |s, _, window| !s.disabled && hitbox.is_hovered(window),
                             move |s, pointer, window, cx| match pointer {
                                 TouchPointer::Down(at) => {
                                     window.focus(&s.focus, cx);
