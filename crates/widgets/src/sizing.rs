@@ -201,6 +201,11 @@ impl PartTokens {
             font,
             ..ChoiceBase::DEFAULT
         };
+        // Buttons that sit together read as a button: its letters.
+        let buttons = ChoiceBase {
+            font: button_font,
+            ..choice
+        };
         let overlay = OverlayBase {
             target,
             font,
@@ -445,17 +450,17 @@ impl PartTokens {
             elastic_button_group: tokens!(
                 button_group::ElasticButtonGroupTokens,
                 button_group::GroupTuning,
-                button_group::GroupMetrics::derive(choice)
+                button_group::GroupMetrics::derive(buttons)
             ),
             elastic_split_button: tokens!(
                 split::ElasticSplitTokens,
                 split::SplitTuning,
-                split::SplitMetrics::derive(choice)
+                split::SplitMetrics::derive(buttons)
             ),
             elastic_spin_button: tokens!(
                 spin::ElasticSpinTokens,
                 spin::SpinTuning,
-                spin::SpinMetrics::derive(choice)
+                spin::SpinMetrics::derive(buttons)
             ),
             popover: tokens!(
                 popover::PopoverTokens,

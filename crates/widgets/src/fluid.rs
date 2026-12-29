@@ -42,6 +42,22 @@ impl Width {
     }
 }
 
+/// The widest a label may be for labels as wide as `widths` to share `room`: no limit while they all fit, else the long
+/// ones are cut to one width and the short ones stay whole.
+pub(crate) fn shared_cap(widths: &[f32], room: f32) -> f32 {
+    let mut widths = widths.to_vec();
+    widths.sort_by(f32::total_cmp);
+    let (mut left, mut n) = (room.max(0.), widths.len() as f32);
+    for w in widths {
+        if w * n > left {
+            return left / n;
+        }
+        left -= w;
+        n -= 1.;
+    }
+    f32::INFINITY
+}
+
 /// `text` shaped on one line at `size`, cut at the end with an ellipsis to fit `room` logical px. Shaped whole first:
 /// GPUI's cut sums advances without kerning, so text that fits as shaped is kept whole (as GPUI's own text element).
 pub(crate) fn fitted_line(
