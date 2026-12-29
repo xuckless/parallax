@@ -373,7 +373,7 @@ impl Render for TooltipLayer {
                             .py(metrics.padding_x / 2.)
                             // Long text wraps instead of running off the window.
                             .max_w(
-                                size.tooltip_max_width
+                                (size.tooltip_max_width * scale)
                                     .min(window.viewport_size().width - size.overlay_margin * 2.),
                             )
                             .refine_style(

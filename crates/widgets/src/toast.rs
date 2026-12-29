@@ -1104,7 +1104,9 @@ impl Render for Toasts {
         let (least, most) = match SizeClass::of_window(window) {
             SizeClass::Compact => (room, room),
             SizeClass::Medium | SizeClass::Expanded => {
-                (tokens.min_width.min(room), tokens.width.min(room))
+                // The most grows with the OS's text size, so a line holds as many words.
+                let most = tokens.width * cx.text_scale_factor();
+                (tokens.min_width.min(room), most.min(room))
             }
         };
 

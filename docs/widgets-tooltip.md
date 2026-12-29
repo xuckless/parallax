@@ -36,7 +36,8 @@ computes), so it is read whether or not the tooltip shows; the tooltip itself is
 
 ## Look and motion
 
-Surface: `material.tooltip`, `radius.md`, `shadow.sm` (its ring is the edge), the small control's font and padding,
+Surface: `material.tooltip`, `shadow.sm` (its ring is the edge), the small control's font, corner and side padding (half
+of it above and below, so one line is as tall as that control),
 at most `size.tooltip_max_width` wide (longer text wraps), `size.overlay_offset` from the trigger,
 `size.overlay_margin` and the window insets from the window edge. It fades in with `motion.open` whenever it appears
 from nothing; a switch between triggers does not fade, and it goes at once. Reduced motion: it appears at once.
