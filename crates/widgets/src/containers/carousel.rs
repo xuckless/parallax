@@ -449,7 +449,7 @@ pub fn carousel_parts(model: &CarouselModel, origin: (f32, f32), scale: f32) -> 
     let (pitch, dot, dp) = (
         dev(m.pitch() * scale),
         even(m.dot * scale),
-        dev(m.dot_pitch * scale),
+        even(m.dot_pitch * scale),
     );
     let page_x = |i: f32| x + dev(model.axis.pos.x * scale) + dev(i * pitch);
     let row_h = even(m.dots_h * scale);
@@ -626,7 +626,7 @@ impl RenderOnce for ElasticCarousel {
                             );
                             let dot = parts[4].bounds.size.width;
                             let d0 = parts[4].bounds;
-                            let dp = dev(m.dot_pitch * s);
+                            let dp = even(m.dot_pitch * s);
                             for i in 0..model.n {
                                 let b =
                                     rect(d0.origin.x + dev(i as f32 * dp), d0.origin.y, dot, dot);
