@@ -164,6 +164,7 @@ fn surfaces(
 ) -> parallax::widgets::MaterialTokens {
     let mut m = parallax::widgets::MaterialTokens::solid(&t.colors);
     let solid = |c: material_colors::color::Rgb| Material::Solid(colors::hsla(c));
+    m.control = Material::Solid(t.colors.background);
     m.sheet = solid(scheme.surface_container_low);
     m.tooltip = solid(scheme.inverse_surface);
     m.toast = solid(scheme.inverse_surface);

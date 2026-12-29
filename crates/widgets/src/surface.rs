@@ -152,6 +152,7 @@ fn solve_tier(colors: ColorTokens, surfaces: SurfaceTokens, tier: SurfaceTier) -
         border: step(c.border),
         input: step(c.input),
         slider_track: step(c.slider_track),
+        thumb: step(c.thumb),
         ..c
     }
 }

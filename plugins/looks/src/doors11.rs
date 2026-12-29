@@ -384,6 +384,7 @@ fn materials(
 ) -> parallax::widgets::MaterialTokens {
     let mut m = parallax::widgets::MaterialTokens::solid(colors);
     m.surface = Material::Solid(colors.surface);
+    m.control = Material::Solid(colors.background);
     m.scrim = Material::Solid(argb(p.smoke_fill_default));
     m.menu = acrylic(appearance);
     m.popover = acrylic(appearance);

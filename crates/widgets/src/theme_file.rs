@@ -152,6 +152,7 @@ pub const THEME_TOKENS: &[ThemeToken] = &[
     token!(Color, colors.border),
     token!(Color, colors.input),
     token!(Color, colors.slider_track),
+    token!(Color, colors.thumb),
     token!(Color, colors.ring),
     token!(Color, colors.overlay),
     token!(Color, colors.selection),

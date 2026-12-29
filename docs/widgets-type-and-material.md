@@ -61,7 +61,7 @@ pressed: `.part_state(SliderPart::Thumb, State::Pressed, |s| s.backdrop(Backdrop
 | `tooltip` | tooltips | `colors.surface` |
 | `toast` | a neutral toast (a status toast paints its status colour) | `colors.foreground` |
 | `sidebar` | apps and looks (no widget draws a sidebar yet) | `colors.background` |
-| `control` | slider thumb, segmented control thumb | `colors.background` (solid) |
+| `control` | slider thumb, segmented control thumb | `colors.thumb` (solid) |
 
 To add a role: a field, its rows in `solid` and `frosted`, the widgets that paint it here.
 
