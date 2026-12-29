@@ -15,6 +15,7 @@ use gpui::{
 
 use super::ComboboxState;
 use crate::ActiveTheme as _;
+use crate::actions::{SelectDown, SelectUp};
 use crate::adaptive::OverlayPresentation;
 use crate::fluid::Width;
 use crate::select::elastic::{
@@ -336,6 +337,18 @@ impl RenderOnce for ElasticCombobox {
             };
         let full = total + metrics.gap + 2. * metrics.inset + metrics.max_rows * metrics.row_h;
         let key_state = state.clone();
+        // The field's own keys take the arrows before any key listener hears them (docs/widgets-select.md): in a
+        // combobox they are these actions.
+        let arrow = |key: &'static str| {
+            let state = state.clone();
+            move |window: &mut Window, cx: &mut App| {
+                let open = state.read(cx).combo.read(cx).is_open();
+                if let Some(input) = key_input(open, key) {
+                    act(&state, input, window, cx);
+                }
+            }
+        };
+        let (up, down) = (arrow("up"), arrow("down"));
         // Hugging (by choice): the field's least width; the field has no content width of its own.
         let min = fm.min_width();
         let base = width
@@ -343,6 +356,9 @@ impl RenderOnce for ElasticCombobox {
             .id(("elastic-combobox", state.entity_id()))
             .relative()
             .h(px(total))
+            .key_context(crate::combobox_root::CONTEXT)
+            .on_action(move |_: &SelectUp, window, cx| up(window, cx))
+            .on_action(move |_: &SelectDown, window, cx| down(window, cx))
             // Capture, so the field's caret keys do not take Up, Down and Enter while the list is the target.
             .capture_key_down(move |event: &KeyDownEvent, window, cx| {
                 if key(&key_state, event, window, cx) {
