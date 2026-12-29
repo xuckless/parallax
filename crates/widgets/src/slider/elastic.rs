@@ -190,7 +190,8 @@ pub struct ElasticTuning {
     pub release_squash: f32,
     /// The bubble's follow spring, ζ = 1, ω = 2/lag: it settles a beat after the knob (Overlap).
     pub detail: (f32, f32),
-    /// Most the bubble trails the knob, px: thumb / 2, a beat behind, never detached.
+    /// Most the bubble trails the knob, px: 0, as the value belongs to the knob under the pointer. Above 0 it follows a
+    /// beat behind by `detail`.
     pub detail_lag: f32,
     /// The bubble's show spring, ζ = 1, ω = 5.83/fade.
     pub fade: (f32, f32),
@@ -230,7 +231,7 @@ impl ElasticTuning {
             stretch_spring,
             release_squash: kick_for(b.squash, b.stretch_zeta, stretch_spring.0),
             detail: spring_for(1., b.detail_lag_time * 5.83 / 2.),
-            detail_lag: m.thumb / 2.,
+            detail_lag: 0.,
             fade: spring_for(1., b.fade_time),
             fade_out: spring_for(1., b.fade_time * b.exit),
         }
@@ -603,7 +604,7 @@ pub fn geometry(m: &ElasticMetrics, t: &ElasticTuning) -> Vec<Rule> {
             "bubble over knob",
             0.,
             "|bubble_cx − knob_cx| ≤ thumb_d/2",
-            "Overlap: the bubble trails a beat, never more than half a knob (it stays attached).",
+            "The bubble names the knob's value, so it stays over the knob; a look that lets it trail keeps it within half a knob.",
             When::Always,
             Measure::Distance(("thumb", Side::CentreX), ("bubble", Side::CentreX)),
         )
@@ -784,8 +785,8 @@ pub fn geometry(m: &ElasticMetrics, t: &ElasticTuning) -> Vec<Rule> {
             "motion",
             "bubble trail",
             t.detail_lag,
-            "thumb_d / 2",
-            "Overlap: a beat behind, never detached.",
+            "0",
+            "The bubble says what the knob under the pointer is at, so it stays over it.",
             When::Spec,
             Measure::None,
         ),
@@ -917,6 +918,12 @@ pub struct ElasticModel {
     pub velocity: f32,
 }
 
+/// How much of the knob's filtered speed a step of `dt` s keeps. The original filters per 60 Hz frame,
+/// vel = vel·0.6 + inst·0.4: the same filter for any step length.
+fn keep(dt: f32) -> f32 {
+    0.6f32.powf(dt * 60.)
+}
+
 impl ElasticModel {
     /// At rest at `fraction`, at time `t`.
     pub fn new(fraction: f32, t: f64) -> Self {
@@ -934,13 +941,19 @@ impl ElasticModel {
         }
     }
 
-    /// The fraction the value reads: the knob while held, else where it rests.
+    /// The fraction the value reads: the pointer while held, else where the knob rests. The value is there at once; only
+    /// the drawn knob glides.
     pub fn fraction(&self) -> f32 {
         match self.hold {
-            Hold::Held { .. } if self.width > 0. => (self.x.x / self.width).clamp(0., 1.),
+            Hold::Held { raw } if self.width > 0. => (raw / self.width).clamp(0., 1.),
             Hold::Held { .. } => 0.,
             Hold::Free { target } => target,
         }
+    }
+
+    /// Where the knob belongs under a pointer at `raw`.
+    fn home(&self, raw: f32) -> f32 {
+        band_clamp(raw, 0., self.width, self.tuning.band)
     }
 
     /// Whether anything still moves.
@@ -949,7 +962,7 @@ impl ElasticModel {
         // Held, the knob is pinned to the pointer (a move is its own notify) but the label fade, the detail
         // spring and the stretch still run; they decide, so a finger resting still draws nothing.
         let (home, shown) = match self.hold {
-            Hold::Held { .. } => (self.x.x, 1.),
+            Hold::Held { raw } => (self.home(raw), 1.),
             Hold::Free { target } => (target * self.width, 0.),
         };
         !(rest(&self.x, home)
@@ -972,15 +985,16 @@ impl ElasticModel {
         self.advance_to(timed.t);
         match timed.input {
             Input::Press(raw) => {
+                // A press away from the knob: it glides there (see `step`).
                 self.hold = Hold::Held { raw };
-                // A press away from the knob jumps it to the finger: that jump is not speed.
-                self.x = SpringState {
-                    x: band_clamp(raw, 0., self.width, self.tuning.band),
-                    v: 0.,
-                };
             }
             Input::Move(raw) => {
-                if let Hold::Held { .. } = self.hold {
+                if let Hold::Held { raw: was } = self.hold {
+                    // The knob goes as far as the pointer went, with its bubble, whatever it still has to glide.
+                    let gone = self.home(raw) - self.home(was);
+                    self.x.x += gone;
+                    self.bubble.x += gone;
+                    self.velocity += gone / STEP as f32 * (1. - keep(STEP as f32));
                     self.hold = Hold::Held { raw };
                 }
             }
@@ -1015,10 +1029,10 @@ impl ElasticModel {
         let before = self.x.x;
         let held = match self.hold {
             Hold::Held { raw } => {
-                self.x = SpringState {
-                    x: band_clamp(raw, 0., self.width, tuning.band),
-                    v: 0.,
-                };
+                // To the pointer in half the time it settles in after a release, critically damped as that is.
+                let (k, c) = tuning.settle;
+                let home = self.home(raw);
+                spring_step(&mut self.x, home, 4. * k, 2. * c, dt);
                 true
             }
             Hold::Free { target } => {
@@ -1027,11 +1041,10 @@ impl ElasticModel {
                 false
             }
         };
-        // The original filters per 60 Hz frame: vel = vel·0.6 + inst·0.4. The same filter for any step length.
         let inst = (self.x.x - before) / dt;
-        let keep = 0.6f32.powf(dt * 60.);
+        let keep = keep(dt);
         self.velocity = self.velocity * keep + inst * (1. - keep);
-        if self.velocity.abs() < 0.5 && !held {
+        if self.velocity.abs() < 0.5 {
             self.velocity = 0.;
         }
         let stretch = 1. + (self.velocity.abs() / tuning.stretch_speed).min(tuning.stretch_max);
