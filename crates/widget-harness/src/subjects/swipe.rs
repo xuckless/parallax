@@ -42,8 +42,8 @@ impl Spec for Swipe {
         to.tuning = from.tuning;
     }
     const GRAPHED: (&'static str, &'static str) = ("row", "action-b");
-    fn model(_cx: &App) -> SwipeModel {
-        SwipeModel::new(SwipeMetrics::DESIGN, 2, 0.)
+    fn model(cx: &App) -> SwipeModel {
+        SwipeModel::new(cx.theme().parts.containers.swipe.metrics, 2, 0.)
     }
     fn element(state: &Entity<ContainerState<SwipeModel>>, hook: PartsHook, tuned: &SwipeModel, _cx: &mut App) -> AnyElement {
         ElasticSwipe::new(state, TITLE, [SharedString::from("Pin"), SharedString::from("Delete")]).tuning(tuned.tuning).on_parts(hook).into_any_element()

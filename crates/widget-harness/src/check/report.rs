@@ -98,7 +98,9 @@ impl Report {
 
     pub fn add(&mut self, plate: &str, f: Finding) {
         // The same sentence with other numbers is the same fault in another look or state.
+        let side = |w: &&str| !["left", "right", "top", "bottom", "across", "down"].contains(w);
         let words = |t: &str| -> String {
+            let t = t.split(' ').filter(side).collect::<String>();
             t.chars()
                 .filter(|c| !c.is_ascii_digit() && !".-+".contains(*c))
                 .collect()
