@@ -28,6 +28,7 @@ use gpui::{
 
 use parallax_icons::icon;
 
+use crate::hit_reach::{hit_reach, reach};
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, ControlSize, State, StyleSheet,
     StyledExt as _,
@@ -491,6 +492,14 @@ impl RenderOnce for SpinButton {
                 })
         });
         let [first, second] = buttons;
+        let size = cx.theme().size;
+        let reach = reach(
+            size.min_touch_target,
+            metrics.height,
+            px(0.),
+            &stepper_parts.resolve(ButtonPart::Surface, &[]),
+            window,
+        );
         div()
             .id(self.id.clone())
             .debug_selector(|| "spin-button".into())
@@ -518,7 +527,16 @@ impl RenderOnce for SpinButton {
             )
             .map(|this| match stacked {
                 true => this.child(div().flex().flex_col().child(first).child(second)),
-                false => this.child(first).child(second),
+                false => this.child(hit_reach(
+                    "steppers",
+                    reach,
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(metrics.gap / 2.)
+                        .child(first)
+                        .child(second),
+                )),
             })
             .refine_style(&self.style)
     }

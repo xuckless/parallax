@@ -5,7 +5,22 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [api-stability.md](docs/api-stability.md).
 
-## [Unreleased]
+## [Unreleased] (0.11.2)
+
+### Changed
+
+- Fields (text, search, select, combobox, date, time, spin button) are drawn as tall as a button for a finger too: 36, inside a hit area
+  of 48 that lies over the gaps round them and no longer widens a form or a column. A tap between two goes to the nearer.
+- Navigation: the tab bar marks the chosen item with a thicker icon and full ink instead of a pill, and is lower (50, 60 for a finger);
+  wide rail and navigation drawer rows are 32 (48), and a wide rail's badge stands after its label; the floating toolbar is 40 (56) thick.
+- Pickers: the time dial is seven touch targets wide, at most 256, under lower tiles; a date picker without presets has no empty column.
+- Cards, lists and forms: closer rows, radio buttons and card content; a two-line expander header has a list row's room; a form's footer
+  beside its labels is as wide as it is.
+- Command palette and data table: rows a press reaches are at least a touch target tall, and the palette's search icon stands off the words.
+- Dock panels: the tab strip is 32 (48) tall, a long title ends in an ellipsis, and the close button has equal room on both sides.
+  `DockAreaRenderer` has `closed_dock_extent_in`, for a skin whose closed strip follows the theme.
+- Bar chart: the value axis ends at the first round step past the data, so it can have fewer ticks than `value_tick_count`.
+- The OS looks keep their own sizes for text, date and time fields, search bars, drawers, cards, expanders and list rows.
 
 ### Fixed
 

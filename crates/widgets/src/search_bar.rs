@@ -15,6 +15,7 @@ use gpui::{
     Subscription, Window, canvas, div, prelude::FluentBuilder as _, px, transparent_black,
 };
 
+use crate::hit_reach::{hit_reach, reach};
 use crate::{
     ActiveTheme as _, ControlSize, State, StyleSheet, StyledExt as _,
     part_draw::stroke_polyline,
@@ -240,6 +241,8 @@ impl RenderOnce for SearchBar {
                     )
             }
         };
+        let own = resolve(SearchBarPart::Root);
+        let reach = reach(size.min_touch_target, metrics.height, px(0.), &own, window);
         let pill = div()
             .debug_selector(|| "search-bar".into())
             .flex()
@@ -281,13 +284,12 @@ impl RenderOnce for SearchBar {
         // The hit area: at least a finger's, the drawn pill in the middle of it. A press beside the words focuses the
         // field (Flutter's bar tap). It takes the place and width the app gave the bar; the pill fills it.
         let field = self.field;
-        div()
+        let area = div()
             .debug_selector(|| "search-bar-hit".into())
             .flex()
             .items_center()
             .w_full()
             .min_h(size.min_touch_target)
-            .refine_style(&place)
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 field.update(cx, |field, cx| field.focus(window, cx));
                 window.prevent_default();
@@ -300,7 +302,17 @@ impl RenderOnce for SearchBar {
                     .flex_1()
                     .min_w_0()
                     .max_w_full(),
-            )
+            );
+        div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .refine_style(&place)
+            .child(hit_reach(
+                SharedString::from(format!("{}-hit", self.id)),
+                reach,
+                area,
+            ))
     }
 }
 

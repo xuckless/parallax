@@ -62,7 +62,7 @@ Every value is a theme token ([look.rs](../crates/widgets/src/text_field/look.rs
 `background` / `foreground` (`muted` when disabled), placeholder and helper `muted_foreground`, caret and handles
 `primary`, selection `selection`, outline `input` or `danger` invalid, a theme's focus ring outside it, toolbar `primary`. A one-line field is
 drawn as tall as a button (the medium control), in the middle of a hit area of at least `size.min_touch_target`: a tap
-just above or below it focuses it, and fields in a column do not share that room. A text area keeps the hit area's
+just above or below it focuses it. That room lies over the gaps and adds nothing to them ([sizing](widgets-sizing.md)). A text area keeps the hit area's
 height at least. A `Field` part with its own `min_h` sets the drawn height and gets no room round it. The helper text is
 the small control's size.
 

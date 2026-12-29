@@ -491,6 +491,7 @@ impl RenderOnce for Tab {
             .px(metrics.padding_x)
             .gap(metrics.gap)
             .flex_shrink_0()
+            .max_w(theme.size.tooltip_max_width)
             .cursor_pointer()
             .border_e(px(1.), cx)
             .border_color(border)
@@ -500,7 +501,15 @@ impl RenderOnce for Tab {
                 false => tab_foreground,
             })
             .when(selected, |tab| tab.bg(active))
-            .children(self.children)
+            // A title longer than a tooltip's line ends in an ellipsis; the close button stays.
+            .child(
+                div()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .children(self.children),
+            )
             .children(self.suffix);
         tab.style().refine(&self.style);
         tab
