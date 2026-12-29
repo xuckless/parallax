@@ -1080,13 +1080,19 @@ impl ListRow {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| RowState {
             focus: cx.focus_handle(),
             hovered: false,
-            background: Motion::new(rest).with_reduce_motion(reduce_motion),
+            background: Motion::new(rest)
+                .with_reduce_motion(reduce_motion)
+                .keeping_speed(),
             target: rest,
             swipe: Swipe::Closed,
-            offset: Motion::new(Point::default()).with_reduce_motion(reduce_motion),
+            offset: Motion::new(Point::default())
+                .with_reduce_motion(reduce_motion)
+                .keeping_speed(),
             width: 0.,
             touch: SwipeTouch::Idle,
-            shift: Motion::new(0.).with_reduce_motion(reduce_motion),
+            shift: Motion::new(0.)
+                .with_reduce_motion(reduce_motion)
+                .keeping_speed(),
             shift_target: 0.,
             switch: ThumbMotion::new(switched_at, reduce_motion),
         });
@@ -1293,8 +1299,7 @@ impl ListRow {
                     rtl,
                 ),
                 // Drawn at rest: the row, not the track, is the control.
-                Accessory::Switch(on) => crate::switch::track(
-                    *on,
+                Accessory::Switch(_) => crate::switch::track(
                     self.disabled,
                     crate::ControlSize::Medium,
                     thumb_at,

@@ -28,6 +28,7 @@ use crate::{
     glass::{held_material, held_shadows},
     glass_motion::{draws_glass, glass_transition, held_growth},
     pointer::{Holder, hover_by_touch},
+    switch::elastic::mix,
     theme_tokens::MaterialExt as _,
     toggle_control::{
         ActivateHandler, Hold, ThumbMotion, ToggleCore, TogglePart, TouchStep, toggle_builders,
@@ -229,7 +230,6 @@ impl RenderOnce for Switch {
         });
         let icon = tokens.icon;
         let indicator = track(
-            checked,
             disabled,
             self.core.size,
             position,
@@ -312,7 +312,6 @@ impl RenderOnce for Switch {
 /// thumb's part styles and slot. `extent` is the thumb's size, `None` for the toggle metrics' (G5).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn track(
-    checked: bool,
     disabled: bool,
     size: ControlSize,
     position: f32,
@@ -323,13 +322,13 @@ pub(crate) fn track(
 ) -> Stateful<Div> {
     let theme = cx.theme();
     let (colors, t, radius) = (theme.colors, theme.size.toggle(size), theme.radius.full);
-    // (checked, disabled) → track colour; the thumb is always the background.
-    let fill = match (checked, disabled) {
-        (true, false) => colors.primary,
-        (false, false) => colors.input,
-        (true, true) => colors.muted_foreground,
-        (false, true) => colors.muted,
+    // disabled → the track's colours off and on; the thumb is always the background.
+    let (off, on) = match disabled {
+        false => (colors.input, colors.primary),
+        true => (colors.muted, colors.muted_foreground),
     };
+    // The colour goes with the thumb: one movement, under a finger too.
+    let fill = mix(off, on, position.clamp(0., 1.));
     let base = t.switch_height - t.switch_inset * 2.;
     let thumb_size = extent.unwrap_or(gpui::size(base, base));
     // A thumb no wider than `base` stays centred on the path a `base` thumb takes; a wider one (a capsule thumb)
