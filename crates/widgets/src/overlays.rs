@@ -2029,7 +2029,7 @@ impl RenderOnce for ElasticOverlay {
                             origin: bounds.origin,
                             scale: s,
                             content: &content,
-                            ring: ring_focus.is_focused(window) && window.last_input_was_keyboard(),
+                            ring: crate::part_draw::ring_visible(&ring_focus, window, cx),
                             measure: &measure,
                         };
                         let mut pieces = model.parts(&frame);

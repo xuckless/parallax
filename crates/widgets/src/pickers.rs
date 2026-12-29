@@ -663,7 +663,7 @@ impl<S: Subject> RenderOnce for Picker<S> {
                             origin: bounds.origin,
                             width,
                             scale: s,
-                            ring: ring_focus.is_focused(window) && window.last_input_was_keyboard(),
+                            ring: crate::part_draw::ring_visible(&ring_focus, window, cx),
                             measure: &measure,
                         };
                         let draws = model.draws(&metrics, &frame);

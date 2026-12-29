@@ -595,7 +595,7 @@ impl RenderOnce for ElasticSegmented {
                             origin: bounds.origin,
                             scale: s,
                             label_widths: &widths,
-                            ring: focus.is_focused(window) && window.last_input_was_keyboard(),
+                            ring: crate::part_draw::ring_visible(&focus, window, cx),
                             metrics,
                         };
                         let parts = segmented_parts(&model, &frame);

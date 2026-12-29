@@ -886,7 +886,10 @@ impl RenderOnce for Input {
             .styles(|styles| {
                 styles.focused(|style| {
                     style.when(
-                        self.appearance && self.bordered && self.focus_bordered,
+                        self.appearance
+                            && self.bordered
+                            && self.focus_bordered
+                            && cx.theme().parts.ring.visible,
                         |style| style.border_1().border_color(cx.theme().colors.ring),
                     )
                 })

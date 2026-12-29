@@ -871,6 +871,7 @@ fn the_ring_animates_in_only_when_the_look_asks(cx: &mut TestAppContext) {
         cx.update(|window, cx| {
             let mut theme = cx.theme().clone();
             theme.parts.ring = crate::part_tokens::RingTokens {
+                visible: true,
                 width: width.map(px),
                 offset: px(offset),
                 animate,

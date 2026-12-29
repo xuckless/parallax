@@ -764,7 +764,7 @@ impl RenderOnce for ElasticBanner {
                             width: f32::from(bounds.size.width),
                             text_width: f32::from(line.width),
                             cap: crate::feedback::cap_height(window, cx, metrics.font),
-                            ring: ring_focus.is_focused(window) && window.last_input_was_keyboard(),
+                            ring: crate::part_draw::ring_visible(&ring_focus, window, cx),
                             scale: s,
                             metrics,
                         };

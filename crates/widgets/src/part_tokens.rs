@@ -269,9 +269,18 @@ pub enum MenuOpen {
 
 /// G21: the one focus ring every widget draws ([`focus_ring`](crate::focus_ring)): outside the widget's box, `offset`
 /// away from it, its corners concentric with the widget's. It takes no room in the layout.
+///
+/// The neutral look shows none, by mouse, touch or keyboard. One value turns it on for every widget, the generic ones
+/// too:
+///
+/// ```ignore
+/// theme.parts.ring.visible = true;
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct RingTokens {
+    /// Whether widgets draw the ring at all; off in the neutral look. Focus itself does not depend on it.
+    pub visible: bool,
     /// Ring width; `None`: the theme's `size.focus_ring_width`.
     pub width: Option<Pixels>,
     /// The gap between the widget's edge and the ring; zero: the ring touches the edge.
