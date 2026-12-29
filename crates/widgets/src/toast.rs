@@ -26,7 +26,7 @@ use std::{cell::Cell, future::Future, rc::Rc, time::Duration};
 use gpui::{
     Anchor, AnyElement, App, Context, ElementId, FocusHandle, InteractiveElement as _, IntoElement,
     Keystroke, Modifiers, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels,
-    Point, PointerDevice, Render, Role, SharedString, StatefulInteractiveElement as _,
+    Point, PointerDevice, Render, Role, SharedString, Size, StatefulInteractiveElement as _,
     StyleRefinement, Styled, Subscription, Task, TouchEvent, TouchPhase, Window, accesskit::Live,
     anchored, canvas, deferred, div, point, prelude::FluentBuilder as _, px, relative,
 };
@@ -44,7 +44,7 @@ use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, ControlSize, Customize, Error,
     LayoutDirection, Root, RootPlugin, SizeClass, State, Status, StyleSheet, StyledExt as _,
     animate::Tracked,
-    glass::{Arrival, arrive_material},
+    glass::{Arrival, arrive_material, lerp_material},
     glass_motion::glass_transition,
     logical_anchor,
     part_draw::{
@@ -59,6 +59,7 @@ use crate::{
     theme_feedback::FeedbackMotionTokens,
     theme_text::Typeset as _,
     theme_tokens::{Material, MaterialExt as _},
+    unfold::{From, unfold},
 };
 
 /// Deferred paint priority of toasts: above popups and dialogs, below tooltips.
@@ -519,6 +520,9 @@ struct Entry {
     swipe: Motion<Point<Pixels>>,
     drag: Drag,
     measured: Rc<Cell<Measured>>,
+    /// The toast it was before the app changed it: its size and status, and how far it has become the new one.
+    was: Option<(Size<Pixels>, Status)>,
+    turn: Tracked<f32>,
 }
 
 /// The window's toasts: mounted by [`Root`] above the content (and above dialogs); show one with
@@ -726,6 +730,9 @@ impl Toasts {
                 drag: entry.drag,
                 width: entry.width.take(),
                 measured: entry.measured.clone(),
+                was: Some((entry.measured.get().bounds.size, entry.toast.status))
+                    .filter(|(size, _)| size.height > px(0.)),
+                turn: Tracked::at(0., reduce),
             },
             None => Entry {
                 toast,
@@ -740,6 +747,8 @@ impl Toasts {
                 drag: Drag::Idle,
                 width: None,
                 measured: Rc::default(),
+                was: None,
+                turn: Tracked::at(1., reduce),
             },
         };
         self.manager.push(id.clone(), entry, countdown, now);
@@ -1144,11 +1153,11 @@ impl Render for Toasts {
             collapsed_height
         };
         let reflow = ToastMotion::from_theme(&theme.feedback.motion).reflow;
-        self.height.aim(
-            stack_target,
-            &reflow,
-            measured && self.height.target > px(0.),
-        );
+        // A toast with no size yet leaves the stack as it is; with one, it pushes the others as one body.
+        let standing = self.height.target > px(0.);
+        if measured || !standing {
+            self.height.aim(stack_target, &reflow, standing);
+        }
         let stack_height = self.height.motion.sample(window, cx);
 
         let (horizontal, vertical) = placement_sides(placement);
@@ -1184,7 +1193,11 @@ impl Render for Toasts {
                 // It grows and shrinks with the stack, but never cuts its own new words.
                 Some(own) => {
                     let fits = natural.min(most) <= own.motion.value();
-                    own.aim(width, &motion.reflow, fits && !resized)
+                    own.aim(
+                        width,
+                        &motion.reflow,
+                        fits && !resized && entry.was.is_none(),
+                    )
                 }
                 None => {
                     entry.width =
@@ -1198,6 +1211,11 @@ impl Render for Toasts {
             };
             entry.presence.aim(presence_target, presence_motion, true);
             let presence = entry.presence.motion.sample(window, cx);
+            entry.turn.aim(1., &motion.reflow, true);
+            let turn = entry.turn.motion.sample(window, cx);
+            if turn >= 1. {
+                entry.was = None;
+            }
             let top = entry
                 .top
                 .as_mut()
@@ -1246,6 +1264,14 @@ impl Render for Toasts {
                     left: before + inset + shift.x,
                     right: spare - before + inset - shift.x,
                     presence,
+                    turn: (
+                        turn,
+                        match horizontal {
+                            Edge::Start => 0.,
+                            Edge::Center => 0.5,
+                            Edge::End => 1.,
+                        },
+                    ),
                     leaving,
                     states,
                 },
@@ -1366,6 +1392,8 @@ struct ToastLayout {
     left: Pixels,
     right: Pixels,
     presence: f32,
+    /// How far a changed toast has become the new one, and the side it keeps (0 left, 1 right).
+    turn: (f32, f32),
     leaving: bool,
     states: Vec<State>,
 }
@@ -1413,12 +1441,13 @@ fn render_toast(
     // One line of a toast's words: what is beside them is centred on it and adds no height.
     let line = label_role.line(scale);
     // A neutral toast is the theme's toast material; a status paints its colour.
-    let surface = match toast.status {
+    let surface_of = |status: Status| match status {
         Status::Neutral => theme.material.toast,
         Status::Info | Status::Success | Status::Warning | Status::Danger => {
-            Material::Solid(color.fill)
+            Material::Solid(theme.feedback.status.of(status).fill)
         }
     };
+    let surface = surface_of(toast.status);
     // The status's ink is written for its own fill; on the page's light or dark glass the page's ink is read.
     if contrast(color.foreground, surface.fill()) < theme.surfaces.muted_contrast {
         color.foreground = best_on(
@@ -1427,6 +1456,11 @@ fn render_toast(
             surface.fill(),
         );
     }
+    let (turn, side) = layout.turn;
+    let surface = match entry.was {
+        Some((_, status)) => lerp_material(surface_of(status), surface, turn),
+        None => surface,
+    };
     // G19: a glass toast arrives as it slides in, unfaded; a solid one fades.
     let arrival = arrive_material(surface, layout.presence, window.material_tier());
     let shadow = arrival.shadows(theme.shadow.lg.clone());
@@ -1613,6 +1647,11 @@ fn render_toast(
         window,
         cx,
     );
+    // Changed while it shows, it takes its new size as one surface, and the new words come in on it.
+    let surface = match entry.was {
+        Some((was, _)) => unfold(surface, turn, From::Size(was, point(side, 0.))),
+        None => surface.into_any_element(),
+    };
     // Placed in the stack by a box around the surface; the surface is measured as it is laid out, and the stack places a
     // toast by last frame's size.
     div()

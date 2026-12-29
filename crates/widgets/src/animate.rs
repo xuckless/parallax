@@ -6,10 +6,10 @@
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, ElementId, IntoElement, Pixels, Refineable as _, Style, StyleRefinement, Styled,
-    Window, canvas,
+    AnyElement, App, Bounds, ElementId, IntoElement, Pixels, Point, Refineable as _, Style,
+    StyleRefinement, Styled, Window, canvas,
 };
-use parallax_motion::{Motion, ReduceMotion, Transition, motion::MotionValue};
+use parallax_motion::{Motion, ReduceMotion, Transition, chain::Look, motion::MotionValue};
 use web_time::Instant;
 
 use crate::ActiveTheme as _;
@@ -91,6 +91,14 @@ pub(crate) fn layout_only(style: &StyleRefinement) -> StyleRefinement {
         box_shadow: None,
         ..style.clone()
     }
+}
+
+/// `element` moved by `by` and shown `opacity` of the way: paint only, its layout stays.
+pub(crate) fn shifted(
+    element: impl IntoElement,
+    (by, opacity): (Point<Pixels>, f32),
+) -> AnyElement {
+    Look::Opacity(opacity).wrap(Look::Translate(by).wrap(element.into_any_element()))
 }
 
 /// A value animating toward a target it remembers, so it is retargeted only when the target changes.

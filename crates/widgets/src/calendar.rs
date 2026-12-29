@@ -14,23 +14,23 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Refineable as _, Render,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Window, div, point, prelude::FluentBuilder as _, px, relative, transparent_black,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Point, Refineable as _,
+    Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
+    Styled, Window, div, point, prelude::FluentBuilder as _, px, relative, transparent_black,
 };
 use jiff::{
     civil::{self, Weekday},
     fmt::strtime::BrokenDownTime,
 };
 use parallax_icons::icon;
-use parallax_motion::{Motion, Transition, chain::Look};
+use parallax_motion::{Motion, Transition};
 
 use crate::i18n;
 use crate::part_draw::{RingPlace, focus_ring};
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, ColorTokens, ControlSize, Customize,
     LayoutDirection, MotionTokens, State, StateStyle, StyleSheet, StyledExt as _,
-    a11y_disabled::A11yDisabledExt as _, theme_text::Typeset as _,
+    a11y_disabled::A11yDisabledExt as _, animate::shifted, theme_text::Typeset as _,
 };
 
 /// A picked value: one, or a range's two ends, each unset until picked. A calendar picks [`Date`]s, a date picker
@@ -1254,14 +1254,8 @@ struct PageTurn {
 struct Turning {
     before: Page,
     lit: Option<civil::Date>,
-    comes: (Pixels, f32),
-    goes: (Pixels, f32),
-}
-
-/// `element` shifted sideways and faded: paint only, its layout stays.
-fn shifted(element: impl IntoElement, (x, opacity): (Pixels, f32)) -> AnyElement {
-    let moved = Look::Translate(point(x, px(0.))).wrap(element.into_any_element());
-    Look::Opacity(opacity).wrap(moved)
+    comes: (Point<Pixels>, f32),
+    goes: (Point<Pixels>, f32),
 }
 
 /// `now` in the place of `last` while a page turns; words that stay the same do not move.
@@ -1469,9 +1463,12 @@ impl RenderOnce for Calendar {
                 before: turn.before,
                 lit: turn.lit[1],
                 // The old words are nearly gone when the new ones can be read: two pages at once are none.
-                comes: (way * (turn.toward * (1. - at)), ((at - 0.3) / 0.7).max(0.)),
+                comes: (
+                    point(way * (turn.toward * (1. - at)), px(0.)),
+                    ((at - 0.3) / 0.7).max(0.),
+                ),
                 goes: (
-                    way * (-turn.toward * at),
+                    point(way * (-turn.toward * at), px(0.)),
                     turn.held * (1. - at / 0.6).max(0.),
                 ),
             })

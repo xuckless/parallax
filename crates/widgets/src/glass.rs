@@ -116,10 +116,15 @@ pub(crate) fn lerp_material(a: Material, b: Material, t: f32) -> Material {
     match (a, b) {
         (Material::Backdrop(a), Material::Backdrop(b)) => Material::Backdrop(Lerp::lerp(a, b, t)),
         (Material::Solid(a), Material::Solid(b)) => Material::Solid(Lerp::lerp(a, b, t)),
-        (a, b) => match t < 0.5 {
-            true => a,
-            false => b,
-        },
+        (a, _) if t <= 0. => a,
+        (_, b) if t >= 1. => b,
+        // A solid is a pane of the other's glass nothing shows through, so one turns into the other without a cut.
+        (Material::Backdrop(glass), Material::Solid(colour)) => {
+            Material::Backdrop(Lerp::lerp(glass, opaque(glass, colour), t))
+        }
+        (Material::Solid(colour), Material::Backdrop(glass)) => {
+            Material::Backdrop(Lerp::lerp(opaque(glass, colour), glass, t))
+        }
     }
 }
 
@@ -148,13 +153,17 @@ pub(crate) fn held_shadows(shadows: &[BoxShadow], held: f32) -> Vec<BoxShadow> {
     .collect()
 }
 
+/// `glass` as a pane of plain `colour`.
+fn opaque(glass: BackdropMaterial, colour: gpui::Hsla) -> BackdropMaterial {
+    glass.refract(0.).milk(1.).tint(colour).fallback(colour)
+}
+
 /// A thumb of `rest` as it turns into `lens`: `held` 0 is `rest` itself, just above it an opaque pane of the same
 /// colour, 1 the lens.
 pub(crate) fn held_material(rest: Material, lens: Material, held: f32) -> Material {
     match (rest, lens) {
         (Material::Solid(colour), Material::Backdrop(glass)) if held > 0. => {
-            let opaque = glass.refract(0.).milk(1.).tint(colour).fallback(colour);
-            Material::Backdrop(Lerp::lerp(opaque, glass, held.min(1.)))
+            Material::Backdrop(Lerp::lerp(opaque(glass, colour), glass, held.min(1.)))
         }
         _ => rest,
     }
