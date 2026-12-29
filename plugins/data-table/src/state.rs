@@ -2384,20 +2384,20 @@ where
                             }
                         }))
                 })
-                .p(px(2.))
+                .p(cx.theme().size.border_width * 2.)
                 .rounded(cx.theme().radius.sm / 2.)
                 .map(|this| match is_on {
                     true => this,
                     false => this.opacity(0.5),
                 })
-                .hover(|this| this.bg(cx.theme().colors.secondary).opacity(7.))
+                .hover(|this| this.bg(cx.theme().colors.secondary).opacity(1.))
                 .active(|this| this.bg(cx.theme().colors.secondary_active).opacity(1.))
                 .on_click(cx.listener(move |table, event: &ClickEvent, window, cx| {
                     table.perform_sort(col_ix, event.modifiers().shift, window, cx);
                 }))
                 .child(
                     Icon::new(icon)
-                        .size(px(12.))
+                        .size(cx.theme().text.caption.size)
                         .color(cx.theme().colors.secondary_foreground),
                 )
                 .when_some(priority, |this, priority| {
@@ -2490,7 +2490,7 @@ where
                                         .absolute()
                                         .top_0()
                                         .bottom_0()
-                                        .w(px(2.))
+                                        .w(cx.theme().size.focus_ring_width)
                                         .map(|d| if right_side { d.right_0() } else { d.left_0() })
                                         .bg(cx.theme().table.drag_border),
                                 )

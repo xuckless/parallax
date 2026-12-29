@@ -2884,8 +2884,6 @@ impl CodeBlock {
             })
             .pb(px(14.))
             .bg(style.code_background())
-            .border_1()
-            .border_color(style.border())
             .font_family(crate::typography(cx).mono)
             .text_size(crate::typography(cx).mono_md.size)
             .line_height(relative(1.6))
