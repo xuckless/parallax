@@ -17,8 +17,11 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas, deferred, div, point,
     px, size,
 };
-use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU32, Ordering::Relaxed},
+};
 
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
@@ -1075,19 +1078,20 @@ pub struct ElasticSelectState {
 }
 
 /// How much window there is under a list's top, logical px, as last painted: a list with more rows scrolls inside.
+// An atomic (an f32's bits) keeps the public states Send and Sync, as in 0.11.1; one thread uses it.
 #[derive(Clone)]
-pub(crate) struct ListRoom(Rc<Cell<f32>>);
+pub(crate) struct ListRoom(Arc<AtomicU32>);
 
 impl Default for ListRoom {
     fn default() -> Self {
-        Self(Rc::new(Cell::new(f32::INFINITY)))
+        Self(Arc::new(AtomicU32::new(f32::INFINITY.to_bits())))
     }
 }
 
 impl ListRoom {
     /// `metrics` with no more rows than there is room for, and at least one.
     pub(crate) fn fit(&self, metrics: ListMetrics) -> ListMetrics {
-        let rows = (self.0.get() - 2. * metrics.inset) / metrics.row_h;
+        let rows = (f32::from_bits(self.0.load(Relaxed)) - 2. * metrics.inset) / metrics.row_h;
         ListMetrics {
             max_rows: metrics.max_rows.min(rows.max(1.)),
             ..metrics
@@ -1098,7 +1102,8 @@ impl ListRoom {
     pub(crate) fn note(&self, top: Pixels, window: &mut Window, cx: &App) {
         let margin = window_margin(window, cx.theme().size.overlay_margin, None);
         let room = f32::from(window.viewport_size().height - margin.bottom - top);
-        if (self.0.replace(room) - room).abs() > 0.5 {
+        let last = f32::from_bits(self.0.swap(room.to_bits(), Relaxed));
+        if (last - room).abs() > 0.5 {
             window.request_animation_frame();
         }
     }
