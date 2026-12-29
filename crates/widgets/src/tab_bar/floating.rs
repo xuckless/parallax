@@ -13,6 +13,7 @@ use gpui::{
 };
 use parallax_motion::{Curves, Lerp as _, ReduceMotion, Timing, chain::Look};
 use std::time::Duration;
+use web_time::Instant;
 
 use super::{
     Destination, ItemMotion, SelectHandler, TabBar, TabBarItem, TabBarLayout, TabBarMotion,
@@ -30,16 +31,19 @@ use crate::{
     scroll_link::{ScrollBehavior, ScrollLink},
     tabs::Activation,
     theme_text::Typeset as _,
-    theme_tokens::{ItemMark, RadiusTokens, TabBarShape},
+    theme_tokens::{ItemMark, RadiusTokens, SideBarPlace, TabBarShape},
     toggle_control::ThumbMotion,
 };
 
-/// The width from which the names stand beside the icons of a bar at the side.
-const NAMES_FROM: Pixels = px(1200.);
-/// How far under a width the window must go for the bar to go back: an edge dragged over the limit does not flicker.
+/// How far under that width the window must go for the bar to go back: an edge dragged over the limit does not flicker.
 const BAND: Pixels = px(24.);
 /// How far a held item's icon gives.
 const GIVE: f32 = 0.9;
+/// The most of its way a scroll sends the bar off with, a second.
+const FASTEST: f32 = 12.;
+/// Glass on its way is longer along it, by at most this much of an item, reached at this speed, px a second; and thinner
+/// across by some of that.
+const STRETCH: (f32, f32, f32) = (0.14, 2400., 0.6);
 /// A quiet fill in the icons' ink: the chosen row's, the item's the keyboard is on.
 const FILL: f32 = 0.1;
 /// A badge's digits over its height.
@@ -84,7 +88,7 @@ enum Turn {
 }
 
 impl Turn {
-    /// After the content moved to `offset`, which takes `reach` of a turn to count.
+    /// After the content moved to `offset`: a turn of less than `reach` counts for nothing.
     fn step(self, offset: Pixels, reach: Pixels) -> Self {
         match self {
             Turn::Open(from) if offset > from + reach => Turn::Shrunk(offset),
@@ -118,6 +122,8 @@ struct Dock {
     items: Vec<ItemMotion>,
     touch: Touch,
     link: ScrollLink,
+    /// Where the content was, and when: how fast it is scrolled.
+    scrolled: (Pixels, Instant),
     header: Pixels,
     badges: Vec<Pixels>,
     /// The material asked for, and what is drawn of it.
@@ -236,12 +242,25 @@ impl Form {
         }
     }
 
-    /// A column at the start side, in the middle of the height.
-    fn side(sizes: &Sizes, area: Size<Pixels>, start: Pixels, tall: Pixels, names: f32) -> Self {
+    /// A column at the start side.
+    fn side(
+        sizes: &Sizes,
+        area: Size<Pixels>,
+        safe: &Edges<Pixels>,
+        tall: Pixels,
+        names: f32,
+        at: SideBarPlace,
+    ) -> Self {
         let whole = sizes.column(names);
         let height = whole.height.min(tall);
         let frame = Bounds::new(
-            point(start + sizes.margin, (area.height - height) / 2.),
+            point(
+                safe.left + sizes.margin,
+                match at {
+                    SideBarPlace::Middle => (area.height - height) / 2.,
+                    SideBarPlace::Top => safe.top + sizes.margin,
+                },
+            ),
             size(whole.width, height),
         );
         let first = whole.height - sizes.inset - (sizes.cell + sizes.between) * sizes.count as f32
@@ -285,6 +304,52 @@ impl Form {
         }
     }
 
+    /// On the way to the column, which is not a straight one: the bar draws together towards the side first, and grows
+    /// up from there, so it is one drop that moves and never a sheet across the page.
+    fn gathered(&self, column: &Form, t: f32) -> Self {
+        // A spring's little too much goes to both.
+        let past = t - t.clamp(0., 1.);
+        let across = smooth(part_of(t, 0., 0.65)) + past;
+        let up = smooth(part_of(t, 0.35, 1.)) + past;
+        let mixed = |a: &Bounds<Pixels>, b: &Bounds<Pixels>| {
+            let (left, right) = (
+                mix(a.left(), b.left(), across),
+                mix(a.right(), b.right(), across),
+            );
+            let (top, bottom) = (mix(a.top(), b.top(), up), mix(a.bottom(), b.bottom(), up));
+            Bounds::from_corners(point(left, top), point(right, bottom))
+        };
+        Self {
+            frame: mixed(&self.frame, &column.frame),
+            corner: mix(self.corner, column.corner, t),
+            cells: (self.cells.iter().zip(&column.cells))
+                .map(|(a, b)| mixed(a, b))
+                .collect(),
+            icons: (self.icons.iter().zip(&column.icons))
+                .map(|(a, b)| point(mix(a.x, b.x, across), mix(a.y, b.y, up)))
+                .collect(),
+        }
+    }
+
+    /// Drawn out along the way it is `going`, px a second, and which way it is pulled, at most 1 long.
+    fn stretched(mut self, going: Point<Pixels>, cell: Pixels) -> (Self, Point<f32>) {
+        let speed = going.x.as_f32().hypot(going.y.as_f32());
+        if speed < 1. {
+            return (self, Point::default());
+        }
+        let much = (speed / STRETCH.1).min(1.);
+        let (x, y) = (going.x.as_f32() / speed, going.y.as_f32() / speed);
+        let by = cell * STRETCH.0 * much;
+        let grown = size(
+            by * (x.abs() - y.abs() * STRETCH.2),
+            by * (y.abs() - x.abs() * STRETCH.2),
+        );
+        self.frame.origin.x -= grown.width / 2.;
+        self.frame.origin.y -= grown.height / 2.;
+        self.frame.size = self.frame.size + grown;
+        (self, point(x * much, y * much))
+    }
+
     /// Mirrored in an area `width` wide, for a language read from the right.
     fn mirrored(mut self, width: Pixels) -> Self {
         let turn = |b: &mut Bounds<Pixels>| b.origin.x = width - b.origin.x - b.size.width;
@@ -315,6 +380,16 @@ fn mix_bounds(a: Bounds<Pixels>, b: Bounds<Pixels>, t: f32) -> Bounds<Pixels> {
     )
 }
 
+/// `t` leaving and arriving softly.
+fn smooth(t: f32) -> f32 {
+    t * t * (3. - 2. * t)
+}
+
+/// Whether `material` is glass that bends the page: its rim is its edge, and it may bounce.
+fn bends(material: &Material) -> bool {
+    matches!(material, Material::Backdrop(glass) if glass.refract > 0.)
+}
+
 /// How much of `t`'s way from `from` to `to` is done, 0 to 1.
 fn part_of(t: f32, from: f32, to: f32) -> f32 {
     ((t - from) / (to - from)).clamp(0., 1.)
@@ -328,6 +403,8 @@ pub(super) struct Now {
     side: f32,
     names: f32,
     shrink: f32,
+    /// How fast it shrinks and goes to the side, of the whole way a second.
+    going: [f32; 2],
     fade: f32,
     row: f32,
     hidden: Pixels,
@@ -450,29 +527,20 @@ fn place(
     cx: &App,
 ) -> Place {
     let view = window.viewport_size();
-    let wide = |from: Pixels, there: bool| match there {
-        true => view.width >= from - BAND,
-        false => view.width >= from,
-    };
-    let was = dock.place;
     let fits = sizes.column(0.).height
         <= view.height - safe.top - safe.bottom - cx.theme().size.nav.app_bar_height;
     let side = match bar.layout {
         TabBarLayout::Bottom => false,
         TabBarLayout::Side | TabBarLayout::Rail | TabBarLayout::WideRail(_) => true,
         TabBarLayout::ByWidth => {
-            let medium = wide(SizeClass::Medium.starts(), was.side);
-            hosted && medium && fits
+            let band = if dock.place.side { BAND } else { px(0.) };
+            hosted && fits && view.width >= SizeClass::Medium.starts() - band
         }
     };
-    let names = match (bar.labels, bar.layout) {
-        (Some(names), _) => names,
-        (None, TabBarLayout::Rail) => false,
-        (None, TabBarLayout::WideRail(expansion)) => expansion == Expansion::Expanded,
-        (None, TabBarLayout::ByWidth | TabBarLayout::Bottom | TabBarLayout::Side) => {
-            wide(NAMES_FROM, was.names)
-        }
-    };
+    // Never by the width: the names are the app's choice.
+    let names = bar
+        .labels
+        .unwrap_or(bar.layout == TabBarLayout::WideRail(Expansion::Expanded));
     let shrunk = matches!(dock.turn, Turn::Shrunk(_)) && !side && bar.selected.is_some();
     Place {
         side,
@@ -491,6 +559,7 @@ fn now(bar: &TabBar, hosted: bool, shape: Shape, window: &mut Window, cx: &mut A
         false => Edges::default(),
     };
     let still = ThumbMotion::new;
+    let at = cx.background_executor().now();
     let dock = window.use_keyed_state(
         SharedString::from(format!("{}-dock", bar.id)),
         cx,
@@ -512,6 +581,7 @@ fn now(bar: &TabBar, hosted: bool, shape: Shape, window: &mut Window, cx: &mut A
                 last: bar.hide.offset(),
                 collapsed: px(0.),
             },
+            scrolled: (offset, at),
             header: px(0.),
             badges: Vec::new(),
             surface: None,
@@ -520,8 +590,7 @@ fn now(bar: &TabBar, hosted: bool, shape: Shape, window: &mut Window, cx: &mut A
     let material = bar.material.unwrap_or(cx.theme().material.tab_bar);
     let mut motion = TabBarMotion::from_theme(&cx.theme().motion);
     // Glass that bends the page bounces a little; a flat pane and a solid settle.
-    let bends = matches!(material, Material::Backdrop(glass) if glass.refract > 0.);
-    let springy = match bends {
+    let springy = match bends(&material) {
         true => material,
         false => Material::Solid(material.fill()),
     };
@@ -551,9 +620,12 @@ fn now(bar: &TabBar, hosted: bool, shape: Shape, window: &mut Window, cx: &mut A
             (super::ScrollSource::None, _) | (_, true) => Turn::Open(offset),
             (_, false) => {
                 let end = offset + bar.shrink.remaining();
-                state.turn.step(offset.min(end), sizes.cell / 2.)
+                state.turn.step(offset.min(end), sizes.cell / 3.)
             }
         };
+        let (last, since) = std::mem::replace(&mut state.scrolled, (offset, at));
+        let passed = (at - since).as_secs_f32().max(1. / 120.);
+        let speed = (offset - last).as_f32() / passed;
         let to = Place {
             shrunk: matches!(state.turn, Turn::Shrunk(_)) && !to.side && bar.selected.is_some(),
             ..to
@@ -571,6 +643,13 @@ fn now(bar: &TabBar, hosted: bool, shape: Shape, window: &mut Window, cx: &mut A
                 state.fade = still(0., ReduceMotion::Never);
             }
         }
+        // The bar's end goes as fast as the hand that scrolls.
+        let shrunk = on(to.shrunk);
+        if state.shrink.target() != shrunk && !reduce.resolve(cx.reduce_motion()) {
+            let travel = sizes.item_width.as_f32() * sizes.count as f32;
+            let speed = (speed / travel).clamp(-FASTEST, FASTEST);
+            state.shrink.fling(shrunk, speed, shape_by.clone(), at);
+        }
         let by = |t: &parallax_motion::Transition| Some(t.clone());
         let behavior = match to.side {
             true => ScrollBehavior::Pinned,
@@ -582,9 +661,8 @@ fn now(bar: &TabBar, hosted: bool, shape: Shape, window: &mut Window, cx: &mut A
         Now {
             side: state.side.sample(on(to.side), by(&shape_by), window, cx),
             names: state.names.sample(on(to.names), by(&shape_by), window, cx),
-            shrink: state
-                .shrink
-                .sample(on(to.shrunk), by(&shape_by), window, cx),
+            shrink: state.shrink.sample(shrunk, by(&shape_by), window, cx),
+            going: [state.shrink.velocity(), state.side.velocity()],
             fade: state.fade.sample(1., Some(fade), window, cx),
             row: state.row.sample(selected, by(&slide), window, cx),
             hidden: state.link.collapsed,
@@ -712,6 +790,11 @@ pub(super) fn render(
 fn looks(bar: &TabBar, now: &Now, window: &mut Window, cx: &mut App) -> Vec<[f32; 3]> {
     let reduce = cx.theme().motion.reduce_motion;
     let (mark, hover) = (now.motion.mark.clone(), cx.theme().motion.hover.clone());
+    let springy = match bends(&now.surface.material) {
+        true => now.surface.material,
+        false => Material::Solid(now.surface.ink),
+    };
+    let press = glass_transition(springy, |glass| glass.press, hover.clone(), window, cx);
     now.dock.update(cx, |state, cx| {
         let touch = state.touch;
         state.items.truncate(bar.items.len());
@@ -732,7 +815,7 @@ fn looks(bar: &TabBar, now: &Now, window: &mut Window, cx: &mut App) -> Vec<[f32
                 [
                     item.chosen.sample(chosen, Some(mark.clone()), window, cx),
                     item.hot.sample(hot, Some(hover.clone()), window, cx),
-                    item.held.sample(held, Some(hover.clone()), window, cx),
+                    item.held.sample(held, Some(press.clone()), window, cx),
                 ]
             })
             .collect()
@@ -750,7 +833,7 @@ fn draw(
     cx: &mut App,
 ) -> AnyElement {
     let theme = cx.theme();
-    let (sizes, surface) = (&now.sizes, now.surface);
+    let (sizes, mut surface) = (&now.sizes, now.surface);
     let (side, names, shrink) = (now.side, now.names, now.shrink);
     let corners = theme.size.nav.tab_bar_corners;
     let parts = theme
@@ -782,13 +865,38 @@ fn draw(
         false => now.safe,
     };
     let bottom = Form::bottom(sizes, area, &safe, below);
-    let form = bottom
-        .toward(&Form::shrunk(sizes, &bottom), shrink)
-        .toward(&Form::side(sizes, area, safe.left, tall, names), side);
+    let round = Form::shrunk(sizes, &bottom);
+    let column = Form::side(
+        sizes,
+        area,
+        &safe,
+        tall,
+        names,
+        theme.size.nav.side_bar_place,
+    );
+    // How far it travels, a second.
+    let ends = round.frame.top_right() - bottom.frame.top_right();
+    let moves = column.frame.center() - bottom.frame.center();
+    let [shrinks, goes] = now.going;
+    let going = point(
+        ends.x * shrinks + moves.x * goes,
+        ends.y * shrinks + moves.y * goes,
+    );
+    let form = bottom.toward(&round, shrink).gathered(&column, side);
+    let (form, pull) = match bends(&surface.material) {
+        true => form.stretched(going, sizes.cell),
+        false => (form, Point::default()),
+    };
     let form = match now.rtl {
         true => form.mirrored(area.width),
         false => form,
     };
+    // The light on its rim leans back against the way it goes.
+    if let Material::Backdrop(glass) = &mut surface.material {
+        let x = if now.rtl { -pull.x } else { pull.x };
+        glass.light_x -= x;
+        glass.light_y -= pull.y;
+    }
     let (frame, count) = (form.frame, sizes.count);
     // How far each kind of name shows.
     let labelled = names * side;
@@ -829,16 +937,21 @@ fn draw(
     });
     let selected = bar.selected;
     let on_select = bar.on_select.take();
+    let out = sizes.inset;
     let tips = labelled < 0.5 && bar.labels != Some(true) && !now.place.shrunk;
     let items: Vec<AnyElement> = std::mem::take(&mut bar.items)
         .into_iter()
         .enumerate()
         .map(|(ix, item)| {
-            // The others leave quickly, the furthest first, and come back in order.
-            let order = 0.35 + 0.45 * ix as f32 / count.max(1) as f32;
+            // The others leave quickly, the furthest from the chosen first, and come back in order from it: as the bar
+            // shrinks, and as it draws together on its way to the side.
+            let far = ix.abs_diff(selected.unwrap_or(0)) as f32 / count.max(1) as f32;
             let seen = match selected == Some(ix) {
                 true => 1.,
-                false => part_of(1. - shrink, order, order + 0.2),
+                false => {
+                    let open = f32::min(1. - shrink, (side - 0.5).abs() * 2.);
+                    part_of(open, 0.12 + 0.5 * far, 0.45 + 0.5 * far)
+                }
             };
             let cell = form.cells[ix];
             let one = Item {
@@ -875,7 +988,13 @@ fn draw(
                             (true, false) => Placement::Right,
                             (true, true) => Placement::Left,
                         })
+                        // As thick as the bar, so the name stands clear of the bar and not only of the item.
+                        .absolute()
                         .size_full()
+                        .map(|tip| match now.place.side {
+                            false => tip.top(-out).h(cell.size.height + out * 2.).py(out),
+                            true => tip.left(-out).w(cell.size.width + out * 2.).px(out),
+                        })
                         .trigger(
                             div()
                                 .id(SharedString::from(format!("{id}-box")))
@@ -890,6 +1009,7 @@ fn draw(
     // Shrunk, the bar is one button that opens it.
     let opens = now.place.shrunk.then(|| {
         let (dock, offset) = (now.dock.clone(), bar.shrink.offset());
+
         div()
             .id(SharedString::from(format!("{}-open", bar.id)))
             .absolute()
@@ -897,6 +1017,13 @@ fn draw(
             .left_0()
             .size_full()
             .occlude()
+            // Its icon gives as an open bar's does.
+            .on_mouse_down(
+                MouseButton::Left,
+                touches(&dock, Touch::Pressed(selected.unwrap_or(0))),
+            )
+            .on_mouse_up(MouseButton::Left, touches(&dock, Touch::None))
+            .on_mouse_up_out(MouseButton::Left, touches(&dock, Touch::None))
             .on_click(move |_, _, cx| {
                 dock.update(cx, |dock, cx| {
                     dock.turn = Turn::Open(offset);
@@ -986,7 +1113,7 @@ impl Item {
         let [chosen, hot, held] = self.looks;
         let (ix, cell, middle) = (self.ix, self.cell, self.icon);
         let icon = item_icon(item.icon, item.selected_icon, chosen, nav.item_mark, cx);
-        let icon = icon.map(|icon| match held > 0. {
+        let icon = icon.map(|icon| match held != 0. {
             true => Look::Scale {
                 scale: f32::lerp(1., GIVE, held),
                 alignment: point(0.5, 0.5),
@@ -1031,7 +1158,10 @@ impl Item {
                 true => cell.width - middle.x,
                 false => middle.x,
             };
-            let left = mix(from_start + out - tall / 2., end - wide, self.labelled);
+            // In a slim column the digits stop at the bar's edge.
+            let corner =
+                (from_start + out - tall / 2.).min(cell.width + sizes.inset - wide - px(1.));
+            let left = mix(corner, end - wide, self.labelled);
             let top = mix(
                 middle.y - out - tall / 2.,
                 (cell.height - tall) / 2.,
@@ -1150,39 +1280,47 @@ impl Item {
     }
 }
 
+/// Tells `dock` what the pointer does.
+fn touch_with(dock: &Entity<Dock>, touch: Touch, cx: &mut App) {
+    dock.update(cx, |dock, cx| {
+        if dock.touch != touch {
+            dock.touch = touch;
+            cx.notify();
+        }
+    });
+}
+
+/// [`touch_with`] as a handler of any event.
+fn touches<E>(dock: &Entity<Dock>, touch: Touch) -> impl Fn(&E, &mut Window, &mut App) + 'static {
+    let dock = dock.clone();
+    move |_, _, cx| touch_with(&dock, touch, cx)
+}
+
 /// `row` telling `dock` what the pointer does to item `ix`.
 fn touched(
     row: gpui::Stateful<gpui::Div>,
     ix: usize,
     dock: Entity<Dock>,
 ) -> gpui::Stateful<gpui::Div> {
-    let to = |touch: Touch, dock: &Entity<Dock>, cx: &mut App| {
-        dock.update(cx, |dock, cx| {
-            if dock.touch != touch {
-                dock.touch = touch;
-                cx.notify();
-            }
-        });
-    };
     let (over, down, up, out) = (dock.clone(), dock.clone(), dock.clone(), dock);
     row.on_hover(move |hovered, window, cx| match hovered {
-        true if !hover_by_touch(window) => to(Touch::Hovered(ix), &over, cx),
-        false if over.read(cx).touch == Touch::Hovered(ix) => to(Touch::None, &over, cx),
+        true if !hover_by_touch(window) => touch_with(&over, Touch::Hovered(ix), cx),
+        false if over.read(cx).touch == Touch::Hovered(ix) => touch_with(&over, Touch::None, cx),
         true | false => {}
     })
     .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-        to(Touch::Pressed(ix), &down, cx)
+        touch_with(&down, Touch::Pressed(ix), cx)
     })
     .on_mouse_up(MouseButton::Left, move |_, window, cx| {
         let touch = match hover_by_touch(window) {
             true => Touch::None,
             false => Touch::Hovered(ix),
         };
-        to(touch, &up, cx)
+        touch_with(&up, touch, cx)
     })
     .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
         if out.read(cx).touch == Touch::Pressed(ix) {
-            to(Touch::None, &out, cx)
+            touch_with(&out, Touch::None, cx)
         }
     })
 }

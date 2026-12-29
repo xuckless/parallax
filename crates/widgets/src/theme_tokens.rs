@@ -262,6 +262,16 @@ pub enum TabBarShape {
     },
 }
 
+/// Where along the window's height a floating tab bar at the side stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SideBarPlace {
+    /// In the middle.
+    Middle,
+    /// At the top, its margin under an app bar.
+    Top,
+}
+
 /// How a bottom tab bar and a narrow rail show which item is chosen. An expanded wide rail always marks the whole row.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
@@ -305,6 +315,8 @@ pub struct NavMetrics {
     pub tab_bar_shape: TabBarShape,
     /// The corners of a floating bar, shrunk too: `Circular` is round ends and a circle, `Continuous` a squircle.
     pub tab_bar_corners: CornerShape,
+    /// Where along the window's height a floating bar at the side stands.
+    pub side_bar_place: SideBarPlace,
     /// A navigation rail's width.
     pub rail_width: Pixels,
     /// A collapsed wide navigation rail's width (Material 3 Expressive's 96, `NavigationRailCollapsedTokens`).
@@ -347,6 +359,7 @@ impl NavMetrics {
             inset: px(6.),
         },
         tab_bar_corners: CornerShape::Circular,
+        side_bar_place: SideBarPlace::Middle,
         rail_width: px(80.),
         wide_rail_width: px(96.),
         wide_rail_expanded_width: px(220.),

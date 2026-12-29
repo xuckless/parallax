@@ -78,14 +78,13 @@ pub enum TabBarPart {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TabBarLayout {
-    /// By the window's width, the default: at the bottom of a compact one, at the side of a wider one, with the names
-    /// beside the icons from 1200 px on. Only the neutral look's floating bar goes to the side, and only where
+    /// By the window's width, the default: at the bottom of a compact one, at the start side of a wider one. Only the neutral look's floating bar goes to the side, and only where
     /// something places it (a [`crate::Scaffold`], [`TabBar::over`]); any other is [`TabBarLayout::Bottom`]. In a
     /// window too low for the column the bar stays at the bottom.
     ByWidth,
     /// A bar along the bottom edge (Material's `NavigationBar`), whatever the width.
     Bottom,
-    /// The neutral look's floating bar at the start side whatever the width, its names shown by it; in a look whose bar
+    /// The neutral look's floating bar at the start side whatever the width; in a look whose bar
     /// is docked, [`TabBarLayout::Rail`].
     Side,
     /// A narrow column at the start edge, each icon over its label (Material's `NavigationRail`).
@@ -632,9 +631,9 @@ impl TabBar {
         self
     }
 
-    /// Whether a floating bar shows the items' names: under the icons at the bottom, beside them at the side. Not set,
-    /// they show in the column of a window from 1200 px on. Where they do not, a mouse gets them as tooltips; a screen
-    /// reader reads them always. A docked bar always shows them.
+    /// Whether a floating bar shows the items' names: under the icons at the bottom, beside them at the side. Off, but
+    /// in a [`TabBarLayout::WideRail`] that is expanded. Without them a mouse gets them as tooltips; a screen reader
+    /// reads them always. A docked bar always shows them.
     pub fn labels(mut self, labels: bool) -> Self {
         self.labels = Some(labels);
         self

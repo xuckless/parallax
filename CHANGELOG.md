@@ -12,8 +12,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - The neutral look's `TabBar` floats: smoked glass with round ends, no labels, the chosen icon filled, `dot()` beside
   `badge`. `theme.material.tab_bar` or `TabBar::material` makes it any glass, frosted or solid; `shrink_on_scroll` folds it to
   its chosen icon; in a `Scaffold` it lies over the page, which leaves it room, and moves to the side of a wide window
-  (`TabBarLayout::ByWidth`, `Side`). `TabBar::over`, `TabBar::labels`, `TabBar::bottom_room`. The bar from edge to edge:
-  `theme.size.nav.tab_bar_shape = TabBarShape::Docked`. OS looks do not change.
+  (`TabBarLayout::ByWidth`, `Side`; `size.nav.side_bar_place`: middle or top). `TabBar::over`, `TabBar::labels`,
+  `TabBar::bottom_room`. The bar from edge to edge: `theme.size.nav.tab_bar_shape = TabBarShape::Docked`. OS looks do
+  not change.
 - `Icon::chosen`: an icon's filled form, derived from its outline. `Material::smoke`.
 
 ### Fixed
