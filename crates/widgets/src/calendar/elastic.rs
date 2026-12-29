@@ -976,9 +976,7 @@ impl Subject for CalendarModel {
         let title_views = [self.title.x, self.vm.x, self.vy.x];
         // The longest month with its year (14 letters of about 0.68 of their size) stays between the arrows at the OS's
         // largest text.
-        let title_font = m
-            .title_font
-            .min(f32::from(title_rect.size.width) / (14. * 0.68));
+        let title_font = m.title_font.min(title_rect.size.width / (14. * 0.68));
         for (l, &title_view) in title_views.iter().enumerate() {
             if visible(l) <= 0. {
                 continue;
