@@ -525,7 +525,7 @@ fn activity_comes_from_disabled_and_loading() {
 }
 
 /// gpui-base's `disabled_button_ignores_hover_and_active_styles`, on the theme's look: which background each state
-/// rests at or animates to. (variant, disabled, selected, hovered) → the role it paints.
+/// rests at or animates to. (variant, disabled, selected, hovered) → the role it paints; a held button paints its active role.
 #[test]
 fn background_follows_state_through_the_variant_table() {
     let c = crate::ColorTokens::NEUTRAL_LIGHT;
@@ -563,7 +563,7 @@ fn background_follows_state_through_the_variant_table() {
     for (variant, disabled, selected, hovered, expected) in rows {
         let look = look(variant, disabled, &c);
         assert_eq!(
-            background(look, selected, hovered),
+            background(look, selected, hovered, false),
             expected,
             "{variant:?} disabled {disabled} selected {selected} hovered {hovered}"
         );

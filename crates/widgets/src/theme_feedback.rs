@@ -13,7 +13,10 @@ use std::time::Duration;
 use gpui::{Hsla, Pixels, hsla, px};
 use parallax_motion::{Curves, Spring, Timing, Transition};
 
-use crate::{Appearance, ColorTokens, swipe::Dismiss};
+use crate::{Appearance, ColorTokens, swipe::Dismiss, theme_tokens::EXIT};
+
+/// gpui-kit's Sonner entrance.
+const TOAST_ENTER: Duration = Duration::from_millis(400);
 
 /// A status: what a toast or badge says about its message. Picks a [`StatusColors`] row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -212,7 +215,7 @@ pub struct BadgeTokens {
 pub struct FeedbackMotionTokens {
     /// A toast coming in (gpui-kit's Sonner 400 ms).
     pub toast_enter: Transition,
-    /// A toast going (gpui-kit's 200 ms exit).
+    /// A toast going, 20 % faster.
     pub toast_exit: Transition,
     /// Toasts moving to new places when one comes or goes, or the stack expands (gpui-kit: a spring).
     pub toast_reflow: Transition,
@@ -287,9 +290,9 @@ impl FeedbackTokens {
                 status: Status::Danger,
             },
             motion: FeedbackMotionTokens {
-                toast_enter: Timing::new(Duration::from_millis(400), Curves::EASE_OUT).into(),
-                toast_exit: Timing::new(Duration::from_millis(200), Curves::EASE_IN).into(),
-                toast_reflow: Spring::with_duration(Duration::from_millis(400), 1.).into(),
+                toast_enter: Timing::new(TOAST_ENTER, Curves::EASE_OUT).into(),
+                toast_exit: Timing::new(TOAST_ENTER.mul_f32(EXIT), Curves::EASE_IN).into(),
+                toast_reflow: Spring::with_duration(TOAST_ENTER, 1.).into(),
                 toast_settle: Spring::SNAPPY.into(),
                 progress: Timing::new(Duration::from_millis(250), Curves::EASE_OUT).into(),
             },

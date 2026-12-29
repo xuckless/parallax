@@ -673,7 +673,7 @@ pub struct MotionTokens {
     pub swipe: Transition,
     /// A refresh indicator moving to where it rests while refreshing (Flutter's `_kIndicatorSnapDuration`).
     pub refresh_snap: Transition,
-    /// A refresh indicator going away when the refresh is done or cancelled (`_kIndicatorScaleDuration`).
+    /// A refresh indicator going away when the refresh is done or cancelled.
     pub refresh_dismiss: Transition,
     /// A scroll view going to its top when the status bar is tapped (iOS): Flutter's `Scaffold.handleStatusBarTap`.
     pub scroll_to_top: Transition,
@@ -681,13 +681,18 @@ pub struct MotionTokens {
     pub caret_blink: CursorBlink,
 }
 
+/// How long something takes to leave, over how long it took to come: exits run 20 % faster.
+pub(crate) const EXIT: f32 = 0.8;
+
 impl MotionTokens {
-    /// The neutral preset: short timed fades (Material's 150 ms in, 75–100 ms out), following the OS; gpui-base's
+    /// The neutral preset: short timed fades (Material's 150 ms in, [`EXIT`] of it out), following the OS; gpui-base's
     /// tooltip delays (500 ms to show, 300 ms grace), Flutter's 1.5 s touch tooltip and its 500 ms caret blink.
     pub fn neutral() -> Self {
+        let come = Duration::from_millis(150);
+        let go = come.mul_f32(EXIT);
         MotionTokens {
-            open: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
-            close: Timing::new(Duration::from_millis(100), Curves::EASE_IN).into(),
+            open: Timing::new(come, Curves::EASE_OUT).into(),
+            close: Timing::new(go, Curves::EASE_IN).into(),
             dialog: None,
             // A critically damped spring that never overshoots, as UIKit's sheet and gorhom's
             // (`overshootClamping`) settle; it keeps the release velocity.
@@ -710,8 +715,8 @@ impl MotionTokens {
             tooltip_touch_duration: Duration::from_millis(1500),
             touch_press_memory: gpui::GestureTuning::default().multi_tap_interval * 2,
             swipe: Spring::SNAPPY.into(),
-            refresh_snap: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
-            refresh_dismiss: Timing::new(Duration::from_millis(200), Curves::EASE_IN).into(),
+            refresh_snap: Timing::new(come, Curves::EASE_OUT).into(),
+            refresh_dismiss: Timing::new(go, Curves::EASE_IN).into(),
             // Flutter's scaffold.dart `handleStatusBarTap` @ 3.50.1: `animateTo(0.0, duration: 1000 ms, curve:
             // Curves.easeOutCirc)`: a long, fast-starting glide, so a long way up still reads as one move.
             scroll_to_top: Timing::new(Duration::from_millis(1000), Curves::EASE_OUT_CIRC).into(),
