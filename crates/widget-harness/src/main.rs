@@ -5,6 +5,8 @@
 )]
 
 #[cfg(target_os = "linux")]
+mod check;
+#[cfg(target_os = "linux")]
 mod choice_subject;
 #[cfg(target_os = "linux")]
 mod glass_page;
@@ -30,10 +32,17 @@ use parallax::widgets::{Appearance, Theme};
 
 #[cfg(target_os = "linux")]
 fn main() -> Result<(), parallax::platform::Error> {
-    env_logger::Builder::from_env(
-        env_logger::Env::default().default_filter_or("info,zbus=warn,tracing=warn"),
-    )
-    .init();
+    // A check prints its findings and nothing else (without a display wgpu reports its unused EGL context as an error).
+    let logs = if check::asked() {
+        "error,wgpu_hal=off"
+    } else {
+        "info,zbus=warn,tracing=warn"
+    };
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(logs)).init();
+    // --list, --check, --all and --plate draw offscreen, then exit: no window, no display.
+    if let Some(code) = check::command() {
+        std::process::exit(code);
+    }
     let report = std::env::args().any(|a| a == "--report");
     let shot = std::env::args().any(|a| a == "--shot");
     let args: Vec<String> = std::env::args().collect();
