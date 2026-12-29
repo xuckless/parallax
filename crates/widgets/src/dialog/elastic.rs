@@ -8,8 +8,8 @@
 //! cycle between its two buttons (a focus trap), Escape and the scrim close it.
 
 use crate::overlays::{
-    Curve, Frame, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
-    PresenceTuning, Rule, Side, Tone, Tween, When, grown, moved, row,
+    Content, Curve, Frame, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
+    PresenceTuning, Rule, Side, Tone, Tween, When, Words, grown, hold, moved, row,
 };
 use crate::sizing::step;
 use crate::slider::elastic::even_const;
@@ -23,9 +23,9 @@ pub struct DialogMetrics {
     pub frame_w: f32,
     /// Widget height: 360.
     pub frame_h: f32,
-    /// Trigger width: even(3T) = 132.
+    /// Least trigger width: T = 44; its words make it wider.
     pub trigger_w: f32,
-    /// Panel width: frame_w − 20u = 260.
+    /// Least panel width: frame_w − 20u = 260; longer words or buttons make it wider.
     pub panel_w: f32,
     /// Panel padding: 12u = 24 (the owner's 26 to the grid).
     pub pad: f32,
@@ -37,9 +37,9 @@ pub struct DialogMetrics {
     pub title_gap: f32,
     /// Gap above the buttons: 12u = 24 (the owner's 22).
     pub action_gap: f32,
-    /// Ghost button width: 2T = 88.
+    /// Least ghost button width: 2T = 88; its words make it wider.
     pub ghost_w: f32,
-    /// Primary button width: even(2T·√2) = 124.
+    /// Least primary button width: even(2T·√2) = 124; its words make it wider.
     pub primary_w: f32,
     /// Gap between the buttons: 4u = 8 (the owner's 8).
     pub btn_gap: f32,
@@ -60,7 +60,7 @@ impl DialogMetrics {
             base: b,
             frame_w: 300.,
             frame_h: 360.,
-            trigger_w: even_const(3. * b.target),
+            trigger_w: b.target,
             panel_w: 300. - 20. * b.u,
             pad: step(12., b.u, b.target),
             panel_r: step(10., b.u, b.target),
@@ -104,6 +104,29 @@ impl DialogMetrics {
             + 2. * self.base.row()
             + self.action_gap
             + self.base.target
+    }
+
+    /// The widths for `c`'s words: the trigger, both buttons and the panel that holds them.
+    pub(crate) fn fitted(self, c: &Content, words: Words) -> Self {
+        let b = &self.base;
+        let button =
+            |t: Option<&gpui::SharedString>, least| hold(t, b.font, b.label_pad(), least, words);
+        let (ghost_w, primary_w) = (
+            button(c.items.first(), self.ghost_w),
+            button(c.items.get(1), self.primary_w),
+        );
+        let panel_w = hold(&c.lines, b.font, self.pad, self.panel_w, words)
+            .max(hold([&c.title], self.title_font, self.pad, 0., words))
+            .max(ghost_w + self.btn_gap + primary_w + 2. * self.pad);
+        Self {
+            trigger_w: button(Some(&c.action), self.trigger_w),
+            ghost_w,
+            primary_w,
+            panel_w,
+            frame_w: self.frame_w.max(panel_w + 20. * b.u),
+            frame_h: self.frame_h.max(self.panel_h() + 20. * b.u),
+            ..self
+        }
     }
 
     /// The widget's box.
@@ -422,21 +445,21 @@ impl Motion for DialogModel {
             ),
             row(
                 "trigger",
-                "trigger size (constant)",
+                "trigger width",
                 m.trigger_w,
-                "even(3T)",
-                "A widget never changes size with its state: the trigger is the same box open or closed.",
-                When::Always,
-                Measure::Width("trigger"),
+                "words + 2·9u, at least T",
+                "The words make the width, with a button's padding.",
+                When::Spec,
+                Measure::None,
             ),
             row(
                 "panel",
                 "panel width",
                 m.panel_w,
                 "frame − 20u = 260",
-                "10u side margins; the owner's dialog is 380 max on a 360 phone less 32.",
-                When::RestAtMax,
-                Measure::Width("panel"),
+                "10u side margins; the owner's dialog is 380 max on a 360 phone less 32. Longer words widen it.",
+                When::Spec,
+                Measure::None,
             ),
             row(
                 "panel",
@@ -521,12 +544,12 @@ impl Motion for DialogModel {
             ),
             row(
                 "ghost",
-                "ghost button width constant",
+                "ghost button's least width",
                 m.ghost_w,
                 "2T",
-                "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
-                When::Always,
-                Measure::Width("ghost"),
+                "Its words make it wider.",
+                When::Spec,
+                Measure::None,
             ),
             row(
                 "ghost",
@@ -539,12 +562,12 @@ impl Motion for DialogModel {
             ),
             row(
                 "primary",
-                "primary button width constant",
+                "primary button's least width",
                 m.primary_w,
                 "even(2T·√2)",
-                "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
-                When::Always,
-                Measure::Width("primary"),
+                "Its words make it wider.",
+                When::Spec,
+                Measure::None,
             ),
             row(
                 "primary",

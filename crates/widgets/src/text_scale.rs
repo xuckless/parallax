@@ -44,7 +44,7 @@ macro_rules! text_scaled {
         $(wide($wide:ident);)*
         $(inner($inner:ident);)*
         $(fits($fits:ident: $($by:ident).+);)*
-        $(holds($holds:ident: $($font:ident).+);)*
+        $(holds($($holds:ident).+: $($font:ident).+);)*
         $(grows($grows:ident: $from:ident);)*
         $(follows($follows:ident: $line:ident);)*
     })+) => {$(
@@ -56,7 +56,7 @@ macro_rules! text_scaled {
                 $(m.$wide = even(m.$wide * k);)*
                 $(m.$inner = m.$inner.scaled(k);)*
                 $(m.$fits = m.$fits.max(m.$($by).+ + ROOM);)*
-                $(m.$holds = m.$holds.max(line(m.$($font).+) + ROOM);)*
+                $(m.$($holds).+ = m.$($holds).+.max(line(m.$($font).+) + ROOM);)*
                 $(m.$grows += m.$from - self.$from;)*
                 $(m.$follows += line(m.$line) - line(self.$line);)*
                 m
@@ -99,15 +99,21 @@ text_scaled! {
     crate::date_picker::elastic::DatePickerMetrics { inner(field); inner(calendar); }
     crate::time_dial::elastic::DialMetrics { text(font); rows(row); fits(period_h: row); }
     crate::color_picker::elastic::ColourMetrics { text(font); rows(text_row); fits(row: text_row); }
-    crate::popover::elastic::PopoverMetrics { text(base.font); wide(action_w); holds(anchor_h: base.font); }
-    crate::menu::elastic::MenuMetrics { text(base.font); holds(row_h: base.font); }
-    crate::dialog::elastic::DialogMetrics { text(base.font); text(title_font); wide(ghost_w); wide(primary_w); }
-    crate::tabs::elastic::TabsMetrics { text(base.font); }
+    crate::popover::elastic::PopoverMetrics {
+        text(base.font); wide(action_w); holds(anchor_h: base.font); holds(base.target: base.font);
+    }
+    crate::menu::elastic::MenuMetrics {
+        text(base.font); holds(row_h: base.font); holds(base.target: base.font);
+    }
+    crate::dialog::elastic::DialogMetrics {
+        text(base.font); text(title_font); wide(ghost_w); wide(primary_w); holds(base.target: base.font);
+    }
+    crate::tabs::elastic::TabsMetrics { text(base.font); holds(base.target: base.font); }
     crate::tab_bar::elastic::TabBarMetrics { text(label_font); follows(bar_h: label_font); }
     crate::app_bar::elastic::AppBarMetrics {
         text(small_font); text(large_font); holds(small_h: small_font);
         follows(large_h: large_font);
     }
-    crate::navigation_drawer::elastic::DrawerMetrics { text(base.font); }
-    crate::floating_toolbar::elastic::ToolbarMetrics { text(base.font); }
+    crate::navigation_drawer::elastic::DrawerMetrics { text(base.font); holds(base.target: base.font); }
+    crate::floating_toolbar::elastic::ToolbarMetrics { text(base.font); holds(base.target: base.font); }
 }

@@ -35,8 +35,8 @@ already sizes a logical px for its screen. The monitor's scale and the OS text s
 Every widget's text follows `App::text_scale_factor`. A themed control's box grows with its text. A generic widget
 draws in fixed sizes, so its metrics say what grows, one row per widget in
 [text_scale.rs](../crates/widgets/src/text_scale.rs): the letters, their lines, and the boxes that hold them. The
-metrics you set are the sizes at a factor of 1. The width of a generic popover, tab or tab bar column stays, and
-`ElasticSwipe` does not follow yet.
+metrics you set are the sizes at a factor of 1. A tab, a menu or a
+trigger is then as wide as its grown words need.
 
 ## Using it
 

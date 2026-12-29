@@ -8,12 +8,13 @@
 //! selected one.
 
 use crate::overlays::{
-    Frame, Hit, IconSpec, Input, Key, Measure, Motion, OverlayBase, Piece, Rule, Side, Tone,
-    Travel, When, grown, overlap, row,
+    Content, Frame, Hit, IconSpec, Input, Key, Measure, Motion, OverlayBase, Piece, Rule, Side,
+    Tone, Travel, When, Words, grown, hold, overlap, row,
 };
 use crate::sizing::step;
 use crate::slider::elastic::even_const;
 
+/// The harness's icons, for its four destinations; an app's bar has the app's.
 const ICONS: [IconSpec; 4] = [
     IconSpec::Name("home"),
     IconSpec::Name("search"),
@@ -84,6 +85,47 @@ impl TabBarMetrics {
     /// Space under the label: bar − top − indicator − gap − label = 8.
     pub fn bottom(&self) -> f32 {
         self.bar_h - self.top - self.ind_h - self.gap - self.label_row()
+    }
+
+    /// The sizes for `c`'s words. Under icons a column holds the widest word; without them the word sits in the
+    /// indicator, which is as wide and tall as it needs, and the bar loses the label's row.
+    pub(crate) fn fitted(self, c: &Content, icons: bool, words: Words) -> Self {
+        let b = &self.base;
+        match icons {
+            true => Self {
+                col_w: hold(&c.items, self.label_font, 2. * b.u, self.col_w, words),
+                ..self
+            },
+            false => {
+                let ind_h = self.ind_h.max(self.label_row() + 4. * b.u);
+                let ind_w = hold(&c.items, self.label_font, b.label_pad(), self.ind_w, words);
+                Self {
+                    ind_h,
+                    ind_w,
+                    col_w: self.col_w.max(ind_w + 2. * b.u),
+                    bar_h: ind_h + 2. * self.top,
+                    ..self
+                }
+            }
+        }
+    }
+
+    /// The bar over `width`: its columns share it.
+    pub(crate) fn sharing(self, width: f32) -> Self {
+        let col_w = width / self.items.max(1) as f32;
+        Self {
+            col_w,
+            ind_w: self.ind_w.min(col_w),
+            ..self
+        }
+    }
+
+    /// The room a label has: its column less 2u on each side, or the indicator less its round ends' share.
+    pub(crate) fn label_room(&self, icons: bool) -> f32 {
+        match icons {
+            true => self.col_w - 4. * self.base.u,
+            false => self.ind_w - 8. * self.base.u,
+        }
     }
 
     /// The widget's box.
@@ -179,6 +221,80 @@ impl TabBarModel {
             self.ind.go(now, a, b, &base);
         }
     }
+
+    /// What is drawn, with `icons` over the words, in order; none: the words alone.
+    pub(crate) fn drawn(&self, now: f64, f: &Frame, icons: &[IconSpec]) -> Vec<Piece> {
+        let m = &self.metrics;
+        let s = f.scale;
+        let (a, b) = self.ind.edges(now);
+        let ind_c = m.top + m.ind_h / 2.;
+        // Without icons the words stand where the icons would: in the indicator, in its colour.
+        let (label_c, label_on) = match icons {
+            [] => (ind_c, Tone::OnPrimary),
+            _ => (m.top + m.ind_h + m.gap + m.label_row() / 2., Tone::Text),
+        };
+        let mut out = vec![Piece::fill(
+            "bar",
+            f.rect(0., 0., m.bar_w(), m.bar_h),
+            0.,
+            Tone::Surface,
+            1.,
+        )];
+        for i in 0..m.items {
+            out.push(
+                Piece::area(
+                    "column",
+                    f.rect(i as f32 * m.col_w, 0., m.col_w, m.bar_h),
+                    1.,
+                )
+                .hit(Hit::Item(i)),
+            );
+        }
+        let ind = f.rect(a, m.top, b - a, m.ind_h);
+        out.push(Piece::fill(
+            "indicator",
+            ind,
+            m.ind_h * s / 2.,
+            Tone::Primary,
+            1.,
+        ));
+        for i in 0..m.items {
+            let (l, r) = Self::span(m, i);
+            let covered = overlap(l, r, a, b);
+            let cx = i as f32 * m.col_w + m.col_w / 2.;
+            if let Some(icon) = icons.get(i) {
+                out.push(
+                    Piece::icon(
+                        "icon",
+                        f.about(cx, ind_c, m.icon, m.icon),
+                        *icon,
+                        Tone::Muted,
+                        1.,
+                    )
+                    .blend(Tone::OnPrimary, covered),
+                );
+            }
+            let label = f.content.items.get(i).cloned().unwrap_or_default();
+            out.push(
+                Piece::text(
+                    "label",
+                    f.centred(cx, label_c, &label, m.label_font, m.label_row()),
+                    &label,
+                    m.label_font,
+                    Tone::Muted,
+                    1.,
+                )
+                .blend(label_on, covered),
+            );
+        }
+        let ring = f.len(2. * m.base.u + m.ring_w);
+        out.push(Piece::ring(
+            grown(&ind, ring),
+            m.ind_h * s / 2. + ring,
+            f.ring,
+        ));
+        out
+    }
 }
 
 impl Motion for TabBarModel {
@@ -212,71 +328,12 @@ impl Motion for TabBarModel {
         self.selected
     }
 
+    fn settle(&mut self) {
+        self.ind.settle(Self::span(&self.metrics, self.selected));
+    }
+
     fn parts(&self, now: f64, f: &Frame) -> Vec<Piece> {
-        let m = &self.metrics;
-        let s = f.scale;
-        let (a, b) = self.ind.edges(now);
-        let ind_c = m.top + m.ind_h / 2.;
-        let label_c = m.top + m.ind_h + m.gap + m.label_row() / 2.;
-        let mut out = vec![Piece::fill(
-            "bar",
-            f.rect(0., 0., m.bar_w(), m.bar_h),
-            0.,
-            Tone::Surface,
-            1.,
-        )];
-        for i in 0..m.items {
-            out.push(
-                Piece::area(
-                    "column",
-                    f.rect(i as f32 * m.col_w, 0., m.col_w, m.bar_h),
-                    1.,
-                )
-                .hit(Hit::Item(i)),
-            );
-        }
-        let ind = f.rect(a, m.top, b - a, m.ind_h);
-        out.push(Piece::fill(
-            "indicator",
-            ind,
-            m.ind_h * s / 2.,
-            Tone::Primary,
-            1.,
-        ));
-        for i in 0..m.items {
-            let (l, r) = Self::span(m, i);
-            let covered = overlap(l, r, a, b);
-            let cx = i as f32 * m.col_w + m.col_w / 2.;
-            out.push(
-                Piece::icon(
-                    "icon",
-                    f.about(cx, ind_c, m.icon, m.icon),
-                    ICONS[i % ICONS.len()],
-                    Tone::Muted,
-                    1.,
-                )
-                .blend(Tone::OnPrimary, covered),
-            );
-            let label = f.content.items.get(i).cloned().unwrap_or_default();
-            out.push(
-                Piece::text(
-                    "label",
-                    f.centred(cx, label_c, &label, m.label_font, m.label_row()),
-                    &label,
-                    m.label_font,
-                    Tone::Muted,
-                    1.,
-                )
-                .blend(Tone::Text, covered),
-            );
-        }
-        let ring = f.len(2. * m.base.u + m.ring_w);
-        out.push(Piece::ring(
-            grown(&ind, ring),
-            m.ind_h * s / 2. + ring,
-            f.ring,
-        ));
-        out
+        self.drawn(now, f, &ICONS)
     }
 
     fn rules(&self) -> Vec<Rule> {
@@ -304,12 +361,12 @@ impl Motion for TabBarModel {
             ),
             row(
                 "column",
-                "column width",
+                "least column width",
                 m.col_w,
                 "even(T·φ) = 72",
-                "Golden ratio over the target; ≥ T on both axes.",
-                When::Always,
-                Measure::Width("column"),
+                "Golden ratio over the target; ≥ T on both axes. A longer word widens every column; an app's bar shares its width out.",
+                When::Spec,
+                Measure::None,
             ),
             row(
                 "column",
@@ -326,8 +383,8 @@ impl Motion for TabBarModel {
                 m.bar_w(),
                 "items · column = 288",
                 "Hick: 4 destinations.",
-                When::Always,
-                Measure::Width("bar"),
+                When::Spec,
+                Measure::None,
             ),
             row(
                 "indicator",
@@ -382,15 +439,6 @@ impl Motion for TabBarModel {
                 "What is left of the 72 px bar.",
                 When::Spec,
                 Measure::None,
-            ),
-            row(
-                "column",
-                "column size constant: width",
-                m.col_w,
-                "even(T·φ)",
-                "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
-                When::Always,
-                Measure::Width("column"),
             ),
             row(
                 "column",

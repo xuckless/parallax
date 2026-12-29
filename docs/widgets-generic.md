@@ -72,7 +72,9 @@ over an explicit `Entity<*State>` stay for programmatic control and harness reco
 - **Expander**: it is already controlled (`Expander::state(Disclosure)` + `on_change`) and has no elastic form.
 - **Split button, time field, colour picker, calendar, toasts, dialogs, popover, app bars, drawer, toolbar**: no plain
   value to bind yet, or an action rather than a value; they keep the entity API.
-- Tabs, tab bar and menu draw the generic overlay models: at most 8 items; tabs show each tab's art and `.copy` line.
+- Tabs, tab bar and menu draw the generic overlay models: at most 8 items. A tab bar takes icon names in
+  `.icons([…])`; without them the word sits in the capsule. A menu opens over the page, below its trigger or above it
+  where there is no room. `Tabs::copy` does nothing: put the page under the tabs yourself.
 
 See [widgets-toggles.md](widgets-toggles.md), [widgets-choice.md](widgets-choice.md), the guide's [toggles page](../guide/widgets-toggles.md) (demo `controlled`).
 
