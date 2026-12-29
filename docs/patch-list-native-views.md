@@ -78,6 +78,9 @@ Earlier patches: [patch-list.md](patch-list.md), [patch-list-motion.md](patch-li
 | [0290](../patches/0290-liquid-glass-record.patch) | `BackdropMaterial` carries liquid glass, built by `clear_glass`, `stained_glass`, `frosted_glass`, `frosted_stained_glass`, `lens` and `busy` ([liquid-glass.md](liquid-glass.md); needs 0150, 0169) |
 | [0291](../patches/0291-liquid-glass-wgpu.patch), [0292](../patches/0292-liquid-glass-metal.patch), [0293](../patches/0293-liquid-glass-d3d11.patch) | Liquid glass on wgpu and WebGL2, Metal and Direct3D 11 (need 0151, 0152, 0153, and 0290) |
 | [0294](../patches/0294-opaque-custom-materials-at-solid.patch) | A custom material whose shader reads nothing behind it is drawn at every tier (needs 0154, 0269) |
+| [0295](../patches/0295-d3d11-digest-every-shader-file.patch) | Direct3D 11: the shader build runs again when any `.hlsl` file changes, not only the first |
+| [0296](../patches/0296-text-scale-read-once.patch) | `App::text_scale_factor` asks the platform once and again after a change, which redraws every window ([os-settings.md](os-settings.md)) |
+| [0297](../patches/0297-backdrop-group-by-element.patch) | Two glass groups with the same bounds stay two when each is inside an element with an id of its own ([material-groups.md](material-groups.md); needs 0158) |
 
 ---
 *Last updated: 2026-12-27 · Audited for Parallax 0.11.x*

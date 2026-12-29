@@ -1,0 +1,61 @@
+gpui: two glass groups with the same bounds stay two.
+
+What: `Window::with_backdrop_group` mixes the element's id path into the group's id, which was made of the bounds and the
+merge alone.
+
+Why: a group laid exactly over another (a bar cross-fading into the next, two layers of a stack) shared its id, so the
+scene gave both one draw order and merged their panes into one shape. The path's hash is already on the window's id
+stack, and a cached view replays the id it stored. Needs 0158.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/element.rs b/gpui/src/element.rs
+index 3487e8e..34a596c 100644
+--- a/gpui/src/element.rs
++++ b/gpui/src/element.rs
+@@ -249,6 +249,13 @@ impl PathHash {
+         Self(hasher.finish())
+     }
+ 
++    /// `id` mixed with this path, never 0: what has the same `id` under two elements differs.
++    pub(crate) fn mix_into(self, id: u32) -> u32 {
++        (id ^ self.0 as u32 ^ (self.0 >> 32) as u32)
++            .wrapping_mul(0x0100_0193)
++            .max(1)
++    }
++
+     /// Distinguishes layout scopes at different record nesting depths (e.g., a cached
+     /// view's outer placeholder box in its parent vs. its inner root element).
+     #[inline]
+diff --git a/gpui/src/material.rs b/gpui/src/material.rs
+index 6d9960f..61a6052 100644
+--- a/gpui/src/material.rs
++++ b/gpui/src/material.rs
+@@ -706,7 +706,8 @@ impl MaterialGovernor {
+ #[derive(Clone, Copy, Debug, Default, PartialEq)]
+ #[repr(C)]
+ pub struct BackdropGroup {
+-    /// The same for every member of a group, from its bounds and merge; 0 for a backdrop in no group.
++    /// The same for every member of a group, from its bounds, its merge and its element's id path; 0 for a backdrop in
++    /// no group.
+     pub id: u32,
+     /// How close members come before they flow together (the source's `uMerge`).
+     pub merge: ScaledPixels,
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 88b1151..eb3060d 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -6352,10 +6352,12 @@ impl Window {
+         let Some(merge) = merge else {
+             return f(self);
+         };
+-        let group = BackdropGroup::new(
++        let mut group = BackdropGroup::new(
+             self.snap_bounds(bounds),
+             ScaledPixels(merge.0 * self.scale_factor()),
+         );
++        // Two groups may have the same bounds: their elements' ids tell them apart.
++        group.id = self.element_id_stack.hash().mix_into(group.id);
+         let previous = std::mem::replace(&mut self.backdrop_group, group);
+         let result = f(self);
+         self.backdrop_group = previous;
