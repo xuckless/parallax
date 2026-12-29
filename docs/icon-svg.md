@@ -15,8 +15,8 @@ GPUI draws SVG with, does the reading: keep both at one version, so an app holds
   that file with [parallax-animated-svg](animated-svg.md) or `img`.
 - **What an icon cannot hold is an error that names it** (`Error::Unsupported`): gradients, opacity, masks, clips that cut,
   filters, dashes, `<text>`, `<image>`, a stroke under an uneven scale.
-- A file that names no paint at all (no `fill`, no `stroke`) is lines, as before 0.11.2, where SVG would fill it black: write
-  `fill="currentColor"` on it to fill it.
+- A file that names no paint at all (no `fill`, no `stroke`) is lines, as before 0.11.2, where SVG would fill it black. For the
+  filled icons of Material, Font Awesome or Simple Icons use `IconSet::with_filled_svg`: there it is filled.
 - `parse_svg` and `svg_paths`, which the generator uses, still read plain lines on the grid alone.
 
 ---

@@ -39,6 +39,25 @@ const PAIRS: &[(&str, &str)] = &[
     ("illustrator-camera", "check"), ("lines-64", "x"), ("bare", "figma-shield"), ("house", "inkscape-leaf"),
 ];
 
+/// Drawings beside themselves crossed out, on a page of their own.
+#[rustfmt::skip]
+const CROSSED: &[(&str, &str)] = &[
+    ("bell", "bell-off"), ("eye", "eye-off"), ("mic", "mic-off"), ("video", "video-off"), ("heart", "heart-off"),
+    ("wifi", "wifi-off"), ("camera", "camera-off"), ("star", "star-off"), ("phone", "phone-off"), ("volume", "volume-off"),
+    ("cloud", "cloud-off"), ("map-pin", "map-pin-off"), ("bookmark", "bookmark-off"), ("pin", "pin-off"),
+    ("lightbulb", "lightbulb-off"), ("image", "image-off"), ("link", "link-off"), ("circle", "circle-off"),
+    ("message-square", "message-square-off"), ("calendar", "calendar-off"),
+];
+
+/// Pairs with both filled, or one that has no filled form.
+#[rustfmt::skip]
+const FILLED: &[(&str, &str)] = &[
+    ("heart", "star"), ("house", "bell"), ("mail", "search"), ("star", "bookmark"), ("user", "heart"), ("bell", "mail"),
+    ("house", "user"), ("bookmark", "heart"), ("play", "bell"), ("message-square", "bell"), ("house", "heart"),
+    ("users", "user"), ("settings", "house"), ("mic", "bell"), ("shopping-cart", "heart"), ("folder", "star"),
+    ("circle-plus", "square-plus"), ("bell", "bell-off"), ("compass", "house"), ("calendar", "clock"),
+];
+
 /// A drawing of our own: a bird of two strokes and a dot.
 const LOGO: [&str; 3] = [
     "M3 13C7 5 13 5 21 4C19 13 15 20 8 20C5 20 3 17 3 13Z",
@@ -64,6 +83,10 @@ const EXPORTED: [(&str, &str); 7] = [
     ("bare", r##"<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 8-8"/></svg>"##),
 ];
 
+/// A file that names no paint and means SVG's black fill, as sets of filled icons ship them.
+const UNPAINTED: &str =
+    r##"<svg viewBox="0 0 24 24"><path d="M12 2L22 11H19V21H14V15H10V21H5V11H2Z"/></svg>"##;
+
 /// Files an icon cannot hold: their errors are printed.
 #[rustfmt::skip]
 const REFUSED: [&str; 9] = [
@@ -80,6 +103,8 @@ const REFUSED: [&str; 9] = [
 
 fn set() -> Result<IconSet, parallax::icons::Error> {
     let set = IconSet::default().with("logo", &LOGO)?;
+    let set = set.with_filled_svg("unpainted", UNPAINTED)?;
+    let set = set.with_svg("unpainted-lines", UNPAINTED)?;
     let mut drawings = EXPORTED.iter();
     drawings.try_fold(set, |set, (name, svg)| set.with_svg(*name, svg))
 }
@@ -125,8 +150,19 @@ const COLUMNS: usize = 2;
 const ROWS: usize = 5;
 const TIMES: [f32; 5] = [0., 0.25, 0.5, 0.75, 1.];
 
-/// The page of the exported drawings.
-const OWN: usize = usize::MAX;
+type Pairs = &'static [(&'static str, &'static str)];
+
+/// The pages of pairs: the file's name, the pairs, how far they are filled. One more shows the exported drawings.
+fn sheets() -> Vec<(String, Pairs, f32)> {
+    let pages = |name: &'static str, pairs: Pairs, chosen: f32| {
+        let pages = pairs.chunks(COLUMNS * ROWS).enumerate();
+        pages.map(move |(page, pairs)| (format!("{name}{page}"), pairs, chosen))
+    };
+    let (all, crossed) = (pages("", PAIRS, 0.), pages("crossed.", CROSSED, 0.));
+    all.chain(crossed)
+        .chain(pages("filled.", FILLED, 1.))
+        .collect()
+}
 
 fn sheet(to: &Path, dark: bool) -> anyhow::Result<()> {
     let lab = Lab::new()?;
@@ -135,7 +171,8 @@ fn sheet(to: &Path, dark: bool) -> anyhow::Result<()> {
         room: (1400., 640.),
         ..plates::BASE
     };
-    for page in (0..PAIRS.len().div_ceil(COLUMNS * ROWS)).chain([OWN]) {
+    let sheets = sheets();
+    for page in 0..=sheets.len() {
         lab.set(Scene {
             page,
             ..Scene::default()
@@ -148,10 +185,13 @@ fn sheet(to: &Path, dark: bool) -> anyhow::Result<()> {
         let mut stage = lab.open(&plate, Ask::default(), look)?;
         install(&lab)?;
         stage.step(0.);
-        stage.picture()?.0.save(to.with_extension(match page {
-            OWN => "own.png".into(),
-            _ => format!("{page}.png"),
-        }))?;
+        stage
+            .picture()?
+            .0
+            .save(to.with_extension(match sheets.get(page) {
+                Some((name, ..)) => format!("{name}.png"),
+                None => "own.png".into(),
+            }))?;
     }
     Ok(())
 }
@@ -163,8 +203,10 @@ fn plate(_: Ask, window: &mut Window, cx: &mut App) -> AnyElement {
         .w(window.viewport_size().width)
         .h(window.viewport_size().height);
     match scene.kind {
-        Kind::Sheet if scene.page == OWN => page.child(own()),
-        Kind::Sheet => page.child(pairs(scene.page, cx)),
+        Kind::Sheet => page.child(match sheets().get(scene.page) {
+            Some((_, list, chosen)) => pairs(list, *chosen, cx),
+            None => own(),
+        }),
         Kind::Large => page.child(large(scene.now, cx)),
         Kind::Grid => page.child(grid(scene.now, cx)),
         Kind::Slow => page.child(slow(scene.now, cx)),
@@ -175,26 +217,12 @@ fn plate(_: Ask, window: &mut Window, cx: &mut App) -> AnyElement {
 /// Every exported drawing at the sizes icons have, and large.
 fn own() -> AnyElement {
     let row = |size: f32| {
-        let icons = EXPORTED.map(|(name, _)| icon(name).size(px(size)));
+        let names = EXPORTED.map(|(name, _)| name).into_iter();
+        let names = names.chain(["unpainted", "unpainted-lines"]);
+        let icons = names.map(|name| icon(name).size(px(size)));
         div().flex().items_center().gap(px(24.)).children(icons)
     };
     let rows = [16., 20., 24., 48., 128.].map(row);
-    // The filled look on its way with the drawing.
-    let filled = TIMES.map(|t| {
-        parallax::icons::Icon::morph("heart", "star", t)
-            .size(px(96.))
-            .chosen(1., 1.5)
-    });
-    let door = TIMES.map(|t| {
-        parallax::icons::Icon::morph("house", "bell", t)
-            .size(px(96.))
-            .chosen(1., 1.5)
-    });
-    let lens = TIMES.map(|t| {
-        parallax::icons::Icon::morph("mail", "search", t)
-            .size(px(96.))
-            .chosen(1., 1.5)
-    });
     let filling = TIMES.map(|amount| icon("heart").size(px(96.)).chosen(amount, 1.5));
     div()
         .p(px(16.))
@@ -202,21 +230,21 @@ fn own() -> AnyElement {
         .flex_col()
         .gap(px(20.))
         .children(rows)
-        .child(div().flex().gap(px(16.)).children(filled).children(filling))
-        .child(div().flex().gap(px(16.)).children(door).children(lens))
+        .child(div().flex().gap(px(16.)).children(filling))
         .into_any_element()
 }
 
-fn pairs(page: usize, cx: &App) -> AnyElement {
+/// Two columns of pairs, on the way from one to the other.
+fn pairs(pairs: Pairs, chosen: f32, cx: &App) -> AnyElement {
     let muted = cx.theme().colors.muted_foreground;
     let mut all = div().flex().flex_wrap().size_full();
-    for (a, b) in PAIRS
-        .iter()
-        .skip(page * COLUMNS * ROWS)
-        .take(COLUMNS * ROWS)
-    {
+    for (a, b) in pairs {
         let row = |size: f32| {
-            let cell = |t: f32| parallax::icons::Icon::morph(a, b, t).size(px(size));
+            let cell = |t: f32| {
+                parallax::icons::Icon::morph(a, b, t)
+                    .size(px(size))
+                    .chosen(chosen, 1.5)
+            };
             div().flex().gap(px(size / 6.)).children(TIMES.map(cell))
         };
         all = all.child(

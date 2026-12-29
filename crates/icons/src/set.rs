@@ -127,7 +127,19 @@ impl IconSet {
     /// cannot hold is an error that names it: a second colour ([`Error::Colours`]), a gradient, opacity, a mask, words, a
     /// picture ([`Error::Unsupported`]).
     pub fn with_svg(mut self, name: impl Into<SharedString>, svg: &str) -> Result<Self, Error> {
-        let (paths, marks) = crate::svg::read(svg, self.grid)?;
+        let (paths, marks) = crate::svg::read(svg, self.grid, false)?;
+        Arc::make_mut(&mut self.icons).insert(name.into(), Own { paths, marks });
+        Ok(self)
+    }
+
+    /// [`Self::with_svg`] for a set of filled icons (Material Symbols, Font Awesome, Simple Icons): a file that names no paint
+    /// is filled, as SVG has it, where `with_svg` draws its lines.
+    pub fn with_filled_svg(
+        mut self,
+        name: impl Into<SharedString>,
+        svg: &str,
+    ) -> Result<Self, Error> {
+        let (paths, marks) = crate::svg::read(svg, self.grid, true)?;
         Arc::make_mut(&mut self.icons).insert(name.into(), Own { paths, marks });
         Ok(self)
     }
