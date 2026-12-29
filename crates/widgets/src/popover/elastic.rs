@@ -206,7 +206,7 @@ impl PopoverModel {
     pub(crate) fn marked(&self) -> Option<(f32, f32)> {
         let m = &self.metrics;
         let end = m.panel_h();
-        (self.focus == Focus::Action).then(|| (end - 2. * m.pad - m.base.target, end))
+        (self.focus == Focus::Action).then_some((end - 2. * m.pad - m.base.target, end))
     }
 
     /// What is drawn with the surface where `hang` puts it: where the window has room.

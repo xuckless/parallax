@@ -237,7 +237,7 @@ impl DialogModel {
     pub(crate) fn marked(&self) -> Option<(f32, f32)> {
         let m = &self.metrics;
         let end = m.panel_h();
-        (self.focus != Focus::Trigger).then(|| (end - 2. * m.pad - m.base.target, end))
+        (self.focus != Focus::Trigger).then_some((end - 2. * m.pad - m.base.target, end))
     }
 
     fn set(&mut self, now: f64, open: bool) {

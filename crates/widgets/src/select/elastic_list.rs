@@ -12,9 +12,8 @@ use gpui::{
 };
 
 use super::elastic::{
-    list_paints,
     ListFrame, ListIn, ListMetrics, ListModel, ListTarget, ListTuning, Row, Shown, key_input,
-    list_parts, paint_list, row_layout,
+    list_paints, list_parts, paint_list, row_layout,
 };
 use super::{SelectEvent, SelectItem};
 use crate::ActiveTheme as _;
