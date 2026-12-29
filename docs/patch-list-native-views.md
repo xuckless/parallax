@@ -69,6 +69,7 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0269](../patches/0269-governor-recovers-from-solid.patch) | The frame-time governor also judges frames at Solid, so a window gets its glass back (needs 0156) |
 | [0270](../patches/0270-shadow-shape-snapped.patch) | A shadow's shape starts from the device pixels its element is drawn to, and a sharp shadow keeps to whole pixels, so a ring is as wide on every side at fractional scales |
 | [0271](../patches/0271-dithered-shadows.patch) | Blurred shadows are dithered with the gradients' noise, on every renderer, so a soft shadow shows no bands |
+| [0272](../patches/0272-hollow-ring-round-glass.patch) | A sharp shadow ring round an element with a backdrop is painted hollow, after the glass, so the pane does not show it as a fill |
 
 ---
 *Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
