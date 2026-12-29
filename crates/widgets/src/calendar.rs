@@ -1013,6 +1013,15 @@ impl DayTone {
             DayTone::Plain => (transparent_black(), c.foreground),
         }
     }
+
+    /// Tone → the fill of the day the arrow keys are on, a step off the tone's own; a chosen day keeps its own.
+    fn keyed(self, c: &ColorTokens) -> Hsla {
+        match self {
+            DayTone::Active => c.primary,
+            DayTone::InRange | DayTone::Today => c.secondary_active,
+            DayTone::Muted | DayTone::Plain => c.accent,
+        }
+    }
 }
 
 type Labeler = Rc<dyn Fn(CalendarItemKind, i32) -> SharedString>;
@@ -1536,6 +1545,14 @@ impl RenderOnce for Calendar {
                             };
                             let is_cursor = date == cursor && date.month() as u32 == month;
                             let (bg, fg) = item.tone().colors(&colors);
+                            let keyed = is_cursor
+                                && focused
+                                && window.last_input_was_keyboard()
+                                && !cx.theme().parts.ring.visible;
+                            let bg = match keyed {
+                                true => item.tone().keyed(&colors),
+                                false => bg,
+                            };
                             let entity = self.state.clone();
                             let cell = DayCell {
                                 date,
@@ -1693,8 +1710,8 @@ impl RenderOnce for Calendar {
                             .flex_1()
                             // The calendar is one tab stop: the arrow keys move its cursor, the active descendant.
                             .tab_stop(false)
-                            .when(value == cursor, |this| {
-                                this.when(focused, |this| this.aria_active_descendant().show_ring())
+                            .when(value == cursor && focused, |this| {
+                                this.aria_active_descendant().keyboard_item(true)
                             })
                             .selected(current)
                             .disabled(!enabled)

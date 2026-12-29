@@ -65,9 +65,21 @@ pub fn focus_visible(handle: &FocusHandle, window: &Window) -> bool {
     handle.is_focused(window) && window.last_input_was_keyboard()
 }
 
+/// The mark on the item inside a widget that the keyboard is on (a tab, a day, a swatch) in a theme that shows no ring:
+/// `hover`, the item's hover look. A whole widget (a button, a field, a card) gets no mark.
+pub(crate) fn key_fill(theme: &Theme, hover: StyleRefinement) -> Option<StyleRefinement> {
+    (!theme.parts.ring.visible).then_some(hover)
+}
+
 /// Whether a generic widget draws its ring part: [`focus_visible`], in a theme that shows the ring.
 pub(crate) fn ring_visible(handle: &FocusHandle, window: &Window, cx: &App) -> bool {
     cx.theme().parts.ring.visible && focus_visible(handle, window)
+}
+
+/// Whether a generic widget marks the item the keyboard is on by a fill: [`focus_visible`], in a theme that shows no
+/// ring.
+pub(crate) fn key_visible(handle: &FocusHandle, window: &Window, cx: &App) -> bool {
+    !cx.theme().parts.ring.visible && focus_visible(handle, window)
 }
 
 /// `element` with the theme's focus ring round it while `shown` (mostly [`focus_visible`]); unchanged in a theme that

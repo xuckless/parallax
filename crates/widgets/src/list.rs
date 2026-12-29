@@ -1072,9 +1072,21 @@ impl ListRow {
             .focus
             .clone()
             .unwrap_or_else(|| state.read(cx).focus.clone());
-        let hovered = interactive && (state.read(cx).hovered || self.active);
+        let ringed = cx.theme().parts.ring.visible;
+        // The row the keyboard is on: focused itself, or highlighted in the focused virtual list. Without a ring it takes
+        // the hover fill, a step darker on a selected row.
+        let keyed = !ringed
+            && window.last_input_was_keyboard()
+            && (focus.is_focused(window)
+                || self.active
+                    && self
+                        .list_focus
+                        .as_ref()
+                        .is_some_and(|list| list.is_focused(window)));
+        let hovered = interactive && (state.read(cx).hovered || keyed || (ringed && self.active));
         // Hovered or selected rows take the accent fill.
         let target = match (hovered, selected) {
+            (true, true) if keyed => colors.secondary_active,
             (true, _) | (false, true) => colors.accent,
             (false, false) => rest,
         };

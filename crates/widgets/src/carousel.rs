@@ -470,7 +470,7 @@ impl RenderOnce for Carousel {
             CarouselPart::Viewport,
             viewport,
             &states,
-            &focus_and_press(None),
+            &focus_and_press(None, None),
             None,
         )
         .refine_style(&self.style);

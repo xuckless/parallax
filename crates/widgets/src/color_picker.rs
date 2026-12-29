@@ -37,7 +37,7 @@ use crate::{
     ActiveTheme as _, Customize, LayoutDirection, MotionTokens, Slider, SliderEvent, SliderPart,
     SliderState, State, StyleSheet,
     a11y_disabled::A11yDisabledExt as _,
-    part_draw::{RingPlace, focus_ring},
+    part_draw::{RingPlace, focus_ring, key_fill},
     part_style::{Pointer, PointerStyle, apply_part, bare, focus_and_press},
     pointer::Holder,
     roving::{self, Arrows, Slot},
@@ -1306,10 +1306,13 @@ impl RenderOnce for ColorPicker {
         let stop = roving::tab_stop(&slots);
         let swatch_pointer: Vec<PointerStyle> = match disabled {
             true => Vec::new(),
-            false => focus_and_press(None)
-                .into_iter()
-                .chain([bare(State::Hovered, Pointer::Hover)])
-                .collect(),
+            false => focus_and_press(
+                key_fill(cx.theme(), StyleRefinement::default().bg(colors.accent)),
+                None,
+            )
+            .into_iter()
+            .chain([bare(State::Hovered, Pointer::Hover)])
+            .collect(),
         };
         let swatches = self
             .swatches

@@ -123,6 +123,11 @@ impl Look {
 }
 
 impl Look {
+    /// Whether the control is in `state` now.
+    pub(crate) fn is(&self, state: State) -> bool {
+        self.active.contains(&state)
+    }
+
     /// The backdrop `part`'s styles give it in the states active now, for the glow (G13).
     pub(crate) fn backdrop(&self, part: TogglePart) -> Option<gpui::Backdrop> {
         self.parts.resolve(part, &self.active).backdrop

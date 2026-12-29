@@ -25,7 +25,7 @@ use crate::{
     a11y_disabled::A11yDisabledExt as _,
     indicator::Indicator,
     ink::pressable,
-    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_draw::{RingPlace, focus_ring, focus_visible, key_fill},
     part_style::{apply_part, focus_and_press},
     roving::{self, Arrows, Slot},
     theme_text::Typeset as _,
@@ -333,9 +333,9 @@ impl RenderOnce for Tabs {
                 .flatten()
                 .collect();
                 // GPUI's paint-time states on the theme's look: keyboard focus always, a press while enabled.
-                let pointer = focus_and_press(
-                    (!item.disabled).then(|| StyleRefinement::default().bg(colors.accent)),
-                );
+                let fill = || StyleRefinement::default().bg(colors.accent);
+                let pointer =
+                    focus_and_press(key_fill(cx.theme(), fill()), (!item.disabled).then(fill));
                 let handle = handles[ix].clone();
                 let tracked = !item.disabled || handle.is_focused(window);
                 let text = match (item.disabled, selected) {

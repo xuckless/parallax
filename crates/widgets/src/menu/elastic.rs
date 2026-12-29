@@ -9,8 +9,8 @@
 //! The generic menu: a trigger and a surface of rows. One highlight travels between rows; rows stagger in.
 
 use crate::overlays::{
-    Curve, Frame, Hit, IconSpec, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
-    PresenceTuning, Rule, Side, Tone, Travel, Tween, When, grow, grown, lerp, moved, row,
+    Curve, Frame, HOVER_MIX, Hit, IconSpec, Input, Key, Lift, Measure, Motion, OverlayBase, Piece,
+    Presence, PresenceTuning, Rule, Side, Tone, Travel, Tween, When, grow, grown, lerp, moved, row,
 };
 use crate::sizing::step;
 use crate::slider::elastic::even_const;
@@ -45,9 +45,6 @@ pub struct MenuMetrics {
     /// Focus ring width: u.
     pub ring_w: f32,
 }
-
-/// How far the hover box mixes surface toward primary (solid colour).
-const HOVER_MIX: f32 = 0.14;
 
 impl MenuMetrics {
     /// Every size from `b`.

@@ -25,12 +25,20 @@ pub(crate) fn bare(state: State, pointer: Pointer) -> PointerStyle {
     (state, pointer, StyleRefinement::default())
 }
 
-/// A control's usual paint-time rows: the app's style on keyboard focus (the theme's ring is
-/// `part_draw::focus_ring`), and `pressed` (the theme's press look) while it takes input, or no press row for `None`.
-pub(crate) fn focus_and_press(pressed: Option<StyleRefinement>) -> Vec<PointerStyle> {
-    std::iter::once(bare(State::FocusVisible, Pointer::FocusVisible))
-        .chain(pressed.map(|pressed| (State::Pressed, Pointer::Press, pressed)))
-        .collect()
+/// A control's usual paint-time rows: `keyed` (`part_draw::key_fill`, for an item inside a widget; none for a whole
+/// widget) with the app's style over it on keyboard focus (the theme's ring is `part_draw::focus_ring`), and `pressed`
+/// (the theme's press look) while it takes input, or no press row for `None`.
+pub(crate) fn focus_and_press(
+    keyed: Option<StyleRefinement>,
+    pressed: Option<StyleRefinement>,
+) -> Vec<PointerStyle> {
+    std::iter::once((
+        State::FocusVisible,
+        Pointer::FocusVisible,
+        keyed.unwrap_or_default(),
+    ))
+    .chain(pressed.map(|pressed| (State::Pressed, Pointer::Press, pressed)))
+    .collect()
 }
 
 /// `element` refined as `part` in the `active` states, then [`apply_pointer`]. Call it last on the element: it refines

@@ -259,8 +259,13 @@ impl Motion for ToolbarModel {
             Piece::fill("bar", bar, m.bar_h() * s / 2., Tone::Surface, e)
                 .hit(Hit::Panel)
                 .lift(Lift::Md),
-            Piece::fill("indicator", ind, t * s / 2., Tone::Primary, e),
         ];
+        if let Focus::Tool(i) = self.focus {
+            let (ia, _) = Self::span(m, i.min(m.items - 1));
+            let on = moved(&f.about(bl + ia + t / 2., cy, t, t), 0., lift);
+            out.push(Piece::key(on, t * s / 2., Tone::Surface, f.ring && e >= 1.));
+        }
+        out.push(Piece::fill("indicator", ind, t * s / 2., Tone::Primary, e));
         let mut rings = Vec::new();
         for i in 0..m.items {
             let r = self.presence.row(i, now);

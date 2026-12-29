@@ -280,7 +280,8 @@ pub struct Button {
     variant: ButtonVariant,
     size: ControlSize,
     selected: bool,
-    ring_shown: bool,
+    /// See [`Button::keyboard_item`].
+    item: Option<bool>,
     toggled: Option<bool>,
     expanded: Option<bool>,
     disabled: bool,
@@ -325,7 +326,7 @@ impl Button {
             provided_focus_handle: None,
             tab_index: 0,
             tab_stop: true,
-            ring_shown: false,
+            item: None,
             focusable: true,
         }
     }
@@ -453,9 +454,11 @@ impl Button {
         self
     }
 
-    /// Shows the focus ring though another element has focus: the button is its active descendant (a calendar's cursor).
-    pub(crate) fn show_ring(mut self) -> Self {
-        self.ring_shown = true;
+    /// The button is an item the arrow keys move between, inside another widget (a group's, a toolbar's): with the
+    /// keyboard on it, it shows its hover fill in a theme without a ring. `cursor`: the keyboard is on it though
+    /// another element has focus (a calendar's active descendant).
+    pub(crate) fn keyboard_item(mut self, cursor: bool) -> Self {
+        self.item = Some(cursor);
         self
     }
 
@@ -565,7 +568,12 @@ impl RenderOnce for Button {
             // A button disabled or busy mid-press gets no mouse-up (its handlers are gone): let go here.
             state.update(cx, |state, _| state.pressed = false);
         }
-        let hovered = enabled && state.read(cx).hovered;
+        let ringed = self.item == Some(true) || focus_visible(&focus_handle, window);
+        let keyed = self.item.is_some()
+            && ringed
+            && window.last_input_was_keyboard()
+            && !cx.theme().parts.ring.visible;
+        let hovered = enabled && (state.read(cx).hovered || keyed);
         let held = enabled && state.read(cx).pressed;
         let morph = cx.theme().parts.press_morph;
         let surface_radius = press_morph::radius(
@@ -682,7 +690,7 @@ impl RenderOnce for Button {
         let visual = focus_ring(
             visual,
             (self.id.clone(), "ring"),
-            self.ring_shown || focus_visible(&focus_handle, window),
+            ringed,
             RingPlace::Outside,
             window,
             cx,

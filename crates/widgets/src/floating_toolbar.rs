@@ -248,6 +248,7 @@ impl RenderOnce for FloatingToolbar {
             button
                 .track_focus(&handles[ix])
                 .tab_stop(shown && stop == Some(ix))
+                .keyboard_item(false)
         });
 
         // The buttons at their full extent, measured for the collapse; the pill around them clips them as it shrinks.

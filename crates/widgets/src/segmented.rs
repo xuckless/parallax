@@ -22,7 +22,7 @@ use crate::{
     glow,
     indicator::Indicator,
     ink::pressable,
-    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_draw::{RingPlace, focus_ring, focus_visible, key_fill},
     part_style::{apply_part, focus_and_press},
     pointer::{Holder, press_by_touch},
     press_morph,
@@ -420,7 +420,10 @@ impl RenderOnce for SegmentedControl {
                 .into_iter()
                 .flatten()
                 .collect();
-                let pointer = focus_and_press(None);
+                // Not on the selected segment: the thumb marks it. A step darker than the track.
+                let keyed = StyleRefinement::default().bg(colors.secondary_active);
+                let pointer =
+                    focus_and_press(key_fill(cx.theme(), keyed).filter(|_| !selected), None);
                 let handle = handles[ix].clone();
                 let tracked = !disabled[ix] || handle.is_focused(window);
                 let text = match (disabled[ix], selected) {

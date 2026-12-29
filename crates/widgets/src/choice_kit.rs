@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use crate::slider::elastic::{Clock, Rule, STEP, Timed, When};
+use crate::switch::elastic::mix;
 
 /// The base numbers of every choice widget. Each widget's metrics and tuning derive from these; change one and call
 /// the widget's `derive`, and every size and time hanging off it follows.
@@ -336,6 +337,17 @@ pub fn paint_corners(
         bottom_right,
         bottom_left,
     }));
+}
+
+/// `fill` of item `i` with its hover tint toward `label` while the keyboard is on it (`keyed`): `at` is where the
+/// keyboard's spring is, in items from the first, so the tint moves from item to item with it.
+pub(crate) fn key_tint(fill: Hsla, label: Hsla, keyed: bool, at: f32, i: usize) -> Hsla {
+    let near = (1. - (at - i as f32).abs()).max(0.);
+    mix(
+        fill,
+        label,
+        crate::overlays::HOVER_MIX * near * f32::from(u8::from(keyed)),
+    )
 }
 
 /// The focus ring: `width` px (device) round `b`, corners `radius` logical px, on whole pixels.

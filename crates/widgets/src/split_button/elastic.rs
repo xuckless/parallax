@@ -24,7 +24,7 @@ use crate::button_group::elastic::{
     GroupMetrics, GroupTuning, corners, matches_button, ring_corners,
 };
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_corners, paint_icon,
+    ChoiceBase, ChoiceState, Motion, hitbox, key_tint, logical, paint_corners, paint_icon,
     paint_ring_corners, paint_text, rows, shape, wire,
 };
 use crate::slider::elastic::{
@@ -531,7 +531,13 @@ impl RenderOnce for ElasticSplitButton {
                             metrics,
                         };
                         let parts = split_parts(&model, &frame);
+                        let keyed = crate::part_draw::key_visible(&focus, window, cx);
                         let fill = |i: usize| model.fill[i].x.clamp(0., 1.);
+                        let body = |i: usize| {
+                            let label = mix(paints.knob.0, paints.knob.1, fill(i));
+                            let fill = mix(paints.track.0, paints.track.1, fill(i));
+                            key_tint(fill, label, keyed, model.ring.x, i)
+                        };
                         for part in parts.iter().filter(|p| p.opacity > 0.) {
                             let b = logical(&part.bounds, s);
                             // Part → how it is drawn. A new part adds a row.
@@ -549,14 +555,14 @@ impl RenderOnce for ElasticSplitButton {
                                     &part.bounds,
                                     s,
                                     corners(0, 2, &g),
-                                    mix(paints.track.0, paints.track.1, fill(MAIN)),
+                                    body(MAIN),
                                 ),
                                 "menu" => paint_corners(
                                     window,
                                     &part.bounds,
                                     s,
                                     corners(1, 2, &g),
-                                    mix(paints.track.0, paints.track.1, fill(MENU)),
+                                    body(MENU),
                                 ),
                                 "main-label" => {
                                     let colour = mix(paints.knob.0, paints.knob.1, fill(MAIN));

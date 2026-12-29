@@ -17,7 +17,7 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_disc, paint_fill, paint_ring,
+    ChoiceBase, ChoiceState, Motion, hitbox, key_tint, logical, paint_disc, paint_fill, paint_ring,
     paint_text, rows, wire,
 };
 use crate::fluid::{Width, fitted_line};
@@ -606,6 +606,9 @@ impl RenderOnce for ElasticRadioGroup {
                             ring: crate::part_draw::ring_visible(&focus, window, cx),
                             metrics,
                         };
+                        // With nothing chosen no dot says where the keyboard is.
+                        let keyed = model.value.is_none()
+                            && crate::part_draw::key_visible(&focus, window, cx);
                         let parts = radio_parts(&model, &frame);
                         for part in parts.iter().filter(|p| p.opacity > 0.) {
                             let b = logical(&part.bounds, s);
@@ -626,10 +629,16 @@ impl RenderOnce for ElasticRadioGroup {
                                     &part.bounds,
                                     s,
                                     half,
-                                    mix(
-                                        paints.track.0,
-                                        paints.track.1,
-                                        model.fill[i].x.clamp(0., 1.),
+                                    key_tint(
+                                        mix(
+                                            paints.track.0,
+                                            paints.track.1,
+                                            model.fill[i].x.clamp(0., 1.),
+                                        ),
+                                        paints.label,
+                                        keyed,
+                                        model.ring.x,
+                                        i,
                                     ),
                                 ),
                                 (name, Some(i)) if name == NAMES[i][1] => {

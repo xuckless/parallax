@@ -1220,7 +1220,7 @@ impl RenderOnce for TimeDial {
             TimeDialPart::Face,
             face_el,
             &states,
-            &focus_and_press(None),
+            &focus_and_press(None, None),
             None,
         );
         let face_el = focus_ring(

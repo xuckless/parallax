@@ -19,7 +19,7 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 use crate::ActiveTheme as _;
 use crate::button::elastic::{ButtonBase, ButtonMetrics};
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_corners, paint_ring_corners,
+    ChoiceBase, ChoiceState, Motion, hitbox, key_tint, logical, paint_corners, paint_ring_corners,
     paint_text, rows, shape, wire,
 };
 use crate::radio::elastic::MAX;
@@ -675,6 +675,7 @@ impl RenderOnce for ElasticButtonGroup {
                             ring: crate::part_draw::ring_visible(&focus, window, cx),
                             metrics,
                         };
+                        let keyed = crate::part_draw::key_visible(&focus, window, cx);
                         let parts = group_parts(&model, &frame);
                         for part in parts.iter().filter(|p| p.opacity > 0.) {
                             let b = logical(&part.bounds, s);
@@ -694,11 +695,12 @@ impl RenderOnce for ElasticButtonGroup {
                                     &part.bounds,
                                     s,
                                     corners(i, n, &metrics),
-                                    mix(
-                                        paints.track.0,
-                                        paints.track.1,
-                                        model.fill[i].x.clamp(0., 1.),
-                                    ),
+                                    {
+                                        let k = model.fill[i].x.clamp(0., 1.);
+                                        let fill = mix(paints.track.0, paints.track.1, k);
+                                        let label = mix(paints.knob.0, paints.knob.1, k);
+                                        key_tint(fill, label, keyed, model.ring.x, i)
+                                    },
                                 ),
                                 (_, Some(i)) => {
                                     let line = shape(

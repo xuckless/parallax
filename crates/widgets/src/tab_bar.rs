@@ -37,7 +37,7 @@ use crate::{
     glass::scroll_edge_material,
     ink::pressable,
     measure::measure,
-    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_draw::{RingPlace, focus_ring, focus_visible, key_fill},
     part_style::{Pointer, apply_part, focus_and_press},
     roving::{self, Arrows, Slot},
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
@@ -156,7 +156,11 @@ impl<P: Copy + Eq> Destination<'_, P> {
             (false, false) => colors.muted_foreground,
         };
         let shown = focus_visible(&handle, window);
-        let pointer: Vec<_> = focus_and_press(press)
+        let keyed = hover
+            .clone()
+            .or_else(|| press.clone())
+            .and_then(|hover| key_fill(cx.theme(), hover));
+        let pointer: Vec<_> = focus_and_press(keyed, press)
             .into_iter()
             .chain(hover.map(|hover| (State::Hovered, Pointer::Hover, hover)))
             .collect();
