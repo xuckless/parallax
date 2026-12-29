@@ -11,7 +11,8 @@ popover's trigger it reads as expanded while open (`Selectable::open`). `.toggle
 presses and keys; `.on_hover(f)` hears mouse and pen hover, never a tap (no sticky hover on touch screens). The
 visible box's height is a minimum and its label follows the OS text scale. Variants: `Primary`, `Secondary`,
 `Outline`, `Ghost`, `Danger`, and for looks with them `Elevated` (a raised surface), `Fab` (a floating action) and
-`Chip` (a compact choice, filled while selected); every look styles each through its sheet. With an icon and no label
+`Chip` (a compact choice, filled while selected); every look styles each through its sheet. `Button::arrow()` ends it
+with a chevron, which turns up while the menu it opens is open. With an icon and no label
 the visible box is a square of the control's height (an icon button). Disabled, a filled variant turns `muted`; `Ghost`
 stays clear and `Outline` keeps its edge, only their ink fades.
 

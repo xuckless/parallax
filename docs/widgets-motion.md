@@ -23,13 +23,18 @@ thumb would cross in three frames) and `sheet` (it would jump 70 px a frame).
 ## One shape that becomes another
 
 Paint only: the layout is the last one from the first frame, and keys and presses reach it from then on. The surface goes with
-its glass, rim, shadow and corners; words are neither stretched nor cut, they fade once there is room for them.
+its glass, rim, shadow and corners; words are neither stretched nor cut: a row stands at its place from the start and
+fades in as the panel's edge passes it, and out just ahead of it. An app's own content in a popover comes in one piece.
 
 | What | How | Off |
 |---|---|---|
 | Menu, submenu, popover, select, combobox, date picker | the surface grows out of its trigger's box and goes back into it ([unfold.rs](../crates/widgets/src/unfold.rs)); a tooltip and a popover with an arrow scale from the anchor | `theme.parts.menu_open = MenuOpen::InPlace` |
-| Dialog | comes up to 16 px from the pointer that opened it, growing; from a key it only rises | `theme.parts.dialog.metrics.rise = 0.` |
+| One submenu to the next | the panel stays and glides to its new place, the words cross-fade | the same |
+| The arrow of a select, combobox, split button and `Button::arrow` | turns up while the list is open, with the list | |
+| A calendar between months of five and six weeks | its height goes with the page | |
+| Dialog | comes up to 16 px from the press that opened it, growing; opened by a key or by code it rises from its own middle | `theme.parts.dialog.metrics.rise = 0.` |
 | Toast | a changed one takes its new size and colour in place; a new one pushes the stack | `ToastMotion::reflow` |
+| Status mark of a generic banner and toast | becomes the new one | |
 | Badge | the digits that change roll, its width follows | `BadgeMotion::count` |
 | Icon given another name | glides to it ([icons.md](icons.md)) | `Icon::transition` |
 

@@ -25,7 +25,10 @@ What people see:
 - **Sizes** follow what points at a control: 32 drawn under a mouse, 36 under a finger inside a hit area of 44 or 48 that may lie over
   the gaps, fitted to the screen in `parallax::app`. Fields, drawer, wide rail, floating toolbar, cards, lists, forms, pickers, command
   palette, data table and dock tabs take their sizes from it. Back: `Theme::neutral_sized(appearance, &row, &Sizing::design(&row))`.
-- **Motion**: 180 ms in, 140 out, 190 to move. Popups grow out of what opened them and go back into it, a dialog rises, a press gives
+- **Motion**: 180 ms in, 140 out, 190 to move. Popups grow out of what opened them and go back into it, their rows showing as the edge
+  passes them; one submenu becomes the next. The arrow of a select, combobox and split button turns up while its list is open. A dialog
+  comes from the press that opened it, else from its own middle; a changed toast becomes the new one in place; a badge's digits roll; a
+  calendar's height glides between months; a generic banner's and toast's status mark becomes the new one. A press gives
   .97, a check mark is drawn, a slider's thumb grows a little, popups with glass settle on its springs. Back:
   `theme.parts.menu_open = MenuOpen::InPlace`, `theme.parts.dialog.metrics.rise = 0.`, `theme.parts.press_morph.scale = None`,
   `theme.parts.check.draw_in = false`, `theme.parts.track.thumb_grows = None`; every time is in `theme.motion`.
@@ -59,12 +62,20 @@ In code:
   it. `IconSet::with_filled_svg` for sets that mean a file without paint as filled.
 - **The OS's settings**: `Theme::sync_neutral`; `Theme::sync_window_and_contrast` for a theme of your own; `Theme::with_contrast`;
   `theme.parts.edges`.
-- `Motion::keeping_speed`: a motion sent back goes on at the speed it has, then turns.
+- **Motion**: `Motion::keeping_speed`: a motion sent back goes on at the speed it has, then turns. `MotionTokens::tab_bar` and
+  `sheet_close`, `BadgeMotion::count`, `TooltipMotion::close`. A neutral theme that sets `motion.indicator` sets `motion.tab_bar = None`
+  for the tab bar to follow it.
+- `Button::arrow`: a chevron that turns up while the button's menu is open. `parallax_icons::paint_morph` paints one icon on its way to
+  another from a widget that draws itself.
 - `disabled` on the generic slider. `DockAreaRenderer::closed_dock_extent_in`.
 
 ### Fixed
 
 - A tab's line, a segmented control's thumb and a scrollbar follow a resize, a longer label or another text size at once.
+- Generic select and combobox lists have the popups' shadow, and scroll inside a low window. The second line of a select's option, a
+  calendar's days and a combobox's arrow are right at twice the text size.
+- A carousel no longer cuts its cards' shadows, a data table's scrollbar keeps inside its round corner, and the thumbs of sliders, switches
+  and segments keep their middle while they grow.
 - Generic widgets are Tab stops. Overlays turned back keep their speed and cut no word; a drawer's destinations after the fifth no
   longer stay faded.
 - A menu can be used from its first frame, and popups land on whole device pixels.

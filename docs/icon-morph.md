@@ -5,7 +5,8 @@ Up: [icons](icons.md) · See also: [motion](motion.md), [animated SVG](animated-
 `icon(if open { "x" } else { "menu" }).morphs("menu-icon")`: an icon with an id glides to its new drawing when it is given
 another name, or another [`chosen`](icons.md#filled) amount, than last time. It turns back at any moment, wants no frames at rest and
 lands at once under reduced motion. How it moves: `.transition(..)` on the icon, then the global `IconMotion` (`Theme::set` makes it `motion.fast_spatial`), then a spring
-of 150 ms without a bounce. `Icon::morph(a, b, t)` is one frame, for a value of your own.
+of 150 ms without a bounce. `Icon::morph(a, b, t)` is one frame, for a value of your own;
+`paint_morph` paints it from a widget that draws itself.
 
 **Any two drawings of the set do**, the app's own included ([`IconMorph`](../crates/icons/src/between.rs)):
 

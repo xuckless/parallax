@@ -226,6 +226,7 @@ pub fn parallax_icons::geometry(&parallax_icons::IconStyle, f32) -> alloc::vec::
 pub fn parallax_icons::icon(impl core::convert::Into<gpui_shared_string::SharedString>) -> parallax_icons::Icon
 pub fn parallax_icons::lookup(&str) -> core::option::Option<&'static parallax_icons::IconData>
 pub fn parallax_icons::morph(&[alloc::vec::Vec<parallax_icons::Seg>], &[alloc::vec::Vec<parallax_icons::Seg>], f32) -> core::result::Result<alloc::rcs::arc::Arc<[alloc::vec::Vec<parallax_icons::Seg>]>, parallax_icons::Error>
+pub fn parallax_icons::paint_morph(&str, &str, f32, gpui::geometry::Bounds<gpui::geometry::Pixels>, &parallax_icons::IconStyle, gpui::color::Hsla, &mut gpui::window::Window, &gpui::app::App)
 pub fn parallax_icons::paint_paths(&[alloc::vec::Vec<parallax_icons::Seg>], gpui::geometry::Bounds<gpui::geometry::Pixels>, &parallax_icons::IconStyle, gpui::color::Hsla, &mut gpui::window::Window)
 pub fn parallax_icons::paint_paths_on_grid(&[alloc::vec::Vec<parallax_icons::Seg>], f32, gpui::geometry::Bounds<gpui::geometry::Pixels>, &parallax_icons::IconStyle, gpui::color::Hsla, &mut gpui::window::Window)
 pub fn parallax_icons::parse_path(&str) -> core::result::Result<alloc::vec::Vec<parallax_icons::Seg>, parallax_icons::Error>
