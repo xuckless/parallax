@@ -785,6 +785,7 @@ impl RenderOnce for SegmentedControl {
             .then_some(State::Disabled)
             .into_iter()
             .collect();
+        let edges = cx.theme().parts.edges;
         let track_view = glow::listen(
             div()
                 .on_children_prepainted(recheck(&track, marked))
@@ -799,13 +800,23 @@ impl RenderOnce for SegmentedControl {
         // Tracked for the segments' bounds. It does not scroll (the segments share its width), so nothing clips
         // the thumb's shadow.
         .track_scroll(&track)
-        .h(nav.segmented_height)
+        // Taller with larger text, as its thumb.
+        .min_h(nav.segmented_height)
         .p(nav.segmented_inset)
         .corners(radius.md, radius.shape)
         .bg(colors.muted)
         .child(under)
         .children(segments)
         .children(over)
+        // Laid over it, so the segments and the thumb stay where they are.
+        .children(edges.then(|| {
+            div()
+                .absolute()
+                .inset_0()
+                .corners(radius.md, radius.shape)
+                .border(size.border_width)
+                .border_color(colors.input)
+        }))
         .refine_style(&parts.resolve(SegmentedPart::Track, &track_states));
 
         self.base
