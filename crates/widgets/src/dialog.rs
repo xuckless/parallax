@@ -2493,7 +2493,8 @@ fn drag_handle(
                 .w(bar.height)
                 .h(size.focus_ring_width * 2.)
                 .rounded(radius.full)
-                .bg(colors.border),
+                // 3:1 on the sheet: the only sign that it can be dragged.
+                .bg(colors.muted_foreground),
         )
         .refine_style(style);
     let handle = steps.into_iter().fold(handle, |this, (action, to)| {

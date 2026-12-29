@@ -440,9 +440,10 @@ impl RenderOnce for SegmentedControl {
                     .aria_selected(selected)
                     .aria_position_in_set(ix + 1)
                     .aria_size_of_set(count)
+                    // Right to left: the first segment sits at the right, as UIKit mirrors it.
+                    .col_start(if rtl { count - ix } else { ix + 1 } as i16)
+                    .row_start(1)
                     .flex()
-                    .flex_1()
-                    .flex_basis(Pixels::ZERO)
                     .min_w_0()
                     .items_center()
                     .justify_center()
@@ -482,6 +483,8 @@ impl RenderOnce for SegmentedControl {
                         Some(content) => this.child(content),
                         None => this.child(
                             div()
+                                .min_w_0()
+                                .truncate()
                                 .child(segment.label)
                                 .refine_style(&parts.resolve(SegmentedPart::Label, &states)),
                         ),
@@ -705,11 +708,12 @@ impl RenderOnce for SegmentedControl {
             .collect();
         let track_view = glow::listen(div().id("track"), &light)
             .relative()
-            .flex()
-            // Right to left: the first segment sits at the right, as UIKit mirrors it.
-            .when(rtl, |this| this.flex_row_reverse())
+            // Columns of one width, the widest label's: the control never cuts a label it has room for.
+            .grid()
+            .grid_cols(count.max(1) as u16)
             .w_full()
-            .overflow_x_scroll()
+            // Tracked for the segments' bounds. It does not scroll (the segments share its width), so nothing clips
+            // the thumb's shadow.
             .track_scroll(&track)
             .h(nav.segmented_height)
             .p(nav.segmented_inset)

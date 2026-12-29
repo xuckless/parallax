@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use gpui::{
     AbsoluteLength, Anchor, AnyElement, App, ClickEvent, ElementId, InteractiveElement as _,
-    IntoElement, ParentElement as _, RenderOnce, Role, SharedString,
+    IntoElement, ParentElement as _, Pixels, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
     prelude::FluentBuilder as _, px,
 };
@@ -46,13 +46,15 @@ pub enum SplitButtonPart {
 
 type Corners = fn(crate::StateStyle, AbsoluteLength, AbsoluteLength) -> crate::StateStyle;
 
-/// The joined edges, (main action's, arrow's), per direction: the join is at the main action's end.
+/// The joined edges, (main action's, arrow's), per direction: the join is at the main action's end, where neither half
+/// draws its outline (the separator is the line there). `arrow_padding` is the arrow's, either side of its icon.
 fn joined_rows(
     direction: LayoutDirection,
     joint: &StyleRefinement,
+    arrow_padding: Pixels,
 ) -> (StyleSheet<ButtonPart>, StyleSheet<ButtonPart>) {
-    let start: Corners = |s, top, bottom| s.rounded_tl(top).rounded_bl(bottom);
-    let end: Corners = |s, top, bottom| s.rounded_tr(top).rounded_br(bottom);
+    let start: Corners = |s, top, bottom| s.rounded_tl(top).rounded_bl(bottom).border_l_0();
+    let end: Corners = |s, top, bottom| s.rounded_tr(top).rounded_br(bottom).border_r_0();
     let (main, arrow) = match direction {
         LayoutDirection::Ltr => (end, start),
         LayoutDirection::Rtl => (start, end),
@@ -64,7 +66,7 @@ fn joined_rows(
     (
         StyleSheet::default().part(ButtonPart::Surface, move |s| main(s, top, bottom)),
         StyleSheet::default().part(ButtonPart::Surface, move |s| {
-            arrow(s, top, bottom).px(px(8.))
+            arrow(s, top, bottom).px(arrow_padding)
         }),
     )
 }
@@ -181,12 +183,16 @@ impl RenderOnce for SplitButton {
         let parts = cx.theme().styles.split_button.then(&self.parts);
         let theme = cx.theme();
         let (colors, size) = (theme.colors, theme.size);
-        let foreground = self.variant.colors(&colors).foreground;
+        let foreground = match self.disabled {
+            true => colors.muted_foreground,
+            false => self.variant.colors(&colors).foreground,
+        };
         let direction = LayoutDirection::global(cx);
         let rtl = direction.is_rtl();
         let (main_edge, arrow_edge) = joined_rows(
             direction,
             &parts.resolve(SplitButtonPart::Joint, &[] as &[State]),
+            size.control(self.size).gap,
         );
         // Each button's own defaults, then the forwarded part rows over them.
         let joined = |defaults: StyleSheet<ButtonPart>, part| {
@@ -215,9 +221,15 @@ impl RenderOnce for SplitButton {
             .accessibility_label(self.dropdown_label)
             .parts(joined(arrow_edge, SplitButtonPart::Arrow))
             .icon(icon("chevron-down").size(size.control(self.size).icon_size));
+        // Drawn over the main action's last pixels, so the halves touch and the line stands on their fill.
+        let line = size.border_width.max(px(1.));
         let separator = div()
             .debug_selector(|| "split-button-separator".into())
-            .w(size.border_width.max(px(1.)))
+            .map(|this| match rtl {
+                false => this.ml(-line),
+                true => this.mr(-line),
+            })
+            .w(line)
             .h(size.control(self.size).height / 2.)
             .bg(foreground.opacity(0.3))
             .refine_style(&parts.resolve(SplitButtonPart::Separator, &[] as &[State]));
