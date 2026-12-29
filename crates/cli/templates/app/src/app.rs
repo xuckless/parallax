@@ -28,12 +28,10 @@ pub fn launch(cx: &mut App) {
 pub fn open_window(cx: &mut App) {
     // The window opens asynchronously: detach the task (dropping it cancels the request); failures are logged.
     cx.open_window(WindowOptions::default(), |window, cx| {
-        // The look (no default theme: the app picks): neutral, light or dark as the OS is, sized for the input and the screen.
+        // The look (no default theme: the app picks): neutral, light or dark and with more contrast as the OS is, sized for the
+        // input and the screen. With a theme of your own: `Theme::sync_window_and_contrast`.
         match parallax::platform::behaviour::device_behaviour() {
-            Ok(row) => Theme::sync_window(window, cx, row, move |appearance, sizing| {
-                Theme::neutral_sized(appearance, &row, &sizing)
-            })
-            .detach(),
+            Ok(row) => Theme::sync_neutral(window, cx, row).detach(),
             Err(error) => log::error!("no behaviour row: {error}"),
         }
         let view = cx.new(|_| Counter { taps: 0 });

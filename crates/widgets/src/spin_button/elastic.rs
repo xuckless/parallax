@@ -19,7 +19,7 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 use crate::ActiveTheme as _;
 use crate::button_group::elastic::{BASE, GroupMetrics, GroupTuning, matches_button};
 use crate::choice_kit::{
-    ButtonFills, ChoiceBase, ChoiceState, Motion, follow_hover, hitbox, logical, paint_corners,
+    ButtonFills, ChoiceBase, ChoiceState, Motion, follow_hover, hitbox, logical, paint_button,
     paint_icon, paint_ring, paint_text, rows, shape, wire,
 };
 use crate::slider::elastic::{
@@ -623,22 +623,24 @@ impl RenderOnce for ElasticSpinButton {
                                     g.ring_w,
                                     colours.ring,
                                 ),
-                                "minus" => paint_corners(
+                                "minus" => paint_button(
                                     window,
+                                    cx,
                                     &part.bounds,
                                     s,
                                     [g.radius, g.inner, g.inner, g.radius],
                                     cell(MINUS_AT),
                                 ),
-                                "plus" => paint_corners(
+                                "plus" => paint_button(
                                     window,
+                                    cx,
                                     &part.bounds,
                                     s,
                                     [g.inner, g.radius, g.radius, g.inner],
                                     cell(PLUS_AT),
                                 ),
                                 "value" => {
-                                    paint_corners(window, &part.bounds, s, [g.inner; 4], still);
+                                    paint_button(window, cx, &part.bounds, s, [g.inner; 4], still);
                                     // The rolling rows, clipped to the field: each a field-height apart.
                                     window.with_content_mask(
                                         Some(ContentMask::rect(b)),

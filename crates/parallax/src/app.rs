@@ -39,7 +39,7 @@ struct AppShell<V: 'static> {
     title: SharedString,
     body: AppBody,
     view: Entity<V>,
-    /// The neutral look follows the OS's light or dark setting while the window lives.
+    /// The neutral look follows the OS's light or dark and contrast settings while the window lives.
     _appearance: Subscription,
 }
 
@@ -116,10 +116,7 @@ pub fn open_app_window_as<V: Render>(
     // Windows open asynchronously (GPUI 0.3.16, Zed 2593960): the task is detached so the request is not cancelled,
     // and a failure is logged when it lands.
     cx.open_window(options, move |window, cx| {
-        let appearance =
-            widgets::Theme::sync_window(window, cx, behaviour, move |appearance, sizing| {
-                widgets::Theme::neutral_sized(appearance, &behaviour, &sizing)
-            });
+        let appearance = widgets::Theme::sync_neutral(window, cx, behaviour);
         let view = cx.new(|cx| build(window, cx));
         let shell = cx.new(|_| AppShell {
             title,

@@ -19,7 +19,7 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 use crate::ActiveTheme as _;
 use crate::button::elastic::{ButtonBase, ButtonMetrics};
 use crate::choice_kit::{
-    ButtonFills, ChoiceBase, ChoiceState, Motion, follow_hover, hitbox, logical, paint_corners,
+    ButtonFills, ChoiceBase, ChoiceState, Motion, follow_hover, hitbox, logical, paint_button,
     paint_ring_corners, paint_text, rows, shape, wire,
 };
 use crate::fluid::{Ruler, shared_cap};
@@ -755,8 +755,9 @@ impl RenderOnce for ElasticButtonGroup {
                                     metrics.ring_w,
                                     colours.ring,
                                 ),
-                                (name, Some(i)) if name == NAMES[i][0] => paint_corners(
+                                (name, Some(i)) if name == NAMES[i][0] => paint_button(
                                     window,
+                                    cx,
                                     &part.bounds,
                                     s,
                                     corners(i, n, &metrics),

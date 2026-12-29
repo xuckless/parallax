@@ -24,7 +24,7 @@ use crate::button_group::elastic::{
     BASE, GroupMetrics, GroupTuning, corners, matches_button, ring_corners,
 };
 use crate::choice_kit::{
-    ButtonFills, ChoiceBase, ChoiceState, Motion, follow_hover, hitbox, logical, paint_corners,
+    ButtonFills, ChoiceBase, ChoiceState, Motion, follow_hover, hitbox, logical, paint_button,
     paint_icon, paint_ring_corners, paint_text, rows, shape, wire,
 };
 use crate::fluid::Ruler;
@@ -586,15 +586,17 @@ impl RenderOnce for ElasticSplitButton {
                                     g.ring_w,
                                     colours.ring,
                                 ),
-                                "main" => paint_corners(
+                                "main" => paint_button(
                                     window,
+                                    cx,
                                     &part.bounds,
                                     s,
                                     corners(0, 2, &g),
                                     fill(MAIN),
                                 ),
-                                "menu" => paint_corners(
+                                "menu" => paint_button(
                                     window,
+                                    cx,
                                     &part.bounds,
                                     s,
                                     corners(1, 2, &g),

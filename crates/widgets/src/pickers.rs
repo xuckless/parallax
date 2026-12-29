@@ -23,6 +23,7 @@ use crate::overlays::{Curve, OverlayBase, Room, Tween};
 use crate::slider::elastic::{Clock, Part, Rule, Timed, elastic_font};
 use crate::switch::elastic::{contrast, mix};
 use crate::text_field::elastic::field_fill;
+use crate::theme_contrast::edged;
 use crate::{DeferredPopover, GlobalState, TouchHold, TouchPointer, on_touch_pointer};
 
 /// The picker family's base numbers. Every widget's metrics and tuning derive from these, as the switch's do.
@@ -1087,7 +1088,13 @@ fn paint_draw(
     match &draw.look {
         Look::Bare => {}
         Look::Fill(c) => {
-            window.paint_quad(gpui::fill(*b, c.of(cx, disabled)).corner_radii(corners))
+            let fill = gpui::fill(*b, c.of(cx, disabled)).corner_radii(corners);
+            window.paint_quad(match c {
+                Colour::Role(Role::Field) | Colour::Mix(Role::Field, Role::Background, _) => {
+                    edged(fill, cx)
+                }
+                _ => fill,
+            })
         }
         Look::Ring(c, width) => window.paint_quad(gpui::quad(
             *b,

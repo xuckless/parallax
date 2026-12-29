@@ -50,14 +50,22 @@ A theme set with `theme.set(cx)` stays as it is. To follow the OS, the app opts 
 
 ```rust
 let row = parallax::platform::behaviour::device_behaviour()?;
-self.sync = Some(Theme::sync_system_appearance(window, cx, move |appearance| Theme::neutral(appearance, &row)));
+self.sync = Some(Theme::sync_neutral(window, cx, row));
+self.sync = Some(Theme::sync_window_and_contrast(window, cx, row, |appearance, sizing| my_theme(appearance, sizing)));
 ```
 
-`Theme::sync_window` does the same and fits the sizes to the window's screen ([widgets-sizing.md](widgets-sizing.md)).
+The first is the neutral look, as `parallax::app` has it; the second a theme of your own. Both follow light and dark, the
+window's screen ([widgets-sizing.md](widgets-sizing.md)) and the contrast setting. `Theme::sync_window` leaves out the
+contrast, `Theme::sync_system_appearance` the screen too.
 
-It sets `build(appearance)` for the window's appearance now (`Appearance::of_window`: vibrant variants count as light
+**More contrast** ([theme_contrast.rs](../crates/widgets/src/theme_contrast.rs)): `theme.with_contrast(Contrast::More)` gives fields,
+quiet buttons and raised surfaces an edge, makes every surface solid, rings the control the keyboard is on and strengthens
+muted text, from the theme's own colours; `Contrast::Standard` changes nothing. An [OS look](looks.md) has contrast colours of its
+own: `Look::theme_dynamic`. With **less transparency** every surface is solid by itself, in any theme ([os-settings.md](os-settings.md)).
+
+Each sets the theme for the window's appearance now (`Appearance::of_window`: vibrant variants count as light
 or dark) and on every OS switch (`observe_window_appearance`) while the subscription lives. A "Light / Dark / System"
-setting keeps it for System and drops it for a fixed choice (gpui-kit's `sync_system_appearance`, `ThemeMode.system`).
+setting keeps it for System and drops it for a fixed choice.
 
 ## Reduce motion
 
