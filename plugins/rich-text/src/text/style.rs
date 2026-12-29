@@ -2,7 +2,7 @@
 // third_party/gpui-kit/LICENSE. Changed: names, theme and highlighter read through `kit_glue` (docs/rich-text.md); tests left out.
 use std::sync::Arc;
 
-use parallax::gpui::{HighlightStyle, Hsla, Rems, StyleRefinement, rems};
+use parallax::gpui::{HighlightStyle, Hsla, Rems, StyleRefinement, Styled as _, rems};
 
 use crate::ColorTokens;
 
@@ -80,10 +80,18 @@ impl Default for TextViewStyle {
 impl TextViewStyle {
     /// Derives rich-text colors from Base semantic theme tokens.
     pub fn from_theme(theme: &crate::Theme) -> Self {
-        Self::from_colors(
+        let mut style = Self::from_colors(
             &theme.colors,
             theme.appearance == parallax::widgets::Appearance::Dark,
-        )
+        );
+        // A theme that names a frame's corner rounds code blocks and tables.
+        if let Some(radius) = theme.radius.frame {
+            let frame = StyleRefinement::default()
+                .rounded(radius)
+                .corner_shape(theme.radius.shape);
+            (style.code_block, style.table) = (frame.clone(), frame);
+        }
+        style
     }
 
     /// Derives rich-text colors from one palette.

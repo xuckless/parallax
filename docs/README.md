@@ -333,6 +333,7 @@ How the code works:
 | [widgets-spin-split.md](widgets-spin-split.md) | `SpinButton` (GtkSpinButton: React Aria's number field stepping, wrap, digits, typed entry, spin button node) and `SplitButton` (AdwSplitButton: main action plus menu arrow) |
 | [widgets-button-group.md](widgets-button-group.md) | `ButtonGroup` (Material 3 Expressive: standard groups whose pressed item grows into its neighbours, connected groups with position corners, single or multiple toggles, React Aria's toolbar and radio group keys) |
 | [widgets-floating-toolbar.md](widgets-floating-toolbar.md) | `FloatingToolbar` (Material 3 Expressive: a pill of buttons, a FAB beside it that it collapses into, `Expansion`, toolbar keys) |
+| [widgets-theme-corners.md](widgets-theme-corners.md) | The theme's corners by role, squircles and circles, the line that brings the old ones back; signs centred by their ink |
 | [widgets-theme-os.md](widgets-theme-os.md) | A theme that follows the OS: light and dark, more contrast (what it changes), less transparency, the screen |
 | [widgets-theme.md](widgets-theme.md) | The widget theme as data: token groups (colour roles, type ramp, sizes and the touch target, radius, shadow, motion, material, the theme sheet), the neutral preset, reduce motion, adding a token |
 | [widgets-type-and-material.md](widgets-type-and-material.md) | The type ramp (`TextTokens`: roles, who reads them, the OS text scale) and the material roles (`MaterialTokens`: which widget paints which surface) |

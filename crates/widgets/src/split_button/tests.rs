@@ -171,7 +171,7 @@ fn the_joint_rounds_the_joined_edges() {
             false => sheet,
         }
         .resolve(SplitButtonPart::Joint, &[]);
-        let (main, arrow) = joined_rows(direction, &joint, px(8.));
+        let (main, arrow) = joined_rows(direction, &joint, px(8.), px(0.));
         for (half, sheet, set) in [("main", main, main_set), ("arrow", arrow, arrow_set)] {
             let radii = sheet.resolve(ButtonPart::Surface, &[]).corner_radii;
             let corners = [

@@ -354,7 +354,7 @@ impl RenderOnce for Card {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .rounded(radius.card)
+            .corners(radius.card, radius.shape)
             .material(material)
             .bg(fill)
             // A disabled card lies flat on the page.

@@ -26,6 +26,7 @@ use crate::{
     ActiveTheme as _, Customize, LayoutDirection, State, StateStyle, Status, StyleSheet,
     StyledExt as _,
     animate::{Tracked, shifted},
+    centre::centred,
     measure::measure,
     theme_text::Typeset as _,
     unfold::{From, unfold},
@@ -361,15 +362,23 @@ impl<E: StatefulInteractiveElement + IntoElement + 'static> RenderOnce for Badge
                 .typeset(theme.text.caption_small, cx.text_scale_factor())
                 .opacity(opacity)
                 .when_some(drawn, |this, text| {
+                    let shown = match &before {
+                        Some(last) => {
+                            let way = if up { height / 2. } else { -height / 2. };
+                            roll(&text, last, turn, way)
+                        }
+                        None => centred(text, theme.parts.centre_ink),
+                    };
                     this.child(
                         div()
-                            .map(|this| match &before {
-                                Some(last) => {
-                                    let way = if up { height / 2. } else { -height / 2. };
-                                    this.child(roll(&text, last, turn, way))
-                                }
-                                None => this.child(text),
+                            .when(theme.parts.centre_ink, |this| {
+                                this.flex()
+                                    .flex_grow(1.)
+                                    .h_full()
+                                    .items_center()
+                                    .justify_center()
                             })
+                            .child(shown)
                             .refine_style(&parts.resolve(BadgePart::Label, &[])),
                     )
                 })

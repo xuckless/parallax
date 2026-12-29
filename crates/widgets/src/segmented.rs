@@ -17,8 +17,8 @@ use gpui::{
 use parallax_motion::Transition;
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, Material, MotionTokens, RadiusTokens, State,
-    StyleSheet, StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, Material, MotionTokens, State, StyleSheet,
+    StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     glass::{held_shadows, lifted},
     glass_motion::{draws_glass, glass_transition, press_growth, whole_sides},
@@ -331,7 +331,7 @@ impl RenderOnce for SegmentedControl {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let (colors, size, nav, radius) = (theme.colors, theme.size, theme.size.nav, theme.radius);
-        let thumb_radius = RadiusTokens::inside(radius.md, nav.segmented_inset);
+        let thumb_radius = radius.within(radius.md, nav.segmented_inset);
         let metrics = size.control(ControlSize::Medium);
         let (label_role, thumb_material, glass) = (
             theme.text.control(ControlSize::Medium),
@@ -515,6 +515,7 @@ impl RenderOnce for SegmentedControl {
                     .items_center()
                     .justify_center()
                     .px(metrics.padding_x / 2.)
+                    .corner_shape(radius.shape)
                     .rounded(press_morph::radius(
                         gpui::ElementId::Name(format!("{id}-morph").into()),
                         pressed_segment == Some(ix),
@@ -610,7 +611,7 @@ impl RenderOnce for SegmentedControl {
                     .top(bounds.origin.y)
                     .w(bounds.size.width)
                     .h(bounds.size.height)
-                    .rounded(thumb_radius)
+                    .corners(thumb_radius, radius.shape)
                     .material(material)
                     .shadow(shadow)
                     .refine_style(&parts.resolve(SegmentedPart::Thumb, &[]))
@@ -785,6 +786,7 @@ impl RenderOnce for SegmentedControl {
             .then_some(State::Disabled)
             .into_iter()
             .collect();
+        let edges = cx.theme().parts.edges;
         let track_view = glow::listen(
             div()
                 .on_children_prepainted(recheck(&track, marked))
@@ -799,13 +801,23 @@ impl RenderOnce for SegmentedControl {
         // Tracked for the segments' bounds. It does not scroll (the segments share its width), so nothing clips
         // the thumb's shadow.
         .track_scroll(&track)
-        .h(nav.segmented_height)
+        // Taller with larger text, as its thumb.
+        .min_h(nav.segmented_height)
         .p(nav.segmented_inset)
-        .rounded(radius.md)
+        .corners(radius.md, radius.shape)
         .bg(colors.muted)
         .child(under)
         .children(segments)
         .children(over)
+        // Laid over it, so the segments and the thumb stay where they are.
+        .children(edges.then(|| {
+            div()
+                .absolute()
+                .inset_0()
+                .corners(radius.md, radius.shape)
+                .border(size.border_width)
+                .border_color(colors.input)
+        }))
         .refine_style(&parts.resolve(SegmentedPart::Track, &track_states));
 
         self.base

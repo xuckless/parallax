@@ -35,7 +35,7 @@ use parallax_motion::Transition;
 
 use crate::{
     ActiveTheme as _, Customize, LayoutDirection, MotionTokens, Slider, SliderEvent, SliderPart,
-    SliderState, State, StyleSheet,
+    SliderState, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     part_draw::{RingPlace, focus_ring, key_fill},
     part_style::{Pointer, PointerStyle, apply_part, bare, focus_and_press},
@@ -1096,14 +1096,14 @@ impl RenderOnce for ColorPicker {
             .relative()
             .w_full()
             .h(tokens.area_height)
-            .rounded(radius.md)
+            .corners(radius.md, radius.shape)
             .bg(Hsb::pure_hue(color.hue))
             // Saturation: white at the start edge to clear; brightness: clear at the top to black.
             .child(
                 div()
                     .absolute()
                     .size_full()
-                    .rounded(radius.md)
+                    .corners(radius.md, radius.shape)
                     .bg(linear_gradient(
                         if rtl { 270. } else { 90. },
                         linear_color_stop(gpui::white(), 0.),
@@ -1120,7 +1120,7 @@ impl RenderOnce for ColorPicker {
                 div()
                     .absolute()
                     .size_full()
-                    .rounded(radius.md)
+                    .corners(radius.md, radius.shape)
                     .bg(linear_gradient(
                         0.,
                         linear_color_stop(gpui::black(), 0.),
@@ -1294,7 +1294,7 @@ impl RenderOnce for ColorPicker {
             .debug_selector(|| "color-preview".into())
             .flex_none()
             .size(tokens.swatch)
-            .rounded(radius.md)
+            .corners(radius.md, radius.shape)
             .border(size.border_width)
             .border_color(colors.border)
             .bg(value);

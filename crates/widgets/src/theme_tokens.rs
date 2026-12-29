@@ -11,8 +11,8 @@
 use std::time::Duration;
 
 use gpui::{
-    BackdropMaterial, BoxShadow, CornerShape, Hsla, Pixels, Styled, WindowAppearance, hsla, point,
-    px, transparent_black,
+    BackdropMaterial, BoxShadow, CornerShape, Corners, Hsla, PaintQuad, Pixels, Size, Styled,
+    WindowAppearance, hsla, point, px, transparent_black,
 };
 use parallax_motion::{Curves, ReduceMotion, Spring, Timing, Transition, curves::Cubic};
 
@@ -568,8 +568,20 @@ const fn toggle(
     }
 }
 
-/// Corner radii, derived from a control's height ([`RadiusTokens::sized`]) as the generic widgets' are: a button, a menu
-/// and a dialog have one shape in both families.
+/// A radius no box reaches: round ends, and a circle on a square.
+const PILL: Pixels = px(9999.);
+
+/// Whether `radius` asks for round ends rather than a corner: they are circular in every shape.
+pub(crate) fn is_pill(radius: Pixels) -> bool {
+    radius >= PILL / 2.
+}
+
+/// A generic widget's continuous corner over its circular one: the themed cards' and dialogs' step.
+const SOFTER: f32 = 1.25;
+
+/// The corners of every role: how round, and in which shape. Derived from a control's height ([`RadiusTokens::sized`])
+/// as the generic widgets' are: a button, a menu and a dialog have one shape in both families. An app picks another set
+/// with one line (`theme.radius = RadiusTokens::CIRCULAR`) or changes one role (`theme.radius.sign = None`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct RadiusTokens {
@@ -586,35 +598,134 @@ pub struct RadiusTokens {
     pub card: Pixels,
     /// Pills and circles: switches, slider thumbs, badges, avatars, progress bars.
     pub full: Pixels,
+    /// The curve of every corner but a pill's and a circle's, whose ends stay round.
+    pub shape: CornerShape,
+    /// What holds one sign: an icon button, a stepper, a calendar day. `full` is a circle; `None`: the corner of the
+    /// control it is.
+    pub sign: Option<Pixels>,
+    /// A tab's fill under the pointer; `None`: `sm`.
+    pub tab: Option<Pixels>,
+    /// The frame of a table, a code block or a description list; `None`: `md`.
+    pub frame: Option<Pixels>,
+    /// The outer corners of a connected button group and its chosen button; `None`: `full`.
+    pub group: Option<Pixels>,
 }
 
 impl RadiusTokens {
-    /// The neutral preset's radii for a 44 px control.
+    /// The neutral preset for a 44 px control: continuous corners, a step softer than [`CIRCULAR`](Self::CIRCULAR), and
+    /// a circle round one sign. `md` is the largest whole number a control has room for: its curve reaches 1.53 times
+    /// as far along each side, and 22 px is half the height.
     pub const NEUTRAL: RadiusTokens = RadiusTokens {
+        sm: px(5.),
+        md: px(14.),
+        lg: px(18.),
+        dialog: px(26.),
+        card: px(30.),
+        full: PILL,
+        shape: CornerShape::Continuous,
+        sign: Some(PILL),
+        tab: Some(px(14.)),
+        frame: Some(px(18.)),
+        group: Some(px(14.)),
+    };
+
+    /// Quarter circles for a 44 px control, one corner for a button with words and one without: what the OS looks start
+    /// from, and the neutral preset before 0.11.2.
+    pub const CIRCULAR: RadiusTokens = RadiusTokens {
         sm: px(4.),
         md: px(12.),
         lg: px(14.),
         dialog: px(20.),
         card: px(24.),
-        full: px(9999.),
+        full: PILL,
+        shape: CornerShape::Circular,
+        sign: None,
+        tab: None,
+        frame: None,
+        group: None,
     };
 
     /// The neutral preset's radii at `sizing`: the same share of a control's height.
     pub fn sized(sizing: &crate::Sizing) -> Self {
-        let design = Self::NEUTRAL;
+        Self::NEUTRAL.at(sizing)
+    }
+
+    /// This set, drawn for a 44 px control, at `sizing`: `theme.radius = RadiusTokens::CIRCULAR.at(sizing)`.
+    pub fn at(self, sizing: &crate::Sizing) -> Self {
+        let design = self;
         RadiusTokens {
             md: sizing.share(design.md),
             lg: sizing.share(design.lg),
             dialog: sizing.share(design.dialog),
             card: sizing.share(design.card),
+            tab: design.tab.map(|radius| sizing.share(radius)),
+            frame: design.frame.map(|radius| sizing.share(radius)),
+            group: design.group.map(|radius| sizing.share(radius)),
             // A mark's corner: two grid units at every size.
             ..design
         }
     }
 
-    /// The corner that runs parallel to `outer`'s, `inset` inside it.
+    /// The circular corner that runs parallel to `outer`'s, `inset` inside it.
     pub(crate) fn inside(outer: Pixels, inset: Pixels) -> Pixels {
         (outer - inset).max(Pixels::ZERO)
+    }
+
+    /// The corner of this set's shape that runs parallel to `outer`'s, `inset` inside it: the same distance at the
+    /// middle of the curve as along the edges. A continuous corner's middle lies 0.344 times its radius from the square
+    /// corner (a circular one's 0.414), so it loses 1.2 times the inset.
+    pub fn within(&self, outer: Pixels, inset: Pixels) -> Pixels {
+        match self.shape {
+            CornerShape::Continuous => Self::inside(outer, inset * 1.2),
+            _ => Self::inside(outer, inset),
+        }
+    }
+
+    /// The corner of a table's or a code block's frame.
+    pub fn framed(&self) -> Pixels {
+        self.frame.unwrap_or(self.md)
+    }
+
+    /// The corner of a control that holds one sign and no words, `worded` being its corner with words.
+    pub fn sign_or(&self, worded: Pixels) -> Pixels {
+        self.sign.unwrap_or(worded)
+    }
+
+    /// [`sign_or`](Self::sign_or) for a generic widget's square `side` long whose own corner is `radius`.
+    pub(crate) fn sign_on(&self, side: f32, radius: f32) -> f32 {
+        self.sign
+            .map_or(radius, |sign| sign.as_f32().min(side / 2.))
+    }
+
+    /// A generic widget's painted box in this set's shape. Its metrics give quarter circles; a continuous corner is
+    /// drawn a step softer ([`NEUTRAL`](Self::NEUTRAL) over [`CIRCULAR`](Self::CIRCULAR)). Round ends stay round.
+    pub(crate) fn shaped(&self, quad: PaintQuad) -> PaintQuad {
+        let (radii, shape) = self.corners(quad.corner_radii, quad.bounds.size);
+        quad.corner_radii(radii).corner_shape(shape)
+    }
+
+    /// [`shaped`](Self::shaped)'s corners for a box of `size`: for a shadow or a clip of the same box.
+    pub(crate) fn corners(
+        &self,
+        radii: Corners<Pixels>,
+        size: Size<Pixels>,
+    ) -> (Corners<Pixels>, CornerShape) {
+        let round_ends = radii.max() * 2. >= size.width.min(size.height) - px(0.5);
+        match self.shape {
+            CornerShape::Continuous if !round_ends => {
+                (radii.map(|radius| self.softened(*radius)), self.shape)
+            }
+            _ => (radii, CornerShape::Circular),
+        }
+    }
+
+    /// A generic widget's `radius` in this set's shape, as it draws it: what [`within`](Self::within) starts from for
+    /// a picture or a well inside a generic card.
+    pub fn softened(&self, radius: Pixels) -> Pixels {
+        match self.shape {
+            CornerShape::Continuous => radius * SOFTER,
+            _ => radius,
+        }
     }
 }
 

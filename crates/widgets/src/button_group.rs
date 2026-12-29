@@ -420,7 +420,10 @@ impl RenderOnce for ButtonGroup {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let parts = theme.styles.button_group.then(&self.parts);
-        let full = theme.radius.full;
+        let (outer, shape) = (
+            theme.radius.group.unwrap_or(theme.radius.full),
+            theme.radius.shape,
+        );
         let limit = theme.size.control(self.size).padding_x.as_f32();
         let motion = ButtonGroupMotion::from_theme(&theme.motion);
         let motion = match self.motion {
@@ -499,12 +502,12 @@ impl RenderOnce for ButtonGroup {
             })
         });
 
-        // A connected item's corners: its outer edges full, its inner ones `inner`, start and end mirrored right to
+        // A connected item's corners: its outer edges `outer`, its inner ones `inner`, start and end mirrored right to
         // left.
         let corners = |position: Position, inner: Pixels| {
             let (start, end) = edges(position);
             let size = |edge| match edge {
-                Edge::Outer => full,
+                Edge::Outer => outer,
                 Edge::Inner => inner,
             };
             let (left, right) = match rtl {
@@ -539,7 +542,7 @@ impl RenderOnce for ButtonGroup {
                                 corners(at, INNER_CORNER_PRESSED),
                             )
                             .part_state(ButtonPart::Surface, State::Selected, move |s| {
-                                s.rounded(full)
+                                s.corners(outer, shape)
                             })
                     }
                 };

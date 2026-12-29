@@ -913,6 +913,7 @@ impl RenderOnce for Input {
             .when(self.appearance, |this| {
                 this.bg(bg)
                     .rounded(cx.theme().radius.md)
+                    .corner_shape(cx.theme().radius.shape)
                     .when(self.bordered, |this| {
                         this.border_1().border_color(cx.theme().colors.input)
                     })

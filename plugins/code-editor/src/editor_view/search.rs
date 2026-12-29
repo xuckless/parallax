@@ -377,6 +377,7 @@ impl<M: crate::editor_view::overlay::OverlayMode> Render for SearchPanel<M> {
             .bg(cx.theme().colors.surface)
             .border_b_1()
             .rounded(cx.theme().radius.md / 2.)
+            .corner_shape(cx.theme().radius.shape)
             .border_color(cx.theme().colors.border)
             .child(
                 h_flex()

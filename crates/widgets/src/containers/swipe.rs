@@ -10,8 +10,8 @@ use gpui::{
 };
 
 use super::kit::*;
-use crate::ActiveTheme as _;
 use crate::text_scale::AtTextScale as _;
+use crate::{ActiveTheme as _, StyledExt as _};
 
 /// The swipe row's sizes: every field derives from [`Base`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -474,6 +474,7 @@ impl RenderOnce for ElasticSwipe {
         });
         let m = state.read(cx).model.metrics;
         let c = cx.theme().colors;
+        let corners = cx.theme().radius;
         let font = elastic_font(window, cx);
         let title = shape(
             window,
@@ -500,7 +501,7 @@ impl RenderOnce for ElasticSwipe {
         div()
             .id(("elastic-swipe", state.entity_id()))
             // It stands off the page as a card does: its fill alone is the page's own colour in a light theme.
-            .rounded(px(m.radius))
+            .corners(corners.softened(px(m.radius)), corners.shape)
             .shadow(shadow)
             // Its box is what it paints: a column never squeezes it.
             .flex_none()
@@ -554,7 +555,7 @@ impl RenderOnce for ElasticSwipe {
                                     .map(|p| p.bounds);
                                 let Some(b) = b else { continue };
                                 let fill = if dis { c.muted } else { fills[k] };
-                                fill_part(window, &b, m.radius * s, s, fill);
+                                fill_box(window, &cx.theme().radius, &b, m.radius * s, s, fill);
                                 // The label arrives a stagger after its neighbour.
                                 let i = (k + n - 2) as f32;
                                 let shown = ((model.reveal.x - m.stagger * (n as f32 - 1. - i))
@@ -583,8 +584,9 @@ impl RenderOnce for ElasticSwipe {
                                 );
                             }
                             let row = parts[1].bounds;
-                            fill_part(
+                            fill_box(
                                 window,
+                                &cx.theme().radius,
                                 &row,
                                 m.radius * s,
                                 s,

@@ -12,7 +12,7 @@ use gpui::{
 };
 
 use super::kit::*;
-use crate::ActiveTheme as _;
+use crate::{ActiveTheme as _, StyledExt as _};
 
 /// The list's sizes: every field derives from [`Base`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -499,6 +499,7 @@ impl RenderOnce for ElasticList {
             s.model.down = s.model.down.filter(|row| *row <= last);
         });
         let c = cx.theme().colors;
+        let corners = cx.theme().radius;
         let dis = state.read(cx).disabled;
         let font = elastic_font(window, cx);
         let (width, items, hook) = (self.width, self.items, self.on_parts);
@@ -513,7 +514,7 @@ impl RenderOnce for ElasticList {
         div()
             .id(("elastic-list", state.entity_id()))
             // It stands off the page as a card does: its fill alone is the page's own colour in a light theme.
-            .rounded(px(m.radius()))
+            .corners(corners.softened(px(m.radius())), corners.shape)
             .shadow(shadow)
             // Its box is what it paints: a column never squeezes it.
             .flex_none()
@@ -545,8 +546,9 @@ impl RenderOnce for ElasticList {
                     let radius = |b: &Bounds<f32>| (b.size.height / 2.).min(m.row_r * s);
                     let get = |name| part_of(&parts, name).copied();
                     if let Some(b) = get("list") {
-                        fill_part(
+                        fill_box(
                             window,
+                            &cx.theme().radius,
                             &b,
                             m.radius() * s,
                             s,
@@ -558,11 +560,19 @@ impl RenderOnce for ElasticList {
                             .iter()
                             .find(|p| p.name == "hover")
                             .map_or(0., |p| p.opacity);
-                        fill_part(window, &b, radius(&b), s, mix(c.surface, c.secondary, on));
+                        fill_box(
+                            window,
+                            &cx.theme().radius,
+                            &b,
+                            radius(&b),
+                            s,
+                            mix(c.surface, c.secondary, on),
+                        );
                     }
                     if let Some(b) = get("highlight") {
-                        fill_part(
+                        fill_box(
                             window,
+                            &cx.theme().radius,
                             &b,
                             radius(&b),
                             s,

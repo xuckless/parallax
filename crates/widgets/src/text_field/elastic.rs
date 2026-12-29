@@ -1375,14 +1375,16 @@ impl RenderOnce for ElasticField {
                         let parts = field_parts(&model, &frame);
                         let part = |name: &str| parts.iter().find(|p| p.name == name);
                         if let Some(p) = part("field") {
-                            window.paint_quad(edged(
-                                gpui::fill(
-                                    logical(&p.bounds, s),
-                                    focused_fill(paints.fill, paints.text, model.bar_extent()),
-                                )
-                                .corner_radii(gpui::Corners::all(px(metrics.radius))),
-                                cx,
-                            ));
+                            window.paint_quad(
+                                cx.theme().radius.shaped(edged(
+                                    gpui::fill(
+                                        logical(&p.bounds, s),
+                                        focused_fill(paints.fill, paints.text, model.bar_extent()),
+                                    )
+                                    .corner_radii(gpui::Corners::all(px(metrics.radius))),
+                                    cx,
+                                )),
+                            );
                         }
                         let err = model.error_weight();
                         if let Some(p) = part("indicator").filter(|p| p.opacity > 0.) {

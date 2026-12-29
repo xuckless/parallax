@@ -77,7 +77,7 @@ impl RenderOnce for EditMenu {
         let id = self.id;
         let on_paint = self.on_paint;
         // A pill-like bar, as iOS draws its edit menu.
-        let radius = cx.theme().radius.lg;
+        let (radius, shape) = (cx.theme().radius.lg, cx.theme().radius.shape);
         let accent = cx.theme().colors.accent;
         let last = self.items.len().saturating_sub(1);
         let items = self.items.into_iter().enumerate().flat_map(|(ix, item)| {
@@ -99,6 +99,7 @@ impl RenderOnce for EditMenu {
                 .h(ROW_HEIGHT)
                 .px_3()
                 .rounded(radius)
+                .corner_shape(shape)
                 .cursor_pointer()
                 .hover(|this| this.bg(accent))
                 .child(item.label)
@@ -125,6 +126,7 @@ impl RenderOnce for EditMenu {
                         .overflow_hidden()
                         .popover_style(cx)
                         .rounded(radius)
+                        .corner_shape(shape)
                         .children(items)
                         .when_some(on_paint, |this, on_paint| {
                             this.child(

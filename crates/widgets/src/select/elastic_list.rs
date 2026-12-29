@@ -273,8 +273,10 @@ impl RenderOnce for ElasticSelectList {
                         let parts = list_parts(&model, &frame);
                         if let Some(p) = parts.iter().find(|p| p.name == "panel") {
                             window.paint_quad(
-                                gpui::fill(logical(&p.bounds, s), paints.fill)
-                                    .corner_radii(gpui::Corners::all(px(fm.radius))),
+                                cx.theme().radius.shaped(
+                                    gpui::fill(logical(&p.bounds, s), paints.fill)
+                                        .corner_radii(gpui::Corners::all(px(fm.radius))),
+                                ),
                             );
                         }
                         paint_list(window, cx, &model, &frame, &rows, &paints, &font);

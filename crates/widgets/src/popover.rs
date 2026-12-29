@@ -667,7 +667,7 @@ impl RenderOnce for Popover {
             .when(self.appearance, |this| {
                 this.material(surface)
                     .text_color(colors.surface_foreground)
-                    .rounded(radius.lg)
+                    .corners(radius.lg, radius.shape)
                     // Its words are the theme's body text, so they follow the screen and the OS's text size.
                     .typeset(body, scale)
                     .refine_style(&edge)

@@ -1705,8 +1705,11 @@ impl RenderOnce for ElasticSlider {
                                     Ok(())
                                 }
                                 "bubble" => {
-                                    window
-                                        .paint_quad(quad(paints.bubble, px(metrics.bubble_radius)));
+                                    window.paint_quad(
+                                        cx.theme()
+                                            .radius
+                                            .shaped(quad(paints.bubble, px(metrics.bubble_radius))),
+                                    );
                                     Ok(())
                                 }
                                 "bubble-text" => text(&bubble_line, window, cx),

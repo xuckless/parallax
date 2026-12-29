@@ -18,8 +18,8 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_fill, paint_ring, paint_text, rows,
-    shape, wire,
+    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_box, paint_box_ring, paint_button,
+    paint_text, rows, shape, wire,
 };
 use crate::fluid::Ruler;
 use crate::radio::elastic::MAX;
@@ -656,20 +656,29 @@ impl RenderOnce for ElasticSegmented {
                             let b = logical(&part.bounds, s);
                             // Part → how it is drawn. A new part adds a row.
                             match part.name {
-                                "ring" => paint_ring(
+                                "ring" => paint_box_ring(
                                     window,
+                                    &cx.theme().radius,
                                     &part.bounds,
                                     s,
-                                    metrics.radius + metrics.ring(),
+                                    [metrics.radius + metrics.ring(); 4],
                                     metrics.ring_w,
                                     paints.ring,
                                 ),
                                 "container" => {
-                                    paint_fill(window, &part.bounds, s, metrics.radius, ground);
+                                    paint_button(
+                                        window,
+                                        cx,
+                                        &part.bounds,
+                                        s,
+                                        [metrics.radius; 4],
+                                        ground,
+                                    );
                                 }
                                 "indicator" => {
-                                    paint_fill(
+                                    paint_box(
                                         window,
+                                        &cx.theme().radius,
                                         &part.bounds,
                                         s,
                                         metrics.indicator_r(),

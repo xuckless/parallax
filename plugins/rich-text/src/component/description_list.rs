@@ -303,7 +303,8 @@ impl RenderOnce for DescriptionList {
             .gap(gap)
             .overflow_hidden()
             .when(self.bordered, |this| {
-                this.rounded(cx.theme().radius.md)
+                this.rounded(cx.theme().radius.framed())
+                    .corner_shape(cx.theme().radius.shape)
                     .border_1()
                     .border_color(cx.theme().colors.border)
             })

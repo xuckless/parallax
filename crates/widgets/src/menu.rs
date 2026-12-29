@@ -62,7 +62,7 @@ use crate::unfold::{From, Unfolding, by_edge, unfold};
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, Align, Button, ControlSize, DeferredPopover,
     GlobalState, LayoutDirection, Modals, POPUP_PRIORITY, Placement, Popup, Positioner,
-    RadiusTokens, Selectable as _,
+    Selectable as _,
     actions::{
         Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectRight, SelectUp,
     },
@@ -1960,7 +1960,7 @@ fn render_level(
             .gap(metrics.gap)
             .min_h(row_height)
             .px(metrics.padding_x)
-            .rounded(RadiusTokens::inside(radius.lg, metrics.gap / 2.))
+            .corners(radius.within(radius.lg, metrics.gap / 2.), radius.shape)
             .text_color(foreground)
             // The highlight lights up with `MenuMotion::highlight`.
             .when_some(background, |this, background| {
@@ -2127,7 +2127,7 @@ fn render_level(
         .material(surface)
         .text_color(colors.surface_foreground)
         .typeset(body, scale)
-        .rounded(radius.lg)
+        .corners(radius.lg, radius.shape)
         .refine_style(&edge)
         // Words on their way out are behind the menu, not in the pointer's way.
         .map(|this| match gone {
@@ -2565,7 +2565,8 @@ impl RenderOnce for ContextMenu {
         // Under a preview the menu takes the generic menu's look, under the app's own part styles.
         if lifted(&state.read(cx).stage).is_some() {
             let parts = std::mem::take(&mut self.options.parts);
-            self.options.parts = elastic_parts(&cx.theme().parts.menu.metrics).then(&parts);
+            self.options.parts =
+                elastic_parts(&cx.theme().parts.menu.metrics, &cx.theme().radius).then(&parts);
         }
         state.update(cx, |state, _| state.preview = tokens);
         let reveal = prepare(&state, self.options, corner, window, cx);

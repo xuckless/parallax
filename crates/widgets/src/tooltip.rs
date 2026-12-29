@@ -402,7 +402,10 @@ impl Render for TooltipLayer {
                             .text_color(colors.surface_foreground)
                             .typeset(text, scale)
                             // As tall as a small control, so its corner; half the room above the words as beside them.
-                            .rounded(theme.control_radius(crate::ControlSize::Small))
+                            .corners(
+                                theme.control_radius(crate::ControlSize::Small),
+                                theme.radius.shape,
+                            )
                             .refine_style(&edge)
                             .px(metrics.padding_x)
                             .py(metrics.padding_x / 2.)

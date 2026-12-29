@@ -849,8 +849,10 @@ pub(crate) fn paint_list(
         for (name, colour) in [("highlight", boxes.hover), ("selected", boxes.selected)] {
             if let Some(p) = part(name) {
                 window.paint_quad(
-                    gpui::fill(logical(&p.bounds, s), fade(colour, p.opacity))
-                        .corner_radii(gpui::Corners::all(px(m.row_r))),
+                    cx.theme().radius.shaped(
+                        gpui::fill(logical(&p.bounds, s), fade(colour, p.opacity))
+                            .corner_radii(gpui::Corners::all(px(m.row_r))),
+                    ),
                 );
             }
         }
@@ -1442,21 +1444,23 @@ impl RenderOnce for ElasticSelect {
                         let shown = model.list.opened().clamp(0., 1.);
                         if shown > 0. {
                             let panel = logical(&p.bounds, s);
-                            paint_lift(window, &shadows, panel, px(fm.radius), shown);
+                            paint_lift(window, cx, &shadows, panel, px(fm.radius), shown);
                         }
-                        window.paint_quad(edged(
-                            gpui::fill(
-                                logical(&p.bounds, s),
-                                // Open, the list's own quieter fill says it.
-                                focused_fill(
-                                    paints.fill,
-                                    paints.text,
-                                    model.field.bar_extent() * (1. - model.list.opened()),
-                                ),
-                            )
-                            .corner_radii(gpui::Corners::all(px(fm.radius))),
-                            cx,
-                        ));
+                        window.paint_quad(
+                            cx.theme().radius.shaped(edged(
+                                gpui::fill(
+                                    logical(&p.bounds, s),
+                                    // Open, the list's own quieter fill says it.
+                                    focused_fill(
+                                        paints.fill,
+                                        paints.text,
+                                        model.field.bar_extent() * (1. - model.list.opened()),
+                                    ),
+                                )
+                                .corner_radii(gpui::Corners::all(px(fm.radius))),
+                                cx,
+                            )),
+                        );
                     }
                     let err = model.field.error_weight();
                     if let Some(p) = part("indicator") {
@@ -1769,16 +1773,19 @@ pub(crate) fn list_canvas(
                 let shown = model.opened().clamp(0., 1.);
                 paint_lift(
                     window,
+                    cx,
                     &shadows,
                     logical(&p.bounds, s),
                     px(fm.radius),
                     shown,
                 );
-                window.paint_quad(edged(
-                    gpui::fill(logical(&p.bounds, s), paints.fill)
-                        .corner_radii(gpui::Corners::all(px(fm.radius))),
-                    cx,
-                ));
+                window.paint_quad(
+                    cx.theme().radius.shaped(edged(
+                        gpui::fill(logical(&p.bounds, s), paints.fill)
+                            .corner_radii(gpui::Corners::all(px(fm.radius))),
+                        cx,
+                    )),
+                );
             }
             paint_list(window, cx, &model, &lf, &rows, &paints, &font);
             if let Some(hook) = &host.parts {

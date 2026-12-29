@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use parallax::gpui::{
-    BgraImage, Bounds, Corners, DevicePixels, Edges, GpuTier, Hsla, PlatformAtlas,
+    BgraImage, Bounds, CornerShape, Corners, DevicePixels, Edges, GpuTier, Hsla, PlatformAtlas,
     PlatformHeadlessRenderer, Rgba, ScaledPixels, Scene, Size, TransformationMatrix,
 };
 
@@ -106,6 +106,8 @@ pub struct Drawn {
     pub rect: Rect,
     pub clip: Rect,
     pub radii: [f32; 4],
+    /// Its corners are continuous.
+    pub continuous: bool,
     /// Its colour; None for a gradient, an image or glass.
     pub fill: Option<Rgba>,
     pub border: Option<Rgba>,
@@ -251,6 +253,7 @@ fn frame(scene: &Scene) -> Frame {
         rect,
         clip: clip.into(),
         radii: [0.; 4],
+        continuous: false,
         fill: None,
         border: None,
         line: false,
@@ -284,6 +287,7 @@ fn frame(scene: &Scene) -> Frame {
         Drawn {
             radii: radii(q.corner_radii),
             line: strip.w.min(strip.h) < 3.,
+            continuous: q.corner_shape == CornerShape::Continuous,
             fill,
             border: widths
                 .iter()
@@ -350,6 +354,7 @@ fn frame(scene: &Scene) -> Frame {
         let (bounds, corners) = b.shape();
         Drawn {
             radii: radii(corners),
+            continuous: b.corner_shape == CornerShape::Continuous,
             fill: Some(Rgba {
                 a: b.material.opacity,
                 ..b.material.tint.to_rgb()

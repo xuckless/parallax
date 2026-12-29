@@ -2303,7 +2303,7 @@ where
     fn header_corner_radius(&self, cx: &App) -> Option<Pixels> {
         self.options
             .bordered
-            .then(|| (cx.theme().radius.md - px(1.)).max(px(0.)))
+            .then(|| (cx.theme().radius.framed() - px(1.)).max(px(0.)))
     }
 
     /// Render the row header cell (when cell_selectable is enabled)
@@ -2326,6 +2326,7 @@ where
                 // The row header cell is the leftmost part of the header.
                 this.when_some(self.header_corner_radius(cx), |this, radius| {
                     this.rounded_tl(radius)
+                        .corner_shape(cx.theme().radius.shape)
                 })
             })
             .when(!is_head, |this| {
@@ -2400,7 +2401,7 @@ where
                         }))
                 })
                 .p(cx.theme().size.border_width * 2.)
-                .rounded(cx.theme().radius.sm / 2.)
+                .rounded(cx.theme().radius.sign_or(cx.theme().radius.sm / 2.))
                 .map(|this| match is_on {
                     true => this,
                     false => this.opacity(0.5),
@@ -2645,7 +2646,9 @@ where
             .bg(cx.theme().table.head)
             .text_color(cx.theme().table.head_foreground)
             .when_some(corner_radius, |this, radius| {
-                this.rounded_tl(radius).rounded_tr(radius)
+                this.rounded_tl(radius)
+                    .rounded_tr(radius)
+                    .corner_shape(cx.theme().radius.shape)
             })
             .refine_style(&style)
             .on_drag_move(cx.listener(|table, e: &DragMoveEvent<DragColumn>, _, cx| {
@@ -2699,6 +2702,7 @@ where
                     .when_some(corner_radius, |this, radius| {
                         this.when(head_cols_at_left, |this| this.rounded_tl(radius))
                             .when(head_cols_at_right, |this| this.rounded_tr(radius))
+                            .corner_shape(cx.theme().radius.shape)
                     })
                     .child(v_flex().min_w_full().flex_shrink_0().children(
                         layout.iter().enumerate().map(|(row_ix, row_cells)| {
@@ -2846,6 +2850,7 @@ where
             .when_some(corner_radius, |this, radius| {
                 this.when(at_left_corner, |this| this.rounded_tl(radius))
                     .when(at_right_corner, |this| this.rounded_tr(radius))
+                    .corner_shape(cx.theme().radius.shape)
             })
             .child(
                 v_flex()

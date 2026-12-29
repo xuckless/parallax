@@ -17,8 +17,8 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_mark_box, paint_ring, paint_text, rows,
-    stroke_round, trim, wire,
+    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_box_ring, paint_mark_box, paint_text,
+    rows, stroke_round, trim, wire,
 };
 use crate::fluid::{Width, fitted_line};
 use crate::icons::choice::tick_dash;
@@ -608,6 +608,7 @@ impl RenderOnce for ElasticCheckbox {
                             match part.name {
                                 "box" => paint_mark_box(
                                     window,
+                                    &cx.theme().radius,
                                     &part.bounds,
                                     s,
                                     metrics.radius,
@@ -621,11 +622,12 @@ impl RenderOnce for ElasticCheckbox {
                                     metrics.stroke,
                                     paints.knob.1,
                                 ),
-                                "ring" => paint_ring(
+                                "ring" => paint_box_ring(
                                     window,
+                                    &cx.theme().radius,
                                     &part.bounds,
                                     s,
-                                    metrics.radius + metrics.ring(),
+                                    [metrics.radius + metrics.ring(); 4],
                                     metrics.ring_w,
                                     paints.ring,
                                 ),

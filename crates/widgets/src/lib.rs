@@ -103,6 +103,7 @@ mod animate;
 pub mod badge;
 pub mod banner;
 pub mod bottom_app_bar;
+mod centre;
 pub mod feedback;
 pub mod level_bar;
 pub mod loadable;

@@ -19,6 +19,7 @@ use gpui::{
     StyleRefinement, Styled, StyledImage as _, Window, div, img, prelude::FluentBuilder as _, px,
 };
 
+use crate::centre::centred;
 use crate::{
     ActiveTheme as _, LayoutDirection, StyleSheet, StyledExt as _, theme_tokens::ColorTokens,
 };
@@ -235,13 +236,16 @@ impl RenderOnce for Avatar {
         let theme = cx.theme();
         let (colors, radius) = (theme.colors, theme.radius);
         let diameter = self.size.diameter(&theme.lists.avatar_sizes);
+        let centre_ink = theme.parts.centre_ink;
+        let lettered = move |text: SharedString| centred(text, centre_ink);
         let rtl = LayoutDirection::global(cx).is_rtl();
         let fallback_style = self.parts.resolve(AvatarPart::Fallback, &[]);
         let initials = self
             .name
             .as_deref()
             .map(initials)
-            .filter(|text| !text.is_empty());
+            .filter(|text| !text.is_empty())
+            .map(SharedString::from);
         // Built again if the picture fails: GPUI's fallback takes a closure with no app context.
         let fallback = move || -> Div {
             div()
@@ -262,11 +266,15 @@ impl RenderOnce for Avatar {
                 img(src)
                     .size_full()
                     .rounded(radius.full)
-                    .with_fallback(move || failed().children(initials.clone()).into_any_element())
+                    .with_fallback(move || {
+                        failed()
+                            .children(initials.clone().map(lettered))
+                            .into_any_element()
+                    })
                     .refine_style(&self.parts.resolve(AvatarPart::Image, &[]))
                     .into_any_element()
             }
-            (None, Some(initials), _) => fallback().child(initials).into_any_element(),
+            (None, Some(initials), _) => fallback().child(lettered(initials)).into_any_element(),
             (None, None, icon) => fallback().children(icon).into_any_element(),
         };
         let dot = diameter * 0.3;

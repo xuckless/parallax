@@ -11,12 +11,12 @@ use parallax::motion::{Curves, Spring, Timing};
 use parallax::widgets::text_field::TextFieldPart;
 use parallax::widgets::{
     CardPart, CarouselPart, CheckDraw, ColorTokens, ControlSize, ExpanderPart, FeedbackTokens,
-    FieldPart, ItemMark, MenuOpen, NavMetrics, NavigationDrawerPart, PressMorph, SearchBarPart,
-    SplitButtonPart, StyleSheet, TabBarShape, Theme, ThemeStyles,
+    FieldPart, ItemMark, MenuOpen, NavMetrics, NavigationDrawerPart, PressMorph, RadiusTokens,
+    SearchBarPart, SplitButtonPart, StyleSheet, TabBarShape, Theme, ThemeStyles,
 };
 
 /// The neutral `theme` a look starts from, moving as it did when the looks were made: the neutral theme has since got
-/// motion of its own (docs/widgets-theme.md); the looks are frozen. A look's own rows go over it.
+/// motion and corners of its own (docs/widgets-theme.md); the looks are frozen. A look's own rows go over it.
 pub(crate) fn start(mut theme: Theme) -> Theme {
     let timed = |ms, curve| Timing::new(Duration::from_millis(ms), curve);
     let calm = |ms| Spring {
@@ -38,9 +38,11 @@ pub(crate) fn start(mut theme: Theme) -> Theme {
     m.refresh_snap = timed(150, Curves::EASE_OUT).into();
     m.refresh_dismiss = timed(120, Curves::EASE_OUT).into();
     theme.feedback = feedback(theme.feedback);
+    theme.radius = RadiusTokens::CIRCULAR;
     let p = &mut theme.parts;
     p.press_morph = PressMorph::default();
     p.check = CheckDraw::default();
+    p.centre_ink = false;
     p.menu_open = MenuOpen::FromAnchor {
         start_scale: 1. / std::f32::consts::GOLDEN_RATIO,
     };

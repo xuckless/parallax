@@ -44,8 +44,8 @@ Sources: the recorded scene (exact rectangles, radii, colours, clips), the pictu
   passes, a tween begun again does not. An exit is the time the panel itself moves: a tooltip's grace is no motion.
 - `motion.reduced` plays every input, a subject's scripts too, on a running clock with reduced motion on. A wait may stay, a
   dragging pointer is left out.
-- `centre.y` reads a capital at scale 4, for mouse and finger: half a px off fails. Words without a capital, and capitals
-  under 8.6 px (text of about 11 px, as in a badge), are not measured: look at them.
+- `centre.y` reads a capital at scale 4 (none under 8.6 px, a badge's: look at those). `centre.ink` reads one sign alone in a square or
+  round box at scale 1 to 3: the box's middle lies between the middle of its ink and of its weight.
 - [plates.rs](../crates/widget-harness/src/check/plates.rs) has one row per widget and form: how to build it, its states, its inputs, what it
   is (`Trait`), and `excused` findings with their reason. Add a row for a new widget, a line in `glass::KINDS` for a new glass.
 

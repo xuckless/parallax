@@ -35,14 +35,16 @@ use crate::highlighter::{LanguageRegistry, SyntaxHighlighter};
 
 /// Derives the Base rich-text style installed by the component theme adapter.
 pub(crate) fn base_text_view_style(theme: &crate::Theme) -> crate::text::TextViewStyle {
-    let radius = theme.radius.md;
+    let radius = theme.radius.framed();
     let mut table = parallax::gpui::StyleRefinement::default();
     table.corner_radii.top_left = Some(radius.into());
     table.corner_radii.top_right = Some(radius.into());
     table.corner_radii.bottom_left = Some(radius.into());
     table.corner_radii.bottom_right = Some(radius.into());
+    table.corner_shape = Some(theme.radius.shape);
     let mut code_block = parallax::gpui::StyleRefinement::default();
     code_block.corner_radii = table.corner_radii.clone();
+    code_block.corner_shape = table.corner_shape;
     let table_head = parallax::gpui::StyleRefinement::default()
         .bg(theme.table.head)
         .text_color(theme.table.head_foreground);

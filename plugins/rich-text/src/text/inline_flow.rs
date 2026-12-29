@@ -876,7 +876,8 @@ impl Element for InlineFlow {
                 state.selection = None;
             }
         }
-        let radius = crate::ActiveTheme::theme(cx).radius.sm;
+        let corners = crate::ActiveTheme::theme(cx).radius;
+        let (radius, shape) = (corners.sm, corners.shape);
         for FlowPaintItem {
             element,
             background,
@@ -897,6 +898,7 @@ impl Element for InlineFlow {
                     bottom_left: radius.into(),
                     bottom_right: radius.into(),
                 };
+                style.corner_shape = shape;
                 style.refine(&code.style);
                 style.paint(code.bounds, window, cx, |_, _| {});
             }

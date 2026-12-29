@@ -46,11 +46,13 @@ pub enum SplitButtonPart {
 type Corners = fn(crate::StateStyle, AbsoluteLength, AbsoluteLength) -> crate::StateStyle;
 
 /// The joined edges, (main action's, arrow's), per direction: the join is at the main action's end, where neither half
-/// draws its outline (the separator is the line there). `arrow_padding` is the arrow's, either side of its icon.
+/// draws its outline (the separator is the line there). `arrow_padding` is the arrow's, either side of its icon, which
+/// `lean` moves back to the middle: half the outline that only its outer side has.
 fn joined_rows(
     direction: LayoutDirection,
     joint: &StyleRefinement,
     arrow_padding: Pixels,
+    lean: Pixels,
 ) -> (StyleSheet<ButtonPart>, StyleSheet<ButtonPart>) {
     let start: Corners = |s, top, bottom| s.rounded_tl(top).rounded_bl(bottom).border_l_0();
     let end: Corners = |s, top, bottom| s.rounded_tr(top).rounded_br(bottom).border_r_0();
@@ -65,7 +67,11 @@ fn joined_rows(
     (
         StyleSheet::default().part(ButtonPart::Surface, move |s| main(s, top, bottom)),
         StyleSheet::default().part(ButtonPart::Surface, move |s| {
-            arrow(s, top, bottom).px(arrow_padding)
+            let (near, far) = (arrow_padding + lean, arrow_padding - lean);
+            match direction {
+                LayoutDirection::Ltr => arrow(s, top, bottom).pl(near).pr(far),
+                LayoutDirection::Rtl => arrow(s, top, bottom).pr(near).pl(far),
+            }
         }),
     )
 }
@@ -192,10 +198,16 @@ impl RenderOnce for SplitButton {
         };
         let direction = LayoutDirection::global(cx);
         let rtl = direction.is_rtl();
+        let scale = window.scale_factor();
         let (main_edge, arrow_edge) = joined_rows(
             direction,
             &parts.resolve(SplitButtonPart::Joint, &[] as &[State]),
             size.control(self.size).gap,
+            match theme.parts.centre_ink {
+                // The outline as it is drawn: whole device pixels.
+                true => px((f32::from(size.border_width) * scale).floor().max(1.) / scale / 2.),
+                false => px(0.),
+            },
         );
         // Each button's own defaults, then the forwarded part rows over them.
         let joined = |defaults: StyleSheet<ButtonPart>, part| {
@@ -204,6 +216,7 @@ impl RenderOnce for SplitButton {
         let main = Button::new((self.id.clone(), "main"))
             .debug_selector(|| "split-button-main".into())
             .firm()
+            .worded()
             .variant(self.variant)
             .size(self.size)
             .disabled(self.disabled)
@@ -219,6 +232,7 @@ impl RenderOnce for SplitButton {
         let arrow = Button::new((self.id.clone(), "arrow"))
             .debug_selector(|| "split-button-arrow".into())
             .firm()
+            .worded()
             .variant(self.variant)
             .size(self.size)
             .disabled(self.disabled)

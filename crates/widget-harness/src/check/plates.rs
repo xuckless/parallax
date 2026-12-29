@@ -15,15 +15,15 @@ use parallax::widgets::{
     ActiveTheme as _, AppBar, Appearance, Avatar, AvatarGroup, AvatarSize, Badge, BadgeContent,
     Banner, BottomAppBar, Button, ButtonGroup, ButtonGroupSelection, ButtonPart, ButtonVariant,
     Calendar, CalendarState, Card, Carousel, CarouselDots, CarouselState, Checkbox, CheckboxState,
-    ColorPicker, ColorPickerState, Combobox, ComboboxState, ContextMenu, DateField, DateFieldState,
-    DatePicker, DatePickerState, Dialog, Disclosure, DropdownMenu, Expander, Expansion,
-    FloatingToolbar, LevelBar, LevelMode, List, ListRow, ListSection, ListStyle, Material,
-    MenuBuilder as _, MenuItem, Modals, NavigationDrawer, NavigationDrawerItem, Placement, Popover,
-    ProgressBar, Radio, RadioGroup, ScrollView, SearchBar, SegmentItem, SegmentedControl, Select,
-    SelectItem, SelectState, Skeleton, SkeletonShape, Slider, SliderState, SpinButton,
-    SpinButtonState, Spinner, SplitButton, Status, Switch, TabBar, TabBarItem, TabItem, Tabs,
-    TimeDial, TimeDialState, TimeField, TimeFieldState, Toast, ToastIcon, ToastTimeout, Toasts,
-    Tooltip, VirtualList, VirtualListState, generic,
+    ColorPicker, ColorPickerState, Combobox, ComboboxState, ContextMenu, ControlSize, DateField,
+    DateFieldState, DatePicker, DatePickerState, Dialog, Disclosure, DropdownMenu, Expander,
+    Expansion, FloatingToolbar, LevelBar, LevelMode, List, ListRow, ListSection, ListStyle,
+    Material, MenuBuilder as _, MenuItem, Modals, NavigationDrawer, NavigationDrawerItem,
+    Placement, Popover, ProgressBar, Radio, RadioGroup, ScrollView, SearchBar, SegmentItem,
+    SegmentedControl, Select, SelectItem, SelectState, Skeleton, SkeletonShape, Slider,
+    SliderState, SpinButton, SpinButtonState, Spinner, SplitButton, Status, Switch, TabBar,
+    TabBarItem, TabItem, Tabs, TimeDial, TimeDialState, TimeField, TimeFieldState, Toast,
+    ToastIcon, ToastTimeout, Toasts, Tooltip, VirtualList, VirtualListState, generic,
 };
 use parallax_charts::{BarChart, LineChart};
 use parallax_command_palette::{Command, CommandGroup, CommandItem, CommandState};
@@ -392,6 +392,20 @@ pub const PLATES: &[Plate] = &[
         states: PRESSABLE,
         moves: BUTTON,
         scripts: Some(subjects::button::new),
+        ..BASE
+    },
+    Plate {
+        id: "row/themed",
+        make: Make::Build(control_row),
+        room: (900., 200.),
+        traits: &[Trait::Loose],
+        ..BASE
+    },
+    Plate {
+        id: "signs/themed",
+        make: Make::Build(|_, _, cx| signs(cx).into_any_element()),
+        room: (640., 480.),
+        traits: &[Trait::Loose],
         ..BASE
     },
     Plate {
@@ -2285,6 +2299,89 @@ fn words(a: Ask) -> [&'static str; 3] {
     } else {
         ["Day", "Week", "Month"]
     }
+}
+
+/// Controls with words side by side: their words share one line (`line.shared`).
+fn control_row(_: Ask, window: &mut Window, cx: &mut App) -> AnyElement {
+    let field = window.use_keyed_state("row-field", cx, |window, cx| {
+        let mut field = TextField::new("row-f", cx);
+        field.set_text("Hello", window, cx);
+        field
+    });
+    let fruit = window.use_keyed_state("row-fruit", cx, |_, cx| {
+        SelectState::new(FRUIT.map(SelectItem::new).to_vec(), Some(1), cx)
+    });
+    let spin = window.use_keyed_state("row-spin", cx, |window, cx| {
+        SpinButtonState::new(42., "Spin", window, cx).range(0., 100.)
+    });
+    let marked = icon("search").size(cx.theme().size.control(ControlSize::Medium).icon_size);
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .child("Height")
+        .child(div().w(px(120.)).child(field))
+        .child(div().w(px(120.)).child(Select::new("row-s", &fruit)))
+        .child(SpinButton::new("row-n", &spin).accessibility_label("Amount"))
+        .child(Button::new("row-b").icon(marked).label("Hide"))
+        .child(
+            Button::new("row-o")
+                .variant(ButtonVariant::Outline)
+                .child("Hide"),
+        )
+        .into_any_element()
+}
+
+/// What holds one sign, side by side: icon buttons in the three sizes, letters, counts and marks (`centre.ink`).
+fn signs(cx: &App) -> impl IntoElement {
+    const ICONS: [&str; 12] = [
+        "plus",
+        "minus",
+        "x",
+        "check",
+        "chevron-left",
+        "chevron-right",
+        "chevron-up",
+        "chevron-down",
+        "play",
+        "send",
+        "search",
+        "ellipsis",
+    ];
+    let row = || div().flex().items_center().gap(px(8.));
+    let sizes = [ControlSize::Small, ControlSize::Medium, ControlSize::Large];
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .children(sizes.into_iter().enumerate().map(|(s, size)| {
+            row().children(ICONS.iter().enumerate().map(|(i, name)| {
+                Button::new(("sign", s * ICONS.len() + i))
+                    .size(size)
+                    .variant(ButtonVariant::Primary)
+                    .accessibility_label(*name)
+                    .icon(icon(*name).size(cx.theme().size.control(size).icon_size))
+            }))
+        }))
+        .child(
+            row().children(
+                ["Ada Lovelace", "Mary Jackson", "Wu", "Ivo"]
+                    .map(|name| Avatar::new().name(name).size(AvatarSize::Medium)),
+            ),
+        )
+        .child(row().gap(px(24.)).children([1, 8, 12, 123].map(|count| {
+            Badge::new(
+                ("count", count),
+                BadgeContent::Count(count),
+                div().id(("under", count)).size(px(24.)),
+            )
+        })))
+        .child(
+            row()
+                .child(Checkbox::new("on").state(CheckboxState::Checked))
+                .child(Checkbox::new("some").state(CheckboxState::Indeterminate))
+                .child(Radio::new("dot").checked(true)),
+        )
 }
 
 fn themed_button(a: Ask, variant: ButtonVariant) -> AnyElement {

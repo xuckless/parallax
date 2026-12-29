@@ -1073,7 +1073,7 @@ impl CommandState {
             (false, Some(radius)) => (radius.to_pixels(rem_size), px(0.)),
             (false, None) => return theme.radius.md,
         };
-        (outer - rem_size * 0.25 - border).max(px(0.))
+        theme.radius.within(outer, rem_size * 0.25 + border)
     }
 
     /// The frame every item row shares, so that the measured height matches the
@@ -1092,6 +1092,7 @@ impl CommandState {
             .min_h(theme.lists.row_min_height.max(theme.size.min_touch_target))
             .text_sm()
             .rounded(self.item_radius(window, cx))
+            .corner_shape(cx.theme().radius.shape)
             .when(selected, |this| {
                 this.bg(cx.theme().colors.accent)
                     .text_color(cx.theme().colors.accent_foreground)
@@ -1350,6 +1351,7 @@ impl Render for CommandState {
             .text_color(cx.theme().colors.surface_foreground)
             .when(self.options.bordered, |this| {
                 this.rounded(cx.theme().radius.lg)
+                    .corner_shape(cx.theme().radius.shape)
                     .border_1()
                     .border_color(cx.theme().colors.border)
             })

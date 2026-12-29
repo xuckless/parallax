@@ -326,6 +326,18 @@ impl RenderOnce for ElasticAvatar {
         };
         let line = shape(window, &initials, m.font, ink, &font);
         let text_w = f32::from(line.width);
+        let (across, cap) = match cx.theme().parts.centre_ink {
+            true => {
+                let id = window.text_system().resolve_font(&font);
+                let lean = crate::centre::lean(&initials, id, px(m.font), window);
+                // The part's height is even in device pixels; the letters' own is what stands on the line.
+                (
+                    f32::from(lean),
+                    Some(crate::feedback::cap_height(window, cx, m.font)),
+                )
+            }
+            false => (0., None),
+        };
         let hook = self.on_parts;
         let picture = self.src.map(|src| {
             div()
@@ -360,10 +372,11 @@ impl RenderOnce for ElasticAvatar {
                     fill_part(window, &parts[0].bounds, m.d / 2. * s, s, disc);
                     let b = &parts[1].bounds;
                     let centre = (
-                        (b.origin.x + b.size.width / 2.) / s,
+                        (b.origin.x + b.size.width / 2.) / s + across,
                         (b.origin.y + b.size.height / 2.) / s,
                     );
-                    paint_cap_centred(window, cx, &line, centre, b.size.height / s, m.font * 1.25);
+                    let cap = cap.unwrap_or(b.size.height / s);
+                    paint_cap_centred(window, cx, &line, centre, cap, m.font * 1.25);
                     parts
                 },
             ))

@@ -5,13 +5,14 @@
 //! The generic expander: a header on the touch target whose content opens by height, with a chevron that turns.
 
 use gpui::{
-    AnyElement, App, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    AnyElement, App, ContentMask, CornerShape, Entity, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window, div, px,
 };
 
 use super::kit::*;
-use crate::ActiveTheme as _;
 use crate::text_scale::AtTextScale as _;
+use crate::{ActiveTheme as _, StyledExt as _};
 
 /// The expander's sizes: every field derives from [`Base`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -456,6 +457,7 @@ impl RenderOnce for ElasticExpander {
         let model = state.read(cx).model.clone();
         let dis = state.read(cx).disabled;
         let c = cx.theme().colors;
+        let corners = cx.theme().radius;
         let font = elastic_font(window, cx);
         let (width, content_h, hook) = (self.width, self.content_h, self.on_parts);
         let ink = if dis {
@@ -484,7 +486,7 @@ impl RenderOnce for ElasticExpander {
         div()
             .id(("elastic-expander", state.entity_id()))
             // It stands off the page as a card does: its fill alone is the page's own colour in a light theme.
-            .rounded(px(m.radius))
+            .corners(corners.softened(px(m.radius)), corners.shape)
             .shadow(shadow)
             // Its box is what it paints: a column never squeezes it.
             .flex_none()
@@ -521,8 +523,9 @@ impl RenderOnce for ElasticExpander {
                             let origin = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
                             let parts = expander_parts(model, origin, width, content_h, title_w, s);
                             let (all, head) = (parts[0].bounds, parts[1].bounds);
-                            fill_part(
+                            fill_box(
                                 window,
+                                &cx.theme().radius,
                                 &all,
                                 m.radius * s,
                                 s,
@@ -533,7 +536,15 @@ impl RenderOnce for ElasticExpander {
                             } else {
                                 mix(c.surface, c.secondary, model.press.x)
                             };
-                            fill_part(window, &head, m.radius * s, s, head_fill);
+                            // A low header has no room for the whole reach of a continuous corner: the box cuts it.
+                            let on = logical(&all, s);
+                            let (radii, shape) =
+                                corners.corners(gpui::Corners::all(px(m.radius)), on.size);
+                            let cut = (shape != CornerShape::Circular)
+                                .then(|| ContentMask::rounded(on, radii, shape));
+                            window.with_content_mask(cut, |window| {
+                                fill_box(window, &corners, &head, m.radius * s, s, head_fill)
+                            });
                             let t = parts[3].bounds;
                             paint_cap_centred(
                                 window,
@@ -570,7 +581,8 @@ impl RenderOnce for ElasticExpander {
                     .h(px(body_px))
                     // The clip is a rounded shape whose height animates: the bottom corners keep their full radius in
                     // every frame, never a square rect.
-                    .rounded_b(px(m.radius))
+                    .rounded_b(corners.softened(px(m.radius)))
+                    .corner_shape(corners.shape)
                     .overflow_hidden()
                     .child(
                         div()

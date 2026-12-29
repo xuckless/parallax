@@ -169,6 +169,8 @@ pub struct TextField {
     /// A widget built around the field restyles its parts (a search bar's borderless input): layered between the
     /// theme's sheet and the app's own rows.
     host_parts: StyleSheet<TextFieldPart>,
+    /// The widget around it draws the focus ring, round itself.
+    host_ring: bool,
     /// Byte offsets; `extent` is the caret end.
     selection: Selection,
     /// The IME's composing range, in bytes.
@@ -258,6 +260,7 @@ impl TextField {
             motion: None,
             a11y_override: None,
             host_parts: StyleSheet::default(),
+            host_ring: false,
             selection: Selection::default(),
             marked: None,
             vertical_x: None,
@@ -431,6 +434,11 @@ impl TextField {
     /// Sets the part rows a widget built around the field layers under the app's (see `host_parts`).
     pub(crate) fn set_host_parts(&mut self, parts: StyleSheet<TextFieldPart>) {
         self.host_parts = parts;
+    }
+
+    /// Leaves the focus ring to the widget around it.
+    pub(crate) fn set_host_ring(&mut self, host: bool) {
+        self.host_ring = host;
     }
 
     /// The text as shown (a masked field's masked text: [`MaskPattern::unmask`] gives what was typed).
@@ -1637,7 +1645,7 @@ impl Render for TextField {
             })
             .border(look.border_width)
             .border_color(outline)
-            .rounded(look.radius)
+            .corners(look.radius, look.shape)
             .material(look.material)
             .text_color(look.on_surface)
             .text_size(text_size)
@@ -1726,7 +1734,7 @@ impl Render for TextField {
         let drawn = focus_ring(
             drawn,
             ElementId::Name(format!("{}-ring", self.id).into()),
-            focused,
+            focused && !self.host_ring,
             RingPlace::Outside,
             window,
             cx,

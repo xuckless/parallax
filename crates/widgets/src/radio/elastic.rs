@@ -636,6 +636,7 @@ impl RenderOnce for ElasticRadioGroup {
                                     }
                                     paint_mark_box(
                                         window,
+                                        &cx.theme().radius,
                                         &part.bounds,
                                         s,
                                         half,

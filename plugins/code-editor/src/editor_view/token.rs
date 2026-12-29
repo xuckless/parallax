@@ -82,6 +82,7 @@ impl RenderOnce for InputToken {
             .px_1()
             .h(window.line_height())
             .rounded(cx.theme().radius.md)
+            .corner_shape(cx.theme().radius.shape)
             .border_1()
             .map(|this| {
                 // The selection color is translucent as a fill; its opaque form

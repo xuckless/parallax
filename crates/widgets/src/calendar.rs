@@ -25,6 +25,7 @@ use jiff::{
 use parallax_icons::icon;
 use parallax_motion::{Motion, Transition};
 
+use crate::centre::centred;
 use crate::i18n;
 use crate::part_draw::{RingPlace, focus_ring};
 use crate::unfold::{Unfolding, by_edge};
@@ -1415,6 +1416,7 @@ impl RenderOnce for Calendar {
         let direction = LayoutDirection::global(cx);
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        let centre_ink = theme.parts.centre_ink;
         let metrics = size.control(ControlSize::Medium);
         let (body, label_text, scale) = (theme.text.body, theme.text.label, cx.text_scale_factor());
         // A day's hit area and its mark: with the OS's largest text two digits and the air between two days need more.
@@ -1694,11 +1696,14 @@ impl RenderOnce for Calendar {
                                     .items_center()
                                     .justify_center()
                                     .size(day_side)
-                                    .rounded(radius.md)
+                                    .corners(radius.sign_or(radius.md), radius.shape)
                                     .bg(bg)
                                     .text_color(fg)
                                     .typeset(label_text, scale)
-                                    .child(label(CalendarItemKind::Day, day.day() as i32));
+                                    .child(centred(
+                                        label(CalendarItemKind::Day, day.day() as i32),
+                                        centre_ink,
+                                    ));
                                 div()
                                     .flex()
                                     .items_center()
@@ -1758,8 +1763,10 @@ impl RenderOnce for Calendar {
                             let hovered = parts.state_style(CalendarPart::Day, State::Hovered);
                             let content = match &self.day {
                                 Some(slot) => slot(cell, window, cx),
-                                None => label(CalendarItemKind::Day, date.day() as i32)
-                                    .into_any_element(),
+                                None => {
+                                    let day = label(CalendarItemKind::Day, date.day() as i32);
+                                    centred(day, centre_ink)
+                                }
                             };
                             let visible = div()
                                 .debug_selector(|| format!("calendar-day-box-{date}"))
@@ -1769,7 +1776,7 @@ impl RenderOnce for Calendar {
                                 .size(day_side)
                                 // Its own size in a narrower column: never squeezed out of round.
                                 .flex_none()
-                                .rounded(radius.md)
+                                .corners(radius.sign_or(radius.md), radius.shape)
                                 .bg(bg)
                                 .text_color(fg)
                                 .typeset(label_text, scale)
@@ -1826,8 +1833,8 @@ impl RenderOnce for Calendar {
                                     .h(day_side)
                                     .left(edge(joins.0))
                                     .right(edge(joins.1))
-                                    .when(ends.0, |this| this.rounded_l(radius.md))
-                                    .when(ends.1, |this| this.rounded_r(radius.md))
+                                    .when(ends.0, |this| this.rounded_l(radius.sign_or(radius.md)))
+                                    .when(ends.1, |this| this.rounded_r(radius.sign_or(radius.md)))
                                     .bg(fill)
                             });
                             week_row = week_row.child(

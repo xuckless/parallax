@@ -30,7 +30,7 @@ use parallax_motion::{Spring, chain::Look};
 
 use super::MenuPart;
 use super::elastic::MenuMetrics;
-use crate::{Align, positioner::window_margin, state_style::StyleSheet};
+use crate::{Align, RadiusTokens, positioner::window_margin, state_style::StyleSheet};
 
 /// When a [`ContextMenu`](super::ContextMenu) lifts its element into a preview instead of opening a plain menu at the
 /// pointer. The keyboard (Shift+F10, the Menu key) always opens the plain menu.
@@ -325,12 +325,14 @@ fn inset_bounds(viewport: Size<Pixels>, margin: Edges<Pixels>) -> Bounds<Pixels>
 
 /// The generic menu's look (`theme.parts.menu`, the elastic menu's metrics) for the menu under a preview: its
 /// surface width, padding and concentric radius, its rows' height and radius. Under the app's own part styles.
-pub(crate) fn elastic_parts(m: &MenuMetrics) -> StyleSheet<MenuPart> {
+pub(crate) fn elastic_parts(m: &MenuMetrics, corners: &RadiusTokens) -> StyleSheet<MenuPart> {
     StyleSheet::default()
         .part(MenuPart::Surface, |s| {
-            s.min_w(px(m.panel_w)).p(px(m.pad)).rounded(px(m.panel_r()))
+            s.min_w(px(m.panel_w))
+                .p(px(m.pad))
+                .rounded(corners.softened(px(m.panel_r())))
         })
         .part(MenuPart::Item, |s| {
-            s.min_h(px(m.row_h)).rounded(px(m.row_r))
+            s.min_h(px(m.row_h)).rounded(corners.softened(px(m.row_r)))
         })
 }

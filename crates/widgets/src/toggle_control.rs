@@ -603,7 +603,7 @@ impl ToggleCore {
         let (colors, size) = (theme.colors, theme.size);
         let metrics = size.control(self.size);
         let label_role = theme.text.control(self.size);
-        let (radius, glow_on) = (theme.radius.md, theme.material.glass.glow);
+        let (radius, glow_on) = (theme.radius, theme.material.glass.glow);
         let reversed = row_reversed(self.label_side, LayoutDirection::global(cx).is_rtl());
         let disabled = self.disabled;
         // G13: an indicator the part styles make glass lights where a press lands (docs/widgets-glass.md).
@@ -646,7 +646,7 @@ impl ToggleCore {
             .gap(metrics.gap)
             .min_w(size.min_touch_target)
             .min_h(size.min_touch_target)
-            .rounded(radius)
+            .corners(radius.md, radius.shape)
             .text_color(if disabled {
                 colors.muted_foreground
             } else {

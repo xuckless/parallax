@@ -3,9 +3,9 @@
 use crate::kit_glue::{ActiveTheme, ScrollbarMode, Sizable, Size};
 use crate::{TableDelegate, TableState};
 use parallax::gpui::{
-    App, Edges, Entity, Focusable, InteractiveElement, IntoElement, KeyBinding, ParentElement,
-    Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder,
+    App, CornerShape, Edges, Entity, Focusable, InteractiveElement, IntoElement, KeyBinding,
+    ParentElement, Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window,
+    div, prelude::FluentBuilder,
 };
 use parallax::widgets::actions::{
     Cancel, SelectDown, SelectFirst, SelectLast, SelectNextColumn, SelectPageDown, SelectPageUp,
@@ -260,9 +260,14 @@ where
             .on_action(window.listener_for(&self.state, TableState::action_select_page_down))
             .bg(cx.theme().table.background)
             .when(bordered, |this| {
-                this.rounded(cx.theme().radius.md)
+                this.rounded(cx.theme().radius.framed())
+                    .corner_shape(cx.theme().radius.shape)
                     .border_1()
                     .border_color(cx.theme().colors.border)
+                    // A low header has no room for the whole reach of a continuous corner: the frame cuts it.
+                    .when(cx.theme().radius.shape != CornerShape::Circular, |this| {
+                        this.overflow_hidden()
+                    })
             })
             .child(self.state)
             .track_focus(&focus_handle);

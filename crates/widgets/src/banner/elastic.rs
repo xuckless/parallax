@@ -19,7 +19,7 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 use crate::ActiveTheme as _;
 use crate::feedback::{
     EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, cap_box,
-    contrast, dev, even, even_const, fill_part, frame_of, ink_on, keep_moving, paint_cap,
+    contrast, dev, even, even_const, fill_box, frame_of, ink_on, keep_moving, paint_cap,
     paint_named, paint_status_change, rect, rule, shape, spring_for, steps, tol_half,
 };
 use crate::theme_feedback::Status;
@@ -780,7 +780,14 @@ impl RenderOnce for ElasticBanner {
                             }
                             return;
                         };
-                        fill_part(window, &strip, s, dev(metrics.radius * s), paints.fill);
+                        fill_box(
+                            window,
+                            &cx.theme().radius,
+                            &strip,
+                            s,
+                            dev(metrics.radius * s),
+                            paints.fill,
+                        );
                         let mask = ContentMask::rect(Bounds::new(
                             point(px(strip.origin.x / s), px(strip.origin.y / s)),
                             size(px(strip.size.width / s), px(strip.size.height / s)),
@@ -816,14 +823,14 @@ impl RenderOnce for ElasticBanner {
                             }
                             if let Some((b, _)) = get("ring").filter(|(_, o)| *o > 0.) {
                                 let r = dev((metrics.radius - metrics.ring_inset).max(0.) * s);
-                                window.paint_quad(gpui::quad(
+                                window.paint_quad(cx.theme().radius.shaped(gpui::quad(
                                     crate::feedback::logical(&b, s),
                                     gpui::Corners::all(px(r / s)),
                                     gpui::transparent_black(),
                                     gpui::Edges::all(px(dev(metrics.ring_w * s) / s)),
                                     paints.ink,
                                     gpui::BorderStyle::Solid,
-                                ));
+                                )));
                             }
                         });
                         if let Some(hook) = &on_parts {

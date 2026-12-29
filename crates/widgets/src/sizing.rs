@@ -536,6 +536,7 @@ impl PartTokens {
                 toolbar::ToolbarTuning,
                 toolbar::ToolbarMetrics::derive(overlay)
             ),
+            centre_ink: true,
             ..PartTokens::default()
         }
     }

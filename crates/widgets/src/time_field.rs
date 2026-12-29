@@ -1248,7 +1248,7 @@ pub(crate) fn render_segments(
             true => colors.danger,
             false => colors.input,
         })
-        .rounded(radius.md)
+        .corners(radius.md, radius.shape)
         .bg(if disabled {
             colors.muted
         } else {
@@ -1352,7 +1352,7 @@ pub(crate) fn render_segments(
             // Room for a letter's own overhang, so the lit segment holds its text.
             .px(size.border_width * 2.)
             .py(size.border_width)
-            .rounded(radius.sm)
+            .corners(radius.sm, radius.shape)
             .when(value.is_none() && !selected, |this| {
                 this.text_color(colors.muted_foreground)
             })

@@ -41,9 +41,11 @@ impl Spec for Expander {
     }
     fn element(state: &Entity<ContainerState<ExpanderModel>>, hook: PartsHook, tuned: &ExpanderModel, cx: &mut App) -> AnyElement {
         let well = cx.theme().colors.secondary;
+        let (corners, m) = (cx.theme().radius, cx.theme().parts.containers.expander.metrics);
+        let inner = corners.within(corners.softened(px(m.radius)), px(m.pad));
         ElasticExpander::new(state, TITLE, CONTENT)
             .tuning(tuned.tuning).on_parts(hook)
-            .child(div().size_full().rounded(px(8.)).bg(well))
+            .child(div().size_full().rounded(inner).corner_shape(corners.shape).bg(well))
             .into_any_element()
     }
     fn parts(m: &ExpanderModel, origin: Point<Pixels>, window: &Window, cx: &App) -> Vec<Part> {
