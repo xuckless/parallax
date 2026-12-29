@@ -50,7 +50,6 @@ pub enum Make {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Step {
     Hover,
-    HoverAt(f32, f32),
     Away,
     Press,
     Release,
@@ -61,6 +60,8 @@ pub enum Step {
     /// The keyboard's focus, by Tab.
     Focus,
     Wait(f64),
+    /// The end of one of the subject's own scripts.
+    Script(&'static str),
 }
 
 /// What is true of a widget, for the rules that need to know.
@@ -191,6 +192,7 @@ const CHOICE: &[State] = &[REST, HOVER, FOCUS, DISABLED, LONG];
 const FIELD: &[State] = &[REST, FOCUS, INVALID, DISABLED];
 const OPENS: &[State] = &[REST, HOVER, FOCUS, DISABLED, OPEN];
 const OPEN_ONLY: &[State] = &[REST, OPEN];
+const SCRIPTED_OPEN: &[State] = &[REST, state("open", &[Step::Script("open")])];
 
 const HOVERS: Move = Move {
     name: "hover",
@@ -258,6 +260,7 @@ const BASE: Plate = Plate {
 pub fn init(cx: &mut App) {
     parallax_data_table::init(cx);
     parallax_command_palette::init(cx);
+    parallax_rich_text::init(cx);
 }
 
 const FRUIT: [&str; 4] = ["Apple", "Banana", "Cherry", "Grape"];
@@ -920,6 +923,7 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "dialog/generic",
+        states: SCRIPTED_OPEN,
         make: Make::Subject(subjects::dialog::new),
         room: (560., 460.),
         traits: &[Trait::Raised(Level::Large)],
@@ -1027,7 +1031,7 @@ pub const PLATES: &[Plate] = &[
         }),
         width: Some(320.),
         room: (480., 300.),
-        traits: &[Trait::Strip, Trait::Focusable, Trait::Fills],
+        traits: &[Trait::Focusable, Trait::Fills],
         states: &[REST, FOCUS],
         moves: PICK,
         ..BASE
@@ -1043,7 +1047,7 @@ pub const PLATES: &[Plate] = &[
         }),
         width: Some(320.),
         room: (480., 300.),
-        traits: &[Trait::Strip, Trait::Focusable, Trait::Fills],
+        traits: &[Trait::Focusable, Trait::Fills],
         states: CHOICE,
         moves: PICK,
         scripts: Some(subjects::tab_bar::new),
@@ -1156,12 +1160,13 @@ pub const PLATES: &[Plate] = &[
                 .into_any_element()
         }),
         room: (560., 460.),
-        traits: &[Trait::Focusable],
+        traits: &[Trait::Loose, Trait::Focusable],
         states: &[REST, FOCUS],
         ..BASE
     },
     Plate {
         id: "navigation-drawer/generic",
+        states: SCRIPTED_OPEN,
         make: Make::Subject(subjects::navigation_drawer::new),
         scripts: Some(subjects::navigation_drawer::new),
         room: (560., 460.),
@@ -1252,6 +1257,7 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "expander/generic",
+        states: SCRIPTED_OPEN,
         traits: &[Trait::Surface],
         make: Make::Subject(subjects::expander::new),
         room: (560., 460.),
@@ -1321,6 +1327,7 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "banner/generic",
+        excused: &[("motion.pops", "slot ", "the room it will take, never drawn")],
         make: Make::Subject(subjects::banner::new),
         room: (560., 300.),
         scripts: Some(subjects::banner::new),
@@ -1453,6 +1460,11 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "calendar/generic",
+        excused: &[(
+            "motion.overshoot",
+            "indicator",
+            "it leaves and comes back with the page of years",
+        )],
         make: Make::Subject(subjects::calendar::new),
         room: (560., 520.),
         scripts: Some(subjects::calendar::new),
@@ -1484,6 +1496,12 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "date-picker/generic",
+        excused: &[(
+            "geometry.table",
+            "indicator diameter",
+            "the row is a day's; over months and years the mark is a pill",
+        )],
+        states: SCRIPTED_OPEN,
         make: Make::Subject(subjects::date_picker::new),
         room: (560., 560.),
         scripts: Some(subjects::date_picker::new),
@@ -1492,8 +1510,7 @@ pub const PLATES: &[Plate] = &[
     Plate {
         id: "date-field/themed",
         make: Make::Build(|_, window, cx| {
-            let state =
-                window.use_keyed_state("date", cx, |window, cx| DateFieldState::new(window, cx));
+            let state = window.use_keyed_state("date", cx, DateFieldState::new);
             DateField::new("df", &state)
                 .label("Born")
                 .into_any_element()
@@ -1686,8 +1703,7 @@ pub const PLATES: &[Plate] = &[
     Plate {
         id: "command-palette/plugin",
         make: Make::Build(|_, window, cx| {
-            let state =
-                window.use_keyed_state("command", cx, |window, cx| CommandState::new(window, cx));
+            let state = window.use_keyed_state("command", cx, CommandState::new);
             Command::new(&state)
                 .group(CommandGroup::new().label("File").items(
                     ["New window", "Open", "Settings"].map(|name| CommandItem::new().label(name)),
@@ -1714,17 +1730,23 @@ pub const PLATES: &[Plate] = &[
         traits: &[Trait::Fills, Trait::Loose],
         ..BASE
     },
+    Plate {
+        excused: &[("glass.edge", "", "a probe for the bend, not a finish")],
+        ..glass("glass-probe/material", |a, w, cx| {
+            super::glass::make(0, a, w, cx)
+        })
+    },
     glass("glass-clear/material", |a, w, cx| {
-        super::glass::make(0, a, w, cx)
-    }),
-    glass("glass-stained/material", |a, w, cx| {
         super::glass::make(1, a, w, cx)
     }),
-    glass("glass-frosted/material", |a, w, cx| {
+    glass("glass-stained/material", |a, w, cx| {
         super::glass::make(2, a, w, cx)
     }),
-    glass("glass-frosted-stained/material", |a, w, cx| {
+    glass("glass-frosted/material", |a, w, cx| {
         super::glass::make(3, a, w, cx)
+    }),
+    glass("glass-frosted-stained/material", |a, w, cx| {
+        super::glass::make(4, a, w, cx)
     }),
 ];
 

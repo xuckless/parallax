@@ -100,6 +100,13 @@ pub const RULES: &[Rule] = &[
         "the widget's own table of derived sizes",
     ),
     rule(
+        "geometry.names",
+        Note,
+        0.,
+        "px",
+        "alignment by part name, shared by all widgets: a guess for this one",
+    ),
+    rule(
         "geometry.checks",
         Fail,
         0.,
@@ -176,6 +183,13 @@ pub const RULES: &[Rule] = &[
         0.35,
         "of a letter",
         "words must not cross each other",
+    ),
+    rule(
+        "text.surface",
+        Fail,
+        0.5,
+        "px",
+        "words must not reach outside their own button or surface",
     ),
     rule(
         "text.outside",
@@ -283,6 +297,13 @@ pub const RULES: &[Rule] = &[
         0.5,
         "device px",
         "frosted glass is flat up to its edge; the middle of any pane does not bend",
+    ),
+    rule(
+        "glass.curve",
+        Note,
+        0.,
+        "px",
+        "how the edge bends the page, to read",
     ),
     rule(
         "glass.bends",
@@ -527,7 +548,9 @@ fn words<'a>(still: &'a Still) -> Vec<Words<'a>> {
         let r = glyph.rect;
         let near = rows.iter_mut().find(|row| {
             let tall = row.rect.h.max(r.h);
-            r.x - row.rect.right() < 0.45 * tall
+            // A chosen part of a date has its own colour and ground.
+            row.glyphs[0].fill == glyph.fill
+                && r.x - row.rect.right() < 0.45 * tall
                 && r.y < row.rect.bottom()
                 && r.bottom() > row.rect.y
         });
@@ -560,6 +583,7 @@ const MEASURES: &[Measure] = &[
     surface,
     concentric,
     overlap,
+    on_surface,
     text_contrast,
     edge_contrast,
     shadows,
@@ -619,7 +643,7 @@ fn whole(s: &Still) -> Vec<Finding> {
 }
 
 /// Parts that are one filled shape: their quad must be there. Text, icons and hit areas are not.
-const SHAPES: [&str; 10] = [
+const SHAPES: [&str; 9] = [
     "bg",
     "track",
     "rail",
@@ -628,7 +652,6 @@ const SHAPES: [&str; 10] = [
     "panel",
     "bar",
     "indicator",
-    "trigger",
     "field",
 ];
 
@@ -681,15 +704,18 @@ fn told(s: &Still, i: &Drawn) -> bool {
 
 /// What the widget paints in its own box, its shadow and a popup left out.
 fn painted(s: &Still) -> Option<Rect> {
+    // What has a shadow is told from the page by it.
+    let lifted: Vec<&Drawn> = raised(s).into_iter().map(|(body, _)| body).collect();
     s.drawn()
-        .filter(|i| told(s, i))
+        .filter(|i| told(s, i) || lifted.iter().any(|l| std::ptr::eq(*l, *i)))
         .filter_map(|i| i.seen())
         .filter(|r| r.cut(&s.body).is_some())
         .reduce(|a, b| a.join(&b))
 }
 
 fn margin(s: &Still) -> Vec<Finding> {
-    if s.state != "rest" || s.plate.is(Trait::Loose) {
+    // A surface that cannot be seen has no margins to judge: `surface.seen` tells that.
+    if s.state != "rest" || s.plate.is(Trait::Loose) || s.plate.is(Trait::Surface) {
         return Vec::new();
     }
     let Some(paint) = painted(s) else {
@@ -702,6 +728,10 @@ fn margin(s: &Still) -> Vec<Finding> {
         .any(|c| (s.logical(s.body.h) - c).abs() < 0.5)
     {
         (gaps[1], gaps[3]) = (0., 0.);
+    }
+    // A bar as wide as its place has room beside its words.
+    if s.plate.is(Trait::Fills) {
+        (gaps[0], gaps[2]) = (0., 0.);
     }
     let got = gaps.iter().copied().fold(0., f32::max);
     if got <= find("box.margin").limit {
@@ -927,6 +957,51 @@ fn overlap(s: &Still) -> Vec<Finding> {
     out
 }
 
+/// Every row of words lies inside the smallest shape it stands on: its button, its row, its panel.
+fn on_surface(s: &Still) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for row in words(s) {
+        let (x, y) = row.rect.centre();
+        let own = s
+            .drawn()
+            .filter(|i| i.solid() && (i.kind == Kind::Glass || i.fill.is_some_and(|f| f.a > 0.02)))
+            .filter(|i| told(s, i) && !s.hidden(i))
+            .filter_map(|i| i.seen())
+            .filter(|r| r.x < x && x < r.right() && r.y < y && y < r.bottom())
+            // A thumb or a caret under a letter carries no words.
+            .filter(|r| r.w > row.rect.w * 0.5 && r.h > row.rect.h * 0.8)
+            .min_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h)));
+        let Some(own) = own else { continue };
+        let past = own.gaps(&row.rect).map(|g| s.logical(-g));
+        let got = past.iter().copied().fold(0., f32::max);
+        if got > find("text.surface").limit {
+            let what = format!(
+                "words {:.0} px wide reach {got:.1} px outside their own {:.0}x{:.0} surface",
+                s.logical(row.rect.w),
+                s.logical(own.w),
+                s.logical(own.h)
+            );
+            out.push(s.finding("text.surface", got, what));
+        }
+    }
+    out
+}
+
+/// What to look at from close by: the largest thing raised, else the largest shape that is told from the page.
+pub fn subject_of(s: &Still) -> Rect {
+    let larger = |a: &Rect, b: &Rect| (a.w * a.h).total_cmp(&(b.w * b.h));
+    let raised = raised(s).into_iter().map(|(body, _)| body.rect);
+    let shapes = s
+        .drawn()
+        .filter(|i| i.solid() && told(s, i))
+        .filter_map(|i| i.seen());
+    raised
+        .max_by(larger)
+        .or_else(|| shapes.max_by(larger))
+        .or_else(|| painted(s))
+        .unwrap_or(s.body)
+}
+
 /// Words and icons against what they stand on.
 fn text_contrast(s: &Still) -> Vec<Finding> {
     let mut out = Vec::new();
@@ -1121,14 +1196,17 @@ fn shadows(s: &Still) -> Vec<Finding> {
                 let what = format!("{name}: a band {run} device px wide on the {}", fall.name);
                 out.push(s.finding("shadow.bands", run as f32, what));
             }
-            let off = (fall.mean.iter().enumerate())
+            let (off, at) = (fall.mean.iter().enumerate())
                 .map(|(d, got)| {
-                    (got - pixels::formula(&list, fall.side, body.rect, d as f32, page)).abs()
+                    let asked = pixels::formula(&list, fall.side, body.rect, d as f32, page);
+                    ((got - asked).abs(), d)
                 })
-                .fold(0., f32::max);
+                // Glass softens its own first pixel into the page.
+                .skip(usize::from(body.kind == Kind::Glass))
+                .fold((0., 0), |a, b| if b.0 > a.0 { b } else { a });
             if off > find("shadow.true").limit {
                 let what = format!(
-                    "{name}: {off:.1} levels off its own formula on the {}",
+                    "{name}: {off:.1} levels off its own formula {at} device px out on the {}",
                     fall.name
                 );
                 out.push(s.finding("shadow.true", off, what));
@@ -1191,13 +1269,29 @@ pub fn centring(s: &Still) -> Vec<Finding> {
         let lines = inside
             .iter()
             .any(|a| inside.iter().any(|b| a.rect.bottom() <= b.rect.y + 1.));
-        if inside.is_empty() || lines {
+        // Nor is a word under or over an icon.
+        let small = |i: &&Drawn| i.kind == Kind::Path || (i.solid() && s.logical(i.rect.h) <= 32.);
+        let stacked = s.drawn().filter(small).any(|i| {
+            shape.rect.holds(&i.rect, 0.)
+                && (inside.iter())
+                    .any(|r| r.rect.y >= i.rect.bottom() - 1. || i.rect.y >= r.rect.bottom() - 1.)
+        });
+        if inside.is_empty() || lines || stacked {
             continue;
         }
         let middle = shape.rect.centre();
         for row in &inside {
-            let first = row.glyphs[0].rect;
-            let off = s.logical(first.centre().1 - middle.1);
+            // Its capital, or the tallest letter that stands on the line: a small letter's middle is lower.
+            let mut feet: Vec<f32> = row.glyphs.iter().map(|g| g.rect.bottom()).collect();
+            feet.sort_by(f32::total_cmp);
+            let line = feet[feet.len() / 2] + s.look.scale;
+            let tall = (row.glyphs.iter().map(|g| g.rect))
+                .filter(|r| r.bottom() <= line)
+                .max_by(|a, b| a.h.total_cmp(&b.h));
+            let Some(tall) = tall.filter(|r| s.logical(r.h) > 8.6) else {
+                continue;
+            };
+            let off = s.logical(tall.centre().1 - middle.1);
             if off.abs() > find("centre.y").limit {
                 let what = format!("{:+.2} px off the middle of {}", off, named(shape));
                 out.push(s.finding("centre.y", off.abs(), what));

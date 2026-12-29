@@ -35,6 +35,9 @@ pub struct Track {
     glass: bool,
     /// Only an edge: a focus ring, which may come at once.
     outline: bool,
+    /// One of several parts of a name (days, rows), or a name that moves to another of them (`day-selected`): the
+    /// name is not the thing, so its curve says nothing.
+    alike: bool,
     colour: [f32; 3],
     /// Its value at each sample; None while it is not there.
     pub values: Vec<Option<Values>>,
@@ -68,15 +71,7 @@ pub fn runs(
     look: Look,
     mut each: impl FnMut(Run) -> anyhow::Result<()>,
 ) -> anyhow::Result<()> {
-    if let Some(new) = plate.scripts {
-        let alone = Plate {
-            make: super::plates::Make::Subject(new),
-            width: None,
-            room: (plate.room.0.max(560.), plate.room.1.max(460.)),
-            states: &[],
-            ..*plate
-        };
-        let mut stage = lab.open(&alone, Ask::default(), look)?;
+    if let Some(mut stage) = alone(lab, plate, look)? {
         let scripts = stage.subject.as_ref().map_or(&[][..], |s| s.scripts());
         for (name, _) in scripts {
             if let Some(run) = scripted(&mut stage, name)? {
@@ -103,7 +98,60 @@ const HELD: [&str; 12] = [
     "track", "resize",
 ];
 
-fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
+/// The harness subject of `plate` in a window of its own.
+fn alone(lab: &Lab, plate: &Plate, look: Look) -> anyhow::Result<Option<Stage>> {
+    let Some(new) = plate.scripts else {
+        return Ok(None);
+    };
+    let alone = Plate {
+        make: super::plates::Make::Subject(new),
+        width: None,
+        room: (plate.room.0.max(560.), plate.room.1.max(460.)),
+        states: &[],
+        ..*plate
+    };
+    lab.open(&alone, Ask::default(), look).map(Some)
+}
+
+/// Every script against the geometry table alone, no pictures: for the sizes the motions are not recorded at.
+pub fn aligned(lab: &Lab, plate: &Plate, look: Look) -> anyhow::Result<Vec<Finding>> {
+    let mut out = Vec::new();
+    let Some(mut stage) = alone(lab, plate, look)? else {
+        return Ok(out);
+    };
+    let scripts = stage.subject.as_ref().map_or(&[][..], |s| s.scripts());
+    for (name, _) in scripts {
+        if let Some(replay) = replay(&mut stage, name)? {
+            out.extend(broken(&replay.geometry, name, look));
+        }
+    }
+    Ok(out)
+}
+
+/// The subject's own rules that a script broke.
+pub fn broken(geometry: &[(&'static str, String, usize)], state: &str, look: Look) -> Vec<Finding> {
+    let finding = |(rule, text, times): &(&'static str, String, usize)| Finding {
+        rule: find(rule),
+        state: state.to_string(),
+        look: look.name(),
+        what: format!("{text} ({times} samples)"),
+        got: *times as f32,
+        limit: 0.,
+    };
+    geometry.iter().map(finding).collect()
+}
+
+/// A script played on the model alone.
+struct Replay {
+    rec: timeline::Recording,
+    held: bool,
+    models: Vec<Model>,
+    rows: Vec<Vec<Part>>,
+    /// The subject's own alignment rules, broken: (rule, text, times seen).
+    geometry: Vec<(&'static str, String, usize)>,
+}
+
+fn replay(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Replay>> {
     let Some(subject) = stage.subject.clone() else {
         return Ok(None);
     };
@@ -119,7 +167,6 @@ fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
     let held = close > 3 || HELD.iter().any(|h| name.contains(h));
     let mut rec = timeline::scripted(name, start, path);
     rec.cache();
-    let t0 = rec.t0();
     let origin = stage.origin();
     let scale = stage.look.scale;
     let models: Vec<Model> = rec.cached.iter().map(|(_, m, _)| m.clone()).collect();
@@ -147,10 +194,10 @@ fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
                     for text in timeline::derived(&set, &parts, m, scale) {
                         note("geometry.table", text);
                     }
-                    for text in timeline::check(&parts)
-                        .into_iter()
-                        .chain(subject.checks(&parts))
-                    {
+                    for text in timeline::check(&parts) {
+                        note("geometry.names", text);
+                    }
+                    for text in subject.checks(&parts) {
                         note("geometry.checks", text);
                     }
                 }
@@ -159,6 +206,27 @@ fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
             .collect();
         (rows, geometry)
     })?;
+    Ok(Some(Replay {
+        rec,
+        held,
+        models,
+        rows,
+        geometry,
+    }))
+}
+
+fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
+    let Some(Replay {
+        rec,
+        held,
+        models,
+        rows,
+        geometry,
+    }) = replay(stage, name)?
+    else {
+        return Ok(None);
+    };
+    let (t0, scale) = (rec.t0(), stage.look.scale);
     let mut tracks: Vec<Track> = Vec::new();
     let n = rows.len();
     for (i, parts) in rows.iter().enumerate() {
@@ -178,6 +246,7 @@ fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
                         kind: None,
                         glass: false,
                         outline: part.name.contains("ring"),
+                        alike: part.name.ends_with("-selected"),
                         colour: [0.; 3],
                         values: vec![None; n],
                     });
@@ -196,6 +265,18 @@ fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
                 ]
             });
         }
+    }
+    let firsts: Vec<String> = (tracks.iter())
+        .filter_map(|t| t.name.strip_suffix(" 2").map(String::from))
+        .collect();
+    for track in &mut tracks {
+        let of_many = |f: &String| {
+            track
+                .name
+                .strip_prefix(f.as_str())
+                .is_some_and(|r| r.is_empty() || r.starts_with(' '))
+        };
+        track.alike |= firsts.iter().any(of_many);
     }
     let mut pictures = Vec::new();
     let mut tier = MaterialTier::Full;
@@ -351,6 +432,7 @@ impl Follow {
                 kind: Some(thing.kind),
                 glass: thing.kind == Kind::Glass,
                 outline: thing.kind == Kind::Quad && thing.fill.is_none_or(|f| f.a < 0.01),
+                alike: false,
                 colour: colour(thing),
                 values: values_so_far,
             });
@@ -418,6 +500,14 @@ fn still_from(track: &Track, span: std::ops::Range<usize>) -> usize {
 pub fn judge(run: &Run, plate: &Plate, look: Look) -> Vec<Finding> {
     let mut out = Vec::new();
     let mut say = |rule: &str, got: f32, limit: f32, what: String| {
+        // What lies on a panel moves with it: the panel, which comes first, tells for all.
+        let when = |t: &str| t.rsplit(" at ").next().map(String::from);
+        let told = |o: &Finding| {
+            o.rule.name == rule && (o.got - got).abs() <= got * 0.02 && when(&o.what) == when(&what)
+        };
+        if rule.starts_with("motion") && out.iter().any(told) {
+            return;
+        }
         out.push(Finding {
             rule: find(rule),
             state: run.name.clone(),
@@ -434,9 +524,6 @@ pub fn judge(run: &Run, plate: &Plate, look: Look) -> Vec<Finding> {
         .iter()
         .map(|t| (t * RATE).round() as usize)
         .collect();
-    for (rule, text, times) in &run.geometry {
-        say(rule, *times as f32, 0., format!("{text} ({times} samples)"));
-    }
     // Input → the stretch until the next one.
     let segments: Vec<(usize, std::ops::Range<usize>)> = marks
         .iter()
@@ -446,7 +533,16 @@ pub fn judge(run: &Run, plate: &Plate, look: Look) -> Vec<Finding> {
     let mut settles = vec![0usize; segments.len()];
     // A wait before a hint is not part of its motion.
     let mut starts: Vec<usize> = segments.iter().map(|(_, s)| s.end).collect();
-    for track in &run.tracks {
+    let size = |t: &&Track| {
+        t.values
+            .iter()
+            .flatten()
+            .map(|v| v[2] * v[3])
+            .fold(0., f32::max)
+    };
+    let mut tracks: Vec<&Track> = run.tracks.iter().filter(|t| !t.alike).collect();
+    tracks.sort_by(|a, b| size(b).total_cmp(&size(a)));
+    for track in tracks {
         for span in spans(track) {
             if !run.held && !loops {
                 // The worst channel tells: a thing that jumps does so in more than one.
@@ -477,8 +573,13 @@ pub fn judge(run: &Run, plate: &Plate, look: Look) -> Vec<Finding> {
                 let Some(v) = v.filter(|v| big(*v) && v[2] * v[3] >= largest * 0.1) else {
                     continue;
                 };
-                let inside = edge > 1 && edge < n && !loops && !track.outline;
+                let inside = edge > 1 && edge < n && !loops && !run.held && !track.outline;
+                // What slides in from beside its place came from under an edge.
+                let rest = if edge == span.start { last } else { first };
+                let slides =
+                    rest.is_some_and(|r| (0..2).any(|c| (r[c] - v[c]).abs() > r[c + 2] * 0.5));
                 if inside
+                    && !slides
                     && v[OPACITY] > limit
                     && !replaced(run, track, edge)
                     && !uncovered(run, track, edge)
@@ -669,6 +770,10 @@ fn jump(
     span: &std::ops::Range<usize>,
     c: usize,
 ) -> Option<(usize, f32, f32, usize)> {
+    // A path is drawn on by growing: its box jumps with every bend.
+    if c != OPACITY && track.kind == Some(Kind::Path) {
+        return None;
+    }
     let limit = if c == OPACITY {
         0.12
     } else {
@@ -690,15 +795,24 @@ fn speed(track: &Track, m: usize, e: usize, side: isize) -> Option<f32> {
     const N: usize = 9;
     let (mut sy, mut sty, mut stty) = (0f64, 0f64, 0f64);
     let (mut s1, mut s2, mut s3, mut s4) = (0f64, 0f64, 0f64, 0f64);
+    // A jump has no speed: it is a fault of its own.
+    let (mut last, mut low, mut high, mut step) = (None, f32::MAX, f32::MIN, 0f32);
     for k in 0..N {
         let v = track
             .values
             .get(m.checked_add_signed(side * k as isize)?)
             .copied()
             .flatten()?;
-        let (t, y) = ((side * k as isize) as f64, edge(&v, e) as f64);
+        let here = edge(&v, e);
+        (low, high) = (low.min(here), high.max(here));
+        step = step.max(last.map_or(0., |l: f32| (l - here).abs()));
+        last = Some(here);
+        let (t, y) = ((side * k as isize) as f64, here as f64);
         (sy, sty, stty) = (sy + y, sty + t * y, stty + t * t * y);
         (s1, s2, s3, s4) = (s1 + t, s2 + t * t, s3 + t.powi(3), s4 + t.powi(4));
+    }
+    if step > 3. && step > (high - low) * 0.6 {
+        return None;
     }
     // The middle row of the normal equations' solution: the slope at t = 0.
     let n = N as f64;
@@ -718,39 +832,37 @@ fn uncovered(run: &Run, track: &Track, sample: usize) -> bool {
     let Some(mine) = track.values[here].or_else(|| track.values[here.saturating_sub(1)]) else {
         return false;
     };
+    let holds = |panel: &Values| {
+        area(panel) > area(&mine) * 1.5
+            && (0..2).all(|e| edge(panel, e) <= edge(&mine, e) + 1.)
+            && (2..4).all(|e| edge(panel, e) >= edge(&mine, e) - 1.)
+    };
     run.tracks.iter().any(|panel| {
-        let Some(largest) = panel
-            .values
-            .iter()
-            .flatten()
-            .max_by(|a, b| area(a).total_cmp(&area(b)))
-        else {
-            return false;
-        };
-        let around = area(largest) > area(&mine) * 1.5
-            && (0..2).all(|e| edge(largest, e) <= edge(&mine, e) + 1.)
-            && (2..4).all(|e| edge(largest, e) >= edge(&mine, e) - 1.);
-        // Around the moment it is away, faint, not yet at its size or on its way.
         let at = |i: usize| panel.values.get(i).copied().flatten();
-        let size = |i: usize| at(i).map_or(0., |v| area(&v) * v[OPACITY]);
-        let small = [here.saturating_sub(2), here]
-            .iter()
-            .any(|i| size(*i) < area(largest) * 0.9);
-        let grows = (size(here.saturating_sub(4)) - size(here + 4)).abs() > area(largest) * 0.01;
-        let small = small || grows;
-        !std::ptr::eq(panel, track) && around && small
+        let (before, after) = (at(here.saturating_sub(24)), at(here + 4));
+        // Around the moment the panel comes, goes or is on its way.
+        let moves = changed(before, after) || (before.is_none() && at(here).is_some());
+        let around = panel.values.iter().flatten().any(holds);
+        !std::ptr::eq(panel, track) && moves && around
     })
 }
 
 /// Whether another thing takes `track`'s place at `edge`: the same surface drawn another way, not a pop.
-fn replaced(run: &Run, track: &Track, edge: usize) -> bool {
+fn replaced(run: &Run, track: &Track, sample: usize) -> bool {
     let value = |t: &Track, i: usize| t.values.get(i).copied().flatten();
-    let mine = value(track, edge).or_else(|| value(track, edge.wrapping_sub(1)));
+    let mine = value(track, sample).or_else(|| value(track, sample.wrapping_sub(1)));
     let Some(mine) = mine else { return false };
     run.tracks.iter().any(|other| {
         !std::ptr::eq(other, track)
-            && [edge.wrapping_sub(1), edge].iter().any(|i| {
-                value(other, *i).is_some_and(|o| (0..4).all(|c| (o[c] - mine[c]).abs() < 3.))
+            && [sample.wrapping_sub(1), sample].iter().any(|i| {
+                value(other, *i).is_some_and(|o| {
+                    // The same but for one side: a bar whose end jumped, told as a jump.
+                    let same = (0..4)
+                        .filter(|e| (edge(&o, *e) - edge(&mine, *e)).abs() < 3.)
+                        .count();
+                    let twin = other.kind == track.kind && other.colour == track.colour;
+                    same == 4 || (same == 3 && twin && track.kind.is_some())
+                })
             })
     })
 }

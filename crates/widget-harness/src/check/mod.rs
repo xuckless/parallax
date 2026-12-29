@@ -201,7 +201,7 @@ fn looks(first: bool) -> Vec<Look> {
     out
 }
 
-/// What the still shows, its shadow included, with a little page around it.
+/// What the still shows, its shadow included, with as much of its box round it as tells its margins.
 fn shown(s: &Still) -> Rect {
     let all = Rect {
         x: 0.,
@@ -210,7 +210,8 @@ fn shown(s: &Still) -> Rect {
         h: s.image.height() as f32,
     };
     let ink = pixels::ink(&s.image, all, pixels::page(&s.image), 2.).unwrap_or(s.body);
-    ink.join(&s.body).grow(10.)
+    let near = ink.grow(24. * s.look.scale);
+    ink.join(&s.body.cut(&near).unwrap_or(ink)).grow(10.)
 }
 
 fn check_plate(
@@ -248,14 +249,23 @@ fn check_plate(
                     if look.dark { "dark" } else { "light" },
                     if look.touch { "-finger" } else { "" }
                 )))?;
-                cells.push(sheet::Cell { label, image });
+                // An open one is what matters most.
+                match state.name {
+                    "open" => cells.insert(usize::from(look.dark), sheet::Cell { label, image }),
+                    _ => cells.push(sheet::Cell { label, image }),
+                }
             }
             if ["rest", "focus", "open"].contains(&state.name)
                 && look.scale != 1.25
                 && !look.touch
                 && !look.dark
             {
-                zooms.extend(zoomed(&s));
+                let cuts = zoomed(&s);
+                let flat = cuts.iter().filter(|c| c.label.ends_with("COLOUR"));
+                (report.notes).extend(
+                    flat.map(|c| format!("{}: zoom of {}: it shows nothing", plate.id, c.label)),
+                );
+                zooms.extend(cuts);
             }
             if state.name == "rest" {
                 rests.push(s);
@@ -318,9 +328,13 @@ fn check_plate(
     if !stills_only {
         let mut i = 0;
         motion::runs(lab, plate, Look::LIGHT, |run| {
+            findings.extend(motion::broken(&run.geometry, &run.name, Look::LIGHT));
             for mut finding in motion::judge(&run, plate, Look::LIGHT) {
                 // A script may hold a show of its own (a pulse after "done"): only what a hand does must be short.
-                if finding.rule.name == "motion.settles" && !run.name.ends_with("(input)") {
+                let show = finding.rule.name == "motion.settles" && !run.name.ends_with("(input)");
+                // A press may answer at once, though it is nicer when it does not.
+                let answer = finding.rule.name == "motion.pops" && run.name == "press (input)";
+                if show || answer {
                     finding.rule.severity = Severity::Warn;
                 }
                 findings.push(finding);
@@ -343,13 +357,17 @@ fn check_plate(
             Ok(())
         })?;
         findings.extend(motion::quiet(lab, plate, Look::LIGHT)?);
+        // The numbers of a part come from the theme's sizes: a finger's are another set.
+        let finger = Look {
+            touch: true,
+            ..Look::LIGHT
+        };
+        findings.extend(motion::aligned(lab, plate, finger)?);
     }
     for mut finding in findings {
-        if let Some((_, _, why)) = plate
-            .excused
-            .iter()
-            .find(|(rule, words, _)| *rule == finding.rule.name && finding.what.contains(words))
-        {
+        if let Some((_, _, why)) = plate.excused.iter().find(|(rule, words, _)| {
+            finding.rule.name.starts_with(rule) && finding.what.contains(words)
+        }) {
             finding.rule.severity = Severity::Note;
             finding.what = format!("{} (excused: {why})", finding.what);
         }
@@ -366,30 +384,49 @@ fn nth(i: usize) -> String {
     }
 }
 
-/// Four cuts of a still at 8 times: its corner, its lower edge, its words, and the lower edge with its contrast raised.
+/// Four cuts of a still at 8 times: a corner of its surface, an edge, its words, and the edge with its contrast raised.
 fn zoomed(s: &Still) -> Vec<sheet::Cell> {
-    let raised = rules::raised(s);
-    let body = raised
-        .iter()
-        .map(|(b, _)| b.rect)
-        .max_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h)))
-        .unwrap_or(s.body);
-    let ink = s
-        .drawn()
-        .find(|i| i.kind == Kind::Ink)
-        .map_or(s.body, |i| i.rect);
-    let (cx, _) = body.centre();
-    [
-        ("corner", body.x - 12., body.y - 12., false),
-        ("edge", cx - 16., body.bottom() - 10., false),
-        ("words", ink.x - 4., ink.centre().1 - 16., false),
-        ("edge x8", cx - 16., body.bottom() - 10., true),
-    ]
-    .map(|(name, x, y, boost)| sheet::Cell {
-        label: format!("{} {name} @{}", s.state, s.look.scale),
-        image: sheet::zoom(&s.image, x, y, boost),
-    })
-    .into()
+    let body = rules::subject_of(s);
+    let inside = |i: &&record::Drawn| i.kind == Kind::Ink && body.holds(&i.rect, 1.);
+    let ink = (s.drawn().find(inside)).or_else(|| s.drawn().find(|i| i.kind == Kind::Ink));
+    let words = ink.map_or(body, |i| i.rect);
+    let ((cx, cy), (right, bottom)) = (body.centre(), (body.right(), body.bottom()));
+    // A panel at the window's edge has corners and sides that cannot be seen: the first that shows something is cut.
+    let corners = [
+        (body.x - 12., body.y - 12.),
+        (right - 20., body.y - 12.),
+        (right - 20., bottom - 20.),
+        (body.x - 12., bottom - 20.),
+    ];
+    let edges = [
+        (cx - 16., bottom - 10.),
+        (right - 10., cy - 16.),
+        (cx - 16., body.y - 22.),
+        (body.x - 22., cy - 16.),
+    ];
+    let word = [(words.x - 4., words.centre().1 - 16.)];
+    let cuts: [(&str, &[(f32, f32)], bool); 4] = [
+        ("corner", &corners, false),
+        ("edge", &edges, false),
+        ("words", &word, false),
+        ("edge x8", &edges, true),
+    ];
+    let cut = |(name, places, boost): (&str, &[(f32, f32)], bool)| {
+        let label = format!("{} {name} @{}", s.state, s.look.scale);
+        let shows = |image: &image::RgbaImage| image.pixels().any(|p| p != image.get_pixel(0, 0));
+        let mut images = places
+            .iter()
+            .map(|(x, y)| sheet::zoom(&s.image, *x, *y, boost));
+        match images.find(shows) {
+            Some(image) => sheet::Cell { label, image },
+            // One flat colour shows nothing: it is said, not shown as if it were evidence.
+            None => sheet::Cell {
+                label: format!("{label}: ONE FLAT COLOUR"),
+                image: sheet::nothing(),
+            },
+        }
+    };
+    cuts.map(cut).into()
 }
 
 /// Proves from the picture that glass is glass: over white and over black its middle must differ. Its solid fallback
