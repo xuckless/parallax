@@ -781,7 +781,13 @@ impl RenderOnce for TabBar {
                         div()
                             .absolute()
                             .top(-size.overlay_offset)
-                            .left(nav.icon_size - size.overlay_offset)
+                            // Beside its label a badge grows back over the icon, not over the words.
+                            .map(|this| match item_layout {
+                                ItemLayout::Stacked => {
+                                    this.left(nav.icon_size - size.overlay_offset)
+                                }
+                                ItemLayout::Beside => this.right(-size.overlay_offset),
+                            })
                             .min_w(nav.badge_size)
                             .h(nav.badge_size)
                             .px(size.overlay_offset)
@@ -877,6 +883,10 @@ impl RenderOnce for TabBar {
                 .child(header)
                 .refine_style(&parts.resolve(TabBarPart::Header, &[]))
         });
+        let rail_side = match item_layout {
+            ItemLayout::Beside => wide.side,
+            ItemLayout::Stacked => Pixels::ZERO,
+        };
         // The bar's items in their full extent; the bar around them shrinks as it hides, clipping them.
         let inner = div()
             .relative()
@@ -888,15 +898,18 @@ impl RenderOnce for TabBar {
                 (true, _) => this
                     .flex_col()
                     .map(|this| match item_layout {
-                        ItemLayout::Beside => this.items_start().px(wide.side),
+                        ItemLayout::Beside => this.items_start(),
                         ItemLayout::Stacked => this.items_center(),
                     })
+                    .px(rail_side)
                     .gap(size.overlay_padding)
                     .size_full()
                     .pt(safe.top + size.overlay_padding)
-                    .when(rtl, |this| this.pr(start_inset).border_l(size.border_width))
+                    .when(rtl, |this| {
+                        this.pr(start_inset + rail_side).border_l(size.border_width)
+                    })
                     .when(!rtl, |this| {
-                        this.pl(start_inset).border_r(size.border_width)
+                        this.pl(start_inset + rail_side).border_r(size.border_width)
                     }),
                 // A floating bar: a capsule around its items; the bar's material and Root row are the capsule's.
                 (false, Some((_, _, inset))) => this
