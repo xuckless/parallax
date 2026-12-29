@@ -490,7 +490,7 @@ impl Slider {
         self
     }
 
-    /// The label above the track; empty for none.
+    /// The label above the track, with the value beside it; empty for none.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         let label = label.into();
         self.edits.push(Box::new(move |e| e.label(label)));
@@ -932,6 +932,12 @@ impl Segmented {
     /// Called with the chosen index when the user chooses. Without it, a choice springs back.
     pub fn on_change(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = handler(f);
+        self
+    }
+
+    /// The control's width, logical px, shared out among the segments. Without it, each is as wide as the widest label.
+    pub fn width(mut self, width: f32) -> Self {
+        self.edits.push(Box::new(move |e| e.width(width)));
         self
     }
 
