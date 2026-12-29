@@ -502,6 +502,8 @@ impl RenderOnce for ElasticSwipe {
             // It stands off the page as a card does: its fill alone is the page's own colour in a light theme.
             .rounded(px(m.radius))
             .shadow(shadow)
+            // Its box is what it paints: a column never squeezes it.
+            .flex_none()
             .track_focus(&focus.clone().tab_stop(!dis))
             .role(Role::ListItem)
             .aria_label(self.title)
