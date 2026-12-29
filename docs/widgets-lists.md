@@ -14,7 +14,7 @@ List::new("settings").list_style(ListStyle::InsetGrouped).section(
 ```
 
 - **Looks** (`ListStyle`): `Plain`, `Grouped`, `InsetGrouped` (UIKit's table styles, Flutter's `CupertinoListSection`);
-  `Separators::{None, Full, Inset}` (inset starts where the text does). A section header is a level-2 heading.
+  `Separators::{None, Full, Inset}` (inset starts where the text does). A section filled as the page is gets an edge: a card's when inset grouped, a line above and below when grouped. A section header is a level-2 heading.
 - **Row slots**: `leading`, `title` + `subtitle` (or a `content` element), `trailing`, accessories (`Chevron`,
   mirrored in RTL; `Checkmark`; `Value(text)`; `Switch(on)`). Its surface is at least `lists.row_min_height` and the
   touch target. A `Switch(on)` row is one switch (Flutter's `SwitchListTile`): its click toggles it (the app flips
