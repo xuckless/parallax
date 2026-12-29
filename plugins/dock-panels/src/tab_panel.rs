@@ -85,6 +85,7 @@ impl Render for DragPanelPreview {
             .border_1()
             .border_color(cx.theme().colors.border)
             .rounded(cx.theme().radius.md)
+            .corner_shape(cx.theme().radius.shape)
             .text_color(cx.theme().dock.tab_foreground)
             .bg(cx.theme().dock.tab_active)
             .opacity(0.75)

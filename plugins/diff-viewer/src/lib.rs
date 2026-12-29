@@ -2040,7 +2040,7 @@ fn add_annotation_button(
             .flex()
             .items_center()
             .justify_center()
-            .rounded(cx.theme().radius.md)
+            .rounded(cx.theme().radius.sign_or(cx.theme().radius.md))
             .bg(cx.theme().colors.primary)
             .text_color(cx.theme().colors.primary_foreground)
             .when(!at_selection_end, |this| {

@@ -87,6 +87,7 @@ impl RenderOnce for MenuItem {
             .text_xs()
             .line_height(relative(1.))
             .rounded(cx.theme().radius.md / 2.)
+            .corner_shape(cx.theme().radius.shape)
             .hover(|this| this.bg(cx.theme().colors.accent.opacity(0.8)))
             .when(self.selected, |this| {
                 this.bg(cx.theme().colors.accent)

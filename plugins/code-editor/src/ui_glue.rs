@@ -306,7 +306,8 @@ pub trait ThemeStyled: Styled + Sized {
         parallax::widgets::StyledExt::refine_style(
             self.bg(theme.colors.surface)
                 .text_color(theme.colors.surface_foreground)
-                .rounded(theme.radius.lg),
+                .rounded(theme.radius.lg)
+                .corner_shape(theme.radius.shape),
             &edge,
         )
     }

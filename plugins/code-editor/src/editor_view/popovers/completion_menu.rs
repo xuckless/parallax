@@ -153,6 +153,7 @@ impl RenderOnce for CompletionMenuItem {
             .h(rems(26. / 16.))
             .mb_0p5()
             .rounded(cx.theme().radius.md)
+            .corner_shape(cx.theme().radius.shape)
             .when(item.deprecated.unwrap_or(false), |this| this.line_through())
             .child(
                 h_flex()

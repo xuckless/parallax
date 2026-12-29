@@ -2917,6 +2917,7 @@ impl CodeBlock {
                 .right_2()
                 .bg(style.code_background())
                 .rounded(cx.theme().radius.md)
+                .corner_shape(cx.theme().radius.shape)
                 .child(actions(&self, window, cx))
         });
         // The id scopes the caller's action ids per code block, so plain ids
@@ -4632,6 +4633,7 @@ impl BlockNode {
         let row_count = table.children.len();
         let [top_left, top_right, bottom_left, bottom_right] =
             Self::table_row_corner_radii(style, window);
+        let corner_shape = style.table().corner_shape.unwrap_or_default();
         let mut rows = Vec::with_capacity(row_count);
         let mut cell_ordinal = 0;
         for (row_ix, row) in table.children.iter().enumerate() {
@@ -4710,11 +4712,13 @@ impl BlockNode {
                             .text_color(style.foreground())
                             .when_some(top_left, |this, radius| this.rounded_tl(radius))
                             .when_some(top_right, |this, radius| this.rounded_tr(radius))
+                            .corner_shape(corner_shape)
                             .refine_style(&style.table_head())
                     })
                     .when(row_ix + 1 == row_count, |this| {
                         this.when_some(bottom_left, |this, radius| this.rounded_bl(radius))
                             .when_some(bottom_right, |this, radius| this.rounded_br(radius))
+                            .corner_shape(corner_shape)
                     })
                     // Body rows only: the header keeps its own fill.
                     .when_some(

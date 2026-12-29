@@ -228,7 +228,9 @@ pub(crate) trait PopoverStyle: Styled + Sized {
         let theme = cx.theme();
         let edge = theme.raised(&theme.shadow.md, theme.colors.border);
         parallax::widgets::StyledExt::refine_style(
-            self.bg(theme.colors.surface).rounded(theme.radius.lg),
+            self.bg(theme.colors.surface)
+                .rounded(theme.radius.lg)
+                .corner_shape(theme.radius.shape),
             &edge,
         )
     }
