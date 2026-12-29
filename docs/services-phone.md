@@ -54,8 +54,10 @@ no yes).
 - Android: Firebase (`firebase-messaging` 26.0.3), started from the four ids of `google-services.json`: `[android.firebase]` in `parallax.toml`
   ([cli-android.md](cli-android.md)) puts them in the manifest, or the app gives them to `Firebase::new`, which keeps them on the device. Either way a message can start the
   app before Rust ran; no Google Gradle plugin. Without them UnifiedPush (ported from Prism) is used when a distributor app is installed;
-  its endpoint is the token. Pushes start the app with no window ([run-without-a-window.md](run-without-a-window.md)).
-- A tap on a notification Firebase drew itself while the app was closed arrives as `AppOpened { by: Notification }`: `page` is the message's `link`
+  its endpoint is the token. A UnifiedPush message is Prism's payload shape (`title`, `subtitle`, `body`, `link`, `id`, `silent`, `data`):
+  with a title or body and no window of the app in front it is shown as a notification instead of told, as Firebase does with its own;
+  only data is told and shows nothing. The message as it came is `data`'s `body`, in base64. Pushes start the app with no window ([run-without-a-window.md](run-without-a-window.md)).
+- A tap on a notification drawn while the app was closed, Firebase's or a UnifiedPush message's, arrives as `AppOpened { by: Notification }`: `page` is the message's `link`
   data key, else its id; `payload` its data as a JSON object (`FirebaseTapReader`, [app-opened.md](app-opened.md)).
 - Windows: WNS, through the Windows App SDK's `PushNotificationManager` ([windows.rs](../plugins/push-notifications/src/windows.rs)); the channel's URI is the token (`PushService::Wns`) and a raw notification is a `Message`, read from Prism's payload shape. The app is an MSIX with the Windows App Runtime as a package dependency (`[windows] wns_app_id` and `wns_remote_id`, [publishing.md](publishing.md)); the manifest's COM server starts a closed app for a push, `started_by_push()` tells it to open no window ([run-without-a-window.md](run-without-a-window.md)), and a channel renews itself a day before its 30 days end. Not run on a PC yet.
 - The web: Web Push. `register_web_push(vapid_public_key, worker_url, cx)`, from a click, starts the service worker the app serves (`WEB_PUSH_WORKER`, ported from Prism's `sw.js`) and subscribes; the token (`PushService::WebPush`) is the subscription as JSON. The worker shows a push as a notification while no page is visible and tells open pages, which `listen` hears.

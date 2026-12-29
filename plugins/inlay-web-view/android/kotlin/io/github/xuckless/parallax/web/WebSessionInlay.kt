@@ -24,7 +24,6 @@ import android.os.Message
 import android.util.Log
 import android.view.ViewGroup
 import android.webkit.CookieManager
-import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
@@ -88,7 +87,7 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
 
     internal val activity: Activity? get() = wrapper.baseContext as? Activity
 
-    @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
+    @SuppressLint("SetJavaScriptEnabled")
     private fun make(): PageWebView {
         val web = PageWebView(wrapper)
         web.layoutParams =
@@ -119,7 +118,8 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
                 WebViewCompat.addDocumentStartJavaScript(web, scrollableEdgesScript(), setOf("*"))
             }
         } else {
-            web.addJavascriptInterface(Bridge(), "parallax")
+            // The only other way, `addJavascriptInterface`, is there for frames of every site and names none of them.
+            sendPageMessagesUnavailableEvent("this Android System WebView is too old to say which frame sent a message")
         }
         web.webViewClient = Client()
         web.webChromeClient = WebChrome(this).also { chrome = it }
@@ -132,11 +132,6 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
         val id = context.resources.getIdentifier("parallax_scrollable_edges_script", "raw", context.packageName)
         val file = context.resources.openRawResource(id).bufferedReader().use { it.readText() }
         return file.split("\"\"\"").getOrElse(1) { "" }
-    }
-
-    private inner class Bridge {
-        @JavascriptInterface
-        fun postMessage(text: String) = sendPageMessageReceivedEvent(text)
     }
 
     /** A profile of its own, gone with the session: no cookies, storage or cache shared or kept. */

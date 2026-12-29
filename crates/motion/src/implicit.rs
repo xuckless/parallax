@@ -26,7 +26,9 @@ mod tests;
 use gpui::{App, ElementId, Window};
 use web_time::Instant;
 
-pub use layout::{AnimatedLayout, AnimatedLayoutExt, LayoutAnimated, LayoutExt};
+pub use layout::{
+    AnimatedLayout, AnimatedLayoutExt, LayoutAnimated, LayoutExt, layout_frame, with_layout_frame,
+};
 pub use presets::{
     CurvedTransition, EntryExitTransition, FadingTransition, JumpingTransition, Layout,
     LayoutTransition, LinearTransition, Plan, SequencedTransition,

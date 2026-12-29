@@ -25,12 +25,12 @@ use std::time::Duration;
 
 use parallax::gpui::{
     AbsoluteLength, AnyElement, App, Bounds, BoxShadow, DefiniteLength, Element, ElementId, Fill,
-    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, Length, Pixels, Point,
-    Stateful, StyleRefinement, Styled, Window,
+    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, Length, Pixels, Stateful,
+    StyleRefinement, Styled, Window, size,
 };
 use parallax::motion::curves::Interval;
 use parallax::motion::motion::MotionValue;
-use parallax::motion::{Lerp, Motion, MotionKind, Oklab, ReduceMotion, Transition};
+use parallax::motion::{Motion, MotionKind, Oklab, ReduceMotion, Transition};
 use parallax::widgets::{ActiveTheme, Theme};
 
 /// Which properties a transition animates: CSS `transition-property`, as Tailwind's groups. Combine with `|`:
@@ -436,44 +436,45 @@ const PIXELS: [Channel<Pixels>; 28] = [
     pixels!(TRANSLATE, transform.translate.y, definite_length, ZERO),
 ];
 
-/// Flutter's `BoxShadow.scale`: every length times `factor`, the colour kept.
-fn scale_shadow(shadow: &BoxShadow, factor: f32) -> BoxShadow {
-    BoxShadow {
-        offset: shadow.offset * factor,
-        // Clamped as in `lerp_shadows`: a spring overshoot must not hand GPUI a negative blur.
-        blur_radius: (shadow.blur_radius * factor).max(Pixels::ZERO),
-        spread_radius: shadow.spread_radius * factor,
-        ..shadow.clone()
+/// One shadow of the list, moving by itself so that its velocity stays its own. A `Motion` holds four numbers: the
+/// colour is one, and the lengths another, the offset as an origin and (blur, spread) as a size.
+struct Shadow {
+    color: Motion<Oklab>,
+    lengths: Motion<Bounds<Pixels>>,
+    inset: bool,
+}
+
+impl Shadow {
+    fn lengths(shadow: &BoxShadow) -> Bounds<Pixels> {
+        Bounds::new(
+            shadow.offset,
+            size(shadow.blur_radius, shadow.spread_radius),
+        )
     }
-}
 
-/// Flutter's `BoxShadow.lerpList`: shadows pair up by index; extra ones scale out of or into nothing. A blur below
-/// zero (a spring overshooting) is clamped, as GPUI can't paint one.
-fn lerp_shadows(a: &[BoxShadow], b: &[BoxShadow], t: f32) -> Vec<BoxShadow> {
-    let common = a.len().min(b.len());
-    let pairs = a.iter().zip(b).map(|(a, b)| BoxShadow {
-        color: Oklab::lerp(a.color.into(), b.color.into(), t).into(),
-        offset: Point::lerp(a.offset, b.offset, t),
-        blur_radius: Pixels::lerp(a.blur_radius, b.blur_radius, t).max(Pixels::ZERO),
-        spread_radius: Pixels::lerp(a.spread_radius, b.spread_radius, t),
-        inset: b.inset,
-    });
-    let leaving = a[common..].iter().map(|s| scale_shadow(s, 1.0 - t));
-    let arriving = b[common..].iter().map(|s| scale_shadow(s, t));
-    pairs.chain(leaving).chain(arriving).collect()
-}
+    fn new(shadow: &BoxShadow, lengths: Bounds<Pixels>, reduce_motion: ReduceMotion) -> Self {
+        fn motion<T: MotionValue>(value: T, reduce_motion: ReduceMotion) -> Motion<T> {
+            Motion::new(value)
+                .with_kind(MotionKind::Implicit)
+                .with_reduce_motion(reduce_motion)
+        }
+        Shadow {
+            color: motion(shadow.color.into(), reduce_motion),
+            lengths: motion(lengths, reduce_motion),
+            inset: shadow.inset,
+        }
+    }
 
-/// A shadow list in flight: progress 0 → 1 from the list shown when the target changed to the new one (a list has
-/// no fixed component count, so one progress drives the lerp, as Flutter's `DecorationTween` does).
-struct Shadows {
-    from: Vec<BoxShadow>,
-    to: Vec<BoxShadow>,
-    progress: Motion<f32>,
-}
-
-impl Shadows {
-    fn shown(&self) -> Vec<BoxShadow> {
-        lerp_shadows(&self.from, &self.to, self.progress.value())
+    /// A blur below zero (a spring overshooting) is clamped, as GPUI can't paint one.
+    fn shown(&self) -> BoxShadow {
+        let lengths = self.lengths.value();
+        BoxShadow {
+            color: self.color.value().into(),
+            offset: lengths.origin,
+            blur_radius: lengths.size.width.max(Pixels::ZERO),
+            spread_radius: lengths.size.height,
+            inset: self.inset,
+        }
     }
 }
 
@@ -482,7 +483,7 @@ struct State {
     colors: [Option<Slot<Oklab>>; COLORS.len()],
     scalars: [Option<Slot<f32>>; SCALARS.len()],
     pixels: [Option<Slot<Pixels>>; PIXELS.len()],
-    shadows: Option<Shadows>,
+    shadows: Option<Vec<Shadow>>,
 }
 
 impl State {
@@ -506,21 +507,32 @@ impl State {
             .starting()
             .and_then(|s| s.style.box_shadow.clone())
             .unwrap_or_else(|| target.clone());
-        let shadows = self.shadows.get_or_insert_with(|| Shadows {
-            from: begin.clone(),
-            to: begin,
-            progress: Motion::new(1.0)
-                .with_kind(MotionKind::Implicit)
-                .with_reduce_motion(run.reduce_motion),
+        let shadows = self.shadows.get_or_insert_with(|| {
+            let shown = |s| Shadow::new(s, Shadow::lengths(s), run.reduce_motion);
+            begin.iter().map(shown).collect()
         });
-        if shadows.to != target {
-            shadows.from = shadows.shown();
-            shadows.to = target;
-            shadows.progress.set(0.0);
-            shadows.progress.to(1.0, run.transition.clone());
+        // Flutter's `BoxShadow.lerpList`: shadows pair up by index; a new one grows out of nothing, from rest, and one
+        // that is gone shrinks into nothing.
+        for new in target.iter().skip(shadows.len()) {
+            shadows.push(Shadow::new(new, Bounds::default(), run.reduce_motion));
         }
-        if run.tick(&mut shadows.progress) {
-            style.box_shadow = Some(shadows.shown());
+        let mut moving = false;
+        let mut index = 0;
+        shadows.retain_mut(|shadow| {
+            let goal = target.get(index);
+            index += 1;
+            if let Some(goal) = goal {
+                shadow.color.to(goal.color.into(), run.transition.clone());
+                shadow.inset = goal.inset;
+            }
+            let lengths = goal.map(Shadow::lengths).unwrap_or_default();
+            shadow.lengths.to(lengths, run.transition.clone());
+            let moves = run.tick(&mut shadow.color) | run.tick(&mut shadow.lengths);
+            moving |= moves;
+            goal.is_some() || moves
+        });
+        if moving {
+            style.box_shadow = Some(shadows.iter().map(Shadow::shown).collect());
         }
     }
 

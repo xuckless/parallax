@@ -70,7 +70,7 @@ internal object Notifications {
         ParallaxStartWithoutWindow.start(context)
     }
 
-    private class NotAllowed : Exception()
+    internal class NotAllowed : Exception()
 
     private fun manager(context: Context) = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -98,7 +98,8 @@ internal object Notifications {
 
     private fun mutable() = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
 
-    private fun show(context: Context, json: JSONObject) {
+    /** `tap` opens the app in place of the link below: a push's (Push.kt). */
+    internal fun show(context: Context, json: JSONObject, tap: Intent? = null) {
         if (!manager(context).areNotificationsEnabled()) throw NotAllowed()
         val id = json.getString("id")
         val channel = json.optString("channel", "default")
@@ -109,7 +110,7 @@ internal object Notifications {
             .setSmallIcon(context.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info)
             .setAutoCancel(true)
         // A tap opens the app with a link that says which notification (app_opened.rs, OPENED_BY_PREFIX).
-        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        val open = tap ?: context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?.setAction(Intent.ACTION_VIEW)
             ?.setData(Uri.parse("parallax-notification:$id"))
             ?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)

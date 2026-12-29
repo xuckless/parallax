@@ -8,17 +8,45 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId,
-    InteractiveElement, Interactivity, IntoElement, LayoutId, ParentElement, Pixels, SharedString,
-    StatefulInteractiveElement, StyleRefinement, Styled, Window,
+    AnyElement, App, Bounds, Element, ElementId, Global, GlobalElementId, InspectorElementId,
+    InteractiveElement, Interactivity, IntoElement, LayoutId, ParentElement, Pixels, Point,
+    SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window,
 };
 use web_time::Instant;
 
 use super::{presets::LayoutTransition, size::AnimatedSize, steps::Steps};
 use crate::motion::{Motion, MotionKind, ReduceMotion};
 
+/// The layout origins of the elements being prepainted that move their child themselves, innermost last; empty outside
+/// prepaint.
+#[derive(Default)]
+struct LayoutFrames(Vec<Point<Pixels>>);
+
+impl Global for LayoutFrames {}
+
+/// The origin a layout animation measures its place from: that of the nearest [`with_layout_frame`] around it, whose
+/// own offset already moves it. Zero without one, and outside prepaint.
+pub fn layout_frame(cx: &mut App) -> Point<Pixels> {
+    let frames = cx.default_global::<LayoutFrames>();
+    frames.0.last().copied().unwrap_or_default()
+}
+
+/// Prepaints with `frame` as [`layout_frame`]: for an element that moves or resizes its child itself (parallax-style's
+/// morphs), so that a layout animation inside it moves in its space and not a second time.
+pub fn with_layout_frame<R>(
+    frame: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+    prepaint: impl FnOnce(&mut Window, &mut App) -> R,
+) -> R {
+    cx.default_global::<LayoutFrames>().0.push(frame);
+    let result = prepaint(window, cx);
+    cx.default_global::<LayoutFrames>().0.pop();
+    result
+}
+
 /// Where a layout-animated element is painted, in layout space (window bounds less the element offset, so scrolling
-/// is not a move).
+/// is not a move, and less [`layout_frame`]).
 pub(super) struct LayoutState {
     rect: Motion<Bounds<Pixels>>,
     opacity: Motion<f32>,
@@ -159,7 +187,7 @@ impl Element for LayoutAnimated {
         cx: &mut App,
     ) -> Self::PrepaintState {
         let id = id.expect("LayoutAnimated has an id");
-        let offset = window.element_offset();
+        let offset = window.element_offset() + layout_frame(cx);
         let layout = Bounds::new(bounds.origin - offset, bounds.size);
         let previous = window.record_bounds(self.id.clone(), bounds);
         let (now, reduce) = (

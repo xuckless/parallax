@@ -391,52 +391,77 @@ impl MaskPattern {
                 (cut.into(), cursor)
             }
             Self::Pattern { tokens, .. } => {
-                let mut result = String::new();
-                let mut text_index = 0;
-                let text_chars: Vec<char> = text.chars().collect();
-                let chars_before = chars_before(&|_| true);
-                let mut masked_cursor = (chars_before == 0).then_some(0);
-                for (pos, token) in tokens.iter().enumerate() {
-                    // A separator already in the text is redundant where the pattern has not reached its own
-                    // separator yet, e.g. after a character was inserted just before it. Skip it instead of
-                    // stopping the mask there and dropping the text after it.
-                    while text_index < text_chars.len()
-                        && !token.is_match(text_chars[text_index])
-                        && matches!(
-                            token,
-                            MaskToken::Digit | MaskToken::Letter | MaskToken::LetterOrDigit
-                        )
-                        && tokens
-                            .iter()
-                            .any(|t| matches!(t, MaskToken::Sep(c) if *c == text_chars[text_index]))
-                    {
-                        text_index += 1;
-                        if text_index == chars_before {
-                            masked_cursor = Some(result.len());
-                        }
-                    }
-                    if text_index >= text_chars.len() {
-                        break;
-                    }
-                    let ch = text_chars[text_index];
-                    // Break if expected char is not match
-                    if !token.is_sep() && !self.is_valid_at(ch, pos) {
-                        break;
-                    }
-                    let mask_ch = token.mask_char(ch);
-                    result.push(mask_ch);
-                    if ch == mask_ch {
-                        text_index += 1;
-                        if text_index == chars_before {
-                            masked_cursor = Some(result.len());
-                        }
-                        continue;
-                    }
-                }
-                let cursor = masked_cursor.unwrap_or(result.len());
-                (result.into(), cursor)
+                let filled = self.fill(tokens, text, chars_before(&|_| true));
+                (filled.text.into(), filled.cursor)
             }
             Self::None => (text.to_owned().into(), cursor),
+        }
+    }
+
+    /// Whether [`Self::mask`] keeps all that was typed in `text`: nothing but the pattern's own separators is left out.
+    pub(super) fn holds(&self, text: &str) -> bool {
+        match self {
+            Self::Pattern { tokens, .. } if !tokens.is_empty() => self.fill(tokens, text, 0).whole,
+            // Grouping and the fraction limit change no other character.
+            Self::Pattern { .. } | Self::Number { .. } | Self::None => self.is_valid(text),
+        }
+    }
+
+    /// Puts `text` into a shape's `tokens`, the cursor after the character that was the `chars_before`th.
+    fn fill(&self, tokens: &[MaskToken], text: &str, chars_before: usize) -> Filled {
+        let is_separator =
+            |ch: char| (tokens.iter()).any(|token| matches!(token, MaskToken::Sep(c) if *c == ch));
+        let mut result = String::new();
+        let mut text_index = 0;
+        // The result's length after the last character that came from the text.
+        let mut kept = 0;
+        let text_chars: Vec<char> = text.chars().collect();
+        let mut masked_cursor = (chars_before == 0).then_some(0);
+        for (pos, token) in tokens.iter().enumerate() {
+            // A separator already in the text is redundant where the pattern has not reached its own
+            // separator yet, e.g. after a character was inserted just before it. Skip it instead of
+            // stopping the mask there and dropping the text after it.
+            while text_index < text_chars.len()
+                && !token.is_match(text_chars[text_index])
+                && matches!(
+                    token,
+                    MaskToken::Digit | MaskToken::Letter | MaskToken::LetterOrDigit
+                )
+                && is_separator(text_chars[text_index])
+            {
+                text_index += 1;
+                if text_index == chars_before {
+                    masked_cursor = Some(result.len());
+                }
+            }
+            if text_index >= text_chars.len() {
+                break;
+            }
+            let ch = text_chars[text_index];
+            // Break if expected char is not match
+            if !token.is_sep() && !self.is_valid_at(ch, pos) {
+                break;
+            }
+            let mask_ch = token.mask_char(ch);
+            result.push(mask_ch);
+            if ch == mask_ch {
+                text_index += 1;
+                kept = result.len();
+                if text_index == chars_before {
+                    masked_cursor = Some(result.len());
+                }
+                continue;
+            }
+        }
+        let whole = text_chars[text_index..].iter().all(|ch| is_separator(*ch));
+        if whole {
+            // Not separators the text never reached past.
+            result.truncate(kept);
+        }
+        Filled {
+            cursor: masked_cursor.unwrap_or(result.len()).min(result.len()),
+            text: result,
+            whole,
         }
     }
 
@@ -479,6 +504,14 @@ impl MaskPattern {
             Self::None => mask_text.to_owned(),
         }
     }
+}
+
+/// Text in a shape ([`MaskPattern::fill`]).
+struct Filled {
+    text: String,
+    cursor: usize,
+    /// Whether all of it but separators found a place.
+    whole: bool,
 }
 
 /// The byte offset in `text` after its `n`th character that `counts`, or the end of `text` when it has fewer.

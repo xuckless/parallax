@@ -43,10 +43,15 @@ page_state_changed = { value = "WebPageState" }
 loading_progress_changed = { value = "f64" }
 # What the page sent with `window.parallax.postMessage(text)`.
 page_message_received = { value = "str" }
-# A link to another window, or with one of `url_schemes_sent_to_app`: its URL.
+# A link to another window, or with one of `url_schemes_sent_to_app`: its URL. Any frame in the page can send it, an ad's
+# too, and without a click: check the URL before acting on it.
 link_sent_to_app = { value = "str" }
 javascript_evaluated = { value = "JavascriptResult" }
 loading_failed = { value = "str" }
+# This device's web view can't tell the page from the frames in it, so `page_message_received` never comes and
+# `window.parallax` is missing: why. Only Android has such web views, on devices whose Android System WebView
+# was not updated for years.
+page_messages_unavailable = { value = "str" }
 [commands]
 # As `url`.
 load_url = { value = "str" }

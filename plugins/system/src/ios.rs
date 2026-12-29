@@ -8,8 +8,8 @@ use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::PathBuf;
 
 use parallax::gpui::{
-    AnyElement, AnyWindowHandle, App, AsyncApp, Bounds, Hitbox, HitboxBehavior, Pixels, Point,
-    Rgba, SharedString, Window, canvas, div, point, prelude::*, px,
+    AnyElement, AnyWindowHandle, App, AsyncApp, Bounds, EntityId, Hitbox, HitboxBehavior, Pixels,
+    Point, Rgba, Window, canvas, div, point, prelude::*, px,
 };
 use parallax::widgets::jiff::civil::DateTime;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -206,11 +206,29 @@ struct Region {
     /// GPUI's `UIView`, as an address: the interaction asks with its own view.
     view: usize,
     window: AnyWindowHandle,
-    id: SharedString,
+    /// Its element's [`Painted`].
+    painted: EntityId,
     hitbox: Hitbox,
     items: Rows,
     on_select: OnSelect,
     cx: AsyncApp,
+}
+
+/// Lives as long as the element is drawn, kept in its element state: its region, and all the menu's closures hold, go
+/// with it.
+struct Painted(EntityId);
+
+impl Drop for Painted {
+    fn drop(&mut self) {
+        // Dropped after the borrow: a closure may hold anything.
+        let _gone = CONTEXT_MENUS.with_borrow_mut(|menus| {
+            let gone: Vec<_> = menus
+                .regions
+                .extract_if(.., |region| region.painted == self.0)
+                .collect();
+            (gone, menus.open.take_if(|open| open.painted == self.0))
+        });
+    }
 }
 
 /// Every window's context menu regions, and the one whose menu UIKit last opened (its choice arrives after the menu
@@ -229,7 +247,7 @@ thread_local! {
 
 /// `.native_context_menu` on iOS: each paint records the element's region for UIKit's context menu interaction
 /// (installed on GPUI's view once), which opens it on UIKit's own long press or secondary click, with its lifted
-/// preview. A region keeps its place by window and id; later regions are painted later, so the last one under the
+/// preview. The element's paint replaces its own region; later regions are painted later, so the last one under the
 /// press is the innermost.
 pub(crate) fn context_menu(menu: NativeContextMenu) -> AnyElement {
     let NativeContextMenu {
@@ -239,7 +257,6 @@ pub(crate) fn context_menu(menu: NativeContextMenu) -> AnyElement {
         on_select,
         ..
     } = menu;
-    let region_id = id.clone();
     div()
         .id(id)
         .relative()
@@ -250,20 +267,23 @@ pub(crate) fn context_menu(menu: NativeContextMenu) -> AnyElement {
                     let Ok(view) = ui_view(window) else {
                         return;
                     };
+                    let painted = window
+                        .use_keyed_state("native-context-menu", cx, |_, cx| Painted(cx.entity_id()))
+                        .entity_id();
                     let region = Region {
                         view: view as usize,
                         window: Window::window_handle(window),
-                        id: region_id,
+                        painted,
                         hitbox,
                         items,
                         on_select,
                         cx: cx.to_async(),
                     };
-                    CONTEXT_MENUS.with_borrow_mut(|menus| {
-                        menus
-                            .regions
-                            .retain(|old| !(old.window == region.window && old.id == region.id));
+                    let _old = CONTEXT_MENUS.with_borrow_mut(|menus| {
+                        let old = menus.regions.iter().position(|old| old.painted == painted);
+                        let old = old.map(|old| menus.regions.remove(old));
                         menus.regions.push(region);
+                        old
                     });
                     // SAFETY: GPUI's live view, on the main thread; the call adds the interaction only once.
                     unsafe { parallax_system_context_menu_install(view) };

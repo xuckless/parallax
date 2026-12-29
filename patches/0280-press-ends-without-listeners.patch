@@ -1,0 +1,74 @@
+gpui: an element that stops listening while pressed is not pressed any more.
+
+What: an element drawn with no hitbox (its listeners and active styles gone: a button disabled while held) or hidden
+drops its `ElementClickedState` and its pending mouse-down (`InteractiveElementState::release_press`, which a drag's
+start uses too). One that keeps a hitbox but no click or drag listener drops the pending mouse-down.
+
+Why: only the listeners a frame paints hear the mouse-up, so the press outlived it. Enabled again, the element kept its
+`active` and `group_active` styles until the next click, and the next release over it, of a press begun elsewhere, was
+its click. Element state is GPUI's own, so no extension reaches it.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
+index 9c273c6..4edb8ac 100644
+--- a/gpui/src/elements/interactivity.rs
++++ b/gpui/src/elements/interactivity.rs
+@@ -2240,12 +2240,7 @@ impl Interactivity {
+                 if let Some(element_state) = element_state.as_ref()
+                     && cx.has_active_drag()
+                 {
+-                    if let Some(pending_mouse_down) = element_state.pending_mouse_down.as_ref() {
+-                        *pending_mouse_down.borrow_mut() = None;
+-                    }
+-                    if let Some(clicked_state) = element_state.clicked_state.as_ref() {
+-                        *clicked_state.borrow_mut() = ElementClickedState::default();
+-                    }
++                    element_state.release_press();
+                 }
+ 
+                 // Ensure we store a focus handle in our element state if we're focusable.
+@@ -2678,6 +2673,14 @@ impl Interactivity {
+ 
+                 self.paint_hover_group_handler(window, cx);
+ 
++                // No listener of this frame hears the press end (the element was disabled while
++                // held, say): it ends here.
++                if let Some(element_state) = element_state.as_deref()
++                    && (hitbox.is_none() || style.visibility == Visibility::Hidden)
++                {
++                    element_state.release_press();
++                }
++
+                 if style.visibility == Visibility::Hidden {
+                     return;
+                 }
+@@ -3336,6 +3339,9 @@ impl Interactivity {
+                         }
+                     }
+                 });
++            } else if let Some(pending_mouse_down) = &element_state.pending_mouse_down {
++                // Nothing here takes the release any more: a later one elsewhere is no click.
++                pending_mouse_down.take();
+             }
+ 
+             if let Some(hover_listener) = self.hover_listener.take() {
+@@ -3977,6 +3983,18 @@ pub struct InteractiveElementState {
+     long_press_tooltip_active: Option<TooltipLongPress>,
+ }
+ 
++impl InteractiveElementState {
++    /// Ends a mouse press with no click: the active styles, the group's too, go with it.
++    fn release_press(&self) {
++        if let Some(pending_mouse_down) = &self.pending_mouse_down {
++            pending_mouse_down.take();
++        }
++        if let Some(clicked_state) = &self.clicked_state {
++            clicked_state.take();
++        }
++    }
++}
++
+ /// Whether or not the element or a group that contains it is clicked by the mouse.
+ #[derive(Copy, Clone, Default, Eq, PartialEq)]
+ pub struct ElementClickedState {

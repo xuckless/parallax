@@ -2,7 +2,7 @@
 //!
 //! [`TextFieldA11yExt::text_field_a11y`] reads the field through its input handler while it renders and exposes it
 //! to AccessKit: the role (`TextInput`, `MultilineTextInput`, `PasswordInput`), the value, one `TextRun` child per
-//! line with its character lengths, and the selection. It answers the screen reader's editing actions through the
+//! line with its characters' lengths (a character is a grapheme), and the selection. It answers the screen reader's editing actions through the
 //! same handler: `SetValue` replaces the text, `ReplaceSelectedText` the selection, `SetTextSelection` moves it.
 //! A password field (`TextInputConfiguration::secure`) never exposes its text: GPUI's tree builder masks a
 //! `PasswordInput`'s value and text runs (`gpui::PASSWORD_MASKING_CHARACTER`, patch 0081). A read-only or disabled
@@ -16,6 +16,7 @@ use std::{cell::RefCell, ops::Range, rc::Rc};
 
 use gpui::accesskit::{self, Action, ActionData, NodeId, Role, TextPosition, TextSelection};
 use gpui::{Context, EntityInputHandler, StatefulInteractiveElement, Window};
+use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::text_selection::Lines;
 
@@ -118,11 +119,10 @@ impl FieldText {
             let is_last = run + 1 == runs.len();
             if offset < start + len || is_last {
                 let mut units = start;
-                let character = text
-                    .chars()
+                let character = characters(text)
                     .take_while(|character| {
                         let before = units;
-                        units += character.len_utf16();
+                        units += character.encode_utf16().count();
                         before < offset
                     })
                     .count();
@@ -143,10 +143,26 @@ impl FieldText {
             .sum();
         let within: usize = runs
             .get(run)
-            .map(|text| text.chars().take(character).map(char::len_utf16).sum())
+            .map(|text| {
+                (characters(text).take(character))
+                    .map(|character| character.encode_utf16().count())
+                    .sum()
+            })
             .unwrap_or(0);
         before + within
     }
+}
+
+/// `text` in AccessKit's characters: one grapheme each, what a person takes for a character. Its length must fit a `u8`,
+/// so a longer grapheme (letters under a pile of marks) is several.
+fn characters(mut text: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        let grapheme = text.graphemes(true).next()?;
+        let end = text.floor_char_boundary(grapheme.len().min(u8::MAX.into()));
+        let (character, rest) = text.split_at(end);
+        text = rest;
+        Some(character)
+    })
 }
 
 /// Builds a text field's accessibility node; see the module docs.
@@ -178,8 +194,8 @@ pub trait TextFieldA11yExt: StatefulInteractiveElement + Sized {
                 for (index, run) in text.runs().into_iter().enumerate() {
                     let mut node = accesskit::Node::new(Role::TextRun);
                     node.set_character_lengths(
-                        run.chars()
-                            .map(|character| character.len_utf8() as u8)
+                        characters(run)
+                            .map(|character| character.len() as u8)
                             .collect::<Vec<_>>(),
                     );
                     node.set_value(run);

@@ -1285,6 +1285,8 @@ impl RenderOnce for ElasticField {
                     return;
                 }
                 press_field.update(cx, |f, cx| f.focus(window, cx));
+                // A focusable box around the field would take the focus next.
+                window.prevent_default();
             })
             .child(
                 canvas(

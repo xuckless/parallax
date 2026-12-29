@@ -1,0 +1,232 @@
+gpui: an app's own edit ends the input method's composition, on Linux and Windows too.
+
+What: `Window::end_text_composition(&focus_handle)`, for a text field whose marked text the app replaces: the next draw
+calls `PlatformWindow::end_composition`, at the point where the composition of a field that focus left already ends (no
+input handler set, so nothing the input method answers with changes the text). `end_composition` is new on three
+platforms, which had the default that does nothing: Wayland drops a dead key and restarts text-input-v3 (it has no reset;
+as a click does), X11 drops a dead key and resets the XIM context (as a click does), Windows cancels the IMM composition.
+macOS and the web have theirs; iOS and Android restart the input method by themselves once the marked text is gone.
+
+Why: after `set_text` the field had no marked text but the input method went on composing, and its next key put the old
+composition into the new text. The three platforms also carried a composition over to the next field on a focus change.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index 5808269..7fe6244 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -1810,11 +1810,13 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     /// element on web). Called only when the configuration changes, because
+     /// reconfiguring a live input session can restart the IME connection.
+     fn set_text_input_configuration(&mut self, _configuration: TextInputConfiguration) {}
+-    /// GPUI ended the composition of a field that focus left: its marked text is plain text now.
++    /// GPUI ended the composition of a field that focus left, or an app replaced the marked text
++    /// (`Window::end_text_composition`): its marked text is plain text now, or gone.
+     /// End the native IME's composition too, without committing it, or its next keystroke
+     /// re-inserts that text. Called during a draw, with no input handler set, so IME callbacks
+     /// it triggers synchronously reach no field. No-op by default, for platforms whose IME
+-    /// session already restarts when the focused field changes or blurs (iOS, Android).
++    /// session already restarts when the focused field changes, blurs or loses its marked text
++    /// (iOS, Android).
+     fn end_composition(&self) {}
+ 
+     /// Inform the operating system that the text input state has changed
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index a11ff65..868c120 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -1484,6 +1484,9 @@ pub struct Window {
+     /// input session can restart the IME connection).
+     last_text_input_configuration: Option<TextInputConfiguration>,
+     focused_text_input: Option<FocusId>,
++    /// The app replaced the focused field's marked text ([`Window::end_text_composition`]): the next draw ends the input
++    /// method's composition.
++    composition_cut_short: bool,
+     image_cache_stack: Vec<AnyImageCache>,
+     pub(crate) rendered_frame: Frame,
+     freed_records: FreedRecords,
+@@ -2841,6 +2844,7 @@ impl Window {
+             requested_autoscroll: None,
+             last_text_input_configuration: None,
+             focused_text_input: None,
++            composition_cut_short: false,
+             rendered_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
+             freed_records: FreedRecords::default(),
+             // Set from the renderer and the app at the start of every draw, before anything paints.
+@@ -4638,11 +4642,14 @@ impl Window {
+         // focus change is drawn inside the touch dispatch, so this is the last point where the
+         // left field's handler is reachable.
+         let mut input_handler = self.platform_window.take_input_handler();
+-        if let Some(handler) = &mut input_handler
+-            && handler.focus_id().is_some_and(|id| self.focus != Some(id))
+-            && handler.end_composition_during_update(self, cx)
+-        {
+-            self.platform_window.end_composition();
++        // So does the one an app's own edit cut short (`end_text_composition`): its field unmarked the text already.
++        let cut_short = mem::take(&mut self.composition_cut_short);
++        if let Some(handler) = &mut input_handler {
++            let ends = cut_short || handler.focus_id().is_some_and(|id| self.focus != Some(id));
++            let unmarked = ends && handler.end_composition_during_update(self, cx);
++            if cut_short || unmarked {
++                self.platform_window.end_composition();
++            }
+         }
+         self.judge_glass_by_gpu_time();
+         let material_tier = crate::tier(
+@@ -7270,6 +7277,17 @@ impl Window {
+         }
+     }
+ 
++    /// Ends the input method's unfinished composition in the focused component, whose marked text the app has just
++    /// replaced: without it the input method goes on, and puts the text it was composing into the new one.
++    ///
++    /// The next draw does it, so notify GPUI to redraw, and native text services as for any edit
++    /// ([`Self::notify_text_input_changed`]). Unfocused or unregistered components are ignored.
++    pub fn end_text_composition(&mut self, focus_handle: &FocusHandle) {
++        if self.focused_text_input == Some(focus_handle.id) && focus_handle.is_focused(self) {
++            self.composition_cut_short = true;
++        }
++    }
++
+     /// Notifies native text services that the focused component's selection changed.
+     ///
+     /// Text components should call this after application-driven selection changes,
+diff --git a/gpui_platform_linux/src/linux/wayland/client.rs b/gpui_platform_linux/src/linux/wayland/client.rs
+index a8b7535..1e1c666 100644
+--- a/gpui_platform_linux/src/linux/wayland/client.rs
++++ b/gpui_platform_linux/src/linux/wayland/client.rs
+@@ -822,6 +822,23 @@ impl WaylandClientStatePtr {
+         }
+     }
+ 
++    pub(super) fn end_composition(&self) {
++        let client = self.get_client();
++        let mut state = client.borrow_mut();
++        state.pre_edit_text = None;
++        if let Some(compose) = state.compose_state.as_mut() {
++            compose.reset();
++        }
++        if state.composing && state.text_input.is_some() {
++            state.ime_pre_edit = None;
++            state.ime_pre_edit_range = None;
++            drop(state);
++            // text_input_v3 don't have something like a reset function
++            self.disable_ime();
++            self.enable_ime();
++        }
++    }
++
+     pub(super) fn ime_enabled(&self) -> Option<bool> {
+         let client = self.get_client();
+         client.borrow().ime_enabled
+diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
+index ea79520..27f2a11 100644
+--- a/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/gpui_platform_linux/src/linux/wayland/window.rs
+@@ -2320,6 +2320,17 @@ impl PlatformWindow for WaylandWindow {
+         }
+     }
+ 
++    fn end_composition(&self) {
++        let state = self.borrow();
++        if !state.active {
++            return;
++        }
++        let client = state.client.clone();
++        // The client asks this window for its caret.
++        drop(state);
++        client.end_composition();
++    }
++
+     fn update_ime_position(&self, bounds: Bounds<Pixels>) {
+         let state = self.borrow();
+         if !state.active {
+diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
+index 72119d0..8432c9b 100644
+--- a/gpui_platform_linux/src/linux/x11/client.rs
++++ b/gpui_platform_linux/src/linux/x11/client.rs
+@@ -918,6 +918,18 @@ impl X11Client {
+         state.restore_xim(ximc, xim_handler);
+     }
+ 
++    pub(crate) fn end_composition(&self) {
++        let mut state = self.0.borrow_mut();
++        state.pre_edit_text = None;
++        if let Some(compose_state) = state.compose_state.as_mut() {
++            compose_state.reset();
++        }
++        if state.composing {
++            drop(state);
++            self.reset_ime();
++        }
++    }
++
+     pub(crate) fn reset_ime(&self) {
+         let mut state = self.0.borrow_mut();
+         state.composing = false;
+diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
+index a3d1f0f..0b98078 100644
+--- a/gpui_platform_linux/src/linux/x11/window.rs
++++ b/gpui_platform_linux/src/linux/x11/window.rs
+@@ -2197,6 +2197,18 @@ impl PlatformWindow for X11Window {
+         }
+     }
+ 
++    fn end_composition(&self) {
++        let state = self.0.state.borrow();
++        if !state.wm_state.active {
++            return;
++        }
++        let client = state.client.clone();
++        drop(state);
++        if let Some(client) = client.get_client() {
++            client.end_composition();
++        }
++    }
++
+     fn update_ime_position(&self, bounds: Bounds<Pixels>) {
+         let state = self.0.state.borrow();
+         let client = state.client.clone();
+diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
+index ef433dc..297c424 100644
+--- a/gpui_platform_windows/src/window.rs
++++ b/gpui_platform_windows/src/window.rs
+@@ -1684,6 +1684,10 @@ impl PlatformWindow for WindowsWindow {
+         self.state.renderer.borrow().gpu_frame_time()
+     }
+ 
++    fn end_composition(&self) {
++        self.inner.cancel_ime_composition(self.inner.hwnd);
++    }
++
+     fn update_ime_position(&self, bounds: Bounds<Pixels>) {
+         let scale_factor = self.state.scale_factor.get();
+         let caret_position = POINT {
+diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
+index 5fa739a..bef6dea 100644
+--- a/gpui_platform_windows/src/window/events.rs
++++ b/gpui_platform_windows/src/window/events.rs
+@@ -1086,6 +1086,22 @@ impl WindowsWindowInner {
+         }
+     }
+ 
++    /// Drops the unfinished composition: GPUI already unmarked its text, or replaced it. The messages this sends come back
++    /// before it returns and find no input handler (`PlatformWindow::end_composition`), so they change no text.
++    pub(crate) fn cancel_ime_composition(&self, handle: HWND) {
++        // SAFETY: `handle` is this window's, and its IME context lives until `ctx` drops. The context is per-thread:
++        // the focus check keeps another window's composition, as in `update_ime_enabled`.
++        unsafe {
++            if GetFocus() == handle
++                && let Some(ctx) = ImeContext::get(handle)
++            {
++                ImmNotifyIME(*ctx, NI_COMPOSITIONSTR, CPS_CANCEL, 0)
++                    .ok()
++                    .log_err();
++            }
++        }
++    }
++
+     fn handle_ime_composition(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
+         let ctx = ImeContext::get(handle)?;
+         self.handle_ime_composition_inner(*ctx, lparam)

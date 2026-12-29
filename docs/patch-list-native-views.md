@@ -71,6 +71,9 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0271](../patches/0271-dithered-shadows.patch) | Blurred shadows are dithered with the gradients' noise, on every renderer, so a soft shadow shows no bands |
 | [0272](../patches/0272-hollow-ring-round-glass.patch) | A sharp shadow ring round an element with a backdrop is painted hollow, after the glass, so the pane does not show it as a fill |
 | [0273](../patches/0273-hollow-shadow-round-glass.patch) | A blurred shadow of an element with a backdrop is drawn only around the element, so glass does not show its own shadow (`Primitive::HollowShadow`; every renderer) |
+| [0280](../patches/0280-press-ends-without-listeners.patch) | An element disabled or hidden while pressed is not pressed any more: its `active` and `group_active` styles and its coming click go |
+| [0281](../patches/0281-a11y-password-mask-graphemes.patch) | A password's accessibility mask has one bullet per grapheme, a text run's as many as its own characters (belongs to 0081) |
+| [0282](../patches/0282-end-composition-on-app-edit.patch) | `Window::end_text_composition`: an app's own edit ends the input method's composition; `end_composition` on Wayland, X11 and Windows |
 
 ---
 *Last updated: 2026-12-27 · Audited for Parallax 0.11.x*

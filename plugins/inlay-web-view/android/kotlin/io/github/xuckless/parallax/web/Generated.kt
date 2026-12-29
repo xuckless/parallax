@@ -129,10 +129,19 @@ abstract class WebSessionInlayBase(context: Context) : InlayObject(context) {
     fun sendLoadingProgressChangedEvent(value: Double) = sendEvent(1) { writer -> writer.f64(value) }
     /** What the page sent with `window.parallax.postMessage(text)`. */
     fun sendPageMessageReceivedEvent(value: String) = sendEvent(2) { writer -> writer.string(value) }
-    /** A link to another window, or with one of `url_schemes_sent_to_app`: its URL. */
+    /**
+     * A link to another window, or with one of `url_schemes_sent_to_app`: its URL. Any frame in the page can send it, an ad's
+     * too, and without a click: check the URL before acting on it.
+     */
     fun sendLinkSentToAppEvent(value: String) = sendEvent(3) { writer -> writer.string(value) }
     fun sendJavascriptEvaluatedEvent(value: JavascriptResult) = sendEvent(4) { writer -> value.writeTo(writer) }
     fun sendLoadingFailedEvent(value: String) = sendEvent(5) { writer -> writer.string(value) }
+    /**
+     * This device's web view can't tell the page from the frames in it, so `page_message_received` never comes and
+     * `window.parallax` is missing: why. Only Android has such web views, on devices whose Android System WebView
+     * was not updated for years.
+     */
+    fun sendPageMessagesUnavailableEvent(value: String) = sendEvent(6) { writer -> writer.string(value) }
 
     final override fun applyProps(mask: Long, reader: WireReader) {
         props = WebSessionProps(

@@ -445,10 +445,13 @@ impl TextField {
         self.selection
     }
 
-    /// Replaces the text (no [`TextFieldEvent::Change`]: the app made it; it is an undo step), the caret at its end.
+    /// Replaces the text (no [`TextFieldEvent::Change`]: the app made it; it is an undo step), the caret at its end. An
+    /// input method's unfinished composition ends with the text it was in.
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.content = self.normalize_lines(text);
-        self.marked = None;
+        if self.marked.take().is_some() {
+            window.end_text_composition(&self.focus_handle);
+        }
         window.notify_text_input_changed(&self.focus_handle);
         self.select(Selection::collapsed(self.content.len()), window, cx);
         self.record(cx);
@@ -1281,8 +1284,8 @@ const TOOLBAR: [(
 };
 
 /// An edit from `old` to `new`, formatted: the mask first (only once composition ends: an IME's composing text is
-/// not yet what was typed), refusing text it cannot hold unless the old text was already invalid (gpui-base: never
-/// trap a bad default), then the max length (Flutter's `LengthLimitingTextInputFormatter`).
+/// not yet what was typed), refusing text it would drop a part of (text it only has to shape again, as after typing in
+/// the middle, is fine) unless the old text was already so (gpui-base: never trap a bad default), then the max length (Flutter's `LengthLimitingTextInputFormatter`).
 fn format(
     mask: &MaskPattern,
     max_length: Option<MaxLength>,
@@ -1291,7 +1294,7 @@ fn format(
 ) -> TextEditingValue {
     let new = match (mask.is_none(), new.composing.is_some()) {
         (true, _) | (false, true) => new,
-        (false, false) if !mask.is_valid(&new.text) && mask.is_valid(&old.text) => {
+        (false, false) if !mask.holds(&new.text) && mask.holds(&old.text) => {
             return old;
         }
         (false, false) => {
