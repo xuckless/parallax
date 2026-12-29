@@ -13,17 +13,19 @@
 //! size over an empty slot of its new layout's size: real sizes, so a pill's corners stay round and text reflows,
 //! where Framer's scale FLIP needs border-radius correction and squashes text (see [`Draw`]). A window resize
 //! jumps every morph to its new layout instead of animating (Framer's `updateBlockedByResize`). A morph inside another
-//! works in its nearest morphing ancestor's space (`MorphFrames`), so the ancestor's offset isn't animated twice.
+//! works in its nearest morphing ancestor's space (parallax-motion's `layout_frame`), so the ancestor's offset isn't
+//! animated twice; so does a `.layout()` inside one.
 
 use std::{mem, sync::Arc};
 
 use parallax::gpui::Point;
 use parallax::gpui::{
-    AnyElement, App, AvailableSpace, Bounds, Element, ElementId, Global, GlobalElementId,
+    AnyElement, App, AvailableSpace, Bounds, Element, ElementId, GlobalElementId,
     InspectorElementId, InteractiveElement, Interactivity, IntoElement, LayoutId, Length,
     ParentElement, Pixels, Refineable, Size, StatefulInteractiveElement, Style, StyleRefinement,
     Styled, Window, point, px,
 };
+use parallax::motion::implicit::{layout_frame, with_layout_frame};
 use parallax::motion::span::Span;
 use parallax::motion::{Motion, MotionKind, ReduceMotion, Spring, Transition};
 use parallax::widgets::{ActiveTheme, Theme};
@@ -187,13 +189,6 @@ struct Morph {
 /// How far a painted size may differ from the layout's and still count as arrived: spans subtract f32 edges, so at
 /// fractional positions (scale 1.25) they miss the layout's size by rounding error, and an exact compare never ends.
 const SIZE_TOLERANCE: f32 = 0.01;
-
-/// The layout origins of the morphs being prepainted, innermost last, each in the layout space its own descendants
-/// measure in; empty outside prepaint. A nested morph measures from the top one, whose offset already moves it.
-#[derive(Default)]
-struct MorphFrames(Vec<Point<Pixels>>);
-
-impl Global for MorphFrames {}
 
 /// A rect's horizontal and vertical spans, `(start, end)` in pixels.
 fn spans(rect: Bounds<Pixels>) -> [(f32, f32); 2] {
@@ -376,12 +371,7 @@ impl Element for MorphElement {
         let id = id.expect("MorphElement has an id");
         let offset = window.element_offset();
         // The nearest morphing ancestor's layout origin: its offset already moves this element.
-        let frame = cx
-            .default_global::<MorphFrames>()
-            .0
-            .last()
-            .copied()
-            .unwrap_or_default();
+        let frame = layout_frame(cx);
         let target = Bounds::new(bounds.origin - offset - frame, bounds.size);
         // Where the shared id was painted last frame, in this element's layout space.
         let from = match &self.sharing {
@@ -427,8 +417,7 @@ impl Element for MorphElement {
             Draw::InPlace => frame + target.origin,
             Draw::Resized { .. } => Point::default(),
         };
-        cx.default_global::<MorphFrames>().0.push(origin);
-        match draw {
+        with_layout_frame(origin, window, cx, |window, cx| match draw {
             Draw::InPlace => window.with_element_offset(painted.origin - target.origin, |window| {
                 self.child.prepaint(window, cx);
             }),
@@ -436,8 +425,7 @@ impl Element for MorphElement {
                 self.child
                     .prepaint_at(painted.origin + frame + offset, window, cx);
             }
-        }
-        cx.default_global::<MorphFrames>().0.pop();
+        });
     }
 
     fn paint(
