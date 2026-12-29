@@ -11,7 +11,7 @@ use parallax::gpui::{
 };
 
 use crate::{
-    ActiveTheme, Disableable, ElementExt, IconName, Selectable, Sizable,
+    ActiveTheme, Disableable, ElementExt, Icon, IconName, Selectable, Sizable,
     button::{Button, ButtonVariants},
     editor_view::Input,
     h_flex,
@@ -481,7 +481,7 @@ impl<M: crate::editor_view::overlay::OverlayMode> Render for SearchPanel<M> {
                         Button::new("close")
                             .xsmall()
                             .ghost()
-                            .icon(IconName::Close)
+                            .icon(Icon::new(IconName::Close).xsmall())
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.on_action_escape(&Escape, window, cx);
                             })),
