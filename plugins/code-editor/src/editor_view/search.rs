@@ -7,7 +7,7 @@ use std::ops::Range;
 use parallax::gpui::{
     App, AppContext as _, Context, Empty, Entity, FocusHandle, Focusable, Half,
     InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render, Styled, Subscription,
-    WeakEntity, Window, actions, div, prelude::FluentBuilder as _,
+    WeakEntity, Window, actions, div, prelude::FluentBuilder as _, rems,
 };
 
 use crate::{
@@ -23,6 +23,8 @@ use crate::{
 };
 
 const CONTEXT: &str = "SearchPanel";
+/// The query field's least width in rems: its two toggles and about a dozen letters.
+const QUERY_MIN_REMS: f32 = 12.;
 
 actions!(
     input,
@@ -379,11 +381,14 @@ impl<M: crate::editor_view::overlay::OverlayMode> Render for SearchPanel<M> {
             .child(
                 h_flex()
                     .w_full()
+                    .flex_wrap()
                     .gap_2()
                     .child(
+                        // The query keeps room for a few words; the buttons go under it when there is not enough.
                         div()
                             .flex()
                             .flex_1()
+                            .min_w(rems(QUERY_MIN_REMS))
                             .gap_1()
                             .child(
                                 Input::new(&self.search_input)
@@ -472,7 +477,6 @@ impl<M: crate::editor_view::overlay::OverlayMode> Render for SearchPanel<M> {
                             .text_left()
                             .min_w_16(),
                     )
-                    .child(div().w_7())
                     .child(
                         Button::new("close")
                             .xsmall()
