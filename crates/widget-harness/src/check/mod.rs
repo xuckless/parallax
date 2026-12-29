@@ -160,6 +160,7 @@ fn read<'a>(stage: &mut Stage, plate: &'a Plate, state: &'static str) -> anyhow:
             .map(|s| f32::from(size.control(s).height))
             .to_vec()
     })?;
+    let ring = stage.read(|_, cx| cx.theme().parts.ring.visible)?;
     let mut parts = Vec::new();
     if matches!(plate.make, plates::Make::Subject(_)) {
         parts = stage.parts();
@@ -174,6 +175,7 @@ fn read<'a>(stage: &mut Stage, plate: &'a Plate, state: &'static str) -> anyhow:
         image,
         tier,
         controls,
+        ring,
         reached: stage.reached.get(),
     })
 }
@@ -233,8 +235,10 @@ fn check_plate(
             let same = |r: &&Still| r.look == look;
             if let Some(rest) = rests.iter().find(same) {
                 findings.extend(rules::sizes(rest, &s));
-                if state.name == "focus" {
-                    findings.extend(rules::focus(rest, &s));
+                match state.name {
+                    "focus" => findings.extend(rules::focus(rest, &s)),
+                    "arrow" => findings.extend(rules::arrow(rest, &s)),
+                    _ => {}
                 }
             }
             report

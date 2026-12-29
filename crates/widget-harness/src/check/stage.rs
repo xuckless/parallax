@@ -13,12 +13,12 @@ use parallax::gpui::{
     size,
 };
 use parallax::platform::{Target, behaviour::behaviour};
-use parallax::widgets::slider::elastic::{Clock, Part};
+use parallax::widgets::slider::elastic::{Clock, Part, Timed};
 use parallax::widgets::{self, ActiveTheme as _, Appearance, Root, Theme};
 
 use super::plates::{Ask, Make, Plate, Step, Trait};
 use super::record::{Frame, Log, Recorder, Rect, Shared};
-use crate::subject::{DynSubject, Model};
+use crate::subject::{Act, DynSubject, Model};
 
 /// Where the widget's box starts, logical px: a whole device pixel at 1, 1.25, 1.5 and 2.
 pub const ORIGIN: f32 = 80.;
@@ -330,6 +330,37 @@ impl Stage {
             app.update_window(self.window, |_, window, cx| window.draw(cx).clear(cx))?;
         }
         Ok(())
+    }
+
+    /// Puts `model` on the subject and lets its clock run from there, as in an app.
+    pub fn run_from(&self, model: Model) {
+        if let Some(subject) = &self.subject {
+            self.cx.update(|cx| {
+                let clock = match Clock::live(cx) {
+                    Clock::Live(now) => now
+                        .checked_sub(Duration::from_secs_f64(model.time()))
+                        .map_or(Clock::Live(now), Clock::Live),
+                    set => set,
+                };
+                subject.set_live(model, clock, cx);
+            });
+            self.cx.run_until_parked();
+        }
+    }
+
+    /// Gives the running subject one input of its script.
+    pub fn input(&self, input: Act) {
+        if let Some(subject) = &self.subject {
+            self.cx.update(|cx| {
+                let clock = subject.clock(cx);
+                let t = clock.now(cx);
+                let mut model = subject.live(cx);
+                model.advance_to(t);
+                model.apply(Timed { t, input });
+                subject.set_live(model, clock, cx);
+            });
+            self.cx.run_until_parked();
+        }
     }
 
     /// Reads the window and the app.

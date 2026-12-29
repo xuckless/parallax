@@ -114,6 +114,8 @@ pub struct Drawn {
     pub inset: bool,
     /// Glass: its frost (0 is clear).
     pub frost: f32,
+    /// Glass: how much it does to the page in all. It arrives by growing this, its opacity whole from the start.
+    pub strength: f32,
 }
 
 impl Drawn {
@@ -252,6 +254,7 @@ fn frame(scene: &Scene) -> Frame {
         sigma: 0.,
         inset: false,
         frost: 0.,
+        strength: 0.,
     };
     let ink = |order, b, clip, color: Hsla, m: &TransformationMatrix| Drawn {
         fill: Some(color.to_rgb()),
@@ -345,6 +348,10 @@ fn frame(scene: &Scene) -> Frame {
                 ..b.material.tint.to_rgb()
             }),
             frost: b.material.frost,
+            strength: {
+                let m = &b.material;
+                m.frost + m.milk + m.stain + m.bezel + m.depth + m.edge + m.tint.a
+            },
             ..plain(Kind::Glass, b.order, bounds.into(), b.content_mask.bounds)
         }
     }));

@@ -161,6 +161,9 @@ const REST: State = state("rest", &[]);
 const HOVER: State = state("hover", &[Step::Hover]);
 const PRESS: State = state("press", &[Step::Press]);
 const FOCUS: State = state("focus", &[Step::Focus]);
+/// The arrow keys go over what a widget holds: down its rows, across its tabs.
+const DOWN: State = state("arrow", &[Step::Focus, Step::Key("down")]);
+const ACROSS: State = state("arrow", &[Step::Focus, Step::Key("right")]);
 const OPEN: State = state("open", &[Step::Click]);
 /// A tooltip waits before it shows.
 const SHOWN: State = state("open", &[Step::Hover, Step::Wait(1.)]);
@@ -189,6 +192,7 @@ const INVALID: State = State {
 const STILL: &[State] = &[REST];
 const PRESSABLE: &[State] = &[REST, HOVER, PRESS, FOCUS, DISABLED];
 const CHOICE: &[State] = &[REST, HOVER, FOCUS, DISABLED, LONG];
+const CHOICE_KEYS: &[State] = &[REST, HOVER, FOCUS, ACROSS, DISABLED, LONG];
 const FIELD: &[State] = &[REST, FOCUS, INVALID, DISABLED];
 const OPENS: &[State] = &[REST, HOVER, FOCUS, DISABLED, OPEN];
 const OPEN_ONLY: &[State] = &[REST, OPEN];
@@ -597,7 +601,7 @@ pub const PLATES: &[Plate] = &[
                 .into_any_element()
         }),
         traits: &[Trait::Control, Trait::Focusable],
-        states: CHOICE,
+        states: CHOICE_KEYS,
         moves: PICK,
         ..BASE
     },
@@ -989,7 +993,7 @@ pub const PLATES: &[Plate] = &[
                 .into_any_element()
         }),
         traits: &[Trait::Strip, Trait::Focusable, Trait::Loose],
-        states: &[REST, HOVER, FOCUS, LONG],
+        states: &[REST, HOVER, FOCUS, ACROSS, LONG],
         moves: PICK,
         ..BASE
     },
@@ -1032,7 +1036,7 @@ pub const PLATES: &[Plate] = &[
         width: Some(320.),
         room: (480., 300.),
         traits: &[Trait::Focusable, Trait::Fills],
-        states: &[REST, FOCUS],
+        states: &[REST, FOCUS, ACROSS],
         moves: PICK,
         ..BASE
     },
@@ -1223,7 +1227,7 @@ pub const PLATES: &[Plate] = &[
         width: Some(300.),
         room: (480., 340.),
         traits: &[Trait::Focusable, Trait::Fills, Trait::Loose],
-        states: PRESSABLE,
+        states: &[REST, HOVER, PRESS, FOCUS, DOWN, DISABLED],
         moves: BUTTON,
         ..BASE
     },
@@ -1455,7 +1459,7 @@ pub const PLATES: &[Plate] = &[
         }),
         room: (520., 460.),
         traits: &[Trait::Focusable, Trait::Loose],
-        states: &[REST, HOVER, FOCUS],
+        states: &[REST, HOVER, FOCUS, DOWN],
         ..BASE
     },
     Plate {
@@ -1697,7 +1701,7 @@ pub const PLATES: &[Plate] = &[
         width: Some(320.),
         room: (500., 360.),
         traits: &[Trait::Fills, Trait::Loose],
-        states: &[REST, HOVER],
+        states: &[REST, HOVER, DOWN],
         ..BASE
     },
     Plate {

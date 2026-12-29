@@ -228,6 +228,20 @@ pub const RULES: &[Rule] = &[
         "WCAG 2.1.1: Tab must get to it",
     ),
     rule(
+        "focus.outline",
+        Fail,
+        0.,
+        "px",
+        "the owner's decision: no outline round a focused widget, unless the theme draws a ring",
+    ),
+    rule(
+        "focus.item",
+        Fail,
+        1.,
+        "fill",
+        "an item the arrow keys reach shows it by a fill: no outline does",
+    ),
+    rule(
         "focus.visible",
         Fail,
         1.,
@@ -479,6 +493,8 @@ pub struct Still<'a> {
     pub tier: MaterialTier,
     /// The theme's control heights, logical px.
     pub controls: Vec<f32>,
+    /// Whether the theme draws a focus ring (`parts.ring`): the neutral look does not, by the owner's decision.
+    pub ring: bool,
     /// Whether Tab found it, in the focus state.
     pub reached: bool,
 }
@@ -876,6 +892,9 @@ fn surface(s: &Still) -> Vec<Finding> {
 }
 
 fn concentric(s: &Still) -> Vec<Finding> {
+    if s.state == "focus" && !s.ring {
+        return Vec::new();
+    }
     let limit = find("radius.concentric").limit;
     let shapes: Vec<&Drawn> = s
         .drawn()
@@ -1123,6 +1142,10 @@ pub fn raised<'a>(s: &'a Still) -> Vec<(&'a Drawn, Vec<&'a Drawn>)> {
 
 fn shadows(s: &Still) -> Vec<Finding> {
     let mut out = Vec::new();
+    // A focus ring is drawn as a shadow too, and is meant to be dark. The shadow under it was judged at rest.
+    if s.state == "focus" {
+        return out;
+    }
     let page = pixels::page(&s.image);
     let level = s.plate.level().unwrap_or(Level::Large);
     // Only a surface as large as this one's own level is judged by it; a thumb on it is small.
@@ -1339,15 +1362,37 @@ pub fn focus(rest: &Still, focused: &Still) -> Vec<Finding> {
     if !focused.reached {
         out.push(focused.finding("focus.reach", 0., "Tab does not stop at it"));
     }
+    // The widget's own edge: a field may colour it, an outline goes round it.
+    let edge = painted(rest).unwrap_or(rest.body).grow(0.5);
     let mut best = 1f32;
-    let mut changed = 0;
-    for (a, b) in rest.image.pixels().zip(focused.image.pixels()) {
+    let (mut changed, mut outside) = (0, 0);
+    for ((x, y, a), b) in (rest.image.enumerate_pixels()).zip(focused.image.pixels()) {
         let of = |p: &image::Rgba<u8>| [p[0], p[1], p[2]].map(f32::from);
         let (a, b) = (of(a), of(b));
         if levels(a, b) >= 8. {
             changed += 1;
             best = best.max(contrast(a, b));
+            let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
+            outside +=
+                usize::from(x < edge.x || y < edge.y || x > edge.right() || y > edge.bottom());
         }
+    }
+    if !focused.ring {
+        // One inside the widget (round a tab, a row) goes round nothing that is there at rest.
+        let inside = focused.drawn().find(|i| {
+            i.kind == Kind::Quad
+                && i.fill.is_none_or(|f| f.a < 0.02)
+                && i.border.is_some_and(|b| b.a > 0.1)
+                && !rest.drawn().any(|r| r.rect.away(&i.rect) < 1.5)
+        });
+        if outside >= 24 {
+            let what = format!("focus draws {outside} pixels outside the widget's own edge");
+            out.push(focused.finding("focus.outline", outside as f32, what));
+        } else if let Some(i) = inside {
+            let what = format!("focus draws an outline: {}", named(i));
+            out.push(focused.finding("focus.outline", focused.logical(i.rect.w), what));
+        }
+        return out;
     }
     // A caret alone is a few pixels: a ring or an edge goes round.
     if changed < 24 {
@@ -1359,6 +1404,24 @@ pub fn focus(rest: &Still, focused: &Still) -> Vec<Finding> {
         out.push(focused.finding("focus.contrast", best, what));
     }
     out
+}
+
+/// The row, day or tab an arrow key went to has a fill that was not there at rest.
+pub fn arrow(rest: &Still, moved: &Still) -> Vec<Finding> {
+    let filled = |i: &&Drawn| {
+        i.solid()
+            && i.fill.is_some_and(|f| f.a > 0.02)
+            && moved.logical(i.rect.w.min(i.rect.h)) >= 14.
+            && i.rect.cut(&rest.body).is_some()
+    };
+    let new = |i: &Drawn| {
+        !(rest.drawn().filter(filled)).any(|r| r.fill == i.fill && r.rect.away(&i.rect) < 1.)
+    };
+    let shows = moved.drawn().filter(filled).any(new);
+    match shows {
+        true => Vec::new(),
+        false => vec![moved.finding("focus.item", 0., "an arrow key fills nothing new")],
+    }
 }
 
 /// A state keeps the widget's size.
