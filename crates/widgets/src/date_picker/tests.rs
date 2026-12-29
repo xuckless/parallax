@@ -39,9 +39,7 @@ fn draw(cx: &mut VisualTestContext) {
 
 /// Lets the popover's open or close motion finish, then draws.
 fn settle(cx: &mut VisualTestContext) {
-    cx.advance_clock(Duration::from_millis(400));
-    cx.run_until_parked();
-    draw(cx);
+    crate::test_support::pass(cx, 400);
     draw(cx);
 }
 
@@ -662,8 +660,7 @@ fn an_open_motion_override_takes_effect(cx: &mut TestAppContext) {
     for (name, build, animating) in rows {
         let (_, ref mut cx) = configured(cx, Date::Single(Some(date(2026, 9, 7))), build);
         click(cx, "date-picker-trigger");
-        cx.advance_clock(Duration::from_millis(300));
-        draw(cx);
+        crate::test_support::pass(cx, 300);
         cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         draw(cx);
         let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));

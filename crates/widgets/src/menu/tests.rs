@@ -295,8 +295,7 @@ fn draw(cx: &mut VisualTestContext) {
 fn settle(cx: &mut VisualTestContext) {
     // The frame that starts a motion, then those after its time.
     draw(cx);
-    cx.advance_clock(Duration::from_millis(400));
-    draw(cx);
+    crate::test_support::pass(cx, 400);
     draw(cx);
 }
 

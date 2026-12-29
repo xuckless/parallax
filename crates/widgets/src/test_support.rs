@@ -28,6 +28,16 @@ pub(crate) fn redraw_with_sheet(cx: &mut VisualTestContext, sheet: fn(ThemeStyle
     });
 }
 
+/// Draws the frames of the next `ms` milliseconds, 16 ms each: a spring moves by the frames it is drawn in, so one jump
+/// of the clock does not finish it.
+pub(crate) fn pass(cx: &mut VisualTestContext, ms: u64) {
+    for _ in 0..ms.div_ceil(16) {
+        cx.advance_clock(Duration::from_millis(16));
+        cx.run_until_parked_with_frame();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+}
+
 /// One display frame 16 ms on, as a display would deliver it: (frames the window asked for after a draw, paint
 /// animations painted at a present). An endless widget paints at presents and asks for no frame, so its view is not
 /// rendered again; one under reduced motion does neither.

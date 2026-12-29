@@ -270,7 +270,7 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
         cx.update(|_, cx| cx.set_reduce_motion(false));
     }
 
-    // (long value transition, still moving 300 ms after the value changed)
+    // (long value transition, still moving 500 ms after the value changed)
     for (long, moving) in [(false, false), (true, true)] {
         let value = Rc::new(Cell::new(0.));
         let cx = &mut harness(cx, {
@@ -290,7 +290,7 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
         });
         value.set(80.);
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.advance_clock(Duration::from_millis(300));
+        crate::test_support::pass(cx, 500);
         frames_asked(cx);
         assert_eq!(frames_asked(cx) > 0, moving, "long value transition {long}");
     }

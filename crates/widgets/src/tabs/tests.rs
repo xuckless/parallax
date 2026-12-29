@@ -92,7 +92,7 @@ fn open(
 pub(crate) fn settle(cx: &mut VisualTestContext) {
     for _ in 0..3 {
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.advance_clock(Duration::from_millis(500));
+        crate::test_support::pass(cx, 250);
         cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         cx.run_until_parked();
     }
@@ -299,7 +299,7 @@ fn the_tree_has_the_list_its_tabs_and_the_selected_panel(cx: &mut TestAppContext
 #[gpui::test]
 fn the_indicator_follows_the_selection_on_its_motion(cx: &mut TestAppContext) {
     let rows: [(&str, Build, bool); 2] = [
-        ("theme motion (250 ms)", |t| t, false),
+        ("theme motion (190 ms)", |t| t, false),
         (
             "motion override (10 s)",
             |t| {
@@ -325,8 +325,7 @@ fn the_indicator_follows_the_selection_on_its_motion(cx: &mut TestAppContext) {
         cx.simulate_click(at, Modifiers::none());
         cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.advance_clock(Duration::from_millis(300));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        crate::test_support::pass(cx, 300);
         assert_eq!(!under(cx, "t-tab-3"), moving, "{name}: moving after 300 ms");
         if !moving {
             settle(cx);

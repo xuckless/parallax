@@ -86,9 +86,7 @@ fn draw(cx: &mut VisualTestContext) {
 }
 
 fn settle(cx: &mut VisualTestContext) {
-    cx.advance_clock(SETTLE);
-    cx.run_until_parked();
-    draw(cx);
+    crate::test_support::pass(cx, SETTLE.as_millis() as u64);
     draw(cx);
 }
 

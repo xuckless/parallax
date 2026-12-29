@@ -224,8 +224,7 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
         });
         count.set(2);
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.advance_clock(Duration::from_millis(300));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        crate::test_support::pass(cx, 300);
         cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));

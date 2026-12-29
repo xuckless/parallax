@@ -1322,8 +1322,7 @@ fn a_page_motion_override_takes_effect(cx: &mut TestAppContext) {
             cx.notify();
         });
         draw(cx);
-        cx.advance_clock(std::time::Duration::from_millis(300));
-        draw(cx);
+        crate::test_support::pass(cx, 300);
         cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         draw(cx);
         let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));

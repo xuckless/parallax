@@ -498,7 +498,7 @@ fn root_style_and_motion_override_take_effect(cx: &mut TestAppContext) {
     for (build, animating) in rows {
         let (_, ref mut cx) = single(cx, "Alpha", build);
         show_single(cx);
-        wait(cx, 300);
+        crate::test_support::pass(cx, 300);
         cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         draw(cx);
         let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));

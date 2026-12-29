@@ -173,9 +173,7 @@ fn the_thumb_moves_with_the_theme_motion(cx: &mut TestAppContext) {
         let origin = cx.debug_bounds("switch-thumb").expect("thumb").origin.x;
         cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.advance_clock(Duration::from_millis(ms));
-        cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        crate::test_support::pass(cx, ms);
         let moved = cx.debug_bounds("switch-thumb").expect("thumb").origin.x;
         let from_track = moved - (origin - px(2.));
         match left {
@@ -450,9 +448,7 @@ fn the_thumb_motion_can_be_overridden(cx: &mut TestAppContext) {
             cx.notify();
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.advance_clock(Duration::from_millis(400));
-        cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        crate::test_support::pass(cx, 400);
         let left = cx.debug_bounds("switch-thumb").expect("thumb").origin.x - track;
         assert_eq!(left < px(18.), moving, "{left:?}");
     }

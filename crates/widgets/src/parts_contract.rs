@@ -195,8 +195,7 @@ fn a_ripple_ends_when_the_press_is_let_go_outside(cx: &mut TestAppContext) {
             Modifiers::default(),
         );
         draw(cx);
-        cx.advance_clock(Duration::from_secs(2));
-        draw(cx);
+        crate::test_support::pass(cx, 1000);
         cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         draw(cx);
         let held = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
@@ -327,7 +326,13 @@ fn slider(state: &gpui::Entity<SliderState>) -> impl Fn() -> AnyElement + use<> 
 fn the_slider_track_takes_its_tokens(cx: &mut TestAppContext) {
     let state = cx.new(|_| SliderState::new().min(0.).max(100.).default_value(50.));
 
-    let plain = &mut open(cx, ReduceMotion::Always, |_| {}, slider(&state));
+    // The test's pointer rests at the corner, on the slider, where the thumb would grow.
+    let plain = &mut open(
+        cx,
+        ReduceMotion::Always,
+        |p| p.track.thumb_grows = None,
+        slider(&state),
+    );
     let (fill, thumb) = (
         bounds(plain, "slider-fill"),
         bounds(plain, "slider-thumb-End"),

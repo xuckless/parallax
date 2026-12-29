@@ -324,9 +324,7 @@ fn the_check_motion_can_be_overridden(cx: &mut TestAppContext) {
             cx.notify();
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.advance_clock(std::time::Duration::from_millis(400));
-        cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        crate::test_support::pass(cx, 400);
         assert_eq!(cx.debug_bounds("checkbox-mark").is_some(), still_drawn);
     }
 }

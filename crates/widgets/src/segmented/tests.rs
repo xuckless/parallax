@@ -439,8 +439,7 @@ fn a_motion_override_takes_effect(cx: &mut TestAppContext) {
         let at = Tree::last(cx).bounds("s-segment-3").center();
         cx.simulate_click(at, Modifiers::none());
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.advance_clock(Duration::from_millis(300));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        crate::test_support::pass(cx, 300);
         let thumb = cx.debug_bounds("segmented-thumb").expect("a thumb");
         let landed =
             (thumb.center().x - Tree::last(cx).bounds("s-segment-3").center().x).abs() < px(1.);

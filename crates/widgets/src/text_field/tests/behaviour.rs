@@ -451,7 +451,7 @@ fn motions_rest_when_nothing_changes(cx: &mut TestAppContext) {
         }
         // Every turn longer than the longest of the field's motions, with the field rendered again in each.
         for _ in 0..4 {
-            cx.advance_clock(Duration::from_secs(1));
+            crate::test_support::pass(cx, 500);
             field.update(cx, |_, cx| cx.notify());
             cx.run_until_parked_with_frame();
         }
