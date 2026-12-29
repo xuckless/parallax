@@ -56,3 +56,7 @@ Button::new("b").motion(|m| m.hover(Timing::new(Duration::from_millis(60), Curve
 
 A spring moves by the frames it is drawn in, each at most a long one. A test that jumps the clock once has not finished it: draw
 the frames between.
+
+---
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

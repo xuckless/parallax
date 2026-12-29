@@ -6,38 +6,38 @@ exclude = ["upstream", "build"]
 
 [workspace.package]
 authors = ["Syed Ali (xuckless)"]
-version = "0.11.1"
+version = "0.11.2"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/xuckless/parallax"
 
 [workspace.dependencies]
-gpui = { package = "parallax-gpui", version = "=0.3.1-parallax.0.gpui.20261226.4.gdae5f99" }
+gpui = { package = "parallax-gpui", version = "=0.3.1-parallax.0.gpui.20261226.3.gdae5f99" }
 # No default features: `multithreaded` (gpui_web threads) needs nightly and affects only wasm32. See AGENTS.md, Web threading.
 # `wayland` and `x11` are off by default upstream; without them Linux starts headless and draws nothing.
 # `font-kit` is off by default upstream too; without it macOS uses GPUI's NoopTextSystem and draws no text.
-gpui_platform = { package = "parallax-gpui-platform", version = "=0.3.1-parallax.0.gpui.20261226.4.gdae5f99", default-features = false, features = ["font-kit", "wayland", "x11"] }
-gpui_wgpu = { package = "parallax-gpui-wgpu", version = "=0.3.1-parallax.0.gpui.20261226.4.gdae5f99" }
+gpui_platform = { package = "parallax-gpui-platform", version = "=0.3.1-parallax.0.gpui.20261226.3.gdae5f99", default-features = false, features = ["font-kit", "wayland", "x11"] }
+gpui_wgpu = { package = "parallax-gpui-wgpu", version = "=0.3.1-parallax.0.gpui.20261226.3.gdae5f99" }
 # macOS and iOS only: the Metal device a window shares (the facade's `gpu-textures` feature).
-gpui_metal = { package = "parallax-gpui-metal", version = "=0.3.1-parallax.0.gpui.20261226.4.gdae5f99" }
+gpui_metal = { package = "parallax-gpui-metal", version = "=0.3.1-parallax.0.gpui.20261226.3.gdae5f99" }
 # The web backend itself: parallax-web's semantics tree plugs into its accessibility host (patch 0077).
-gpui_web = { package = "parallax-gpui-web", version = "=0.3.1-parallax.0.gpui.20261226.4.gdae5f99" }
+gpui_web = { package = "parallax-gpui-web", version = "=0.3.1-parallax.0.gpui.20261226.3.gdae5f99" }
 # iOS only: the backend itself, whose accessibility host parallax-ios fills (patch 0082).
-gpui_ios = { package = "parallax-gpui-ios", version = "=0.3.1-parallax.0.gpui.20261226.4.gdae5f99" }
+gpui_ios = { package = "parallax-gpui-ios", version = "=0.3.1-parallax.0.gpui.20261226.3.gdae5f99" }
 # Linux only: a Wayland native view's buffers, `NativeViewBuffers` (examples/native-view).
-gpui_linux = { package = "parallax-gpui-linux", version = "=0.3.1-parallax.0.gpui.20261226.4.gdae5f99" }
+gpui_linux = { package = "parallax-gpui-linux", version = "=0.3.1-parallax.0.gpui.20261226.3.gdae5f99" }
 # Windows only: GPUI's DirectComposition device for hosted visuals (examples/native-view, `--view webview2`).
-gpui_windows = { package = "parallax-gpui-windows", version = "=0.3.1-parallax.0.gpui.20261226.4.gdae5f99" }
-parallax-android = { path = "crates/android", version = "0.11.1" }
-parallax-ext = { path = "crates/ext", version = "0.11.1" }
-parallax-motion = { path = "crates/motion", version = "0.11.1" }
-parallax-widgets = { path = "crates/widgets", version = "0.11.1" }
-parallax-icons = { path = "crates/icons", version = "0.11.1" }
-parallax-inspect = { path = "crates/inspect", version = "0.11.1", default-features = false }
-parallax-ios = { path = "crates/ios", version = "0.11.1" }
-parallax-platform = { path = "crates/platform", version = "0.11.1" }
-parallax-router = { path = "crates/router", version = "0.11.1" }
-parallax-web = { path = "crates/web", version = "0.11.1" }
+gpui_windows = { package = "parallax-gpui-windows", version = "=0.3.1-parallax.0.gpui.20261226.3.gdae5f99" }
+parallax-android = { path = "crates/android", version = "0.11.2" }
+parallax-ext = { path = "crates/ext", version = "0.11.2" }
+parallax-motion = { path = "crates/motion", version = "0.11.2" }
+parallax-widgets = { path = "crates/widgets", version = "0.11.2" }
+parallax-icons = { path = "crates/icons", version = "0.11.2" }
+parallax-inspect = { path = "crates/inspect", version = "0.11.2", default-features = false }
+parallax-ios = { path = "crates/ios", version = "0.11.2" }
+parallax-platform = { path = "crates/platform", version = "0.11.2" }
+parallax-router = { path = "crates/router", version = "0.11.2" }
+parallax-web = { path = "crates/web", version = "0.11.2" }
 thiserror = "2"
 
 [workspace.lints.clippy]

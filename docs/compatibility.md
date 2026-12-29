@@ -6,6 +6,7 @@ exact `parallax-gpui*` pin and one Rust toolchain. Rules: [api-stability.md](api
 
 | Line | Fork `parallax-gpui*` | Upstream commit | Rust | Min iOS | Min Android |
 |---|---|---|---|---|---|
+| 0.11.2 | `0.3.1-parallax.0.gpui.20261226.3.gdae5f99` | zed-industries/gpui `dae5f99` (2026-12-26) | 1.100.0 | 17 | API 28 |
 | 0.11.1 | `0.3.1-parallax.0.gpui.20261226.2.gdae5f99` | zed-industries/gpui `dae5f99` (2026-12-26) | 1.100.0 | 17 | API 28 |
 | 0.11.0 | `0.3.1-parallax.0.gpui.20261226.1.gdae5f99` | zed-industries/gpui `dae5f99` (2026-12-26) | 1.100.0 | 17 | API 28 |
 | 0.10.0 | `0.3.1-parallax.0.gpui.20261214.2.gdbda355` | zed-industries/gpui `dbda355` (2026-12-14) | 1.100.0 | 17 | API 28 |
@@ -37,5 +38,5 @@ writes the newest line and its toolchain into a new plugin ([new.rs](../crates/c
 test keeps `TOOLCHAIN` equal to rust-toolchain.toml).
 
 ---
-*Last updated: 2026-12-28 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

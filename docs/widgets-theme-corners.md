@@ -16,3 +16,7 @@ theme.radius = RadiusTokens::CIRCULAR.at(&Sizing::of(&row));     // the corners 
 
 `theme.parts.centre_ink` centres a sign in its box by its ink, not by its line box: initials, a count, a day, a tick. The OS looks
 have it off.
+
+---
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

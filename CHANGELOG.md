@@ -5,15 +5,19 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [api-stability.md](docs/api-stability.md).
 
-## [Unreleased] (0.11.2)
+## [0.11.2] - 2026-12-29
 
-Apps built for 0.11.1 compile unchanged and look different: the neutral look was drawn anew. Each change of looks names the line
-that brings the old way back. The OS looks (`parallax-looks`) keep their own sizes, motion and marks.
+Apps built for 0.11.1 compile unchanged (two type names aside, under "In code") and look different: the neutral look was drawn anew.
+Each change of looks names the line that brings the old way back. The OS looks (`parallax-looks`) keep their own sizes, motion and
+marks, but for what the first entry below names.
 
 ### Changed
 
 What people see:
 
+- **The OS looks** too: a button, switch, check box and radio no longer keep room for a focus ring round them, so rows stand 4 to 8 px
+  closer; an app that wants the old distance adds it to its `gap`. Glass controls in the two Liquid27 looks draw the new glass. The arrow
+  turns up while a list is open, the combobox has the new list, and a data table's scrollbar keeps inside its round corner.
 - **Tab bar**: the neutral one floats over the page as smoked glass: round ends, icons without labels, the chosen one filled. In a
   `Scaffold` of 600 px and more it stands at the side. Back: `theme.size.nav.tab_bar_shape = TabBarShape::Docked` (edge to edge);
   `.layout(TabBarLayout::Bottom)`; `.labels(true)`; `theme.size.nav.item_mark = ItemMark::Pill`; `theme.motion.tab_bar = None`.
@@ -51,8 +55,8 @@ In code:
 
 - `IconSet::with_svg` follows the paint a file names: a shape with a fill is filled, where it was drawn as a line; one with neither
   fill nor stroke is not drawn. Files that name no paint look as before.
-- An `Icon` is an element itself: `<Icon as IntoElement>::Element` is `Icon`, where it was `ViewElement<Icon>`. Only code that spells
-  that type out has to change.
+- An `Icon` and a `TabBar` are elements themselves: `<Icon as IntoElement>::Element` is `Icon`, where it was `ViewElement<Icon>`, and
+  the tab bar's is a type of its own. Only code that spells the old type out has to change.
 - `MenuMetrics::panel_w` is a least width, by default the control's height; `BadgeMetrics::cells` a least number of cells.
 
 ### Added
