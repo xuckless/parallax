@@ -9,8 +9,8 @@
 
 use gpui::{
     App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    StatefulInteractiveElement as _, Styled as _, Toggled, Window, canvas, div,
-    prelude::FluentBuilder as _,
+    StatefulInteractiveElement as _, Styled as _, Toggled, Window, canvas, div, point,
+    prelude::FluentBuilder as _, px,
 };
 
 use crate::{
@@ -53,6 +53,10 @@ impl CheckboxState {
 
 /// The tick's corners as fractions of the mark box, start to end.
 const TICK: [(f32, f32); 3] = [(0., 0.5), (0.4, 0.875), (1., 0.125)];
+
+/// How much further the tick's ink reaches past its lowest corner (a mitre, 0.73 of the stroke) than past its highest
+/// (a cut end, 0.31), halved: the lift that centres it, over the stroke.
+const TICK_LIFT: f32 = 0.21;
 
 /// G6: (the fill's opacity, how much of the tick is drawn) while the check has faded in by `shown`. Today both follow
 /// `shown`'s fade as one opacity; drawing in, the fill fills over the first half and the tick draws over the second.
@@ -183,18 +187,27 @@ impl RenderOnce for Checkbox {
         let themed_mark = match shown_mark {
             CheckboxState::Indeterminate => div().w(mark).h(stroke).bg(mark_color),
             // A drawn tick, not a ✓ glyph: the web's embedded fonts have none.
-            CheckboxState::Checked | CheckboxState::Unchecked => div().size(mark).child(
+            CheckboxState::Checked | CheckboxState::Unchecked => div().size(mark).child({
+                let lift = match theme.parts.centre_ink {
+                    true => stroke * TICK_LIFT,
+                    false => px(0.),
+                };
                 canvas(
                     |_, _, _| {},
                     move |bounds, _, window, _| {
                         let points = tick_points(drawn);
                         crate::part_draw::stroke_polyline(
-                            window, bounds, &points, false, stroke, mark_color,
+                            window,
+                            bounds - point(px(0.), lift),
+                            &points,
+                            false,
+                            stroke,
+                            mark_color,
                         );
                     },
                 )
-                .size_full(),
-            ),
+                .size_full()
+            }),
         };
         let mark = match &self.core.slot {
             Some(slot) => div().id("mark").child(slot(shown_mark.toggled())),
@@ -220,7 +233,7 @@ impl RenderOnce for Checkbox {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .corners(radius, shape)diff --git a/crates/widgets/src/calendar.rs b/crates/widgets/src/calendar.rs
+                        .corners(radius, shape)
                         .bg(ink)
                         .opacity(fade)
                         .child(look.part(TogglePart::Mark, mark)),

@@ -42,6 +42,7 @@ pub(crate) fn start(mut theme: Theme) -> Theme {
     let p = &mut theme.parts;
     p.press_morph = PressMorph::default();
     p.check = CheckDraw::default();
+    p.centre_ink = false;
     p.menu_open = MenuOpen::FromAnchor {
         start_scale: 1. / std::f32::consts::GOLDEN_RATIO,
     };

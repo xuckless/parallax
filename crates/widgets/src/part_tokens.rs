@@ -14,6 +14,9 @@ use gpui::{Hsla, Pixels, Size, px};
 pub struct PartTokens {
     /// G1: ink and state layer.
     pub ink: InkTokens,
+    /// Whether a sign in a round or square box (initials, a count, a day, a tick) is centred by its ink, not by its line
+    /// box: true in the neutral look, false in the OS looks, which keep their own.
+    pub centre_ink: bool,
     /// G4: radius while pressed.
     pub press_morph: PressMorph,
     /// G5: switch thumb sizes and icon slot.
