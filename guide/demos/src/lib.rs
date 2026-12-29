@@ -501,6 +501,21 @@ pub fn demo_chain(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
 }
 
 #[rustfmt::skip]
+pub fn demo_icon_morph(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{icons::icon, prelude::*, widgets::*};
+    let on = window.use_keyed_state("icon-morph", cx, |_, _| false);
+    let shown = *on.read(cx);
+    let pairs = [("menu", "x"), ("play", "pause"), ("bell", "bell-off"), ("sun", "moon"), ("loader-circle", "check"), ("house", "settings")];
+    div().flex().flex_col().items_center().gap_4()
+        .child(div().flex().gap_6().children(pairs.map(|(a, b)| {
+            icon(if shown { b } else { a }).size(px(40.)).morphs(a)
+        })))
+        .child(Button::new("icon-morph-toggle").child("Morph").on_click(move |_, _, cx| {
+            on.update(cx, |on, cx| { *on = !*on; cx.notify(); })
+        }))
+}
+
+#[rustfmt::skip]
 pub fn demo_hold_button(window: &mut Window, cx: &mut App) -> impl IntoElement {
     use std::{rc::Rc, time::Duration};
     use parallax::{gpui::{CustomMaterial, KeyDownEvent, MouseButton, Role, ShaderId, TouchPhase, relative}, motion::*, prelude::*, widgets::{Text, space::Space}};

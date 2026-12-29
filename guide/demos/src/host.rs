@@ -117,6 +117,9 @@ pub const DEMOS: &[(&str, Demo)] = &[
     ("hold_button", |w, cx| {
         crate::demo_hold_button(w, cx).into_any_element()
     }),
+    ("icon_morph", |w, cx| {
+        crate::demo_icon_morph(w, cx).into_any_element()
+    }),
     ("glass", |w, cx| crate::demo_glass(w, cx).into_any_element()),
     ("hdr", |w, cx| crate::demo_hdr(w, cx).into_any_element()),
     ("looks", |w, cx| crate::demo_looks(w, cx).into_any_element()),
