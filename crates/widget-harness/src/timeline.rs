@@ -177,7 +177,9 @@ pub fn check(parts: &[Part]) -> Vec<String> {
     for (a, b) in same_y {
         if let (Some(pa), Some(pb)) = (find(a), find(b)) {
             let d = centre(&pa.bounds).1 - centre(&pb.bounds).1;
-            if d.abs() > EPS {
+            // A field's label stands above its value: two rows, not one.
+            let one_row = d.abs() < (pa.bounds.size.height + pb.bounds.size.height) / 2.;
+            if d.abs() > EPS && one_row {
                 out.push(format!("{a} off-centre against {b} by {d:+.2} px (y)"));
             }
         }

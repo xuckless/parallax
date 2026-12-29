@@ -204,9 +204,12 @@ impl Subject for ComboSubject {
         derived.extend(el::list_contrast_rows(&live, &d.field.base));
         (set, derived)
     }
-    fn script(&self, name: &str, _live: &SelectModel) -> (SelectModel, Path<SelectInput>) {
+    fn script(&self, name: &str, live: &SelectModel) -> (SelectModel, Path<SelectInput>) {
         let (list, field, path) = path(name);
-        (SelectModel::new(field, list, 0.), path)
+        let mut model = SelectModel::new(field, list, 0.);
+        // As in the select's.
+        model.list.metrics = live.list.metrics;
+        (model, path)
     }
     fn value(&self, cx: &App) -> String {
         let s = self.state.read(cx);

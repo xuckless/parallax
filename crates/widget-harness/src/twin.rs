@@ -72,7 +72,7 @@ impl Twin {
 }
 
 /// A screenshot (straight-alpha BGRA, as GPUI's renderers read back) as an RGBA image.
-fn rgba(shot: parallax::gpui::BgraImage) -> anyhow::Result<image::RgbaImage> {
+pub(crate) fn rgba(shot: parallax::gpui::BgraImage) -> anyhow::Result<image::RgbaImage> {
     let size = shot.size();
     let mut bytes = shot.into_bytes();
     for pixel in bytes.as_chunks_mut::<4>().0 {

@@ -19,6 +19,11 @@ env_logger = "0.11"
 parallax = { path = "../parallax", features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
 gpui_wgpu = { workspace = true, features = ["test-support"] }
+# The visible plugin widgets the check opens (src/check/plates.rs).
+parallax-charts = { path = "../../plugins/charts" }
+parallax-command-palette = { path = "../../plugins/command-palette" }
+parallax-data-table = { path = "../../plugins/data-table" }
+parallax-rich-text = { path = "../../plugins/rich-text" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 jiff = "1.0"
 serde = { version = "1", features = ["derive"] }
