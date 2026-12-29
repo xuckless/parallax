@@ -388,6 +388,17 @@ impl SizeTokens {
             popover_padding: sizing.share(design.popover_padding),
             dialog_padding: sizing.share(design.dialog_padding),
             toast_padding: sizing.share(design.toast_padding),
+            overlay_offset: sizing.at_fit(design.overlay_offset),
+            overlay_margin: sizing.at_fit(design.overlay_margin),
+            list_max_height: sizing.at_fit(design.list_max_height),
+            menu_max_width: sizing.at_fit(design.menu_max_width),
+            menu_max_height: sizing.at_fit(design.menu_max_height),
+            tooltip_max_width: sizing.at_fit(design.tooltip_max_width),
+            dialogs: DialogMetrics {
+                width: sizing.at_fit(design.dialogs.width),
+                sheet_size: sizing.at_fit(design.dialogs.sheet_size),
+                sheet_max_width: sizing.at_fit(design.dialogs.sheet_max_width),
+            },
             nav: NavMetrics {
                 app_bar_height: sizing.share(nav.app_bar_height),
                 large_title_height: sizing.share(nav.large_title_height),
@@ -399,6 +410,8 @@ impl SizeTokens {
                 item_indicator_height: sizing.share(nav.item_indicator_height),
                 tab_height: sizing.share(nav.tab_height),
                 segmented_height: even(nav.segmented_height),
+                wide_rail_expanded_width: sizing.at_fit(nav.wide_rail_expanded_width),
+                badge_size: sizing.at_fit(nav.badge_size),
                 ..nav
             },
             ..design

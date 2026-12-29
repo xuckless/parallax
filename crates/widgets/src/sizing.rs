@@ -6,7 +6,7 @@
 //! derives from (docs/widgets-sizing.md). Its window's shape never changes it: a window's shape changes the layout
 //! ([`crate::adaptive`]), not the size of a control.
 
-use gpui::{App, Pixels, Window, px};
+use gpui::{App, Pixels, Size, Window, px};
 use parallax_platform::behaviour::{Behaviour, VisualDensity};
 
 use crate::{
@@ -39,8 +39,8 @@ pub(crate) const fn step(steps: f32, u: f32, target: f32) -> f32 {
     even_const(steps * u * target / DESIGN_TARGET)
 }
 
-/// A screen's width in logical px → how much bigger or smaller a mouse-driven interface is on it. A small laptop panel
-/// gets one step down, a wide desktop monitor one step up. To add a step: a row, widest last.
+/// A screen's width ([`screen_width`]) → how much bigger or smaller a mouse-driven interface is on it. A small laptop
+/// panel gets one step down, a wide desktop monitor one step up. To add a step: a row, widest last.
 const SCREEN_STEPS: [(f32, f32); 3] = [(0., 0.875), (1400., 1.), (2400., 1.125)];
 
 /// The least and most a fit goes, a user's zoom included.
@@ -117,7 +117,7 @@ impl Sizing {
         match (sizing.density, window.display(cx)) {
             (VisualDensity::Standard, _) | (_, None) => sizing,
             (VisualDensity::Comfortable | VisualDensity::Compact, Some(display)) => {
-                sizing.fitted(screen_fit(display.bounds().size.width))
+                sizing.fitted(screen_fit(screen_width(display.bounds().size)))
             }
         }
     }
@@ -147,6 +147,25 @@ impl Sizing {
     pub(crate) fn share(&self, size: Pixels) -> Pixels {
         px(even(size.as_f32() * self.ratio()))
     }
+
+    /// `size`, drawn for text and controls at a fit of 1, at these sizes, on even px: a popup's width and height, its gap
+    /// and its margin, which follow the screen but not the pointer.
+    pub(crate) fn at_fit(&self, size: Pixels) -> Pixels {
+        px(even(size.as_f32() * self.fit))
+    }
+}
+
+/// `width`, drawn for a line of text `drawn_for` px tall, for one of `font` px, even: a generic widget's width keeps the
+/// words it holds on every screen.
+pub(crate) const fn at_font(width: f32, font: f32, drawn_for: f32) -> f32 {
+    even_const(width * font / drawn_for)
+}
+
+/// The width that says how big a screen of `size` is: its long side, but never longer than a 16:9 screen as tall as its
+/// short one. So a monitor on its side keeps its sizes, and an X11 screen, which spans every monitor, counts as one.
+fn screen_width(size: Size<Pixels>) -> Pixels {
+    let (long, short) = (size.width.max(size.height), size.width.min(size.height));
+    long.min(short * 16. / 9.)
 }
 
 /// The last of [`SCREEN_STEPS`] at or under `width`.
