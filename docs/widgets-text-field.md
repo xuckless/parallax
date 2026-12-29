@@ -60,7 +60,7 @@ for 300 ms after each edit or move; `CursorBlink::Steady` for none). Reduce moti
 
 Every value is a theme token ([look.rs](../crates/widgets/src/text_field/look.rs)): fill and text
 `background` / `foreground` (`muted` when disabled), placeholder and helper `muted_foreground`, caret and handles
-`primary`, selection `selection`, outline `input` / `ring` focused / `danger` invalid, toolbar `primary`. The least
+`primary`, selection `selection`, outline `input` or `danger` invalid, the focus ring outside it, toolbar `primary`. The least
 height is the medium control's or the touch-target minimum, whichever is larger; the helper text is the small
 control's size.
 

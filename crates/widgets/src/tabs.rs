@@ -25,8 +25,8 @@ use crate::{
     a11y_disabled::A11yDisabledExt as _,
     indicator::Indicator,
     ink::pressable,
-    part_draw::{ring_overlay, ring_style},
-    part_style::{apply_part, ring_and_press},
+    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_style::{apply_part, focus_and_press},
     roving::{self, Arrows, Slot},
     theme_text::Typeset as _,
 };
@@ -333,16 +333,7 @@ impl RenderOnce for Tabs {
                 .flatten()
                 .collect();
                 // GPUI's paint-time states on the theme's look: keyboard focus always, a press while enabled.
-                let overlay = ring_overlay(
-                    gpui::ElementId::Name(format!("{}-ring-{ix}", self.id).into()),
-                    &handles[ix],
-                    radius.sm,
-                    true,
-                    window,
-                    cx,
-                );
-                let pointer = ring_and_press(
-                    ring_style(cx.theme(), overlay.is_some()),
+                let pointer = focus_and_press(
                     (!item.disabled).then(|| StyleRefinement::default().bg(colors.accent)),
                 );
                 let handle = handles[ix].clone();
@@ -371,8 +362,6 @@ impl RenderOnce for Tabs {
                     .px(metrics.padding_x)
                     .typeset(label_role, scale)
                     .text_color(text)
-                    .border(size.focus_ring_width)
-                    .border_color(gpui::transparent_black())
                     .rounded(radius.sm)
                     .when(tracked, |this| {
                         this.track_focus(&handle.tab_index(0).tab_stop(stop == Some(ix)))
@@ -390,8 +379,6 @@ impl RenderOnce for Tabs {
                         Some(content) => this.child(content),
                         None => this.child(item.label),
                     })
-                    .when(overlay.is_some(), |this| this.relative())
-                    .children(overlay)
                     .map(|this| apply_part(parts, TabsPart::Tab, this, &states, &pointer, None))
                     .map(|this| {
                         pressable(
@@ -399,6 +386,16 @@ impl RenderOnce for Tabs {
                             gpui::ElementId::Name(format!("{id}-ink").into()),
                             None,
                             handles[ix].is_focused(window),
+                            window,
+                            cx,
+                        )
+                    })
+                    .map(|this| {
+                        focus_ring(
+                            this,
+                            gpui::ElementId::Name(format!("{id}-ring").into()),
+                            focus_visible(&handles[ix], window),
+                            RingPlace::Inside,
                             window,
                             cx,
                         )

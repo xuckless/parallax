@@ -472,7 +472,7 @@ pub fn layout(model: &GroupModel, frame: &Frame) -> Vec<(f32, f32)> {
 pub fn group_parts(model: &GroupModel, frame: &Frame) -> Vec<Part> {
     let s = frame.scale;
     let m = frame.metrics;
-    let cy = dev(f32::from(frame.origin.y) * s) + dev(m.height * s / 2.) + dev(m.ring() * s);
+    let cy = dev(f32::from(frame.origin.y) * s) + dev(m.height * s / 2.);
     let (bh, row) = (even(m.height * s), even(m.label_row * s));
     let ring = dev(m.ring() * s);
     let boxes = layout(model, frame);
@@ -604,7 +604,7 @@ impl RenderOnce for ElasticButtonGroup {
         let paints = Paints::of(cx, disabled, metrics.base.contrast);
         let font = elastic_font(window, cx);
         let (labels, width, on_parts) = (self.labels.clone(), self.width, self.on_parts);
-        let height = metrics.height + 2. * metrics.ring();
+        let height = metrics.height;
         let paint_state = state.clone();
         let key_state = state.clone();
         // The screen reader's nodes (WAI-ARIA toolbar, or radio group when one is chosen) sit under the canvas, so
@@ -617,7 +617,7 @@ impl RenderOnce for ElasticButtonGroup {
             let node = div()
                 .id(("elastic-button-group-node", i))
                 .absolute()
-                .top(px(metrics.ring()))
+                .top_0()
                 .left(px(width / n as f32 * i as f32))
                 .w(px(width / n as f32))
                 .h(px(metrics.height))
@@ -730,7 +730,7 @@ impl RenderOnce for ElasticButtonGroup {
                                 (x, x + p.bounds.size.width / s)
                             })
                             .collect();
-                        let band = (metrics.ring(), metrics.ring() + metrics.height);
+                        let band = (0., metrics.height);
                         let spans_down = spans.clone();
                         let button_at = move |spans: &[(f32, f32)], p: Point<f32>| {
                             (p.y >= band.0 && p.y <= band.1)

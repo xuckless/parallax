@@ -358,7 +358,7 @@ pub struct Frame {
 pub fn split_parts(model: &SplitModel, frame: &Frame) -> Vec<Part> {
     let s = frame.scale;
     let (m, g) = (frame.metrics, frame.metrics.group);
-    let cy = dev(f32::from(frame.origin.y) * s) + dev(g.height * s / 2.) + dev(g.ring() * s);
+    let cy = dev(f32::from(frame.origin.y) * s) + dev(g.height * s / 2.);
     let (bh, row, ring) = (even(g.height * s), even(g.label_row * s), dev(g.ring() * s));
     let (lw, gap, icon) = (dev(frame.label_width * s), dev(g.gap * s), even(m.icon * s));
     let main_w = even(lw + 2. * dev(g.pad * s)).max(even(g.height * s));
@@ -476,7 +476,7 @@ impl RenderOnce for ElasticSplitButton {
         let paints = Paints::of(cx, disabled, g.base.contrast);
         let font = elastic_font(window, cx);
         let (label, width, on_parts) = (self.label.clone(), self.width, self.on_parts);
-        let height = g.height + 2. * g.ring();
+        let height = g.height;
         let paint_state = state.clone();
         let key_state = state.clone();
         // The screen reader's nodes sit under the canvas, so they never take its pointer.
@@ -485,7 +485,7 @@ impl RenderOnce for ElasticSplitButton {
             div()
                 .id(("elastic-split-node", i))
                 .absolute()
-                .top(px(g.ring()))
+                .top_0()
                 .left(px(half * i as f32))
                 .w(px(half))
                 .h(px(g.height))
@@ -599,7 +599,7 @@ impl RenderOnce for ElasticSplitButton {
                             })
                         };
                         let spans = [span("main"), span("menu")];
-                        let band = (g.ring(), g.ring() + g.height);
+                        let band = (0., g.height);
                         let button_at = move |p: Point<f32>| {
                             (p.y >= band.0 && p.y <= band.1)
                                 .then(|| spans.iter().position(|(a, b)| p.x >= *a && p.x <= *b))

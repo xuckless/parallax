@@ -46,6 +46,7 @@ use parallax_platform::behaviour::{ComposingUndo, MaxLengthEnforcement, current_
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::animate::Tracked;
+use crate::part_draw::{RingPlace, focus_ring};
 use crate::part_style::{Pointer, PointerStyle, apply_part, bare};
 use crate::part_tokens::LabelPlacement;
 use crate::pointer::Holder;
@@ -1510,24 +1511,11 @@ impl Render for TextField {
         let focused = self.focus_handle.is_focused(window);
         let editing = self.editing;
         let states = self.states(window);
-        // Outline: the focus ring while focused, the danger colour while invalid, else the input border; it moves
-        // with the motion's focus ring transition.
-        // G21: with a ring width the field keeps its border and the ring is drawn outside it (an overlay when it animates).
-        let ring = cx.theme().parts.ring;
-        let page = cx.theme().colors.background;
-        let outline = match (self.error.is_some(), focused, ring.width) {
-            (true, _, _) => look.danger,
-            (false, true, None) => look.focus_ring,
-            (false, true, Some(_)) | (false, false, _) => look.border,
+        // Outline: the danger colour while invalid, else the input border. The focus ring goes round it.
+        let outline = match self.error.is_some() {
+            true => look.danger,
+            false => look.border,
         };
-        let overlay = crate::part_draw::ring_overlay(
-            ElementId::Name(format!("{}-ring", self.id).into()),
-            &self.focus_handle,
-            look.radius,
-            false,
-            window,
-            cx,
-        );
         let transition = match self.error.is_some() {
             true => motion.error.clone(),
             false => motion.focus_ring.clone(),
@@ -1622,19 +1610,7 @@ impl Render for TextField {
             .bg(look.surface)
             .text_color(look.on_surface)
             .text_size(text_size)
-            .when(floating || overlay.is_some(), |this| this.relative())
-            .children(overlay)
-            .when_some(
-                ring.width.filter(|_| focused && !ring.animate),
-                |this, width| {
-                    this.shadow(crate::part_draw::ring_shadows(
-                        ring,
-                        width,
-                        look.focus_ring,
-                        page,
-                    ))
-                },
-            )
+            .when(floating, |this| this.relative())
             .children(self.label.clone().filter(|_| floating).map(|label| {
                 let frame = label::label_frame(float, text_size, look.height, look.border_width);
                 let colour = match (self.error.is_some(), focused) {
@@ -1716,6 +1692,14 @@ impl Render for TextField {
                 };
                 apply_part(&parts, TextFieldPart::Field, this, &states, hover, None)
             });
+        let field = focus_ring(
+            field,
+            ElementId::Name(format!("{}-ring", self.id).into()),
+            focused,
+            RingPlace::Outside,
+            window,
+            cx,
+        );
         // Helper text, or the error message in its place (Flutter's `InputDecorator`), fading in on error.
         let helper = match (&self.error, &self.description) {
             (Some(error), _) => Some(

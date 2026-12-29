@@ -8,6 +8,7 @@ use parallax::gpui::{
     InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Rems, RenderOnce, Role,
     SharedString, StyleRefinement, Styled, TextAlign, TouchPhase, Window, div, px, relative,
 };
+use parallax::widgets::{RingPlace, focus_ring};
 
 use crate::button::{Button, ButtonRounded, ButtonVariants as _};
 use crate::editor_view::clear_button;
@@ -918,7 +919,14 @@ impl RenderOnce for Input {
             .refine_style(&self.style)
             .when(
                 focused && self.appearance && self.bordered && self.focus_bordered,
-                |this| this.focus_ring_style(window, cx),
+                |this| {
+                    // An editor fills its area; what holds it clips a ring outside.
+                    let place = match presentation.is_multi_line() {
+                        true => RingPlace::Inside,
+                        false => RingPlace::Outside,
+                    };
+                    focus_ring(this, "input-ring", true, place, window, cx)
+                },
             )
             .children(prefix.map(|p| {
                 div()

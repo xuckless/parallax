@@ -1179,15 +1179,9 @@ fn the_focus_ring_is_for_keyboard_focus(cx: &mut TestAppContext) {
     let mut f = fixture(cx, SliderState::new().default_value(50.), Axis::Horizontal);
     f.cx.simulate_click(point(px(100.), px(Y)), Modifiers::default());
     f.draw();
-    assert!(
-        f.cx.debug_bounds("slider-focus-ring").is_none(),
-        "after a click"
-    );
+    assert!(f.cx.debug_bounds("focus-ring").is_none(), "after a click");
     press(&mut f.cx, "right");
-    assert!(
-        f.cx.debug_bounds("slider-focus-ring").is_some(),
-        "after a key"
-    );
+    assert!(f.cx.debug_bounds("focus-ring").is_some(), "after a key");
 }
 
 /// A test row's builder settings.

@@ -17,7 +17,7 @@ use crate::{
     containers::kit::Base,
     feedback::Grid,
     overlays::OverlayBase,
-    part_tokens::PartTokens,
+    part_tokens::{PartTokens, RingTokens},
     pickers::PickerBase,
     select::elastic::{ElasticSelectTokens, ListBase, ListMetrics, ListTuning},
     skeleton::elastic::{ElasticSkeletonTokens, SkeletonBase, SkeletonMetrics, SkeletonTuning},
@@ -233,6 +233,12 @@ impl PartTokens {
         let scroll = containers::scroll::ScrollMetrics::DESIGN;
         let swipe = containers::swipe::SwipeMetrics::DESIGN;
         PartTokens {
+            // The generic widgets' ring: two grid units off the edge.
+            ring: RingTokens {
+                width: None,
+                offset: px(2. * ElasticBase::DEFAULT.u),
+                animate: true,
+            },
             elastic_slider: tokens!(
                 ElasticSliderTokens,
                 ElasticTuning,

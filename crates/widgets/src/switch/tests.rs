@@ -189,8 +189,8 @@ fn the_thumb_moves_with_the_theme_motion(cx: &mut TestAppContext) {
 }
 
 /// Flutter's switch drag (`_handleDragUpdate`/`_handleDragEnd`), by mouse and by finger: (input, x positions after
-/// the press at the thumb, what the switch reported). The track starts at x 2 (the focus ring's border); the thumb
-/// rests at 4 off and travels 16 px, so letting go at or past 8 px of travel flips it. A mouse's first move past
+/// the press at the thumb, what the switch reported). The thumb
+/// rests at 2 off and travels 16 px, so letting go at or past 8 px of travel flips it. A mouse's first move past
 /// GPUI's 2 px threshold starts the drag; the moves after it move the thumb.
 #[gpui::test]
 fn dragging_the_thumb_past_halfway_flips_the_switch(cx: &mut TestAppContext) {

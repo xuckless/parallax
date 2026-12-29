@@ -46,8 +46,8 @@ use crate::{
     glass::{Arrival, arrive_material},
     logical_anchor,
     measure::measure,
-    part_draw::ring_style,
-    part_style::{apply_part, ring_and_press},
+    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_style::{apply_part, focus_and_press},
     pointer::{Holder, hover_by_touch, press_by_touch},
     positioner::window_margin,
     spinner::Spinner,
@@ -1499,8 +1499,6 @@ fn render_toast(
         .gap(tokens.spacing)
         .p(size.overlay_padding)
         .rounded(radius.lg)
-        .border(size.focus_ring_width)
-        .border_color(color.fill)
         .material(surface)
         .text_color(color.foreground)
         .typeset(body_role, cx.text_scale_factor())
@@ -1519,10 +1517,18 @@ fn render_toast(
                 ToastPart::Surface,
                 this,
                 &layout.states,
-                &ring_and_press(ring_style(&theme, false), None),
+                &focus_and_press(None),
                 None,
             )
         });
+    let surface = focus_ring(
+        surface,
+        SharedString::from(format!("{id}-ring")),
+        focus_visible(&entry.focus, window),
+        RingPlace::Outside,
+        window,
+        cx,
+    );
     // Placed in the stack by a box around the surface, which also measures it (border included): the stack places a
     // toast by last frame's size.
     div()

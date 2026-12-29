@@ -31,8 +31,8 @@ use crate::{
         Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp,
     },
     menu::ShowContextMenu,
-    part_draw::ring_style,
-    part_style::{apply_part, ring_and_press},
+    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_style::{apply_part, focus_and_press},
     refresh::RefreshInput,
     reorder::{
         MoveRowDown, MoveRowUp, OnReorder, ReorderState, RowReorder, Shift, drag_layer, edge_scroll,
@@ -886,8 +886,6 @@ impl RenderOnce for VirtualList {
         let rule = theme.lists.refresh.rule();
         let spinner_size = theme.lists.spinner_size;
         let background = theme.colors.background;
-        let ring_look = ring_style(theme, false);
-        let ring_width = theme.size.focus_ring_width;
         let reduce = theme.motion.reduce_motion.resolve(cx.reduce_motion());
         let motion = ScrollViewMotion::from_theme(&theme.motion);
         let motion = match self.motion {
@@ -1078,7 +1076,7 @@ impl RenderOnce for VirtualList {
                 move |cx: &mut App| state.update(cx, step)
             };
 
-        div()
+        let area = div()
             .id(self.id.clone())
             .relative()
             .flex()
@@ -1092,8 +1090,6 @@ impl RenderOnce for VirtualList {
             })
             .key_context(CONTEXT)
             .track_focus(&focus)
-            .border(ring_width)
-            .border_color(gpui::transparent_black())
             .on_action({
                 let step = on(&state, |state, cx| state.move_highlight(Move::Up, cx));
                 move |_: &SelectUp, _, cx| step(cx)
@@ -1245,10 +1241,18 @@ impl RenderOnce for VirtualList {
                     ScrollViewPart::Root,
                     this,
                     &[],
-                    &ring_and_press(ring_look.clone(), None),
+                    &focus_and_press(None),
                     None,
                 )
-            })
+            });
+        focus_ring(
+            area,
+            ElementId::Name(format!("{}-ring", self.id).into()),
+            focus_visible(&focus, window),
+            RingPlace::Inside,
+            window,
+            cx,
+        )
     }
 }
 

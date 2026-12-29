@@ -27,9 +27,7 @@ use parallax_motion::{Motion, Transition};
 
 use crate::adaptive::{OverlayPresentation, OverlaySurface, present_native_choice};
 use crate::dialog::DialogId;
-use crate::part_draw::{
-    AnchoredCell, grow_from_anchor, record_anchor, ring_shadows, selection_pill,
-};
+use crate::part_draw::{AnchoredCell, grow_from_anchor, record_anchor, selection_pill};
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState,
     LayoutDirection, Modals, MotionTokens, Popup, State, StyleSheet, StyledExt as _,
@@ -662,13 +660,12 @@ pub(crate) struct ListLook {
     pub presentation: OverlayPresentation,
 }
 
-/// The trigger's visible box: input-like (gpui-kit's select look) — `colors.input` outline, `colors.ring` while
-/// focused or open, `colors.danger` while invalid, muted when disabled; `radius.md`; the control size's height,
+/// The trigger's visible box: input-like (gpui-kit's select look) — `colors.input` outline, `colors.danger` while invalid, muted when disabled; `radius.md`; the control size's height,
 /// padding and font size. `text` is the value, or the muted placeholder when `placeholder` is set; `trailing` is
 /// [`trailing`]'s caret or clear button. Mirrored in right-to-left layout.
 pub(crate) fn trigger_box(
     look: &ListLook,
-    outline: Outline,
+    invalid: bool,
     states: &[State],
     text: AnyElement,
     placeholder: bool,
@@ -695,22 +692,10 @@ pub(crate) fn trigger_box(
         .px(metrics.padding_x)
         .rounded(radius.md)
         .border(size.border_width)
-        // G21: with a ring width the lit trigger keeps its border and draws the ring outside it.
-        .border_color(match (outline, theme.parts.ring.width) {
-            (Outline::Lit, Some(_)) => colors.input,
-            _ => outline.color(cx),
+        .border_color(match invalid {
+            true => colors.danger,
+            false => colors.input,
         })
-        .when_some(
-            theme.parts.ring.width.filter(|_| outline == Outline::Lit),
-            |this, width| {
-                this.shadow(ring_shadows(
-                    theme.parts.ring,
-                    width,
-                    colors.ring,
-                    colors.background,
-                ))
-            },
-        )
         .bg(background)
         .text_color(foreground)
         .typeset(text_style, cx.text_scale_factor())
@@ -736,33 +721,6 @@ pub(crate) fn trigger_states(flags: [(bool, State); 4]) -> Vec<State> {
         .into_iter()
         .filter_map(|(on, state)| on.then_some(state))
         .collect()
-}
-
-/// A trigger's outline by state, strongest first: invalid, lit (focused or open), plain.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Outline {
-    Invalid,
-    Lit,
-    Plain,
-}
-
-impl Outline {
-    pub fn new(invalid: bool, lit: bool) -> Self {
-        match (invalid, lit) {
-            (true, _) => Outline::Invalid,
-            (false, true) => Outline::Lit,
-            (false, false) => Outline::Plain,
-        }
-    }
-
-    pub fn color(self, cx: &App) -> gpui::Hsla {
-        let colors = cx.theme().colors;
-        match self {
-            Outline::Invalid => colors.danger,
-            Outline::Lit => colors.ring,
-            Outline::Plain => colors.input,
-        }
-    }
 }
 
 /// What a clear button does.

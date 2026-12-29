@@ -477,7 +477,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
 }
 
 /// The label and icon parts (G3): a segment's icon box and label take their part styles, 8 px apart, inside the
-/// segment's 8 px padding and 2 px focus ring a side. (name, icon, segment width)
+/// segment's 8 px padding a side. (name, icon, segment width)
 #[gpui::test]
 fn label_and_icon_parts_take_their_styles(cx: &mut TestAppContext) {
     struct Icons {
@@ -499,7 +499,7 @@ fn label_and_icon_parts_take_their_styles(cx: &mut TestAppContext) {
             )
         }
     }
-    let rows = [("label alone", false, 40.), ("icon and label", true, 78.)];
+    let rows = [("label alone", false, 36.), ("icon and label", true, 74.)];
     for (name, icon, width) in rows {
         cx.update(init_with_theme);
         let (_, ref mut cx) = cx.add_window_view(move |_, _| Icons { icon });

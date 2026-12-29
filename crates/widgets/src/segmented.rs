@@ -22,8 +22,8 @@ use crate::{
     glow,
     indicator::Indicator,
     ink::pressable,
-    part_draw::{ring_overlay, ring_style},
-    part_style::{apply_part, ring_and_press},
+    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_style::{apply_part, focus_and_press},
     pointer::{Holder, press_by_touch},
     press_morph,
     roving::{self, Arrows, Slot},
@@ -419,15 +419,7 @@ impl RenderOnce for SegmentedControl {
                 .into_iter()
                 .flatten()
                 .collect();
-                let overlay = ring_overlay(
-                    gpui::ElementId::Name(format!("{}-ring-{ix}", self.id).into()),
-                    &handles[ix],
-                    radius.md,
-                    true,
-                    window,
-                    cx,
-                );
-                let pointer = ring_and_press(ring_style(cx.theme(), overlay.is_some()), None);
+                let pointer = focus_and_press(None);
                 let handle = handles[ix].clone();
                 let tracked = !disabled[ix] || handle.is_focused(window);
                 let text = match (disabled[ix], selected) {
@@ -463,8 +455,6 @@ impl RenderOnce for SegmentedControl {
                         window,
                         cx,
                     ))
-                    .border(size.focus_ring_width)
-                    .border_color(gpui::transparent_black())
                     .gap(metrics.gap)
                     .typeset(label_role, scale)
                     .text_color(text)
@@ -495,8 +485,6 @@ impl RenderOnce for SegmentedControl {
                                 .refine_style(&parts.resolve(SegmentedPart::Label, &states)),
                         ),
                     })
-                    .when(overlay.is_some(), |this| this.relative())
-                    .children(overlay)
                     .map(|this| {
                         apply_part(parts, SegmentedPart::Segment, this, &states, &pointer, None)
                     })
@@ -506,6 +494,16 @@ impl RenderOnce for SegmentedControl {
                             gpui::ElementId::Name(format!("{id}-ink").into()),
                             None,
                             handles[ix].is_focused(window),
+                            window,
+                            cx,
+                        )
+                    })
+                    .map(|this| {
+                        focus_ring(
+                            this,
+                            gpui::ElementId::Name(format!("{id}-ring").into()),
+                            focus_visible(&handles[ix], window),
+                            RingPlace::Inside,
                             window,
                             cx,
                         )

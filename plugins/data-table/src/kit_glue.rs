@@ -271,14 +271,3 @@ impl PopupMenu {
             .into_any_element()
     }
 }
-
-/// GPUI Kit's `focus_ring_style`: the ring is the theme's ring colour on the element's border.
-pub trait FocusRing: Styled + Sized {
-    fn focus_ring_style(self, _: &mut Window, cx: &mut App) -> Self {
-        let theme = cx.theme();
-        self.border(theme.size.focus_ring_width)
-            .border_color(theme.colors.ring)
-    }
-}
-
-impl<T: Styled> FocusRing for T {}

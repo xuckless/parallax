@@ -21,7 +21,7 @@ use gpui::{
 };
 use parallax_motion::{Motion, Transition};
 
-use crate::part_draw::{ring_overlay, ring_style};
+use crate::part_draw::{RingPlace, focus_ring, focus_visible};
 use crate::{
     ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, MotionTokens, RoleOverride,
     Selectable, State, StyleSheet,
@@ -279,6 +279,7 @@ pub struct Button {
     variant: ButtonVariant,
     size: ControlSize,
     selected: bool,
+    ring_shown: bool,
     toggled: Option<bool>,
     expanded: Option<bool>,
     disabled: bool,
@@ -323,6 +324,7 @@ impl Button {
             provided_focus_handle: None,
             tab_index: 0,
             tab_stop: true,
+            ring_shown: false,
             focusable: true,
         }
     }
@@ -450,6 +452,12 @@ impl Button {
         self
     }
 
+    /// Shows the focus ring though another element has focus: the button is its active descendant (a calendar's cursor).
+    pub(crate) fn show_ring(mut self) -> Self {
+        self.ring_shown = true;
+        self
+    }
+
     /// Sets whether pressing the button moves focus onto it. The default is `true`.
     ///
     /// A non-focusable button leaves focus wherever it already is. It also
@@ -551,16 +559,6 @@ impl RenderOnce for Button {
             .provided_focus_handle
             .clone()
             .unwrap_or_else(|| state.read(cx).focus_handle.clone());
-        // G21: the ring's animated overlay, when the look asks for one.
-        let overlay = ring_overlay(
-            (self.id.clone(), "ring"),
-            &focus_handle,
-            radius.md,
-            true,
-            window,
-            cx,
-        );
-        let ring_look = ring_style(cx.theme(), overlay.is_some());
         if !enabled && state.read(cx).pressed {
             // A button disabled or busy mid-press gets no mouse-up (its handlers are gone): let go here.
             state.update(cx, |state, _| state.pressed = false);
@@ -685,7 +683,16 @@ impl RenderOnce for Button {
             ),
             false => visual,
         };
-        let focus_ring = [(State::FocusVisible, Pointer::FocusVisible, ring_look)];
+        // Round what is drawn, not the hit box, which a finger's minimum may make larger.
+        let visual = focus_ring(
+            visual,
+            (self.id.clone(), "ring"),
+            self.ring_shown || focus_visible(&focus_handle, window),
+            RingPlace::Outside,
+            window,
+            cx,
+        );
+        let focused_style = [bare(State::FocusVisible, Pointer::FocusVisible)];
 
         self.base
             .group(GROUP)
@@ -695,8 +702,6 @@ impl RenderOnce for Button {
             .min_w(size.min_touch_target)
             .min_h(size.min_touch_target)
             .rounded(radius.md)
-            .border(size.focus_ring_width)
-            .border_color(transparent_black())
             .when_some(self.role.resolve(|| Role::Button), |this, role| {
                 this.role(role)
             })
@@ -768,9 +773,16 @@ impl RenderOnce for Button {
                 }
             })
             .child(visual)
-            .when(overlay.is_some(), |this| this.relative())
-            .children(overlay)
-            .map(|this| apply_part(&parts, ButtonPart::Root, this, &states, &focus_ring, None))
+            .map(|this| {
+                apply_part(
+                    &parts,
+                    ButtonPart::Root,
+                    this,
+                    &states,
+                    &focused_style,
+                    None,
+                )
+            })
             .a11y_disabled(activity == Activity::Disabled)
     }
 }

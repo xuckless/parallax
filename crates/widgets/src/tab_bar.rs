@@ -37,8 +37,8 @@ use crate::{
     glass::scroll_edge_material,
     ink::pressable,
     measure::measure,
-    part_draw::{ring_overlay, ring_style},
-    part_style::{Pointer, apply_part, ring_and_press},
+    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_style::{Pointer, apply_part, focus_and_press},
     roving::{self, Arrows, Slot},
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
     tabs::Activation,
@@ -155,15 +155,8 @@ impl<P: Copy + Eq> Destination<'_, P> {
             (false, true) => colors.foreground,
             (false, false) => colors.muted_foreground,
         };
-        let overlay = ring_overlay(
-            gpui::ElementId::Name(format!("{id}-ring").into()),
-            &handle,
-            corner,
-            true,
-            window,
-            cx,
-        );
-        let pointer: Vec<_> = ring_and_press(ring_style(cx.theme(), overlay.is_some()), press)
+        let shown = focus_visible(&handle, window);
+        let pointer: Vec<_> = focus_and_press(press)
             .into_iter()
             .chain(hover.map(|hover| (State::Hovered, Pointer::Hover, hover)))
             .collect();
@@ -192,7 +185,6 @@ impl<P: Copy + Eq> Destination<'_, P> {
                 })
             });
         content(row, &states)
-            .children(overlay)
             .map(|this| apply_part(parts, part, this, &states, &pointer, None))
             .map(|this| {
                 pressable(
@@ -200,6 +192,16 @@ impl<P: Copy + Eq> Destination<'_, P> {
                     gpui::ElementId::Name(format!("{id}-ink").into()),
                     None,
                     focused,
+                    window,
+                    cx,
+                )
+            })
+            .map(|this| {
+                focus_ring(
+                    this,
+                    gpui::ElementId::Name(format!("{id}-ring").into()),
+                    shown,
+                    RingPlace::Inside,
                     window,
                     cx,
                 )
@@ -817,8 +819,6 @@ impl RenderOnce for TabBar {
                         .min_w(size.min_touch_target)
                         .min_h(size.min_touch_target)
                         .py(size.overlay_offset)
-                        .border(size.focus_ring_width)
-                        .border_color(gpui::transparent_black())
                         .children(item_anchor)
                         .child(icon)
                         .child(label)

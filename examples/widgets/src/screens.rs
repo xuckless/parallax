@@ -375,17 +375,21 @@ fn buttons(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
                 ),
         )
         .child(
-            div().flex().child(details).child(
-                Button::new("button-pin")
-                    .accessibility_id("button-pin")
-                    .accessibility_label("Pin")
-                    .toggled(demo.screens.pinned)
-                    .child("Pin")
-                    .on_click(cx.listener(|demo, _, _, cx| {
-                        demo.screens.pinned = !demo.screens.pinned;
-                        cx.notify();
-                    })),
-            ),
+            div()
+                .flex()
+                .gap(cx.theme().size.overlay_padding)
+                .child(details)
+                .child(
+                    Button::new("button-pin")
+                        .accessibility_id("button-pin")
+                        .accessibility_label("Pin")
+                        .toggled(demo.screens.pinned)
+                        .child("Pin")
+                        .on_click(cx.listener(|demo, _, _, cx| {
+                            demo.screens.pinned = !demo.screens.pinned;
+                            cx.notify();
+                        })),
+                ),
         )
         .into_any_element()
 }

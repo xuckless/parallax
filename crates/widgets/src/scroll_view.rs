@@ -23,8 +23,8 @@ use crate::{
     ActiveTheme as _, Customize, MotionTokens, ScrollbarAxis, Scrollbars, State, StyleSheet,
     StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
-    part_draw::ring_style,
-    part_style::{apply_pointer, ring_and_press},
+    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_style::{apply_pointer, focus_and_press},
     refresh::{RefreshEffect, RefreshInput, RefreshState},
     theme_lists::RefreshRule,
 };
@@ -682,8 +682,6 @@ impl RenderOnce for ScrollView {
             .then(&self.parts);
         let theme = cx.theme();
         let rule = theme.lists.refresh.rule();
-        let size = theme.size;
-        let ring_look = ring_style(theme, false);
         let spinner_size = theme.lists.spinner_size;
         let reduce = theme.motion.reduce_motion.resolve(cx.reduce_motion());
         let motion = ScrollViewMotion::from_theme(&theme.motion);
@@ -759,7 +757,7 @@ impl RenderOnce for ScrollView {
             }
         };
 
-        div()
+        let area = div()
             .id(self.id.clone())
             .relative()
             .flex()
@@ -780,15 +778,13 @@ impl RenderOnce for ScrollView {
                     .overflow_y_scroll()
                     .flex_grow(1.)
                     .min_h_0()
-                    .border(size.focus_ring_width)
-                    .border_color(gpui::transparent_black())
-                    // The viewport takes focus, so it shows the root's keyboard ring.
+                    // The viewport takes focus, so it takes the root's focus style.
                     .map(|this| {
                         apply_pointer(
                             &self.parts,
                             ScrollViewPart::Root,
                             this,
-                            &ring_and_press(ring_look.clone(), None),
+                            &focus_and_press(None),
                             None,
                         )
                     })
@@ -879,7 +875,15 @@ impl RenderOnce for ScrollView {
                 ScrollbarAxis::Vertical,
             ))
             .children(indicator)
-            .refine_style(&self.parts.resolve(ScrollViewPart::Root, &states))
+            .refine_style(&self.parts.resolve(ScrollViewPart::Root, &states));
+        focus_ring(
+            area,
+            ElementId::Name(format!("{}-ring", self.id).into()),
+            focus_visible(&focus, window),
+            RingPlace::Inside,
+            window,
+            cx,
+        )
     }
 }
 

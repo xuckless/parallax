@@ -28,8 +28,8 @@ use parallax_motion::{Motion, Release, Transition};
 use crate::{
     ActiveTheme as _, LayoutDirection, MotionTokens, State, StyleSheet, StyledExt as _,
     measure::measure,
-    part_draw::ring_style,
-    part_style::{apply_part, ring_and_press},
+    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_style::{apply_part, focus_and_press},
     pointer::{Holder, MOUSE_SLOP},
 };
 
@@ -343,7 +343,6 @@ impl RenderOnce for Carousel {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let parts = cx.theme().styles.carousel.then(&self.parts);
         let theme = cx.theme();
-        let ring = ring_style(theme, false);
         let motion = CarouselMotion::from_theme(&theme.motion);
         let snap = match self.motion {
             Some(build) => build(motion),
@@ -417,7 +416,7 @@ impl RenderOnce for Carousel {
             .debug_selector(|| "carousel".into())
             .role(Role::Group)
             .when_some(self.label, |this, label| this.aria_label(label))
-            .track_focus(&focus.tab_index(0).tab_stop(true))
+            .track_focus(&focus.clone().tab_index(0).tab_stop(true))
             .relative()
             .overflow_hidden()
             .w_full()
@@ -466,15 +465,23 @@ impl RenderOnce for Carousel {
                 });
             })
             .child(drag_layer(drags, snap_touch, scale));
-        apply_part(
+        let viewport = apply_part(
             &parts,
             CarouselPart::Viewport,
             viewport,
             &states,
-            &ring_and_press(ring, None),
+            &focus_and_press(None),
             None,
         )
-        .refine_style(&self.style)
+        .refine_style(&self.style);
+        focus_ring(
+            viewport,
+            (self.id, "ring"),
+            focus_visible(&focus, window),
+            RingPlace::Inside,
+            window,
+            cx,
+        )
     }
 }
 

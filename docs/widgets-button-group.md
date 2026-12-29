@@ -45,7 +45,7 @@ buttons (`aria-pressed`) or radio buttons. Item node ids: `<id>-<index>`.
 
 | Parts | States it sets | Motion |
 |---|---|---|
-| `Root` (the row), `Item` (forwarded to each button's `Surface`) | the buttons' (`Hovered`, `Pressed`, `Selected`, `Disabled`); `Item` ignores `FocusVisible`: the ring is the button root's, styled in `theme.styles.button` | `press` |
+| `Root` (the row), `Item` (forwarded to each button's `Surface`) | the buttons' (`Hovered`, `Pressed`, `Selected`, `Disabled`); `Item` ignores `FocusVisible`: the ring is `theme.parts.ring`, round the button | `press` |
 
 ## Parity
 

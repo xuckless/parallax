@@ -222,6 +222,7 @@ pub use menu::{
 };
 pub use navigation_drawer::{NavigationDrawer, NavigationDrawerItem, NavigationDrawerPart};
 pub use navigation_shell::{NavigationDestination, NavigationShell, ShellNavigation};
+pub use part_draw::{RingPlace, focus_ring, focus_visible};
 pub use part_tokens::{
     ArrowTokens, CheckDraw, FieldTokens, InkKind, InkRipple, InkTokens, LabelPlacement, MenuOpen,
     PartTokens, PillTokens, PressMorph, RingTokens, ScrollbarArrows, StateLayer, StepperTokens,

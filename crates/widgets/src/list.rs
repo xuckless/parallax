@@ -20,20 +20,19 @@ use gpui::{
     RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement as _, StyleRefinement,
     Styled, Toggled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase, Window,
     accesskit::Action, canvas, deferred, div, point, prelude::FluentBuilder as _, px, size,
-    transparent_black,
 };
 use parallax_motion::{
     Curves, LayoutExt as _, LayoutTransition, Motion, Release, Timing, Transition,
 };
 
-use crate::part_draw::{ring_style, selection_pill, stroke_polyline};
+use crate::part_draw::{RingPlace, focus_ring, focus_visible, selection_pill, stroke_polyline};
 use crate::{
     ActiveTheme as _, ContextMenu, Customize, LayoutDirection, MenuItem, MotionTokens, State,
     StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     ink::pressable,
     menu::{MenuBuilder as _, ShowContextMenu},
-    part_style::{Pointer, apply_part, apply_pointer},
+    part_style::{Pointer, apply_part, apply_pointer, bare},
     pointer::{Holder, hover_by_touch},
     reorder::{
         MoveRowDown, MoveRowUp, OnReorder, ReorderState, RowReorder, Shift, drag_layer, grip_lines,
@@ -1030,7 +1029,6 @@ impl ListRow {
         let theme = cx.theme();
         let (colors, size, lists) = (theme.colors, theme.size, theme.lists);
         let pill = theme.parts.pill.enabled;
-        let ring_look = ring_style(theme, false);
         let reduce_motion = theme.motion.reduce_motion;
         let direction = LayoutDirection::global(cx);
         let rtl = direction.is_rtl();
@@ -1165,20 +1163,16 @@ impl ListRow {
         // The list's styles, then the row's own.
         let parts = sheet.then(&inherited.parts).then(&self.parts);
         let resolve = |part: ListPart| parts.resolve(part, &states);
-        // GPUI's paint-time states on the theme's look: the row presses as one (its group) and shows the keyboard
-        // ring on its outer box.
-        let (pressed, ring) = match interactive {
+        // GPUI's paint-time states on the theme's look: the row presses as one (its group) and takes the app's focus
+        // style on its outer box.
+        let (pressed, focused) = match interactive {
             true => (
                 vec![(
                     State::Pressed,
                     Pointer::Press,
                     StyleRefinement::default().bg(colors.muted),
                 )],
-                vec![(
-                    State::FocusVisible,
-                    Pointer::FocusVisible,
-                    ring_look.clone(),
-                )],
+                vec![bare(State::FocusVisible, Pointer::FocusVisible)],
             ),
             false => (Vec::new(), Vec::new()),
         };
@@ -1336,11 +1330,6 @@ impl ListRow {
             .px(lists.row_padding_x)
             .py(lists.row_padding_y)
             .bg(background)
-            .border(size.focus_ring_width)
-            .border_color(transparent_black())
-            .when(self.active && window.last_input_was_keyboard(), |this| {
-                this.refine_style(&ring_look)
-            })
             .left(px(offset))
             .children(leading)
             .child(div().flex_grow(1.).min_w_0().child(text))
@@ -1376,6 +1365,15 @@ impl ListRow {
             (self.id.clone(), "ink"),
             Some(hovered),
             focus.is_focused(window),
+            window,
+            cx,
+        );
+
+        let surface = focus_ring(
+            surface,
+            (self.id.clone(), "ring"),
+            focus_visible(&focus, window) || (self.active && window.last_input_was_keyboard()),
+            RingPlace::Inside,
             window,
             cx,
         );
@@ -1617,7 +1615,7 @@ impl ListRow {
             .when(interactive, |this| {
                 this.track_focus(&focus.clone().tab_stop(self.role.is_none()))
             })
-            .map(|this| apply_pointer(&parts, ListPart::Row, this, &ring, None))
+            .map(|this| apply_pointer(&parts, ListPart::Row, this, &focused, None))
             .children(left_panel)
             .children(right_panel)
             .child(surface)

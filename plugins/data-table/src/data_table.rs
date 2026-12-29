@@ -1,6 +1,6 @@
 // Ported from longbridge/gpui-kit crates/component/src/table/data_table.rs @ e226cb2. Copyright 2024 - 2026 Longbridge. Apache-2.0, see
 // third_party/gpui-kit/LICENSE. Changed: `gpui` paths, theme, size, icon, scrollbar and menu reads through `kit_glue` (docs/data-table.md); tests left out.
-use crate::kit_glue::{ActiveTheme, FocusRing as _, ScrollbarMode, Sizable, Size};
+use crate::kit_glue::{ActiveTheme, ScrollbarMode, Sizable, Size};
 use crate::{TableDelegate, TableState};
 use parallax::gpui::{
     App, Edges, Entity, Focusable, InteractiveElement, IntoElement, KeyBinding, ParentElement,
@@ -11,6 +11,7 @@ use parallax::widgets::actions::{
     Cancel, SelectDown, SelectFirst, SelectLast, SelectNextColumn, SelectPageDown, SelectPageUp,
     SelectPrevColumn, SelectUp,
 };
+use parallax::widgets::{RingPlace, focus_ring, focus_visible};
 use parallax_kit_base::TestSupportExt as _;
 
 const CONTEXT: &'static str = "DataTable";
@@ -235,7 +236,7 @@ where
         // The element that holds the keyboard focus is the table's
         // accessibility node: GPUI reports focus only on an element with a
         // role, and otherwise falls back to the window.
-        div()
+        let table = div()
             .id("table")
             .test_support()
             .role(role)
@@ -264,15 +265,17 @@ where
                     .border_color(cx.theme().colors.border)
             })
             .child(self.state)
-            // Clicking a row focuses the table too, so only keyboard focus
-            // shows it, as CSS `:focus-visible` does.
-            .when(
-                focus_ring_enabled
-                    && focus_handle.is_focused(window)
-                    && window.last_input_was_keyboard(),
-                |this| this.focus_ring_style(window, cx),
-            )
-            .track_focus(&focus_handle)
+            .track_focus(&focus_handle);
+        // Clicking a row focuses the table too, so only keyboard focus
+        // shows it, as CSS `:focus-visible` does.
+        focus_ring(
+            table,
+            "table-ring",
+            focus_ring_enabled && focus_visible(&focus_handle, window),
+            RingPlace::Inside,
+            window,
+            cx,
+        )
     }
 }
 

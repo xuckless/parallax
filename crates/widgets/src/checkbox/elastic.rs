@@ -105,15 +105,15 @@ impl CheckboxMetrics {
         self.ring_gap + self.ring_w
     }
 
-    /// A bare checkbox's width: the box with its ring room on both sides.
+    /// A bare checkbox's width: the box; the ring overhangs.
     pub fn bare_width(&self) -> f32 {
-        2. * self.ring() + self.box_d
+        self.box_d
     }
 
-    /// A labelled row's least width: the ring room, the box, the gap and one target (T) of label (an ellipsis and a
+    /// A labelled row's least width: the box, the gap and one target (T) of label (an ellipsis and a
     /// few letters).
     pub fn min_row(&self) -> f32 {
-        self.ring() + self.box_d + self.gap + self.height
+        self.box_d + self.gap + self.height
     }
 }
 
@@ -407,7 +407,7 @@ pub fn checkbox_parts(model: &CheckModel, frame: &Frame) -> Vec<Part> {
     let cy = dev(f32::from(frame.origin.y) * s) + dev(m.height * s / 2.);
     let (bd, md) = (even(m.box_d * s), even(m.mark * s));
     let ring = dev(m.ring() * s);
-    let left = ox + ring;
+    let left = ox;
     let row = even(m.label_row * s);
     vec![
         Part {
@@ -555,12 +555,7 @@ impl RenderOnce for ElasticCheckbox {
         let sizing = self.width.unwrap_or(Width::row(&label));
         let hug = match label.is_empty() {
             true => metrics.bare_width(),
-            false => {
-                metrics.ring()
-                    + metrics.box_d
-                    + metrics.gap
-                    + text_width(window, &label, &font, metrics.font)
-            }
+            false => metrics.box_d + metrics.gap + text_width(window, &label, &font, metrics.font),
         };
         let paint_state = state.clone();
         let key_state = state.clone();
@@ -592,7 +587,7 @@ impl RenderOnce for ElasticCheckbox {
                         let s = window.scale_factor();
                         let width = f32::from(bounds.size.width);
                         // The label takes the row after the box and its gap, cut with an ellipsis past that.
-                        let room = width - metrics.ring() - metrics.box_d - metrics.gap;
+                        let room = width - metrics.box_d - metrics.gap;
                         let line =
                             fitted_line(window, &label, &font, metrics.font, paints.label, room);
                         let model = paint_state.read(cx).model.clone();

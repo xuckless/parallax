@@ -43,7 +43,7 @@ pub(crate) struct Tokens {
     pub padding: Pixels,
     /// `radius.md`.
     pub radius: Pixels,
-    /// The outline's width, focused or not (`focus_ring_width`), so focusing moves nothing.
+    /// The outline's width, focused or not: the focus ring is drawn outside it.
     pub border_width: Pixels,
     /// The caret's width: `focus_ring_width`, the theme's heavier line.
     pub caret_width: Pixels,
@@ -89,7 +89,7 @@ pub(crate) fn tokens(cx: &App, editing: Editing) -> Tokens {
         helper_gap: medium.gap,
         padding: medium.padding_x,
         radius: theme.radius.md,
-        border_width: size.focus_ring_width,
+        border_width: size.border_width,
         caret_width: size.focus_ring_width,
         toolbar_height: large.height,
         toolbar_padding: large.padding_x,

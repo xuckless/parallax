@@ -411,7 +411,7 @@ pub struct Frame {
 pub fn spin_parts(frame: &Frame) -> Vec<Part> {
     let s = frame.scale;
     let (m, g) = (frame.metrics, frame.metrics.group);
-    let cy = dev(f32::from(frame.origin.y) * s) + dev(g.height * s / 2.) + dev(g.ring() * s);
+    let cy = dev(f32::from(frame.origin.y) * s) + dev(g.height * s / 2.);
     let (bh, ring, gap) = (even(g.height * s), dev(g.ring() * s), dev(g.gap * s));
     let (sw, fw, icon) = (even(m.stepper_w * s), even(m.field_w * s), even(m.icon * s));
     let total = 2. * sw + fw + 2. * gap;
@@ -530,10 +530,10 @@ impl RenderOnce for ElasticSpinButton {
         let paints = Paints::of(cx, disabled, g.base.contrast);
         let font = elastic_font(window, cx);
         let icons = cx.theme().parts.icons.set.clone();
-        let hug = metrics.total() + 2. * g.ring();
+        let hug = metrics.total();
         let width = self.width.map_or(hug, |width| width.max(hug));
         let (label, on_parts) = (self.label.clone(), self.on_parts);
-        let height = g.height + 2. * g.ring();
+        let height = g.height;
         let paint_state = state.clone();
         let key_state = state.clone();
         let (left, centre) = ((width - metrics.total()) / 2., metrics.field_w);
@@ -542,7 +542,7 @@ impl RenderOnce for ElasticSpinButton {
             div()
                 .id(("elastic-spin-node", i))
                 .absolute()
-                .top(px(g.ring()))
+                .top_0()
                 .left(px(x))
                 .w(px(metrics.stepper_w))
                 .h(px(g.height))
@@ -702,7 +702,7 @@ impl RenderOnce for ElasticSpinButton {
                             })
                         };
                         let spans = [span("minus"), span("plus")];
-                        let band = (g.ring(), g.ring() + g.height);
+                        let band = (0., g.height);
                         let stepper_at = move |p: Point<f32>| {
                             (p.y >= band.0 && p.y <= band.1)
                                 .then(|| spans.iter().position(|(a, b)| p.x >= *a && p.x <= *b))

@@ -33,7 +33,7 @@ use gpui::{
     prelude::FluentBuilder as _, px, relative,
 };
 
-use crate::part_draw::ring_band;
+use crate::part_draw::{RingPlace, focus_ring, focus_visible};
 use crate::{
     ActiveTheme as _, ControlSize, Customize, LayoutDirection, MotionTokens, State, StyleSheet,
     ValueMapping,
@@ -1352,14 +1352,13 @@ impl RenderOnce for Slider {
         };
         let cross = (t.slider_track - t.slider_thumb) / 2.;
         let half = -(along / 2.);
-        let (outset, ring) = ring_band(cx.theme().parts.ring, size.focus_ring_width);
         let thumbs = Thumb::of(value).iter().map(|&thumb| {
             let at = match thumb {
                 Thumb::Start => at[0],
                 Thumb::End => at[1],
             };
             // The ring shows for keyboard focus only (focus-visible), as every other control's.
-            let ringed = focus_of(thumb).is_focused(window) && window.last_input_was_keyboard();
+            let ringed = focus_visible(focus_of(thumb), window);
             let positioned = place(div(), at, None)
                 .debug_selector(move || format!("slider-thumb-{thumb:?}"))
                 .absolute()
@@ -1441,20 +1440,6 @@ impl RenderOnce for Slider {
                             .items_center()
                             .child(label),
                     })
-                })
-                .when(ringed, |this| {
-                    this.child(
-                        div()
-                            .debug_selector(|| "slider-focus-ring".into())
-                            .absolute()
-                            .top(-outset)
-                            .left(-outset)
-                            .right(-outset)
-                            .bottom(-outset)
-                            .rounded(radius)
-                            .border(ring)
-                            .border_color(colors.ring),
-                    )
                 });
             let positioned = match (axis, rtl) {
                 (Axis::Vertical, _) => positioned.left(cross).mb(half),
@@ -1472,6 +1457,16 @@ impl RenderOnce for Slider {
                 &active(held == Some(thumb), ringed),
                 hover,
                 None,
+            );
+            let element = focus_ring(
+                element,
+                gpui::ElementId::Name(
+                    format!("slider-{:?}-ring-{thumb:?}", self.state.entity_id()).into(),
+                ),
+                ringed,
+                RingPlace::Outside,
+                window,
+                cx,
             );
             // A range's thumbs are each a slider node; a single value's node is the whole slider.
             match value.is_range() {

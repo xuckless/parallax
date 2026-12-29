@@ -340,7 +340,7 @@ fn sheet_width(
 
 /// The styling contract (docs/widgets-styling.md): a root style, a part style and a part × state style each take
 /// effect, a state style only in its state, and disabled wins (gpui-base's `disabled_style_applies_only_while_disabled`
-/// and `selected_disabled_and_instance_styles_follow_the_shared_priority` as rows). The focus ring is 2 px a side.
+/// and `selected_disabled_and_instance_styles_follow_the_shared_priority` as rows).
 #[gpui::test]
 fn root_part_and_state_styles_take_effect_in_the_shared_order(cx: &mut TestAppContext) {
     type Build = fn(Button) -> Button;
@@ -349,12 +349,12 @@ fn root_part_and_state_styles_take_effect_in_the_shared_order(cx: &mut TestAppCo
         (
             "part style",
             |b| b.part(ButtonPart::Surface, |s| s.min_w(px(200.))),
-            204.,
+            200.,
         ),
         (
             "a state style outside its state does nothing",
             |b| b.part_state(ButtonPart::Surface, State::Disabled, |s| s.min_w(px(220.))),
-            55., // "Go" and the padding: the 220 px is not applied
+            51., // "Go" and the padding: the 220 px is not applied
         ),
         (
             "disabled",
@@ -362,7 +362,7 @@ fn root_part_and_state_styles_take_effect_in_the_shared_order(cx: &mut TestAppCo
                 b.disabled(true)
                     .part_state(ButtonPart::Surface, State::Disabled, |s| s.min_w(px(220.)))
             },
-            224.,
+            220.,
         ),
         (
             "toggled on is selected",
@@ -370,7 +370,7 @@ fn root_part_and_state_styles_take_effect_in_the_shared_order(cx: &mut TestAppCo
                 b.toggled(true)
                     .part_state(ButtonPart::Surface, State::Selected, |s| s.min_w(px(240.)))
             },
-            244.,
+            240.,
         ),
         (
             "loading is busy",
@@ -378,7 +378,7 @@ fn root_part_and_state_styles_take_effect_in_the_shared_order(cx: &mut TestAppCo
                 b.loading(true)
                     .part_state(ButtonPart::Surface, State::Busy, |s| s.min_w(px(160.)))
             },
-            164.,
+            160.,
         ),
         (
             "disabled wins over selected",
@@ -388,7 +388,7 @@ fn root_part_and_state_styles_take_effect_in_the_shared_order(cx: &mut TestAppCo
                     .part_state(ButtonPart::Surface, State::Disabled, |s| s.min_w(px(100.)))
                     .part_state(ButtonPart::Surface, State::Selected, |s| s.min_w(px(300.)))
             },
-            104.,
+            100.,
         ),
     ];
     for (name, build, width) in rows {
@@ -411,7 +411,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         }
     }
     let rows: [(&str, Sheet, Build, f32); 5] = [
-        ("a row for every variant", every, |b| b, 204.),
+        ("a row for every variant", every, |b| b, 200.),
         (
             "the app's GPUI style on the button beats the sheet's root row",
             |s| ThemeStyles {
@@ -432,7 +432,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
                 ..s
             },
             |b| b,
-            214.,
+            210.,
         ),
         (
             "another variant's row does nothing",
@@ -443,13 +443,13 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
                 ..s
             },
             |b| b,
-            55.,
+            51.,
         ),
         (
             "the app's row beats the sheet",
             every,
             |b| b.part(ButtonPart::Surface, |s| s.min_w(px(230.))),
-            234.,
+            230.,
         ),
     ];
     for (name, sheet, build, width) in rows {
@@ -780,9 +780,8 @@ fn a_tall_label_grows_the_button(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
     let (_, ref mut cx) = cx.add_window_view(|_, _| Tall);
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    let ring = cx.update(|_, cx| cx.theme().size.focus_ring_width);
     let height = cx.debug_bounds("tall").expect("drawn").size.height;
-    assert!(height >= px(80.) + ring * 2., "{height:?}");
+    assert!(height >= px(80.), "{height:?}");
 }
 
 struct Moving {
@@ -856,21 +855,14 @@ fn ink_runs_frames_only_when_the_look_asks_for_it(cx: &mut TestAppContext) {
 }
 
 /// G21: the focus ring part. (name, ring width, offset, animate) → whether the window asks for frames once the
-/// keyboard focuses the button, which only an animated ring's overlay does (a ring that is not animated draws as box shadows; the default look keeps the border
-/// colour, both without an overlay).
+/// keyboard focuses the button, which only an animated ring does.
 #[gpui::test]
 fn the_ring_animates_in_only_when_the_look_asks(cx: &mut TestAppContext) {
     let rows = [
-        ("default: today's border ring", None, 0., false, false),
+        ("the theme's width, not animated", None, 0., false, false),
         ("a ring width, not animated", Some(2.), 0., false, false),
         ("an offset ring, animated", Some(2.), 2., true, true),
-        (
-            "animate without a width is today's ring",
-            None,
-            0.,
-            true,
-            false,
-        ),
+        ("the theme's width, animated", None, 0., true, true),
     ];
     let mut baseline = None;
     for (name, width, offset, animate, animating) in rows {
@@ -898,7 +890,7 @@ fn the_ring_animates_in_only_when_the_look_asks(cx: &mut TestAppContext) {
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let rest = rest + cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         let delta = moving.saturating_sub(rest);
-        // The first row (today's look) is what the harness asks for with no ring moving.
+        // The first row is what the harness asks for with no ring moving.
         let base = *baseline.get_or_insert(delta);
         assert_eq!(
             delta > base,
