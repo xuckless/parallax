@@ -28,7 +28,7 @@ pane collapses with the pane.
 | Form's size class | Labels | Help, error, footer |
 |---|---|---|
 | Compact (under 600) | above the control, `part_gap` apart | under the control, full width |
-| Medium, Expanded | in a shared column beside the controls, `column_gap` from them | under the control, in the control column |
+| Medium, Expanded | in a shared column beside the controls, `column_gap` from them | under the control, in the control column; the footer as wide as it is |
 
 - **Label column:** the widest label (and its `*`), measured in the font it is drawn in, at most `label_max_share`
   of the form, on whole device pixels. A longer label wraps. A row with an empty label keeps the indent.

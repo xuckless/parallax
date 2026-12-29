@@ -253,7 +253,7 @@ impl Form {
         self
     }
 
-    /// The actions under the rows (a submit button): in the control column beside, full width above.
+    /// The actions under the rows (a submit button): at the start of the control column beside, as wide as it is; full width above.
     pub fn footer(mut self, footer: impl IntoElement) -> Self {
         self.footer = Some(footer.into_any_element());
         self
@@ -425,7 +425,15 @@ impl Form {
             Placement::Beside => HStack::new(t.column_gap)
                 .items_start()
                 .child(div().flex_none().w(label_w))
-                .child(div().flex_1().min_w_0().child(footer))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_start()
+                        .flex_1()
+                        .min_w_0()
+                        .child(footer),
+                )
                 .into_any_element(),
             Placement::Above => footer,
         });
