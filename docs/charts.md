@@ -11,6 +11,7 @@ near-verbatim; only the glue is ours.
   pointer spring, the hover fade in and out, and the first-paint appear. Every default derives from the colour and motion roles.
 - **`kit_glue`** (`plugins/charts/src/kit_glue.rs`) is everything the ported files take from GPUI Kit's other crates: the keyed
   `transition` and `spring` on `parallax-motion`'s `Motion`, `h_flex`, `v_flex`, `Colorize::mix`, `popover_style`.
+- A bar chart's value axis ends at the first round step past the data, so it can draw fewer ticks than `value_tick_count`.
 - Their `#[derive(IntoPlot)]` is an `impl IntoElement` after each chart. Their `Chart.*` strings are `i18n::Text` rows.
 - Tests are copied to `third_party/gpui-kit/tests/charts/`, not built.
 

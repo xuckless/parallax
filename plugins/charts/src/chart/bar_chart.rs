@@ -375,7 +375,7 @@ where
     /// Unlike [`Self::tick_margin`], a stride over the band axis categories,
     /// this counts the ticks themselves. Values below 2 are raised to 2.
     ///
-    /// Default is 5.
+    /// Default is 5. It is the most there are: a tick no bar comes near is left out.
     pub fn value_tick_count(mut self, count: usize) -> Self {
         self.value_tick_count = count.max(2);
         self
@@ -561,7 +561,7 @@ where
             BarAlignment::Left => (band_gap, value_dim - value_end_gap),
             BarAlignment::Right => (value_dim - band_gap, value_end_gap),
         };
-        let (lo, hi) = self.nice_value_extent(value_fn.as_ref());
+        let (lo, hi, _) = self.nice_value_extent(value_fn.as_ref());
         let scale = ScaleLinear::new(
             [
                 V::from_str_radix(&lo.to_string(), 10).ok()?,
@@ -668,7 +668,8 @@ where
     }
 
     /// The data plus zero, widened outward to round tick steps (d3 `nice`).
-    fn nice_value_extent(&self, value_fn: &dyn Fn(&T) -> V) -> (f32, f32) {
+    /// The third number is how many ticks it takes, at most [`Self::value_tick_count`].
+    fn nice_value_extent(&self, value_fn: &dyn Fn(&T) -> V) -> (f32, f32, usize) {
         let (lo, hi) = self.data.iter().fold((0.0_f32, 0.0_f32), |(lo, hi), v| {
             let f = value_fn(v).to_f32().unwrap_or(0.);
             (lo.min(f), hi.max(f))
@@ -682,9 +683,9 @@ where
         let Some(value_fn) = self.value.as_ref() else {
             return vec![];
         };
-        let (lo, hi) = self.nice_value_extent(value_fn.as_ref());
-        let steps = (self.value_tick_count - 1) as f32;
-        (0..self.value_tick_count)
+        let (lo, hi, count) = self.nice_value_extent(value_fn.as_ref());
+        let steps = (count - 1) as f32;
+        (0..count)
             .map(|i| {
                 let value = (hi - (hi - lo) * i as f32 / steps) as f64;
                 match self.value_tick_format.as_ref() {
@@ -908,7 +909,11 @@ where
         }
         axis.paint(&plot_bounds, window, cx);
 
-        let value_ticks = value_tick_positions(far, baseline, self.value_tick_count);
+        let count = match self.value.as_ref() {
+            Some(value_fn) => self.nice_value_extent(value_fn.as_ref()).2,
+            None => self.value_tick_count,
+        };
+        let value_ticks = value_tick_positions(far, baseline, count);
         let steps = value_ticks.len() - 1;
 
         // Draw grid, excluding the line at the baseline.
@@ -1346,14 +1351,15 @@ fn value_tick_positions(far: f32, baseline: f32, count: usize) -> Vec<f32> {
         .collect()
 }
 
-/// Widen `lo..hi` outward so `count` evenly spaced ticks land on 1, 2, 2.5 or 5
-/// times a power of ten.
-fn nice_extent(lo: f32, hi: f32, count: usize) -> (f32, f32) {
+/// Widen `lo..hi` outward so evenly spaced ticks land on 1, 2, 2.5 or 5 times a
+/// power of ten: the extent and its number of ticks, `count` at most. A step the
+/// data does not reach is left out, so the bars fill the plot.
+fn nice_extent(lo: f32, hi: f32, count: usize) -> (f32, f32, usize) {
     let steps = count.saturating_sub(1).max(1) as f32;
     let span = hi - lo;
     // `is_finite` also rejects NaN, which `<=` lets through.
     if !span.is_finite() || span <= 0. {
-        return (lo, hi);
+        return (lo, hi, count);
     }
     let raw = span / steps;
     let pow = 10f32.powf(raw.log10().floor());
@@ -1361,16 +1367,10 @@ fn nice_extent(lo: f32, hi: f32, count: usize) -> (f32, f32) {
         let step = m * pow;
         let (nlo, nhi) = ((lo / step).floor() * step, (hi / step).ceil() * step);
         if (nhi - nlo) / step <= steps + 1e-3 {
-            // Keep the tick count: grow the side away from zero if a step is spare.
-            let spare = steps - ((nhi - nlo) / step).round();
-            return if nlo < 0. && nhi <= 0. {
-                (nlo - spare * step, nhi)
-            } else {
-                (nlo, nhi + spare * step)
-            };
+            return (nlo, nhi, ((nhi - nlo) / step).round() as usize + 1);
         }
     }
-    (lo, hi)
+    (lo, hi, count)
 }
 
 impl<T, B, V> parallax::gpui::IntoElement for BarChart<T, B, V>
