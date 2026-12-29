@@ -19,6 +19,8 @@ let text = settle(k);                                         // opacity, blur a
 | 0.5 | quarter | half | + 10, + 13 | 0.675 |
 | 1 | settled | settled | settled | 1 |
 
+- Liquid glass ([liquid-glass.md](liquid-glass.md)) has no bezel: its bead is the refracting edge. It comes up from nothing, so no
+  empty outline shows; a refracting pane keeps it (`refract` = `k`), a flat one has lost it when it lands (`2k(1 - k)`).
 - `k` past 1 (a spring's overshoot) clamps the material and lets the size overshoot, as the source's unclamped `s`.
 - `settle`: the writing arrives a beat after the glass (opacity over `k` 0.45 to 0.95, blurred up to 8 px until then,
   input from 0.8) and leaves a beat before it.
@@ -29,5 +31,5 @@ let text = settle(k);                                         // opacity, blur a
 - Dropped from the source: the pane's own centre and size (the element's bounds take them).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

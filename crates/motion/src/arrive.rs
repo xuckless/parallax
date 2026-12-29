@@ -10,7 +10,7 @@
 //! pure function of `k`, so any driver (a [`Motion`](crate::Motion), a controller, a sheet's drag) feeds it. See
 //! docs/motion-arrive.md.
 
-use gpui::{BackdropMaterial, Pixels, Point, point, px};
+use gpui::{BackdropMaterial, GlassModel, Pixels, Point, point, px};
 
 /// How much thicker the bead's edge is than the settled glass: `arrive`'s `to.bezel + 20` and `to.depth + 26`.
 const BEAD: (f32, f32) = (20., 26.);
@@ -68,13 +68,21 @@ impl Arrive {
         let e = k.clamp(0., 1.);
         let to = self.to;
         let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
-        let material = to
-            .frost(to.frost * e * e)
-            .milk(to.milk * e)
-            .shine(to.shine * (0.3 + 0.7 * e))
-            .edge(to.edge * e)
-            .bezel(lerp(to.bezel + BEAD.0, to.bezel, e))
-            .depth(lerp(to.depth + BEAD.1, to.depth, e));
+        let material = to.frost(to.frost * e * e).milk(to.milk * e);
+        let material = match to.model {
+            GlassModel::Bezel => material
+                .shine(to.shine * (0.3 + 0.7 * e))
+                .edge(to.edge * e)
+                .bezel(lerp(to.bezel + BEAD.0, to.bezel, e))
+                .depth(lerp(to.depth + BEAD.1, to.depth, e)),
+            // Liquid glass has no bezel: its bead is the refracting edge. It comes from nothing, so no empty outline
+            // shows; a refracting pane keeps it, a flat one has lost it again when it lands.
+            _ => material
+                .refract(lerp(2. * e * (1. - e), e, to.refract))
+                .density(to.density * e)
+                .body(to.body * e)
+                .cover(to.cover * e),
+        };
         ArriveFrame {
             material,
             // `s = lerp(from, 1, k)`: not clamped, so a spring overshoots.
