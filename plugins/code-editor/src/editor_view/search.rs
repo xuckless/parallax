@@ -23,8 +23,8 @@ use crate::{
 };
 
 const CONTEXT: &str = "SearchPanel";
-/// The query field's least width in rems: its two toggles and about a dozen letters.
-const QUERY_MIN_REMS: f32 = 12.;
+/// The query field's least width in rems: its two toggles and a few words.
+const QUERY_MIN_REMS: f32 = 10.;
 
 actions!(
     input,
@@ -426,7 +426,7 @@ impl<M: crate::editor_view::overlay::OverlayMode> Render for SearchPanel<M> {
                                             ),
                                     )
                                     .small()
-                                    .w_full()
+                                    .flex_1()
                                     .shadow_none(),
                             )
                             .on_prepaint({
