@@ -43,7 +43,7 @@ Popover::new("filters")
 `PopoverState` keeps `open` and a `reveal` motion (0 to 1): open runs `theme.motion.open`, close
 `theme.motion.close`, and the content stays drawn while it fades out (`is_shown`); under reduced motion it lands in
 one frame. The surface is `material.popover` with `radius.lg`, `shadow.md` (whose ring is its edge) and
-`size.overlay_padding`, `size.overlay_offset` from the trigger; `.appearance(false)` drops that look so the content
+`size.popover_padding`, `size.overlay_offset` from the trigger; `.appearance(false)` drops that look so the content
 draws its own panel. Controlled use: `.open(bool)` plus `.on_open_change(f)`; `.default_open(true)` starts open.
 
 | Parts (`PopoverPart`) | States it sets | Motion (`PopoverMotion`) |

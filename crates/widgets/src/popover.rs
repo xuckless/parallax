@@ -649,7 +649,7 @@ impl RenderOnce for Popover {
                     .text_color(colors.surface_foreground)
                     .rounded(radius.lg)
                     .refine_style(&edge)
-                    .p(size.overlay_padding)
+                    .p(size.popover_padding)
             })
             .refine_style(&self.parts.resolve(
                 PopoverPart::Surface,

@@ -30,7 +30,7 @@ use crate::dialog::DialogId;
 use crate::part_draw::{AnchoredCell, grow_from_anchor, record_anchor, selection_pill};
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState,
-    LayoutDirection, Modals, MotionTokens, Popup, State, StyleSheet, StyledExt as _,
+    LayoutDirection, Modals, MotionTokens, Popup, RadiusTokens, State, StyleSheet, StyledExt as _,
     actions::{Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp},
     ink::pressable,
     part_style::{Pointer, PointerStyle, apply_part, bare},
@@ -1043,7 +1043,7 @@ fn list_body<S: ListOwner>(
                                 None => this.aria_active_descendant(),
                                 Some(field) => this.aria_active_descendant_for(field),
                             })
-                            .rounded(radius.sm)
+                            .rounded(RadiusTokens::inside(radius.lg, size.border_width))
                             // Row look by state: disabled, active, chosen, plain.
                             .map(|this| match (item.disabled, is_active, chosen) {
                                 (true, _, _) => this.text_color(colors.muted_foreground),

@@ -186,8 +186,14 @@ pub struct SizeTokens {
     pub overlay_offset: Pixels,
     /// Distance a popup keeps from the window edge (gpui-base's `WINDOW_MARGIN`).
     pub overlay_margin: Pixels,
-    /// Inner padding of popovers, menus and dialogs.
+    /// The room round and between a page's and a bar's items.
     pub overlay_padding: Pixels,
+    /// Inner padding of a popover: the generic popover's.
+    pub popover_padding: Pixels,
+    /// Inner padding of a dialog or sheet: the generic dialog's.
+    pub dialog_padding: Pixels,
+    /// Inner padding of a toast.
+    pub toast_padding: Pixels,
     /// Check boxes, radios, switches and sliders: small, medium and large, in [`ControlSize`] order. Read with
     /// [`SizeTokens::toggle`].
     pub toggles: [ToggleMetrics; 3],
@@ -362,6 +368,9 @@ impl SizeTokens {
                 slider_thumb: even(t.slider_thumb),
             }),
             overlay_padding: sizing.share(design.overlay_padding),
+            popover_padding: sizing.share(design.popover_padding),
+            dialog_padding: sizing.share(design.dialog_padding),
+            toast_padding: sizing.share(design.toast_padding),
             nav: NavMetrics {
                 app_bar_height: sizing.share(nav.app_bar_height),
                 large_title_height: sizing.share(nav.large_title_height),
@@ -408,6 +417,9 @@ impl SizeTokens {
             overlay_offset: px(4.),
             overlay_margin: px(8.),
             overlay_padding: px(12.),
+            popover_padding: px(16.),
+            dialog_padding: px(24.),
+            toast_padding: px(16.),
             // gpui-component's sizes (switch.rs:205-214): 28 × 16, 36 × 20 and 44 × 24 switches; boxes, marks and
             // slider parts scaled to match.
             toggles: [
@@ -452,28 +464,54 @@ const fn toggle(
     }
 }
 
-/// Corner radii.
+/// Corner radii, derived from a control's height ([`RadiusTokens::sized`]) as the generic widgets' are: a button, a menu
+/// and a dialog have one shape in both families.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct RadiusTokens {
-    /// Small parts: check boxes, menu and option rows, tabs.
+    /// Small parts: check boxes, tabs.
     pub sm: Pixels,
-    /// Controls: buttons, text fields, tooltips, segmented controls.
+    /// Medium controls: buttons, text fields, tooltips, segmented controls. A small or large button keeps its
+    /// proportion to its height.
     pub md: Pixels,
-    /// Surfaces: cards, dialogs, menus, popovers, lists, toasts.
+    /// Floating surfaces: menus, popovers, lists, toasts. The rows inside run parallel to it.
     pub lg: Pixels,
+    /// Dialogs.
+    pub dialog: Pixels,
+    /// Cards.
+    pub card: Pixels,
     /// Pills and circles: switches, slider thumbs, badges, avatars, progress bars.
     pub full: Pixels,
 }
 
 impl RadiusTokens {
-    /// gpui-base's default radii.
+    /// The neutral preset's radii for a 44 px control.
     pub const NEUTRAL: RadiusTokens = RadiusTokens {
-        sm: px(3.),
-        md: px(6.),
-        lg: px(8.),
+        sm: px(4.),
+        md: px(12.),
+        lg: px(14.),
+        dialog: px(20.),
+        card: px(24.),
         full: px(9999.),
     };
+
+    /// The neutral preset's radii at `sizing`: the same share of a control's height.
+    pub fn sized(sizing: &crate::Sizing) -> Self {
+        let design = Self::NEUTRAL;
+        RadiusTokens {
+            md: sizing.share(design.md),
+            lg: sizing.share(design.lg),
+            dialog: sizing.share(design.dialog),
+            card: sizing.share(design.card),
+            // A mark's corner: two grid units at every size.
+            ..design
+        }
+    }
+
+    /// The corner that runs parallel to `outer`'s, `inset` inside it.
+    pub(crate) fn inside(outer: Pixels, inset: Pixels) -> Pixels {
+        (outer - inset).max(Pixels::ZERO)
+    }
 }
 
 /// Drop shadows by elevation.

@@ -59,7 +59,7 @@ use crate::part_draw::{Anchored, AnchoredCell, grow_from_anchor, record_anchor, 
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, Align, Button, ControlSize, DeferredPopover,
     GlobalState, LayoutDirection, Modals, POPUP_PRIORITY, Placement, Popup, Positioner,
-    Selectable as _,
+    RadiusTokens, Selectable as _,
     actions::{
         Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectRight, SelectUp,
     },
@@ -1812,7 +1812,7 @@ fn render_level(
             .gap(metrics.gap)
             .min_h(row_height)
             .px(metrics.padding_x)
-            .rounded(radius.sm)
+            .rounded(RadiusTokens::inside(radius.lg, metrics.gap / 2.))
             .text_color(foreground)
             // The highlight lights up with `MenuMotion::highlight`.
             .when_some(background, |this, background| {

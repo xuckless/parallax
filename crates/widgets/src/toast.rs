@@ -1497,7 +1497,7 @@ fn render_toast(
         .flex()
         .items_center()
         .gap(tokens.spacing)
-        .p(size.overlay_padding)
+        .p(size.toast_padding)
         .rounded(radius.lg)
         .material(surface)
         .text_color(color.foreground)

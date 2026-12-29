@@ -314,7 +314,7 @@ impl RenderOnce for Card {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .rounded(radius.lg)
+            .rounded(radius.card)
             .bg(fill)
             .refine_style(&edge)
             .role(role)

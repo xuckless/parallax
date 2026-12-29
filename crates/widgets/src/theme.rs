@@ -11,13 +11,13 @@
 //! docs/widgets-theme.md.
 
 use gpui::{
-    App, AppContext as _, BoxShadow, Global, Hsla, StyleRefinement, Styled as _, Subscription,
-    Window, WindowAppearance,
+    App, AppContext as _, BoxShadow, Global, Hsla, Pixels, StyleRefinement, Styled as _,
+    Subscription, Window, WindowAppearance,
 };
 use parallax_platform::behaviour::Behaviour;
 
 use crate::{
-    Error,
+    ControlSize, Error,
     color_picker::ColorPickerTokens,
     layout::LayoutTokens,
     part_tokens::PartTokens,
@@ -142,7 +142,7 @@ impl Theme {
             appearance,
             colors,
             size,
-            radius: RadiusTokens::NEUTRAL,
+            radius: RadiusTokens::sized(sizing),
             space,
             layout,
             surfaces,
@@ -162,6 +162,17 @@ impl Theme {
             parts: PartTokens::sized(sizing),
             styles: ThemeStyles::default(),
             resolved: crate::surface::ResolvedTiers::of(colors, surfaces),
+        }
+    }
+
+    /// A control's corner radius at `size`: `radius.md` at medium, the same share of the height at the others.
+    pub(crate) fn control_radius(&self, size: ControlSize) -> Pixels {
+        let medium = self.size.control(ControlSize::Medium).height;
+        match size {
+            ControlSize::Medium => self.radius.md,
+            ControlSize::Small | ControlSize::Large => {
+                (self.radius.md * (self.size.control(size).height / medium)).round()
+            }
         }
     }
 

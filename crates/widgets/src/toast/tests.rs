@@ -340,7 +340,7 @@ fn the_close_button_closes(cx: &mut TestAppContext) {
 /// The close button's centre: the toast's end, half a touch target in from its edge.
 fn close_centre(cx: &mut VisualTestContext) -> Point<Pixels> {
     let target = cx.update(|_, cx| cx.theme().size.min_touch_target);
-    let padding = cx.update(|_, cx| cx.theme().size.overlay_padding);
+    let padding = cx.update(|_, cx| cx.theme().size.toast_padding);
     let toast = bounds(cx, "a");
     point(toast.right() - padding - target / 2., toast.center().y)
 }

@@ -528,7 +528,8 @@ impl StatefulInteractiveElement for Button {}
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        let (colors, size) = (theme.colors, theme.size);
+        let control_radius = theme.control_radius(self.size);
         let text = theme.text.control(self.size);
         let parts = theme
             .styles
@@ -568,7 +569,7 @@ impl RenderOnce for Button {
         let surface_radius = press_morph::radius(
             (self.id.clone(), "morph"),
             enabled && state.read(cx).pressed,
-            radius.md,
+            control_radius,
             morph,
             motion.press.clone(),
             window,
@@ -701,7 +702,7 @@ impl RenderOnce for Button {
             .justify_center()
             .min_w(size.min_touch_target)
             .min_h(size.min_touch_target)
-            .rounded(radius.md)
+            .rounded(control_radius)
             .when_some(self.role.resolve(|| Role::Button), |this, role| {
                 this.role(role)
             })

@@ -1613,7 +1613,7 @@ impl Geometry {
                 } else {
                     measured.footer + gap
                 };
-                let natural = size_tokens.overlay_padding * 2.
+                let natural = size_tokens.dialog_padding * 2.
                     + pad.top
                     + bottom_pad
                     + measured.header
@@ -2189,7 +2189,7 @@ impl LayerView {
                 }))
         });
 
-        let padding = size.overlay_padding;
+        let padding = size.dialog_padding;
         let metrics = size.dialogs;
         let surface = div()
             .id(("dialog", id))
@@ -2246,9 +2246,9 @@ impl LayerView {
             .border_color(colors.border)
             .map(|this| match (&sheet, detached) {
                 (Some(row), false) => {
-                    (row.outer)((row.inner)(this, border_width, radius.lg), area.corners)
+                    (row.outer)((row.inner)(this, border_width, radius.dialog), area.corners)
                 }
-                (Some(_), true) | (None, _) => this.border(border_width).rounded(radius.lg),
+                (Some(_), true) | (None, _) => this.border(border_width).rounded(radius.dialog),
             })
             .shadow(shadow)
             .pt(padding + pad.top)

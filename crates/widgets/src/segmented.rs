@@ -16,8 +16,8 @@ use gpui::{
 use parallax_motion::Transition;
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, Material, MotionTokens, State, StyleSheet,
-    StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, Material, MotionTokens, RadiusTokens, State,
+    StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     glow,
     indicator::Indicator,
@@ -324,6 +324,7 @@ impl RenderOnce for SegmentedControl {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let (colors, size, nav, radius) = (theme.colors, theme.size, theme.size.nav, theme.radius);
+        let thumb_radius = RadiusTokens::inside(radius.md, nav.segmented_inset);
         let metrics = size.control(ControlSize::Medium);
         let (label_role, thumb_material, glass) = (
             theme.text.control(ControlSize::Medium),
@@ -449,7 +450,7 @@ impl RenderOnce for SegmentedControl {
                     .rounded(press_morph::radius(
                         gpui::ElementId::Name(format!("{id}-morph").into()),
                         pressed_segment == Some(ix),
-                        radius.md,
+                        thumb_radius,
                         morph,
                         press_transition.clone(),
                         window,
@@ -539,7 +540,7 @@ impl RenderOnce for SegmentedControl {
                     .top(bounds.origin.y)
                     .w(bounds.size.width)
                     .h(bounds.size.height)
-                    .rounded(radius.md)
+                    .rounded(thumb_radius)
                     .material(thumb_material)
                     .shadow(cx.theme().shadow.sm.clone())
                     .refine_style(&parts.resolve(SegmentedPart::Thumb, &[]))
