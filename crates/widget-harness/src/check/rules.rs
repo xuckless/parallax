@@ -1403,35 +1403,62 @@ pub fn centring(s: &Still) -> Vec<Finding> {
     out
 }
 
-/// The words of controls side by side stand on one line.
+/// The line a row of letters stands on: where most of its tall letters end. None when fewer than two agree: a hyphen, a
+/// sign or a lone "y" does not tell.
+fn base_line(row: &Words) -> Option<f32> {
+    let tallest = row.glyphs.iter().map(|g| g.rect.h).fold(0., f32::max);
+    let feet: Vec<f32> = (row.glyphs.iter().map(|g| g.rect))
+        .filter(|r| r.h > 0.6 * tallest)
+        .map(|r| r.bottom())
+        .collect();
+    let on = |line: f32| feet.iter().filter(|f| (*f - line).abs() < 0.5).count();
+    let line = feet
+        .iter()
+        .copied()
+        .max_by(|a, b| on(*a).cmp(&on(*b)).then(b.total_cmp(a)))?;
+    (on(line) >= 2 && on(line) * 2 >= feet.len()).then_some(line)
+}
+
+/// The words of controls side by side stand on one line. Only controls of one line each: a label over its value, or a
+/// title over its text, has lines of its own.
 fn shared_line(s: &Still) -> Vec<Finding> {
     let shapes: Vec<&Drawn> = s
         .drawn()
         .filter(|i| i.solid() && (20. ..=64.).contains(&s.logical(i.rect.h)))
         .collect();
     let rows = words(s);
-    // Each word's control, and the line it stands on: the foot of its middle letter.
-    let feet: Vec<(&Drawn, f32)> = rows
+    // Each control that holds words, with the rows in it.
+    let mut held: Vec<(&Drawn, Vec<&Words>)> = Vec::new();
+    for row in &rows {
+        let Some(shape) = shapes
+            .iter()
+            .filter(|i| i.rect.holds(&row.rect, 0.))
+            .min_by(|a, b| a.rect.w.total_cmp(&b.rect.w))
+        else {
+            continue;
+        };
+        match held.iter_mut().find(|(i, _)| i.rect.away(&shape.rect) < 1.) {
+            Some((_, rows)) => rows.push(row),
+            None => held.push((shape, vec![row])),
+        }
+    }
+    let lines: Vec<(&Drawn, f32)> = held
         .iter()
-        .filter_map(|row| {
-            let shape = shapes
-                .iter()
-                .filter(|i| i.rect.holds(&row.rect, 0.))
-                .min_by(|a, b| a.rect.w.total_cmp(&b.rect.w))?;
-            let mut feet: Vec<f32> = row.glyphs.iter().map(|g| g.rect.bottom()).collect();
-            feet.sort_by(f32::total_cmp);
-            Some((*shape, feet[feet.len() / 2]))
+        .filter(|(_, rows)| {
+            !(rows.iter()).any(|a| rows.iter().any(|b| a.rect.bottom() <= b.rect.centre().1))
         })
+        .filter_map(|(shape, rows)| Some((*shape, rows.iter().find_map(|r| base_line(r))?)))
         .collect();
     let mut out = Vec::new();
-    for (ix, (a, foot)) in feet.iter().enumerate() {
-        let level = feet[ix + 1..].iter().find(|(b, other)| {
+    for (ix, (a, line)) in lines.iter().enumerate() {
+        let off = lines[ix + 1..].iter().find(|(b, other)| {
             (a.rect.y - b.rect.y).abs() < 0.5
                 && (a.rect.h - b.rect.h).abs() < 0.5
-                && (foot - other).abs() > find("line.shared").limit
+                && (a.rect.right() <= b.rect.x + 0.5 || b.rect.right() <= a.rect.x + 0.5)
+                && (line - other).abs() > find("line.shared").limit
         });
-        if let Some((b, other)) = level {
-            let off = foot - other;
+        if let Some((b, other)) = off {
+            let off = line - other;
             let what = format!(
                 "{off:+.1} device px between the words of {} and {}",
                 named(a),
