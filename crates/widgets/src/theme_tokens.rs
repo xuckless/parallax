@@ -74,7 +74,9 @@ pub struct ColorTokens {
 }
 
 impl ColorTokens {
-    /// The neutral light palette: gpui-base's default light palette (itself gpui-component's Default Light).
+    /// The neutral light palette: gpui-base's default light palette (itself gpui-component's Default Light), its danger,
+    /// muted text and focus ring darkened until text has 4.5:1 on every fill it is drawn on and the ring 3:1 (WCAG
+    /// 1.4.3 and 1.4.11).
     pub const NEUTRAL_LIGHT: ColorTokens = ColorTokens {
         background: hsla(0., 0., 1., 1.),
         foreground: hsla(0., 0., 0.039, 1.),
@@ -89,16 +91,16 @@ impl ColorTokens {
         secondary_hover: hsla(0., 0., 0.92, 1.),
         secondary_active: hsla(0., 0., 0.898, 1.),
         muted: hsla(0., 0., 0.961, 1.),
-        muted_foreground: hsla(0., 0., 0.451, 1.),
+        muted_foreground: hsla(0., 0., 0.4, 1.),
         accent: hsla(0., 0., 0.961, 1.),
         accent_foreground: hsla(0., 0., 0.09, 1.),
-        danger: hsla(0., 0.842, 0.602, 1.),
+        danger: hsla(0., 0.842, 0.46, 1.),
         danger_foreground: hsla(0., 0., 0.98, 1.),
-        danger_hover: hsla(0., 0.842, 0.55, 1.),
-        danger_active: hsla(0., 0.842, 0.5, 1.),
+        danger_hover: hsla(0., 0.842, 0.42, 1.),
+        danger_active: hsla(0., 0.842, 0.38, 1.),
         border: hsla(0., 0., 0.898, 1.),
         input: hsla(0., 0., 0.898, 1.),
-        ring: hsla(0., 0., 0.639, 1.),
+        ring: hsla(0., 0., 0.55, 1.),
         overlay: hsla(0., 0., 0., 0.5),
         // gpui-base's rgb(0x55a0fc) at 0.3.
         selection: hsla(0.5917, 0.968, 0.661, 0.3),
