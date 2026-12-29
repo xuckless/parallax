@@ -19,8 +19,8 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 use crate::ActiveTheme as _;
 use crate::button::elastic::{ButtonBase, ButtonMetrics};
 use crate::choice_kit::{
-    ButtonFills, ChoiceBase, ChoiceState, Motion, follow_hover, hitbox, logical, paint_corners,
-    paint_ring_corners, paint_text, rows, shape, wire,
+    ButtonFills, ChoiceBase, ChoiceState, Motion, follow_hover, hitbox, logical, paint_box_corners,
+    paint_box_ring, paint_text, rows, shape, wire,
 };
 use crate::fluid::{Ruler, shared_cap};
 use crate::radio::elastic::MAX;
@@ -747,16 +747,18 @@ impl RenderOnce for ElasticButtonGroup {
                             let at = NAMES.iter().position(|names| names.contains(&part.name));
                             // Part → how it is drawn: buttons and labels by index, the ring.
                             match (part.name, at) {
-                                ("ring", _) => paint_ring_corners(
+                                ("ring", _) => paint_box_ring(
                                     window,
+                                    &cx.theme().radius,
                                     &part.bounds,
                                     s,
                                     ring_corners(model.ring.x, n, &metrics),
                                     metrics.ring_w,
                                     colours.ring,
                                 ),
-                                (name, Some(i)) if name == NAMES[i][0] => paint_corners(
+                                (name, Some(i)) if name == NAMES[i][0] => paint_box_corners(
                                     window,
+                                    &cx.theme().radius,
                                     &part.bounds,
                                     s,
                                     corners(i, n, &metrics),

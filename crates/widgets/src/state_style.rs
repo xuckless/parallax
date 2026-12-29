@@ -231,6 +231,7 @@ fn resolve_style<'a>(
     for state in active_states {
         style.refine(state);
     }
+    crate::styled::round_ends(&mut style);
     style
 }
 

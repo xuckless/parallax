@@ -13,7 +13,7 @@ use crate::overlays::{Curve, OverlayBase, Tween};
 use crate::radio::elastic::MAX;
 use crate::slider::elastic::{Clock, Rule, STEP, Timed, When};
 use crate::switch::elastic::mix;
-use crate::theme_tokens::ColorTokens;
+use crate::theme_tokens::{ColorTokens, RadiusTokens};
 
 /// The base numbers of every choice widget. Each widget's metrics and tuning derive from these; change one and call
 /// the widget's `derive`, and every size and time hanging off it follows.
@@ -366,15 +366,27 @@ pub fn logical(b: &Bounds<f32>, scale: f32) -> Bounds<Pixels> {
 
 /// Fills `b` (device px) with `color`, corners `radius` logical px.
 pub fn paint_fill(window: &mut Window, b: &Bounds<f32>, scale: f32, radius: f32, color: Hsla) {
-    window.paint_quad(
-        gpui::fill(logical(b, scale), color).corner_radii(Corners::all(px(radius.max(0.)))),
-    );
+    paint_box(window, &RadiusTokens::CIRCULAR, b, scale, radius, color);
+}
+
+/// [`paint_fill`] with the corners of the theme's set.
+pub(crate) fn paint_box(
+    window: &mut Window,
+    set: &RadiusTokens,
+    b: &Bounds<f32>,
+    scale: f32,
+    radius: f32,
+    color: Hsla,
+) {
+    paint_box_corners(window, set, b, scale, [radius.max(0.); 4], color);
 }
 
 /// Paints a checkbox's box or a radio's circle, `on` of the way from off to on: off it is an edge in the first of
 /// `colors`, on a fill in the second. A disabled one is filled either way, its edge being too quiet to see alone.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn paint_mark_box(
     window: &mut Window,
+    set: &RadiusTokens,
     b: &Bounds<f32>,
     scale: f32,
     radius: f32,
@@ -388,15 +400,15 @@ pub(crate) fn paint_mark_box(
         true => colors.1,
         false => mix(clear, colors.1, on),
     };
-    paint_fill(window, b, scale, radius, fill);
-    window.paint_quad(gpui::quad(
+    paint_box(window, set, b, scale, radius, fill);
+    window.paint_quad(set.shaped(gpui::quad(
         logical(b, scale),
         Corners::all(px(radius.max(0.))),
         gpui::transparent_black(),
         gpui::Edges::all(px(EDGE)),
         mix(colors.0, colors.1, on),
         gpui::BorderStyle::Solid,
-    ));
+    )));
 }
 
 /// The edge of an off checkbox or radio, px: the themed ones'.
@@ -410,13 +422,27 @@ pub fn paint_corners(
     radii: [f32; 4],
     color: Hsla,
 ) {
+    paint_box_corners(window, &RadiusTokens::CIRCULAR, b, scale, radii, color);
+}
+
+/// [`paint_corners`] with the corners of the theme's set.
+pub(crate) fn paint_box_corners(
+    window: &mut Window,
+    set: &RadiusTokens,
+    b: &Bounds<f32>,
+    scale: f32,
+    radii: [f32; 4],
+    color: Hsla,
+) {
     let [top_left, top_right, bottom_right, bottom_left] = radii.map(px);
-    window.paint_quad(gpui::fill(logical(b, scale), color).corner_radii(Corners {
-        top_left,
-        top_right,
-        bottom_right,
-        bottom_left,
-    }));
+    window.paint_quad(
+        set.shaped(gpui::fill(logical(b, scale), color).corner_radii(Corners {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        })),
+    );
 }
 
 /// `fill` of item `i` with its hover tint toward `label` while the keyboard is on it (`keyed`): `at` is where the
@@ -503,8 +529,29 @@ pub fn paint_ring_corners(
     width: f32,
     color: Hsla,
 ) {
+    paint_box_ring(
+        window,
+        &RadiusTokens::CIRCULAR,
+        b,
+        scale,
+        radii,
+        width,
+        color,
+    );
+}
+
+/// [`paint_ring_corners`] with the corners of the theme's set.
+pub(crate) fn paint_box_ring(
+    window: &mut Window,
+    set: &RadiusTokens,
+    b: &Bounds<f32>,
+    scale: f32,
+    radii: [f32; 4],
+    width: f32,
+    color: Hsla,
+) {
     let [top_left, top_right, bottom_right, bottom_left] = radii.map(px);
-    window.paint_quad(gpui::quad(
+    window.paint_quad(set.shaped(gpui::quad(
         logical(b, scale),
         Corners {
             top_left,
@@ -516,7 +563,7 @@ pub fn paint_ring_corners(
         gpui::Edges::all(px((width * scale).round() / scale)),
         color,
         gpui::BorderStyle::Solid,
-    ));
+    )));
 }
 
 /// A smooth anti-aliased disc: centre and diameter in logical px, any diameter (no snapping, so a growing dot

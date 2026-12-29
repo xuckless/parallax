@@ -42,12 +42,12 @@ use web_time::Instant;
 
 use gpui::{
     AccessibleAction, AnyElement, App, BackGestureEvent, BackGesturePhase, Bounds, Context,
-    Corners, DefiniteLength, Edges, Entity, FocusHandle, InteractiveElement as _, IntoElement,
-    KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection,
-    ParentElement, Pixels, Point, Render, Role, ScrollEvent, ScrollHandle, ScrollSource,
-    SharedString, Size, StatefulInteractiveElement as _, StyleRefinement, Styled as _, TouchEvent,
-    TouchId, TouchPhase, WeakEntity, WeakFocusHandle, Window, anchored, canvas, deferred, div,
-    point, prelude::FluentBuilder as _, px,
+    CornerShape, Corners, DefiniteLength, Edges, Entity, FocusHandle, InteractiveElement as _,
+    IntoElement, KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    NavigationDirection, ParentElement, Pixels, Point, Render, Role, ScrollEvent, ScrollHandle,
+    ScrollSource, SharedString, Size, StatefulInteractiveElement as _, StyleRefinement,
+    Styled as _, TouchEvent, TouchId, TouchPhase, WeakEntity, WeakFocusHandle, Window, anchored,
+    canvas, deferred, div, point, prelude::FluentBuilder as _, px,
 };
 use parallax_motion::{
     Motion, Release, Transition,
@@ -2322,8 +2322,15 @@ impl LayerView {
             .map(|this| match (&sheet, detached) {
                 (Some(row), false) => {
                     (row.outer)((row.inner)(this, border_width, radius.dialog), area.corners)
+                        // The window's own corners are quarter circles: where a sheet lies on one it follows it.
+                        .corner_shape(match area.corners.max() > Pixels::ZERO {
+                            true => CornerShape::Circular,
+                            false => radius.shape,
+                        })
                 }
-                (Some(_), true) | (None, _) => this.border(border_width).rounded(radius.dialog),
+                (Some(_), true) | (None, _) => this
+                    .border(border_width)
+                    .corners(radius.dialog, radius.shape),
             })
             .shadow(shadow)
             .pt(top + pad.top)

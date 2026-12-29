@@ -623,7 +623,7 @@ impl RenderOnce for ListSection {
                     .flex()
                     .flex_col()
                     .mx(margin)
-                    .rounded(corners)
+                    .corners(corners, radius.shape)
                     .overflow_hidden()
                     .bg(fill)
                     .refine_style(&edge)

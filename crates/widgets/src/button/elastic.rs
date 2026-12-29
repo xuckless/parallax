@@ -1498,11 +1498,17 @@ impl RenderOnce for ElasticButton {
                         };
                         let fill = mix(paints.fill.0, paints.fill.1, model.hover.x.clamp(0., 1.));
                         let bg = parts.iter().find(|p| p.name == "bg").map(|p| p.bounds);
+                        let corner = match layout {
+                            Layout::IconOnly => {
+                                (cx.theme().radius).sign_on(metrics.height, metrics.radius)
+                            }
+                            _ => metrics.radius,
+                        };
                         let radius = |grow: f32| {
                             let shrink = bg.map_or(0., |b| {
                                 (even(metrics.height * s) - b.size.height) / 2. / s
                             });
-                            px((metrics.radius - shrink + grow).max(0.))
+                            px((corner - shrink + grow).max(0.))
                         };
                         // A label-only button: the spinner and tick on the button's centre, in the icon's size.
                         let centre = bg.map(|g| {
@@ -1531,7 +1537,7 @@ impl RenderOnce for ElasticButton {
                                         - bg.map_or(0., |b| b.size.height))
                                         / 2.
                                         / s;
-                                    window.paint_quad(gpui::quad(
+                                    window.paint_quad(cx.theme().radius.shaped(gpui::quad(
                                         b,
                                         gpui::Corners::all(radius(spread)),
                                         gpui::transparent_black(),
@@ -1541,22 +1547,24 @@ impl RenderOnce for ElasticButton {
                                             ..paints.pulse
                                         },
                                         gpui::BorderStyle::Solid,
-                                    ));
+                                    )));
                                 }
                                 "bg" => window.paint_quad(
-                                    gpui::fill(b, fill)
-                                        .corner_radii(gpui::Corners::all(radius(0.))),
+                                    cx.theme().radius.shaped(
+                                        gpui::fill(b, fill)
+                                            .corner_radii(gpui::Corners::all(radius(0.))),
+                                    ),
                                 ),
                                 "ring" => {
                                     let grow = metrics.ring_gap + metrics.ring_w;
-                                    window.paint_quad(gpui::quad(
+                                    window.paint_quad(cx.theme().radius.shaped(gpui::quad(
                                         b,
                                         gpui::Corners::all(radius(grow)),
                                         gpui::transparent_black(),
                                         gpui::Edges::all(px(dev(metrics.ring_w * s) / s)),
                                         paints.ring,
                                         gpui::BorderStyle::Solid,
-                                    ));
+                                    )));
                                 }
                                 "icon" if glyph.is_some() => {
                                     let color = Hsla {

@@ -10,7 +10,7 @@ is one plain value: the app sets it as a GPUI global with `theme.set(cx)` (redra
 | `colors` | `ColorTokens` | Roles: background/foreground, surface (popovers, menus, dialogs), primary, secondary, danger (each with foreground, hover, active), muted, accent, border, input (field edges, a switch that is off), slider_track, thumb (the raised thumb on a control), ring (focus), overlay (scrim), selection, shadow |
 | `text` | `TextTokens` | The type ramp: font family and fallbacks (set on the window's `Root`), `display`, `title`, `body`, `body_small`, `label_large`/`label`/`label_small` (controls by size, `control(size)`), `caption`, `caption_small`, each a size, weight and line height that follows the OS text scale ([widgets-type-and-material.md](widgets-type-and-material.md)) |
 | `size` | `SizeTokens` | `controls` (small, medium, large: height, padding, gap, icon size), `min_touch_target`, border and focus ring widths, overlay offset, margin and padding, a popover's, dialog's and toast's own padding, `toggles` (one row per control size, read with `toggle(size)`: check box and radio box, mark, switch track, slider track and thumb), a list's max height, a tooltip's max width, `nav` (`NavMetrics`: app bar, large title, tab bar and rail, tab and indicator, segmented control sizes; `center_title`) |
-| `radius` | `RadiusTokens` | From the control height, as the generic widgets: `sm` (check boxes, tabs), `md` (controls), `lg` (menus, popovers, lists, toasts), `dialog`, `card`, `full` |
+| `radius` | `RadiusTokens` | The corners, one per role ([below](#corners)): `shape`, `sm`, `md`, `lg`, `dialog`, `card`, `full`, and `sign`, `tab`, `frame`, `group` where they differ |
 | `space` | `SpaceTokens` | The spacing steps (`Space::Inline` … `Page`) by density ([widgets-space.md](widgets-space.md)) |
 | `layout` | `LayoutTokens` | `Section` gaps, `Divider` insets, `Split` handle band, minimum pane and key step ([widgets-layout.md](widgets-layout.md)), `form` ([widgets-form.md](widgets-form.md)), `scaffold`, `grid_gap` ([widgets-grid.md](widgets-grid.md)) |
 | `surfaces` | `SurfaceTokens` | Tone step per surface tier and muted text's contrast ([widgets-surface.md](widgets-surface.md)) |
@@ -43,6 +43,23 @@ from a preset and assigns fields instead of writing a struct literal: one contro
 `theme.size.control(size)` with its fields changed, stored back in `theme.size.controls`. A new token is a field in its
 group with a doc comment saying who reads it and a neutral value (both palettes for a colour); a new palette is a
 `ColorTokens` const and a row in `Theme::neutral`'s appearance table.
+
+## Corners
+
+Every corner comes from `theme.radius`, one field per role, and `theme.radius.shape` says how they curve: `Continuous`
+([corner-shapes.md](corner-shapes.md)) in the neutral look, `Circular` in the OS looks. `md` is a control with words, `sign` a
+control with one sign and no words (an icon button, a day: a circle), `lg` a menu, popover, list or toast, `frame` a table or code
+block, `tab` a tab's fill, `group` a joined button group. A role left `None` keeps the corner named in its doc comment.
+`radius.within(outer, inset)` is the corner that runs parallel to one around it. Continuous corners reach 1.53 times their
+radius, at most half the shorter side: on a 32 px control nothing changes above 10.5.
+
+```rust
+theme.radius.sign = None;                                        // icon buttons cornered as buttons with words
+theme.radius = RadiusTokens::CIRCULAR.at(&Sizing::of(&row));     // the corners before 0.11.2
+```
+
+`theme.parts.centre_ink` centres a sign in its box by its ink, not by its line box: initials, a count, a day, a tick. The OS looks
+have it off.
 
 ## Following the OS light/dark setting
 

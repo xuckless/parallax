@@ -18,7 +18,7 @@ use gpui::{
 use crate::ActiveTheme as _;
 use crate::feedback::{
     EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, cap_box,
-    contrast, dev, even, even_const, fill_part, frame_of, ink_on, keep_moving, paint_cap, rect,
+    contrast, dev, even, even_const, fill_box, frame_of, ink_on, keep_moving, paint_cap, rect,
     rule, shape, tol_half,
 };
 use crate::sizing::{at_font, step};
@@ -949,7 +949,14 @@ impl RenderOnce for ElasticTooltip {
                                     a: fill.a * on,
                                     ..fill
                                 };
-                                fill_part(window, &tip, s, dev(metrics.radius * s), fill);
+                                fill_box(
+                                    window,
+                                    &cx.theme().radius,
+                                    &tip,
+                                    s,
+                                    dev(metrics.radius * s),
+                                    fill,
+                                );
                                 if let Some((a, _)) = get("arrow") {
                                     let [p0, p1, p2] = arrow_points(placement, &a)
                                         .map(|q| gpui::point(px(q.x / s), px(q.y / s)));

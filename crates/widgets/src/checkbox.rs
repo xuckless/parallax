@@ -14,7 +14,7 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, CheckDraw, RoleOverride,
+    ActiveTheme as _, CheckDraw, RoleOverride, StyledExt as _,
     toggle_control::{ToggleCore, TogglePart, check_progress, ink, toggle_builders},
 };
 
@@ -172,7 +172,8 @@ impl RenderOnce for Checkbox {
 
         let theme = cx.theme();
         let (colors, toggles) = (theme.colors, theme.size.toggle(self.core.size));
-        let (radius, border) = (theme.radius.sm, theme.size.border_width);
+        let (radius, shape, border) =
+            (theme.radius.sm, theme.radius.shape, theme.size.border_width);
         let disabled = self.core.disabled;
         let ink = ink(disabled, &colors);
         let mark_color = colors.primary_foreground;
@@ -206,7 +207,7 @@ impl RenderOnce for Checkbox {
             .debug_selector(|| "checkbox-indicator".into())
             .relative()
             .size(toggles.indicator)
-            .rounded(radius)
+            .corners(radius, shape)
             .border(border)
             .border_color(ink)
             // The fill and its mark fade in and out together on the check motion.
@@ -219,7 +220,7 @@ impl RenderOnce for Checkbox {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(radius)
+                        .corners(radius, shape)diff --git a/crates/widgets/src/calendar.rs b/crates/widgets/src/calendar.rs
                         .bg(ink)
                         .opacity(fade)
                         .child(look.part(TogglePart::Mark, mark)),

@@ -1616,7 +1616,7 @@ fn render_toast(
         .items_center()
         .gap(tokens.spacing)
         .p(size.toast_padding)
-        .rounded(radius.lg)
+        .corners(radius.lg, radius.shape)
         .material(surface)
         .text_color(color.foreground)
         .typeset(body_role, cx.text_scale_factor())

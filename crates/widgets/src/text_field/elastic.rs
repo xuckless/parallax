@@ -1375,11 +1375,13 @@ impl RenderOnce for ElasticField {
                         let part = |name: &str| parts.iter().find(|p| p.name == name);
                         if let Some(p) = part("field") {
                             window.paint_quad(
-                                gpui::fill(
-                                    logical(&p.bounds, s),
-                                    focused_fill(paints.fill, paints.text, model.bar_extent()),
-                                )
-                                .corner_radii(gpui::Corners::all(px(metrics.radius))),
+                                cx.theme().radius.shaped(
+                                    gpui::fill(
+                                        logical(&p.bounds, s),
+                                        focused_fill(paints.fill, paints.text, model.bar_extent()),
+                                    )
+                                    .corner_radii(gpui::Corners::all(px(metrics.radius))),
+                                ),
                             );
                         }
                         let err = model.error_weight();

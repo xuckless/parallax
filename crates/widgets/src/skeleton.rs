@@ -218,8 +218,13 @@ impl RenderOnce for Skeleton {
                 .w(relative(width))
                 .map(|this| match shape {
                     SkeletonShape::Circle => this.size_full().rounded(radius.full),
-                    SkeletonShape::Text { .. } => this.h(line_height).rounded(radius.sm),
-                    SkeletonShape::Rect => this.h_full().min_h(line_height).rounded(radius.md),
+                    SkeletonShape::Text { .. } => {
+                        this.h(line_height).corners(radius.sm, radius.shape)
+                    }
+                    SkeletonShape::Rect => this
+                        .h_full()
+                        .min_h(line_height)
+                        .corners(radius.md, radius.shape),
                 })
                 .refine_style(&layout_only(&bone_style))
                 .child(

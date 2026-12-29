@@ -36,7 +36,7 @@ use gpui::{
 use crate::part_draw::{RingPlace, focus_ring, focus_visible};
 use crate::{
     ActiveTheme as _, ControlSize, Customize, LayoutDirection, MotionTokens, State, StyleSheet,
-    ValueMapping,
+    StyledExt as _, ValueMapping,
     a11y_disabled::A11yDisabledExt as _,
     glass::{held_material, held_shadows},
     glass_motion::{draws_glass, glass_transition, held_growth},
@@ -1175,7 +1175,7 @@ impl RenderOnce for Slider {
             .filter(|_| draws_glass(window) && !self.disabled);
         let lens_shadow = theme.shadow.sm.clone();
         let radius = theme.radius.full;
-        let label_radius = theme.radius.md;
+        let (label_radius, shape) = (theme.radius.md, theme.radius.shape);
         let tokens = theme.parts.track;
         let label_role = theme.text.control(ControlSize::Small);
         // The value label's own padding and its distance from the thumb.
@@ -1511,7 +1511,7 @@ impl RenderOnce for Slider {
                             .debug_selector(|| "slider-value-label".into())
                             .px(gap)
                             .py(gap / 2.)
-                            .rounded(label_radius)
+                            .corners(label_radius, shape)
                             .bg(colors.foreground)
                             .text_color(colors.background)
                             .whitespace_nowrap()

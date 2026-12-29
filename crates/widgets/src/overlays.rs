@@ -2004,6 +2004,14 @@ pub fn paint_pieces(
         for piece in pieces.iter().filter(|p| p.part.opacity > 0.) {
             let b = logical(&piece.part.bounds);
             let o = piece.part.opacity.min(1.);
+            // A floating action button holds one sign.
+            let round = |radius: f32| match piece.part.name {
+                "fab" => {
+                    let side = piece.part.bounds.size.height / s;
+                    px(cx.theme().radius.sign_on(side, radius / s))
+                }
+                _ => px(radius / s),
+            };
             if let (Look::Fill(radius, ..), true) = (&piece.look, piece.lift != Lift::Flat) {
                 let shadows = &cx.theme().shadow;
                 let set = match piece.lift {
@@ -2018,27 +2026,24 @@ pub fn paint_pieces(
                         ..*b
                     })
                     .collect();
-                window.paint_drop_shadows(
-                    b,
-                    gpui::Corners::all(px(radius / s)),
-                    gpui::CornerShape::default(),
-                    &faded,
-                );
+                let (radii, shape) =
+                    (cx.theme().radius).corners(gpui::Corners::all(round(*radius)), b.size);
+                window.paint_drop_shadows(b, radii, shape, &faded);
             }
             match &piece.look {
                 Look::Fill(radius, tone, to) => {
                     let quad = gpui::fill(b, palette.color(*tone, *to, o))
-                        .corner_radii(gpui::Corners::all(px(radius / s)));
-                    window.paint_quad(quad);
+                        .corner_radii(gpui::Corners::all(round(*radius)));
+                    window.paint_quad(cx.theme().radius.shaped(quad));
                 }
-                Look::Ring(radius) => window.paint_quad(gpui::quad(
+                Look::Ring(radius) => window.paint_quad(cx.theme().radius.shaped(gpui::quad(
                     b,
                     gpui::Corners::all(px(radius / s)),
                     gpui::transparent_black(),
                     gpui::Edges::all(px(dev(stroke * s) / s)),
                     palette.color(Tone::Ring, None, o),
                     gpui::BorderStyle::Solid,
-                )),
+                ))),
                 Look::Text(text, size_px, tone, to) => {
                     let run = TextRun {
                         len: text.len(),
@@ -2945,11 +2950,9 @@ impl RenderOnce for ElasticOverlay {
                         };
                         // Content that is cut follows the surface's round corners.
                         let round = corner.filter(|_| Some(clip) == panel).map(|radius| {
-                            gpui::ContentMask::rounded(
-                                clip,
-                                gpui::Corners::all(radius),
-                                gpui::CornerShape::Circular,
-                            )
+                            let (radii, shape) =
+                                (cx.theme().radius).corners(gpui::Corners::all(radius), clip.size);
+                            gpui::ContentMask::rounded(clip, radii, shape)
                         });
                         window.with_content_mask(round, |window| {
                             paint_pieces(run, &palette, clip, 2., window, cx);

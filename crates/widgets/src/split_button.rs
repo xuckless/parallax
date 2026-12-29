@@ -218,6 +218,7 @@ impl RenderOnce for SplitButton {
             .when_some(self.on_click, |b, handler| {
                 b.on_click(move |event, window, cx| handler(event, window, cx))
             });
+            .worded()
         let arrow = Button::new((self.id.clone(), "arrow"))
             .debug_selector(|| "split-button-arrow".into())
             .firm()
@@ -233,6 +234,7 @@ impl RenderOnce for SplitButton {
         let separator = div()
             .debug_selector(|| "split-button-separator".into())
             .map(|this| match rtl {
+            .worded()diff --git a/plugins/looks/src/derived.rs b/plugins/looks/src/derived.rs
                 false => this.ml(-line),
                 true => this.mr(-line),
             })

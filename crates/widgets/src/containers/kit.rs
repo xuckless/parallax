@@ -14,6 +14,7 @@ use gpui::{
 pub use parallax_motion::touch_physics::{SpringState, band_clamp, spring_step};
 
 use crate::ActiveTheme as _;
+use crate::RadiusTokens;
 pub(crate) use crate::sizing::step;
 pub use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, elastic_font, kick_for, measure,
@@ -585,11 +586,21 @@ pub fn logical(b: &Bounds<f32>, s: f32) -> Bounds<Pixels> {
 
 /// A filled rounded part, radius in device px.
 pub fn fill_part(window: &mut Window, b: &Bounds<f32>, radius: f32, s: f32, color: Hsla) {
-    window.paint_quad(
-        gpui::fill(logical(b, s), color).corner_radii(gpui::Corners::all(px(radius
-            .min(b.size.width.min(b.size.height) / 2.)
-            / s))),
-    );
+    fill_box(window, &RadiusTokens::CIRCULAR, b, radius, s, color);
+}
+
+/// [`fill_part`] with the corners of the theme's set.
+pub(crate) fn fill_box(
+    window: &mut Window,
+    set: &RadiusTokens,
+    b: &Bounds<f32>,
+    radius: f32,
+    s: f32,
+    color: Hsla,
+) {
+    window.paint_quad(set.shaped(gpui::fill(logical(b, s), color).corner_radii(
+        gpui::Corners::all(px(radius.min(b.size.width.min(b.size.height) / 2.) / s)),
+    )));
 }
 
 /// `a` to `b` by `t`, in sRGB: the colour morphs, never snaps.
@@ -735,14 +746,14 @@ pub fn paint_ring<M: Motion>(
         target.size.height + 2. * off,
     );
     let r = (radius * s + off).min(b.size.width.min(b.size.height) / 2.);
-    window.paint_quad(gpui::quad(
+    window.paint_quad(cx.theme().radius.shaped(gpui::quad(
         logical(&b, s),
         gpui::Corners::all(px(r / s)),
         gpui::transparent_black(),
         gpui::Edges::all(px(w / s)),
         cx.theme().colors.ring,
         gpui::BorderStyle::Solid,
-    ));
+    )));
 }
 
 /// An overlay (outside any clip) that draws the focus ring around the part `name` of `parts(model, bounds, scale)`.

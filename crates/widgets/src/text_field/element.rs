@@ -422,6 +422,7 @@ struct OverlayLook {
     toolbar_padding: Pixels,
     toolbar_height: Pixels,
     toolbar_radius: Pixels,
+    shape: gpui::CornerShape,
     magnifier: Hsla,
     magnifier_outline: Hsla,
     magnifier_outline_width: Pixels,
@@ -437,6 +438,7 @@ impl OverlayLook {
             toolbar_padding: look.toolbar_padding,
             toolbar_height: look.toolbar_height,
             toolbar_radius: look.toolbar_radius,
+            shape: look.shape,
             magnifier: look.magnifier,
             magnifier_outline: look.magnifier_outline,
             magnifier_outline_width: look.magnifier_outline_width,
@@ -854,7 +856,11 @@ fn paint_overlay(overlay: &DrawnOverlay, window: &mut Window, cx: &mut App) {
     }
     if let (Some(first), Some(last)) = (overlay.toolbar.first(), overlay.toolbar.last()) {
         let bar = Bounds::from_corners(first.bounds.origin, last.bounds.bottom_right());
-        window.paint_quad(fill(bar, look.toolbar).corner_radii(look.toolbar_radius));
+        window.paint_quad(
+            fill(bar, look.toolbar)
+                .corner_radii(look.toolbar_radius)
+                .corner_shape(look.shape),
+        );
         for button in &overlay.toolbar {
             // A line the bar's height centres the label in it.
             let origin = point(

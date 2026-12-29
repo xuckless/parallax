@@ -871,12 +871,10 @@ impl<S: Subject> RenderOnce for Picker<S> {
                                         ..*b
                                     })
                                     .collect();
-                                window.paint_drop_shadows(
-                                    logical(&draw.part.bounds),
-                                    gpui::Corners::all(px(draw.radius / s)),
-                                    gpui::CornerShape::default(),
-                                    &shadow,
-                                );
+                                let on = logical(&draw.part.bounds);
+                                let (radii, shape) = (cx.theme().radius)
+                                    .corners(gpui::Corners::all(px(draw.radius / s)), on.size);
+                                window.paint_drop_shadows(on, radii, shape, &shadow);
                             }
                             let paint = |window: &mut Window, cx: &mut App| {
                                 let b = logical(&draw.part.bounds);
@@ -889,11 +887,10 @@ impl<S: Subject> RenderOnce for Picker<S> {
                             let round = cut
                                 .filter(|_| over.is_some_and(|o| !stays(&o, draw.part.name)))
                                 .map(|(b, radius)| {
-                                    ContentMask::rounded(
-                                        logical(&b),
-                                        gpui::Corners::all(px(radius / s)),
-                                        gpui::CornerShape::Circular,
-                                    )
+                                    let within = logical(&b);
+                                    let (radii, shape) = (cx.theme().radius)
+                                        .corners(gpui::Corners::all(px(radius / s)), within.size);
+                                    ContentMask::rounded(within, radii, shape)
                                 });
                             window.with_content_mask(round, |window| match &draw.clip {
                                 Some(clip) => window.with_content_mask(
@@ -1086,27 +1083,31 @@ fn paint_draw(
     };
     match &draw.look {
         Look::Bare => {}
-        Look::Fill(c) => {
-            window.paint_quad(gpui::fill(*b, c.of(cx, disabled)).corner_radii(corners))
-        }
-        Look::Ring(c, width) => window.paint_quad(gpui::quad(
+        Look::Fill(c) => window.paint_quad(
+            cx.theme()
+                .radius
+                .shaped(gpui::fill(*b, c.of(cx, disabled)).corner_radii(corners)),
+        ),
+        Look::Ring(c, width) => window.paint_quad(cx.theme().radius.shaped(gpui::quad(
             *b,
             gpui::Corners::all(radius),
             gpui::transparent_black(),
             gpui::Edges::all(px(width / s)),
             c.of(cx, disabled),
             gpui::BorderStyle::Solid,
-        )),
+        ))),
         Look::Gradient { angle, from, to } => window.paint_quad(
-            gpui::fill(
-                *b,
-                gpui::linear_gradient(
-                    *angle,
-                    gpui::linear_color_stop(*from, 0.),
-                    gpui::linear_color_stop(*to, 1.),
-                ),
-            )
-            .corner_radii(corners),
+            cx.theme().radius.shaped(
+                gpui::fill(
+                    *b,
+                    gpui::linear_gradient(
+                        *angle,
+                        gpui::linear_color_stop(*from, 0.),
+                        gpui::linear_color_stop(*to, 1.),
+                    ),
+                )
+                .corner_radii(corners),
+            ),
         ),
         Look::Text {
             text,

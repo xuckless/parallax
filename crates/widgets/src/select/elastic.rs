@@ -829,8 +829,10 @@ pub(crate) fn paint_list(
         for (name, colour) in [("highlight", boxes.hover), ("selected", boxes.selected)] {
             if let Some(p) = part(name) {
                 window.paint_quad(
-                    gpui::fill(logical(&p.bounds, s), fade(colour, p.opacity))
-                        .corner_radii(gpui::Corners::all(px(m.row_r))),
+                    cx.theme().radius.shaped(
+                        gpui::fill(logical(&p.bounds, s), fade(colour, p.opacity))
+                            .corner_radii(gpui::Corners::all(px(m.row_r))),
+                    ),
                 );
             }
         }
@@ -1390,16 +1392,18 @@ impl RenderOnce for ElasticSelect {
                     // The one surface: the field's own height, growing downwards.
                     if let Some(p) = part("panel") {
                         window.paint_quad(
-                            gpui::fill(
-                                logical(&p.bounds, s),
-                                // Open, the list's own quieter fill says it.
-                                focused_fill(
-                                    paints.fill,
-                                    paints.text,
-                                    model.field.bar_extent() * (1. - model.list.opened()),
-                                ),
-                            )
-                            .corner_radii(gpui::Corners::all(px(fm.radius))),
+                            cx.theme().radius.shaped(
+                                gpui::fill(
+                                    logical(&p.bounds, s),
+                                    // Open, the list's own quieter fill says it.
+                                    focused_fill(
+                                        paints.fill,
+                                        paints.text,
+                                        model.field.bar_extent() * (1. - model.list.opened()),
+                                    ),
+                                )
+                                .corner_radii(gpui::Corners::all(px(fm.radius))),
+                            ),
                         );
                     }
                     let err = model.field.error_weight();
@@ -1710,8 +1714,10 @@ pub(crate) fn list_canvas(
             let panel = parts.iter().find(|p| p.name == "panel" && p.opacity > 0.);
             if let Some(p) = panel {
                 window.paint_quad(
-                    gpui::fill(logical(&p.bounds, s), paints.fill)
-                        .corner_radii(gpui::Corners::all(px(fm.radius))),
+                    cx.theme().radius.shaped(
+                        gpui::fill(logical(&p.bounds, s), paints.fill)
+                            .corner_radii(gpui::Corners::all(px(fm.radius))),
+                    ),
                 );
             }
             paint_list(window, cx, &model, &lf, &rows, &paints, &font);

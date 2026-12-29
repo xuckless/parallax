@@ -5,8 +5,7 @@
 
 use gpui::{
     AnyElement, App, Bounds, ContentMask, Element, ElementId, GlobalElementId, InspectorElementId,
-    IntoElement, LayoutId, Pixels, Point, RoundedMask, Size, StyleRefinement, Styled, Window,
-    point, px, size,
+    IntoElement, LayoutId, Pixels, Point, Size, StyleRefinement, Styled, Window, point, px, size,
 };
 
 use crate::Placement;
@@ -163,13 +162,7 @@ impl Element for Unfold {
             false => 1.,
         };
         // Painted from the first frame, seen or not: what is painted takes keys and presses.
-        let mask = ContentMask {
-            bounds: shape,
-            rounded: RoundedMask {
-                bounds: shape,
-                radii,
-            },
-        };
+        let mask = ContentMask::rounded(shape, radii, surface.corner_shape);
         window.with_content_mask(Some(mask), |window| {
             window.with_element_opacity(Some(words), |window| self.panel.paint(window, cx));
         });

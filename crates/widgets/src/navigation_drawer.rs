@@ -268,10 +268,11 @@ impl RenderOnce for NavigationDrawer {
             .map(|build| build(tier, window, cx))
             .collect();
         let theme = cx.theme();
-        let (colors, size, corner) = (
+        let (colors, size, corner, shape) = (
             theme.colors_on(self.tier),
             theme.size,
             theme.control_radius(ControlSize::Medium),
+            theme.radius.shape,
         );
         let (label_role, headline_role) = (theme.text.label_large, theme.text.label);
         let metrics = size.control(ControlSize::Medium);
@@ -340,7 +341,7 @@ impl RenderOnce for NavigationDrawer {
                         .debug_selector(|| "navigation-drawer-indicator".into())
                         .absolute()
                         .inset_0()
-                        .rounded(corner)
+                        .corners(corner, shape)
                         .bg(colors.secondary_active)
                         .refine_style(&resolve(NavigationDrawerPart::ItemIndicator))
                 });

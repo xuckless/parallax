@@ -14,17 +14,17 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Backdrop, ClickEvent, Div, ElementId, FocusHandle, GlassModel, Hsla,
-    InteractiveElement, Interactivity, IntoElement, MouseButton, ParentElement, RenderOnce, Role,
-    SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Toggled, Window,
-    div, prelude::FluentBuilder as _, transparent_black,
+    AnyElement, App, Backdrop, ClickEvent, CornerShape, Div, ElementId, FocusHandle, GlassModel,
+    Hsla, InteractiveElement, Interactivity, IntoElement, MouseButton, ParentElement, RenderOnce,
+    Role, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Toggled,
+    Window, div, prelude::FluentBuilder as _, transparent_black,
 };
 use parallax_motion::{Motion, Transition};
 
 use crate::part_draw::{RingPlace, focus_ring, focus_visible};
 use crate::{
     ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, Material, MotionTokens,
-    RoleOverride, Selectable, State, StyleSheet,
+    RoleOverride, Selectable, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     glass::labelled,
     glass_motion::{answering, draws_glass},
@@ -36,6 +36,7 @@ use crate::{
     switch::elastic::mix,
     text_field::elastic::field_fill,
     theme_text::Typeset as _,
+    theme_tokens::is_pill,
 };
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -298,6 +299,8 @@ pub struct Button {
     item: Option<bool>,
     /// Whether it gives under a press by itself: not as a row, nor as a part of a control that gives as a whole.
     gives: bool,
+    /// Whether an icon alone in it keeps the corner of a button with words.
+    worded: bool,
     toggled: Option<bool>,
     expanded: Option<bool>,
     disabled: bool,
@@ -346,6 +349,7 @@ impl Button {
             over_text: true,
             item: None,
             gives: true,
+            worded: false,
             focusable: true,
         }
     }
@@ -493,6 +497,12 @@ impl Button {
         self
     }
 
+    /// Part of a control that says more than its one sign: an icon alone in it keeps the corner of a button with words.
+    pub(crate) fn worded(mut self) -> Self {
+        self.worded = true;
+        self
+    }
+
     /// The button is an item the arrow keys move between, inside another widget (a group's, a toolbar's): with the
     /// keyboard on it, it shows its hover fill in a theme without a ring. `cursor`: the keyboard is on it though
     /// another element has focus (a calendar's active descendant).
@@ -572,7 +582,19 @@ impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let (colors, size) = (theme.colors, theme.size);
-        let control_radius = theme.control_radius(self.size);
+        // Only an icon: a square of the control's height (an icon button, a floating action button).
+        let icon_only = self.icon.is_some() && self.label.is_none() && self.children.is_empty();
+        let worded = theme.control_radius(self.size);
+        let sign = match icon_only && !self.worded {
+            true => theme.radius.sign_or(worded),
+            false => worded,
+        };
+        let shape = match is_pill(sign) {
+            true => CornerShape::Circular,
+            false => theme.radius.shape,
+        };
+        // No rounder than a circle of its height, so a pressed corner has a near place to start from.
+        let control_radius = sign.min(size.control(self.size).height);
         let text = theme.text.control(self.size);
         let parts = theme
             .styles
@@ -660,8 +682,6 @@ impl RenderOnce for Button {
         let trigger_without_click = enabled && self.expanded.is_some() && self.on_click.is_none();
         // Label and icon show the press through the group, like the surface.
         let press = [bare(State::Pressed, Pointer::Press)];
-        // Only an icon: a square of the control's height (an icon button, a floating action button).
-        let icon_only = self.icon.is_some() && self.label.is_none() && self.children.is_empty();
         let icon = self.icon.map(|icon| {
             let icon = div()
                 .id("icon")
@@ -705,7 +725,7 @@ impl RenderOnce for Button {
                 true => v.flex_grow(0.).min_w(metrics.height),
                 false => v.px(metrics.padding_x),
             })
-            .rounded(surface_radius)
+            .corners(surface_radius, shape)
             .border(size.border_width)
             .border_color(look.border)
             .bg(background)
@@ -793,7 +813,7 @@ impl RenderOnce for Button {
             .justify_center()
             .min_w(size.min_touch_target)
             .min_h(size.min_touch_target)
-            .rounded(control_radius)
+            .corners(control_radius, shape)
             .when_some(self.role.resolve(|| Role::Button), |this, role| {
                 this.role(role)
             })

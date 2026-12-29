@@ -11,6 +11,7 @@ use gpui::{
 };
 
 use crate::ActiveTheme as _;
+use crate::RadiusTokens;
 use crate::TouchHold;
 pub use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, elastic_font, kick_for, measure,
@@ -303,9 +304,21 @@ pub fn logical(b: &Bounds<f32>, s: f32) -> Bounds<Pixels> {
 
 /// Fills a part with `color`, its corners `radius` device px.
 pub fn fill_part(window: &mut Window, b: &Bounds<f32>, s: f32, radius: f32, color: Hsla) {
-    window.paint_quad(
+    fill_box(window, &RadiusTokens::CIRCULAR, b, s, radius, color);
+}
+
+/// [`fill_part`] with the corners of the theme's set.
+pub(crate) fn fill_box(
+    window: &mut Window,
+    set: &RadiusTokens,
+    b: &Bounds<f32>,
+    s: f32,
+    radius: f32,
+    color: Hsla,
+) {
+    window.paint_quad(set.shaped(
         gpui::fill(logical(b, s), color).corner_radii(Corners::all(px(radius.max(0.) / s))),
-    );
+    ));
 }
 
 /// A round dot of `r` device px at `at` (device px).

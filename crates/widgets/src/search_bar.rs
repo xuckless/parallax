@@ -161,10 +161,11 @@ impl RenderOnce for SearchBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let parts = cx.theme().styles.search_bar.then(&self.parts);
         let theme = cx.theme();
-        let (colors, size, corner) = (
+        let (colors, size, corner, shape) = (
             theme.colors,
             theme.size,
             theme.control_radius(ControlSize::Medium),
+            theme.radius.shape,
         );
         let metrics = size.control(ControlSize::Medium);
         let icon_size = size.nav.icon_size;
@@ -251,7 +252,7 @@ impl RenderOnce for SearchBar {
             .w_full()
             .min_h(metrics.height)
             .px(metrics.padding_x)
-            .rounded(corner)
+            .corners(corner, shape)
             .bg(colors.muted)
             .text_color(colors.foreground)
             .refine_style(&resolve(SearchBarPart::Root))

@@ -1,7 +1,7 @@
 //! The text field's look, read from the app's [`Theme`](crate::Theme): which token each part paints with. To restyle
 //! the field, change the theme; to repaint a part with another token, change its row here.
 
-use gpui::{App, Hsla, Pixels};
+use gpui::{App, CornerShape, Hsla, Pixels};
 
 use super::Editing;
 use crate::{ActiveTheme as _, ControlSize, Material};
@@ -47,6 +47,8 @@ pub(crate) struct Tokens {
     pub padding: Pixels,
     /// `radius.md`.
     pub radius: Pixels,
+    /// Its curve, the toolbar's too: `radius.shape`.
+    pub shape: CornerShape,
     /// The outline's width, focused or not: the focus ring is drawn outside it.
     pub border_width: Pixels,
     /// The caret's width: `focus_ring_width`, the theme's heavier line.
@@ -95,6 +97,7 @@ pub(crate) fn tokens(cx: &App, editing: Editing) -> Tokens {
         helper_gap: medium.gap,
         padding: medium.padding_x,
         radius: theme.radius.md,
+        shape: theme.radius.shape,
         border_width: size.border_width,
         caret_width: size.focus_ring_width,
         toolbar_height: large.height,

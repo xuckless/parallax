@@ -20,7 +20,7 @@ use parallax_motion::touch_physics::{SpringState, band, spring_step};
 use crate::ActiveTheme as _;
 use crate::feedback::{
     EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, STEP, Side, Timed, When, cap_box,
-    contrast, dev, even, even_const, fill_part, frame_of, ink_on, keep_moving, mix, on_surface,
+    contrast, dev, even, even_const, fill_box, frame_of, ink_on, keep_moving, mix, on_surface,
     paint_cap, paint_named, rect, rule, shape, spring_for, tol_half,
 };
 use crate::fluid::Ruler;
@@ -844,8 +844,9 @@ impl RenderOnce for ElasticToast {
                                 .map(|p| p.bounds)
                         };
                         if let Some(card) = get("toast") {
-                            fill_part(
+                            fill_box(
                                 window,
+                                &cx.theme().radius,
                                 &card,
                                 s,
                                 dev(metrics.radius * s),
@@ -886,14 +887,14 @@ impl RenderOnce for ElasticToast {
                             if let Some(b) = get("ring") {
                                 let r =
                                     dev((metrics.radius + metrics.ring_gap + metrics.ring_w) * s);
-                                window.paint_quad(gpui::quad(
+                                window.paint_quad(cx.theme().radius.shaped(gpui::quad(
                                     crate::feedback::logical(&b, s),
                                     gpui::Corners::all(px(r / s)),
                                     gpui::transparent_black(),
                                     gpui::Edges::all(px(dev(metrics.ring_w * s) / s)),
                                     cx.theme().colors.ring,
                                     gpui::BorderStyle::Solid,
-                                ));
+                                )));
                             }
                             // Swipe: a press on the card starts it; the moves (while held) and the release come here.
                             let logical = crate::feedback::logical(&card, s);

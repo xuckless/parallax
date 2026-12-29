@@ -1637,7 +1637,7 @@ impl Render for TextField {
             })
             .border(look.border_width)
             .border_color(outline)
-            .rounded(look.radius)
+            .corners(look.radius, look.shape)
             .material(look.material)
             .text_color(look.on_surface)
             .text_size(text_size)

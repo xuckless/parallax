@@ -24,8 +24,8 @@ use crate::button_group::elastic::{
     BASE, GroupMetrics, GroupTuning, corners, matches_button, ring_corners,
 };
 use crate::choice_kit::{
-    ButtonFills, ChoiceBase, ChoiceState, Motion, follow_hover, hitbox, logical, paint_corners,
-    paint_icon, paint_ring_corners, paint_text, rows, shape, wire,
+    ButtonFills, ChoiceBase, ChoiceState, Motion, follow_hover, hitbox, logical, paint_box_corners,
+    paint_box_ring, paint_icon, paint_text, rows, shape, wire,
 };
 use crate::fluid::Ruler;
 use crate::slider::elastic::{
@@ -578,23 +578,26 @@ impl RenderOnce for ElasticSplitButton {
                             let b = logical(&part.bounds, s);
                             // Part → how it is drawn. A new part adds a row.
                             match part.name {
-                                "ring" => paint_ring_corners(
+                                "ring" => paint_box_ring(
                                     window,
+                                    &cx.theme().radius,
                                     &part.bounds,
                                     s,
                                     ring_corners(model.ring.x, 2, &g),
                                     g.ring_w,
                                     colours.ring,
                                 ),
-                                "main" => paint_corners(
+                                "main" => paint_box_corners(
                                     window,
+                                    &cx.theme().radius,
                                     &part.bounds,
                                     s,
                                     corners(0, 2, &g),
                                     fill(MAIN),
                                 ),
-                                "menu" => paint_corners(
+                                "menu" => paint_box_corners(
                                     window,
+                                    &cx.theme().radius,
                                     &part.bounds,
                                     s,
                                     corners(1, 2, &g),

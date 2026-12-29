@@ -16,7 +16,7 @@ use gpui::{
 use crate::ActiveTheme as _;
 use crate::feedback::{
     EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, contrast, dev,
-    even, even_const, fill_part, frame_of, keep_moving, mix, rect, rule, tol_half, union,
+    even, even_const, fill_box, frame_of, keep_moving, mix, rect, rule, tol_half, union,
 };
 use crate::sizing::step;
 use crate::text_scale::AtTextScale as _;
@@ -537,7 +537,7 @@ impl RenderOnce for ElasticSkeleton {
                                 "line1" | "line2" => dev(metrics.radius * s),
                                 _ => continue,
                             };
-                            fill_part(window, &part.bounds, s, r, colour);
+                            fill_box(window, &cx.theme().radius, &part.bounds, s, r, colour);
                         }
                         if let Some(hook) = &on_parts {
                             hook(&parts, window, cx);

@@ -12,7 +12,7 @@ use gpui::{
 
 use super::kit::*;
 use crate::{
-    ActiveTheme as _,
+    ActiveTheme as _, StyledExt as _,
     surface::{Child, SurfaceTier},
 };
 
@@ -441,6 +441,7 @@ impl RenderOnce for ElasticCard {
         let press = state.read(cx).model.press.x;
         // The card's ground is the tier above the one it sits on.
         let c = cx.theme().colors_on(inner);
+        let corners = cx.theme().radius;
         let shadow = if dis {
             Vec::new()
         } else {
@@ -478,7 +479,7 @@ impl RenderOnce for ElasticCard {
             .width
             .apply(d, m.min_width(), m.min_width(), self.max_w)
             .p(px(m.pad))
-            .rounded(px(m.radius()))
+            .corners(corners.softened(px(m.radius())), corners.shape)
             .on_key_down(move |event: &gpui::KeyDownEvent, _, cx| {
                 let own = key_state.read(cx).model.key(event.keystroke.key.as_str());
                 if let Some(own) = own

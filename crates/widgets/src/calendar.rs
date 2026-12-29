@@ -1676,7 +1676,7 @@ impl RenderOnce for Calendar {
                                     .items_center()
                                     .justify_center()
                                     .size(metrics.height)
-                                    .rounded(radius.md)
+                                    .corners(radius.sign_or(radius.md), radius.shape)
                                     .bg(bg)
                                     .text_color(fg)
                                     .typeset(label_text, scale)
@@ -1748,7 +1748,7 @@ impl RenderOnce for Calendar {
                                 .size(metrics.height)
                                 // Its own size in a narrower column: never squeezed out of round.
                                 .flex_none()
-                                .rounded(radius.md)
+                                .corners(radius.sign_or(radius.md), radius.shape)
                                 .bg(bg)
                                 .text_color(fg)
                                 .typeset(label_text, scale)
@@ -1805,8 +1805,8 @@ impl RenderOnce for Calendar {
                                     .h(metrics.height)
                                     .left(edge(joins.0))
                                     .right(edge(joins.1))
-                                    .when(ends.0, |this| this.rounded_l(radius.md))
-                                    .when(ends.1, |this| this.rounded_r(radius.md))
+                                    .when(ends.0, |this| this.rounded_l(radius.sign_or(radius.md)))
+                                    .when(ends.1, |this| this.rounded_r(radius.sign_or(radius.md)))diff --git a/crates/widgets/src/split_button.rs b/crates/widgets/src/split_button.rs
                                     .bg(fill)
                             });
                             week_row = week_row.child(

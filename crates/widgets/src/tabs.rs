@@ -405,7 +405,7 @@ impl RenderOnce for Tabs {
                     .px(metrics.padding_x)
                     .typeset(label_role, scale)
                     .text_color(text)
-                    .rounded(radius.sm)
+                    .corners(radius.tab.unwrap_or(radius.sm), radius.shape)
                     .bg(colors.accent.opacity(fill))
                     .on_hover(move |hovered, window, cx| {
                         if *hovered && hover_by_touch(window) {

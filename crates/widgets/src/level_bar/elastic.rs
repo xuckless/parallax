@@ -15,7 +15,7 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 use super::DEFAULT_OFFSETS;
 use crate::ActiveTheme as _;
 use crate::feedback::{
-    Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, dev, even, even_const, fill_part,
+    Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, dev, even, even_const, fill_box,
     frame_of, keep_moving, mix, on_surface, rect, rule, spring_for, steps, tol_half,
 };
 use crate::progress::elastic::Paints as ProgressPaints;
@@ -471,11 +471,19 @@ impl RenderOnce for ElasticLevelBar {
                         let parts = level_parts(&model, &frame);
                         let trough = parts[0].bounds;
                         if blocks == 0 {
-                            fill_part(window, &trough, s, trough.size.height / 2., paints.track);
+                            fill_box(
+                                window,
+                                &cx.theme().radius,
+                                &trough,
+                                s,
+                                trough.size.height / 2.,
+                                paints.track,
+                            );
                             let fill = parts[1].bounds;
                             if fill.size.width > 0. {
-                                fill_part(
+                                fill_box(
                                     window,
+                                    &cx.theme().radius,
                                     &fill,
                                     s,
                                     fill.size.width.min(fill.size.height) / 2.,
@@ -487,8 +495,9 @@ impl RenderOnce for ElasticLevelBar {
                             for (i, part) in parts.iter().skip(1).enumerate() {
                                 let lit = (model.fraction() * n - i as f32).clamp(0., 1.);
                                 let r = dev(metrics.block_radius * s);
-                                fill_part(
+                                fill_box(
                                     window,
+                                    &cx.theme().radius,
                                     &part.bounds,
                                     s,
                                     r,

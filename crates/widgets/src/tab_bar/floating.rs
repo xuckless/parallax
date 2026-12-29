@@ -5,9 +5,9 @@
 //! them, by how far the bar is on its way (moves, resizes and springs alike), so it is one shape that morphs.
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, Edges, Element, ElementId, Entity, FocusHandle,
-    GlobalElementId, Hsla, InspectorElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
-    LayoutId, MouseButton, ParentElement as _, Pixels, Point, SharedString, Size,
+    AnyElement, App, Bounds, BoxShadow, CornerShape, Edges, Element, ElementId, Entity,
+    FocusHandle, GlobalElementId, Hsla, InspectorElementId, InteractiveElement as _, IntoElement,
+    KeyDownEvent, LayoutId, MouseButton, ParentElement as _, Pixels, Point, SharedString, Size,
     StatefulInteractiveElement as _, Style, StyleRefinement, Styled as _, TextRun, ViewElement,
     Window, accesskit, div, point, prelude::FluentBuilder as _, px, relative, size,
 };
@@ -505,7 +505,15 @@ fn sizes(bar: &TabBar, shape: Shape, dock: &Dock, window: &Window, cx: &App) -> 
         gap: control.gap,
         between: tokens.overlay_offset,
         head: theme.lists.section_gap,
-        round: theme.radius.lg,
+        round: match theme.radius.shape {
+            // The bar keeps the corner it had before the other surfaces grew softer: its shape is `tab_bar_corners`.
+            CornerShape::Continuous => {
+                let round =
+                    RadiusTokens::CIRCULAR.lg * (control.height / px(crate::sizing::DESIGN_TARGET));
+                px(crate::slider::elastic::even(round.as_f32()))
+            }
+            _ => theme.radius.lg,
+        },
         row: (pad * 2. + nav.icon_size + control.gap + widest).min(nav.wide_rail_expanded_width),
         lift: if under { caption / 2. } else { px(0.) },
         header: match bar.header {

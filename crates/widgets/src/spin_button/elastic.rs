@@ -19,8 +19,8 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 use crate::ActiveTheme as _;
 use crate::button_group::elastic::{BASE, GroupMetrics, GroupTuning, matches_button};
 use crate::choice_kit::{
-    ButtonFills, ChoiceBase, ChoiceState, Motion, follow_hover, hitbox, logical, paint_corners,
-    paint_icon, paint_ring, paint_text, rows, shape, wire,
+    ButtonFills, ChoiceBase, ChoiceState, Motion, follow_hover, hitbox, logical, paint_box_corners,
+    paint_box_ring, paint_icon, paint_text, rows, shape, wire,
 };
 use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, even_const, rect, spring_for,
@@ -615,30 +615,40 @@ impl RenderOnce for ElasticSpinButton {
                             let b = logical(&part.bounds, s);
                             // Part → how it is drawn. A new part adds a row.
                             match part.name {
-                                "ring" => paint_ring(
+                                "ring" => paint_box_ring(
                                     window,
+                                    &cx.theme().radius,
                                     &part.bounds,
                                     s,
-                                    g.radius + g.ring(),
+                                    [g.radius + g.ring(); 4],
                                     g.ring_w,
                                     colours.ring,
                                 ),
-                                "minus" => paint_corners(
+                                "minus" => paint_box_corners(
                                     window,
+                                    &cx.theme().radius,
                                     &part.bounds,
                                     s,
                                     [g.radius, g.inner, g.inner, g.radius],
                                     cell(MINUS_AT),
                                 ),
-                                "plus" => paint_corners(
+                                "plus" => paint_box_corners(
                                     window,
+                                    &cx.theme().radius,
                                     &part.bounds,
                                     s,
                                     [g.inner, g.radius, g.radius, g.inner],
                                     cell(PLUS_AT),
                                 ),
                                 "value" => {
-                                    paint_corners(window, &part.bounds, s, [g.inner; 4], still);
+                                    paint_box_corners(
+                                        window,
+                                        &cx.theme().radius,
+                                        &part.bounds,
+                                        s,
+                                        [g.inner; 4],
+                                        still,
+                                    );
                                     // The rolling rows, clipped to the field: each a field-height apart.
                                     window.with_content_mask(
                                         Some(ContentMask::rect(b)),
