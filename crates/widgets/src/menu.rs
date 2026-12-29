@@ -1715,6 +1715,8 @@ fn render_level(
         rows.borrow_mut().resize(items.len(), Bounds::default());
     }
     let numbers = set_positions(&items);
+    // The marks' column, kept by every row and label so their text lines up; none in a menu with nothing to check.
+    let checkable = items.iter().any(|item| item.kind.checked().is_some());
 
     let mut row_element = |index: usize, item: &MenuItem, names_group: bool| {
         let (role, choosable_kind) = item.kind.row();
@@ -1827,9 +1829,10 @@ fn render_level(
             .when_some(background, |this, background| {
                 this.bg(background.opacity(lit))
             })
-            .when(choosable_kind, |this| {
+            .when(checkable, |this| {
                 this.child(
                     div()
+                        .flex_none()
                         .w(mark)
                         .refine_style(&style(MenuPart::Check))
                         .children(indicator),
