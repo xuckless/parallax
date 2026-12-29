@@ -47,7 +47,7 @@ use crate::{
     glass_motion::glass_transition,
     logical_anchor,
     measure::measure,
-    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_draw::{RingPlace, close_mark, focus_ring, focus_visible},
     part_style::{apply_part, focus_and_press},
     pointer::{Holder, hover_by_touch, press_by_touch},
     positioner::window_margin,
@@ -1468,11 +1468,7 @@ fn render_toast(
             .accessibility_label(close_label)
             .variant(ButtonVariant::Ghost)
             .size(ControlSize::Small)
-            .child(div().size(body_role.size).child(glyph(
-                status_strokes(Status::Danger),
-                color.foreground,
-                size.focus_ring_width,
-            )))
+            .icon(close_mark(cx).color(color.foreground))
             .on_click(move |_, window, cx| {
                 _ = host.update(cx, |toasts, cx| {
                     toasts.leave(&id, ToastCloseReason::Close, window, cx)

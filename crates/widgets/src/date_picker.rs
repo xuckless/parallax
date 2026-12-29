@@ -38,6 +38,7 @@ use crate::{
     DateFieldState, DateOrder, DateTime, HourCycle, Matcher, Modals, MotionTokens, Popover,
     PopoverPart, SegmentLabel, State, StateStyle, StyleSheet, StyledExt as _, TimeField,
     TimeFieldEvent, TimeFieldState, TimePrecision, glass_motion::popup_transitions,
+    part_draw::close_mark,
 };
 
 actions!(
@@ -1178,7 +1179,7 @@ impl RenderOnce for DatePicker {
                 .variant(ButtonVariant::Ghost)
                 .size(ControlSize::Small)
                 .accessibility_label(self.clear_label.clone())
-                .icon(icon("x").size(cx.theme().size.control(ControlSize::Small).icon_size))
+                .icon(close_mark(cx))
                 .on_click(move |_, window, cx| clear(window, cx))
         });
 
