@@ -40,8 +40,8 @@ Widgets: [known-gaps-widgets.md](known-gaps-widgets.md).
 - X11 has no native views: `NativeView::new` fails there (no underlay, [native-view.md](native-view.md)).
 - No check that text actually draws on desktop (an ink check on a window capture); nothing caught 0.1.1–0.1.4
   shipping macOS with no text.
-- hello on the web draws no CJK: no CJK font is embedded, and `gpui_platform` builds `WebPlatform` with emoji-only
-  canvas fallback.
+- hello on the web draws no CJK: no CJK font is embedded, and `gpui_platform`'s canvas fallback is emoji only.
+- Two windows on monitors of different fits share one theme: the last one moved wins ([sizes](widgets-sizing.md)).
 - Patch 0010's `discardMarkedText` on macOS is unchecked with a real Japanese IME.
 
 ## Live images
@@ -80,5 +80,5 @@ Widgets: [known-gaps-widgets.md](known-gaps-widgets.md).
 - **Dock skin on phones**: `parallax-dock-panels` is desktop first: tabs drag with a pointer, and the tab bar and dock toggles are not checked against the touch target or on a phone.
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
