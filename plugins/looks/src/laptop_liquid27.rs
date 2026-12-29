@@ -367,6 +367,7 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     // The focus ring: 3 px outside the border, animated in (parity G21).
     t.parts.ring = {
         let mut ring: RingTokens = t.parts.ring;
+        ring.visible = true;
         ring.width = Some(px(3.));
         ring.offset = px(0.);
         ring.animate = true;

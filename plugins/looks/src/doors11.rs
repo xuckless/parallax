@@ -347,6 +347,7 @@ fn set_parts(theme: &mut Theme) {
     // G9: menus slide from the anchor. measure: the start scale.
     p.menu_open = MenuOpen::FromAnchor { start_scale: 0.96 };
     // G21: the focus visual is an outer ring off the border. measure: `FocusVisualMargin` differs per control.
+    p.ring.visible = true;
     p.ring.width = Some(px(2.));
     p.ring.offset = px(2.);
     // G27: `ComboBoxItemPillWidth` 3 x `ComboBoxItemPillHeight` 16 beside the selected row.

@@ -603,7 +603,7 @@ impl RenderOnce for ElasticRadioGroup {
                             scale: s,
                             labels: &labels,
                             label_widths: &widths,
-                            ring: focus.is_focused(window) && window.last_input_was_keyboard(),
+                            ring: crate::part_draw::ring_visible(&focus, window, cx),
                             metrics,
                         };
                         let parts = radio_parts(&model, &frame);

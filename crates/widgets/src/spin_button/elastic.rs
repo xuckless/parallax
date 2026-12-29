@@ -588,7 +588,7 @@ impl RenderOnce for ElasticSpinButton {
                             origin: bounds.origin,
                             width,
                             scale: s,
-                            ring: focus.is_focused(window) && window.last_input_was_keyboard(),
+                            ring: crate::part_draw::ring_visible(&focus, window, cx),
                             metrics,
                         };
                         let parts = spin_parts(&frame);

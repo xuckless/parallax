@@ -233,8 +233,9 @@ impl PartTokens {
         let scroll = containers::scroll::ScrollMetrics::DESIGN;
         let swipe = containers::swipe::SwipeMetrics::DESIGN;
         PartTokens {
-            // The generic widgets' ring: two grid units off the edge.
+            // The generic widgets' ring, two grid units off the edge, for an app that turns it on.
             ring: RingTokens {
+                visible: false,
                 width: None,
                 offset: px(2. * ElasticBase::DEFAULT.u),
                 animate: true,

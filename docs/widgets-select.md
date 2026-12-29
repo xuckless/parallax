@@ -67,7 +67,7 @@ node keeps its field's id), `<id>-listbox`, `<id>-option-<n>`, `<id>-clear`.
 
 ## Look, parts, states and motion
 
-Theme defaults are as gpui-kit's look (`input`/`danger` outline, the focus ring outside it, `material.surface`, `accent` active row,
+Theme defaults are as gpui-kit's look (`input`/`danger` outline, a theme's focus ring outside it, `material.surface`, `accent` active row,
 `muted` chosen row with a check). The contract is in [widgets-styling.md](widgets-styling.md): `.w(…)` etc. style the
 outer box; `.part(SelectPart::…, |s| …)` and `.part_state(part, State::…, |s| …)` (the shared `State`) layer over the
 theme; `.motion(|m| …)` overrides `SelectMotion`. One `Option` style row height sets every row (a uniform list).
