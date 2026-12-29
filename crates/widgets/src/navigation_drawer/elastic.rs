@@ -94,6 +94,12 @@ impl DrawerMetrics {
         self.panel_r - self.inset
     }
 
+    /// The height of the title, the destinations and the insets round them.
+    pub(crate) fn content_h(&self) -> f32 {
+        let n = self.items as f32;
+        self.items_top() + n * self.base.target + (n - 1.).max(0.) * self.gap + self.inset
+    }
+
     /// The room a destination's words have: from the icon to 8u before the row's end.
     pub(crate) fn label_room(&self) -> f32 {
         self.panel_w - 2. * self.inset - self.icon - 22. * self.base.u
@@ -227,6 +233,17 @@ impl DrawerModel {
     fn span(m: &DrawerMetrics, i: usize) -> (f32, f32) {
         let a = m.items_top() + i as f32 * (m.base.target + m.gap);
         (a, a + m.base.target)
+    }
+
+    /// Where the destination with the keys is, with the inset, px from the panel's top; the first with the title.
+    pub(crate) fn marked(&self) -> (f32, f32) {
+        let (a, b) = Self::span(&self.metrics, self.focus);
+        let top = if self.focus == 0 {
+            0.
+        } else {
+            a - self.metrics.inset
+        };
+        (top, b + self.metrics.inset)
     }
 
     fn home(&self) -> f32 {

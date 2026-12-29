@@ -29,7 +29,7 @@ use crate::adaptive::{OverlayPresentation, OverlaySurface, open_sheet, present_n
 use crate::dialog::DialogId;
 use crate::fluid::Ruler;
 use crate::popup::POPUP_PRIORITY;
-use crate::positioner::{below, frame_insets};
+use crate::positioner::{below, frame_insets, max_size, window_margin};
 use crate::root::{Tab, TabPrev};
 use crate::scaffold::window_corner_radii;
 use crate::select::elastic::{ListTarget, Row, SheetList, Shown, key_input};
@@ -41,7 +41,7 @@ pub use crate::slider::elastic::{
 use crate::slider::elastic::{dev, even, even_const, rect, rule};
 use crate::switch::elastic::{contrast, mix};
 use crate::text_scale::AtTextScale as _;
-use crate::{DeferredPopover, GlobalState};
+use crate::{DeferredPopover, GlobalState, Placement};
 use crate::{TouchHold, TouchPointer, on_touch_pointer};
 
 // ───────────────────────────── the base numbers ─────────────────────────────
@@ -318,13 +318,14 @@ const TRIGGER: [&str; 6] = [
     "anchor-chevron",
 ];
 
-/// The parts of a popover or a menu that are not on its surface.
-const AROUND: [&str; 7] = [
+/// The parts that are not on a widget's surface.
+const AROUND: [&str; 8] = [
     "screen",
     "panel",
     "anchor",
     "anchor-label",
     "anchor-chevron",
+    "scrim",
     "ring",
     "hint",
 ];
@@ -524,6 +525,8 @@ pub(crate) fn clear_of(
     };
     (inside(surface).into_iter().zip(inside(full)))
         .map(|(now, rest)| match rest.min(soft) {
+            // It rests past the edge, which cuts it there: the edge brings it along.
+            room if room < -1. => (1. - (rest - now) / soft).clamp(0., 1.),
             // It rests at the edge itself: there or not.
             room if room < 1. => f32::from(u8::from(now >= rest - 0.5)),
             room => (now / room).clamp(0., 1.),
@@ -1481,6 +1484,30 @@ impl OverlayModel {
         }
     }
 
+    /// The least height of its surface that shows a row, and all of it, logical px; None for what has no surface that
+    /// can be higher than the window.
+    fn whole(&self) -> Option<(f32, f32)> {
+        match &self.body {
+            Body::Menu(m) => Some((m.metrics.row_h + 2. * m.metrics.pad, m.metrics.panel_h())),
+            Body::Popover(m) => Some((m.metrics.base.target, m.metrics.panel_h())),
+            Body::Dialog(m) => Some((m.metrics.base.target, m.metrics.panel_h())),
+            Body::Drawer(m) => Some((m.metrics.base.target, m.metrics.content_h())),
+            _ => None,
+        }
+    }
+
+    /// Where on its surface the item lies that has the keys (or that the next key starts from), with the surface's
+    /// padding round it, px from the surface's top.
+    fn marked(&self) -> Option<(f32, f32)> {
+        match &self.body {
+            Body::Menu(m) => m.marked(),
+            Body::Popover(m) => m.marked(),
+            Body::Dialog(m) => m.marked(),
+            Body::Drawer(m) => Some(m.marked()),
+            _ => None,
+        }
+    }
+
     /// A toolbar's capsule over the window, logical px.
     fn capsule(&self, room: &Room) -> Option<Bounds<Pixels>> {
         let Body::FloatingToolbar(m) = &self.body else {
@@ -1536,9 +1563,9 @@ impl OverlayModel {
         out
     }
 
-    /// What an app's popover or menu draws with its surface moved `by` px from its place, and what its dialog, drawer or
-    /// toolbar draws over the window.
-    fn floating_parts(&self, frame: &Frame, by: Point<f32>, room: &Room) -> Vec<Piece> {
+    /// What an app's popover or menu draws with its surface where `hang` puts it, and what its dialog, drawer or toolbar
+    /// draws over the window.
+    fn floating_parts(&self, frame: &Frame, hang: &Hang, room: &Room) -> Vec<Piece> {
         let now = self.time;
         let mut model = self.clone();
         let (w, h) = (
@@ -1546,8 +1573,8 @@ impl OverlayModel {
             f32::from(room.inner.size.height),
         );
         match &mut model.body {
-            Body::Menu(m) => return m.hung(now, frame, by),
-            Body::Popover(m) => return m.hung(now, frame, by),
+            Body::Menu(m) => return m.hung(now, frame, hang),
+            Body::Popover(m) => return m.hung(now, frame, hang),
             Body::Dialog(m) => (m.metrics.frame_w, m.metrics.frame_h) = (w, h),
             Body::Drawer(m) => (m.metrics.frame_w, m.metrics.frame_h) = (w, h),
             Body::FloatingToolbar(m) => (m.metrics.frame_w, m.metrics.frame_h) = (w, h),
@@ -1570,9 +1597,19 @@ impl OverlayModel {
             f32::from(room.outer.size.width),
             f32::from(room.outer.size.height),
         );
+        // A dialog lower than its content stays in the window's middle; the content goes up in it by its scroll.
+        let cut = match &self.body {
+            Body::Dialog(m) => m.metrics.panel_h() - hang.h,
+            _ => 0.,
+        };
+        let up = over.len(cut / 2. - hang.at);
         for piece in &mut out {
             let b = &mut piece.part.bounds;
             match (self.kind(), piece.part.name) {
+                (OverlayKind::Dialog, "panel") => {
+                    b.origin.y += over.len(cut / 2.);
+                    b.size.height -= over.len(cut);
+                }
                 (_, "scrim") => *b = whole,
                 (OverlayKind::Drawer, "panel") => {
                     let past = over.ox() - whole.origin.x;
@@ -1583,6 +1620,7 @@ impl OverlayModel {
                         whole.size.height,
                     );
                 }
+                (OverlayKind::Dialog | OverlayKind::Drawer, _) => b.origin.y += up,
                 _ => {}
             }
         }
@@ -2077,6 +2115,8 @@ pub struct OverlayState {
     /// Counts among the window's open popups while its surface covers the page, so an OS view steps back.
     popup: Option<DeferredPopover>,
     scroll_at: f32,
+    /// How much of its surface shows, while one is over the page.
+    view: Option<View>,
     /// Where an opening menu shows (its element's `presentation`, from the last frame).
     presentation: OverlayPresentation,
     /// A menu's trigger in window coordinates, from the last paint: a native menu hangs from it.
@@ -2114,6 +2154,7 @@ impl OverlayState {
             was_open: shown,
             popup: None,
             scroll_at: 0.,
+            view: None,
             presentation: OverlayPresentation::Auto,
             trigger: Rc::default(),
             sheet: None,
@@ -2158,6 +2199,77 @@ impl OverlayState {
             }
             _ => self.back = None,
         }
+    }
+
+    /// Gives its surface at most `most` px of height. A surface that just came starts at its top, a list where the
+    /// chosen row shows.
+    fn fit_view(&mut self, most: f32) -> Hang {
+        let Some((least, whole)) = self.model.whole() else {
+            return Hang::default();
+        };
+        let h = match most.max(least) {
+            most if whole <= most => whole,
+            most => most.floor(),
+        };
+        let fresh = self.view.is_none();
+        let view = self.view.get_or_insert(View {
+            whole,
+            h,
+            at: Tween::rest(0.),
+        });
+        (view.whole, view.h) = (whole, h);
+        if view.at.to > view.range() {
+            view.at = Tween::rest(view.range());
+        }
+        let list = matches!(self.model.kind(), OverlayKind::Menu | OverlayKind::Drawer);
+        if let (true, Some(marked)) = (fresh && list, self.model.marked()) {
+            view.at = Tween::rest(view.showing(marked));
+        }
+        Hang {
+            by: point(0., 0.),
+            h,
+            at: view.at.at(self.model.time),
+        }
+    }
+
+    /// Scrolls its surface so that what the keys are on shows.
+    fn follow_keys(&mut self, cx: &App) {
+        let (now, open) = (self.model.time, self.model.open());
+        let (Some(view), Some(marked), true) = (&mut self.view, self.model.marked(), open) else {
+            return;
+        };
+        let to = view.showing(marked);
+        match cx.theme().motion.reduce_motion.resolve(cx.reduce_motion()) {
+            true => view.at = Tween::rest(to),
+            false => view
+                .at
+                .go(now, to, 0., OverlayBase::DEFAULT.lead, Curve::Ease),
+        }
+    }
+
+    /// Scrolls a bar's content, or its surface's, by `dy` px; whether there was a way to go.
+    fn scroll_by(&mut self, dy: f32, cx: &mut Context<Self>) -> bool {
+        let now = self.model.time;
+        let (was, range) = match (&self.view, self.model.scroll_range()) {
+            (Some(view), _) => (view.at.at(now), view.range()),
+            (None, Some(range)) => (self.scroll_at, range),
+            (None, None) => return false,
+        };
+        let to = (was - dy).clamp(0., range);
+        if to == was {
+            return false;
+        }
+        match &mut self.view {
+            Some(view) => {
+                view.at = Tween::rest(to);
+                cx.notify();
+            }
+            None => {
+                self.scroll_at = to;
+                self.input(Input::Scroll(to), cx);
+            }
+        }
+        true
     }
 
     /// Whether a pointer holds it (a drawer's drag).
@@ -2337,7 +2449,54 @@ impl OverlayState {
         if self.model.chosen() != chosen {
             cx.emit(OverlayEvent::Chosen(self.model.chosen()));
         }
+        if let Input::Key(_) = input {
+            self.follow_keys(cx);
+        }
         cx.notify();
+    }
+}
+
+/// A surface in a window that may be lower than its content, px.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct View {
+    /// The height of its content, with the padding.
+    whole: f32,
+    /// The height that shows.
+    h: f32,
+    /// How far the content is scrolled.
+    at: Tween,
+}
+
+impl View {
+    /// How far its content scrolls.
+    fn range(&self) -> f32 {
+        (self.whole - self.h).max(0.)
+    }
+
+    /// The least scroll from here that shows `a..b`.
+    fn showing(&self, (a, b): (f32, f32)) -> f32 {
+        self.at.to.max(b - self.h).min(a).clamp(0., self.range())
+    }
+}
+
+/// Where a popover's or a menu's surface hangs, and what shows of it, logical px.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Hang {
+    /// How far it is from its place under its trigger's middle.
+    pub(crate) by: Point<f32>,
+    /// Its height.
+    pub(crate) h: f32,
+    /// How far its content is scrolled.
+    pub(crate) at: f32,
+}
+
+impl Hang {
+    /// In its place, `h` px high: all of it.
+    pub(crate) fn all(h: f32) -> Self {
+        Self {
+            h,
+            ..Self::default()
+        }
     }
 }
 
@@ -2380,8 +2539,8 @@ struct Reach {
     surface: Option<gpui::Hitbox>,
     /// Where a finger pulls a closed drawer out.
     edge: Option<gpui::Hitbox>,
-    /// How far a popover's or a menu's surface is from its place under its trigger, px.
-    by: Point<f32>,
+    /// Where the surface hangs, and what shows of it.
+    hang: Hang,
 }
 
 type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
@@ -2511,10 +2670,12 @@ impl RenderOnce for ElasticOverlay {
                 }
             }
         });
-        let (kind, disabled, focus, trigger, up, open) = {
-            let s = state.read(cx);
+        let (kind, disabled, focus, trigger, up, open) = state.update(cx, |s, _| {
             let trigger = s.has_trigger();
             let up = !demo && s.model.floating(trigger);
+            if !up {
+                s.view = None;
+            }
             let open = s.model.open();
             (
                 s.model.kind(),
@@ -2524,7 +2685,7 @@ impl RenderOnce for ElasticOverlay {
                 up,
                 open,
             )
-        };
+        });
         // A closed drawer is drawn over the window too: a finger pulls it out from the window's edge.
         let over_page = up || (!demo && kind == OverlayKind::Drawer);
         let palette = Rc::new(Palette::of(cx, disabled, &OverlayBase::DEFAULT));
@@ -2630,25 +2791,49 @@ impl RenderOnce for ElasticOverlay {
                 }
                 let own = window
                     .insert_hitbox(bounds.intersect(&seen.get()), gpui::HitboxBehavior::Normal);
-                let (hanging, blocks) = {
-                    let model = &lay_state.read(cx).model;
-                    (model.hanging().filter(|_| up), up && model.blocks())
-                };
+                let (hanging, blocks, mut hang) = lay_state.update(cx, |s, _| {
+                    let hanging = s.model.hanging().filter(|_| up);
+                    let inner = f32::from(room.inner.size.height);
+                    let most = match (hanging, kind) {
+                        // Beside its trigger, on the side with more room, never over it.
+                        (Some((_, gap)), _) => f32::from(
+                            max_size(
+                                bounds,
+                                Placement::Bottom,
+                                px(gap),
+                                window.viewport_size(),
+                                window_margin(window, margin, None),
+                            )
+                            .height,
+                        )
+                        .min(inner - 2. * f32::from(margin)),
+                        // From edge to edge.
+                        (None, OverlayKind::Drawer) => inner,
+                        (None, _) => inner - 2. * f32::from(margin),
+                    };
+                    let hang = match up {
+                        true => s.fit_view(most),
+                        false => Hang::default(),
+                    };
+                    (hanging, up && s.model.blocks(), hang)
+                });
                 let block = |at, window: &mut Window| {
                     window.insert_hitbox(at, gpui::HitboxBehavior::BlockMouse)
                 };
                 // The surface blocks the pointer from what it covers, a scrim from the whole window.
                 let reach = match (hanging, kind) {
-                    (Some((size, gap)), _) => {
+                    (Some((panel, gap)), _) => {
+                        let size = size(panel.width, px(hang.h));
                         let at = below(bounds, size, px(gap), margin, window, cx);
                         let home = point(
                             bounds.center().x - size.width / 2.,
                             bounds.bottom() + px(gap),
                         );
+                        hang.by = (at.origin - home).map(f32::from);
                         Reach {
                             surface: Some(block(at, window)),
                             edge: None,
-                            by: (at.origin - home).map(f32::from),
+                            hang,
                         }
                     }
                     (None, OverlayKind::FloatingToolbar) if up && open => {
@@ -2659,7 +2844,7 @@ impl RenderOnce for ElasticOverlay {
                         Reach {
                             surface: at.map(|at| block(at, window)),
                             edge: None,
-                            by: point(0., 0.),
+                            hang,
                         }
                     }
                     (None, _) => Reach {
@@ -2668,14 +2853,18 @@ impl RenderOnce for ElasticOverlay {
                             let edge = lay_state.read(cx).model.edge(&room);
                             window.insert_hitbox(edge, gpui::HitboxBehavior::Normal)
                         }),
-                        by: point(0., 0.),
+                        hang,
                     },
                 };
                 (content, own, reach, seen.get())
             },
             move |bounds, (content, hitbox, reach, seen), window, cx| {
                 let s = window.scale_factor();
-                let Reach { surface, edge, by } = reach;
+                let Reach {
+                    surface,
+                    edge,
+                    hang,
+                } = reach;
                 let pieces = frame_of(
                     bounds,
                     &content,
@@ -2685,16 +2874,21 @@ impl RenderOnce for ElasticOverlay {
                         (true, _) => model.parts(frame),
                         (false, false) => model.bare_parts(frame, &icons, trigger),
                         (false, true) if model.hanging().is_some() => {
-                            model.floating_parts(frame, by, &room)
+                            model.floating_parts(frame, &hang, &room)
                         }
                         (false, true) => {
                             let mut out = model.bare_parts(frame, &icons, trigger);
-                            out.extend(model.floating_parts(frame, by, &room));
+                            out.extend(model.floating_parts(frame, &hang, &room));
                             out
                         }
                     },
                 );
-                let model = paint_state.read(cx).model.clone();
+                let (model, view) = {
+                    let s = paint_state.read(cx);
+                    (s.model.clone(), s.view)
+                };
+                // Whether its content is higher than the window lets the surface be.
+                let cut = view.is_some_and(|view| view.range() > 0.);
                 let own = hitbox.clone();
                 let block = surface.clone();
                 let over = move |window: &Window| {
@@ -2719,10 +2913,14 @@ impl RenderOnce for ElasticOverlay {
                         | (OverlayKind::BottomAppBar, _)
                 );
                 let hangs = matches!(kind, OverlayKind::Popover | OverlayKind::Menu);
-                // A growing or shrinking surface cuts its content at its own edge.
+                // A growing or shrinking surface cuts its content at its own edge, and one lower than its content does.
                 let panel = (pieces.iter())
-                    .find(|p| hangs && p.part.name == "panel")
+                    .find(|p| (hangs || cut) && p.part.name == "panel")
                     .map(|p| box_of(p.part.bounds));
+                let corner = pieces.iter().find_map(|p| match (p.part.name, &p.look) {
+                    ("panel", Look::Fill(radius, ..)) if cut => Some(px(radius / s)),
+                    _ => None,
+                });
                 // Piece → where it is cut: a surface's content at the surface, a trigger where the page shows it, what
                 // slides at its frame. A piece drawn on the page already is drawn no more.
                 let clip = |p: &Piece| match (panel, TRIGGER.contains(&p.part.name)) {
@@ -2742,16 +2940,30 @@ impl RenderOnce for ElasticOverlay {
                 };
                 window.with_content_mask(Some(mask), |window| {
                     for run in pieces.chunk_by(|a, b| clip(a) == clip(b)) {
-                        if let Some(clip) = run.first().and_then(&clip) {
+                        let Some(clip) = run.first().and_then(&clip) else {
+                            continue;
+                        };
+                        // Content that is cut follows the surface's round corners.
+                        let round = corner.filter(|_| Some(clip) == panel).map(|radius| {
+                            gpui::ContentMask::rounded(
+                                clip,
+                                gpui::Corners::all(radius),
+                                gpui::CornerShape::Circular,
+                            )
+                        });
+                        window.with_content_mask(round, |window| {
                             paint_pieces(run, &palette, clip, 2., window, cx);
-                        }
+                        });
                     }
                 });
                 if let Some(hook) = &on_parts {
                     let parts: Vec<Part> = pieces.iter().map(|p| p.part.clone()).collect();
                     hook(&parts, window, cx);
                 }
-                if model.moving() && matches!(paint_state.read(cx).clock, Clock::Live(_)) {
+                let scrolls = view.is_some_and(|view| !view.at.done(model.time));
+                if (model.moving() || scrolls)
+                    && matches!(paint_state.read(cx).clock, Clock::Live(_))
+                {
                     window.request_animation_frame();
                 }
                 // Over the window a drawer's px run from the window's own edge.
@@ -2769,6 +2981,11 @@ impl RenderOnce for ElasticOverlay {
                         .rev()
                         .filter(|q| q.part.opacity > 0.5)
                         .filter(|q| live || TRIGGER.contains(&q.part.name))
+                        // What is scrolled out of its surface is not there to press.
+                        .filter(|q| {
+                            !matches!(q.hit, Some(Hit::Item(_)))
+                                || panel.is_none_or(|panel| panel.contains(&p))
+                        })
                         .find(|q| {
                             let b = q.part.bounds;
                             q.hit.is_some()
@@ -2873,24 +3090,20 @@ impl RenderOnce for ElasticOverlay {
                         });
                     }
                 });
-                let Some(range) = model.scroll_range() else {
-                    return;
+                let (over, at, range) = match (view, surface, model.scroll_range()) {
+                    (Some(view), Some(surface), _) if cut => (surface, hang.at, view.range()),
+                    (_, _, Some(range)) => (hitbox, paint_state.read(cx).scroll_at, range),
+                    _ => return,
                 };
-                let at = paint_state.read(cx).scroll_at;
-                note_vertical_scroll_room(&hitbox, move || (px(-at), px(range)), window);
+                note_vertical_scroll_room(&over, move || (px(-at), px(range)), window);
                 let scroll = paint_state.clone();
                 window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-                    if phase.bubble() && hitbox.is_hovered(window) {
-                        let dy = f32::from(event.delta.pixel_delta(px(16.), hitbox.bounds.size).y);
-                        scroll.update(cx, |s, cx| {
-                            let to = (s.scroll_at - dy).clamp(0., range);
-                            // At its end the scroll is for what holds the bar.
-                            if to != s.scroll_at {
-                                s.scroll_at = to;
-                                s.input(Input::Scroll(to), cx);
-                                cx.stop_propagation();
-                            }
-                        });
+                    if phase.bubble() && over.is_hovered(window) {
+                        let dy = f32::from(event.delta.pixel_delta(px(16.), over.bounds.size).y);
+                        // At its end the scroll is for what holds the bar.
+                        if scroll.update(cx, |s, cx| s.scroll_by(dy, cx)) {
+                            cx.stop_propagation();
+                        }
                     }
                 });
             },

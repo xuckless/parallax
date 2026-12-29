@@ -233,6 +233,13 @@ impl DialogModel {
         }
     }
 
+    /// Where the button with the keys is, with the padding, px from the panel's top.
+    pub(crate) fn marked(&self) -> Option<(f32, f32)> {
+        let m = &self.metrics;
+        let end = m.panel_h();
+        (self.focus != Focus::Trigger).then(|| (end - 2. * m.pad - m.base.target, end))
+    }
+
     fn set(&mut self, now: f64, open: bool) {
         self.presence.set(now, open, &self.tuning.presence);
         let (to, dur, curve) = if open {

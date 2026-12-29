@@ -523,6 +523,14 @@ impl Subject for DatePickerModel {
         })
     }
 
+    fn marked(&self, m: &DatePickerMetrics) -> Option<(f32, f32)> {
+        self.open.then(|| {
+            let top = m.pad + m.field.height + m.gap;
+            let (a, b) = self.calendar.marked(&m.calendar, m.cal_w());
+            (top + a - m.pad, top + b + m.pad)
+        })
+    }
+
     fn dismiss(&self) -> Option<DatePickerInput> {
         self.open.then_some(DatePickerInput::Open(false))
     }
