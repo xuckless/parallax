@@ -1,4 +1,5 @@
-// Ported from the owner's glass design (its picture maths' `legible`), Apache-2.0.
+// Ported from the owner's own glass code (its picture maths' `legible`), contributed to Parallax under Apache-2.0, see
+// third_party/owner-glass/PORTED.md.
 
 //! What to write on stained glass in. See docs/widgets-glass.md.
 

@@ -176,7 +176,7 @@ object Push {
         tell(context, "message", event.put("data", data.put("body", raw)))
     }
 
-    /** Whether the person looks at the app: Firebase's own test before it draws a notification. */
+    /** Whether the person looks at the app. Firebase draws no notification then either. */
     private fun inFront(context: Context): Boolean {
         if ((context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked) return false
         val process = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
