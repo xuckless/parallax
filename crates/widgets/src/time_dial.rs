@@ -1029,8 +1029,8 @@ impl RenderOnce for TimeDial {
                 .child(text)
                 .refine_style(&number_style(part))
         };
-        // The face's own colour under each number and over the hand, so the hand passes behind an inner number.
-        let patches = placed.iter().map(|(_, (x, y), text)| {
+        // The face's own colour under each inner number and over the hand, so the hand passes behind it.
+        let patches = placed.iter().skip(outer_count).map(|(_, (x, y), text)| {
             div()
                 .absolute()
                 .left(px((center + x) as f32 - dot))
