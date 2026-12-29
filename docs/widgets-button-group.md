@@ -58,6 +58,14 @@ buttons (`aria-pressed`) or radio buttons. Item node ids: `<id>-<index>`.
 | Overflow into a menu | `overflowIndicator` | — | — | — | not ported |
 | Vertical group, weights | `VerticalButtonGroupSample`, `weight` | — | `orientation` | — | not ported |
 
+## The generic widgets: one family of colours
+
+Tabs and the segmented control lie on `muted` with `muted_foreground` words. Buttons that touch (button group, split
+button, spin button) have the secondary button's fills: rest, `secondary_hover` under the pointer or the arrow keys,
+`secondary_active` pressed; one that is on has the primary's. Disabled is `muted` with `muted_foreground` words. The 3:1
+role `input` draws edges (an off checkbox or radio) and a switch's off track, never another fill; progress and level bars
+have the slider's `slider_track`.
+
 ---
 *Last updated: 2026-12-04 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

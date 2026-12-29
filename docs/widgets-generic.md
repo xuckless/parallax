@@ -53,14 +53,6 @@ tap area is at least `size.min_touch_target`, as the themed one's. Each hugs its
 - **The id keys the state** among its siblings, as any `use_keyed_state` key. Read when first shown: counts and
   labels, a slider's or spin button's range, a text field's placeholder, a button group's mode.
 
-## One family of colours
-
-Tabs and the segmented control lie on `muted` with `muted_foreground` words. Buttons that touch (button group, split
-button, spin button) have the secondary button's fills: rest, `secondary_hover` under the pointer or the arrow keys,
-`secondary_active` pressed; one that is on has the primary's. Disabled is `muted` with `muted_foreground` words. The 3:1
-role `input` draws edges (an off checkbox or radio) and a switch's off track, never another fill; progress and level bars
-have the slider's `slider_track`.
-
 ## Text and the IME
 
 The text field is Flutter's `TextEditingController` semantics, not a fully controlled input: the app's text is
@@ -84,7 +76,7 @@ over an explicit `Entity<*State>` stay for programmatic control and harness reco
   `.icons([…])`; without them the word sits in the capsule. A menu opens over the page, below its trigger or above it
   where there is no room. `Tabs::copy` does nothing: put the page under the tabs yourself.
 
-See [widgets-toggles.md](widgets-toggles.md), [widgets-choice.md](widgets-choice.md), the guide's [toggles page](../guide/widgets-toggles.md) (demo `controlled`).
+Their colours: [one family](widgets-button-group.md#the-generic-widgets-one-family-of-colours). See [widgets-toggles.md](widgets-toggles.md), [widgets-choice.md](widgets-choice.md), the guide's [toggles page](../guide/widgets-toggles.md) (demo `controlled`).
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.11.x*
