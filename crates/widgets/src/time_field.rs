@@ -1341,7 +1341,9 @@ pub(crate) fn render_segments(
                 this.aria_active_descendant()
             })
             .aria_invalid(look.invalid)
-            .px(size.border_width)
+            // Room for a letter's own overhang, so the lit segment holds its text.
+            .px(size.border_width * 2.)
+            .py(size.border_width)
             .rounded(radius.sm)
             .when(value.is_none() && !selected, |this| {
                 this.text_color(colors.muted_foreground)
