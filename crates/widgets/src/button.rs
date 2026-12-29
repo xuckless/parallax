@@ -14,18 +14,20 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, Hsla, InteractiveElement,
-    Interactivity, IntoElement, MouseButton, ParentElement, RenderOnce, Role, SharedString,
-    Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Toggled, Window, div,
-    prelude::FluentBuilder as _, transparent_black,
+    AnyElement, App, Backdrop, ClickEvent, Div, ElementId, FocusHandle, GlassModel, Hsla,
+    InteractiveElement, Interactivity, IntoElement, MouseButton, ParentElement, RenderOnce, Role,
+    SharedString, Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Toggled, Window,
+    div, prelude::FluentBuilder as _, transparent_black,
 };
 use parallax_motion::{Motion, Transition};
 
 use crate::part_draw::{RingPlace, focus_ring, focus_visible};
 use crate::{
-    ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, MotionTokens, RoleOverride,
-    Selectable, State, StyleSheet,
+    ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, Material, MotionTokens,
+    RoleOverride, Selectable, State, StyleSheet,
     a11y_disabled::A11yDisabledExt as _,
+    glass::labelled,
+    glass_motion::answering,
     glow::glow_surface,
     ink::pressable,
     part_style::{Pointer, apply_part, bare},
@@ -284,6 +286,7 @@ pub struct Button {
     variant: ButtonVariant,
     size: ControlSize,
     selected: bool,
+    over_text: bool,
     /// See [`Button::keyboard_item`].
     item: Option<bool>,
     toggled: Option<bool>,
@@ -330,6 +333,7 @@ impl Button {
             provided_focus_handle: None,
             tab_index: 0,
             tab_stop: true,
+            over_text: true,
             item: None,
             focusable: true,
         }
@@ -390,6 +394,14 @@ impl Button {
     pub fn toggled(mut self, toggled: bool) -> Self {
         self.toggled = Some(toggled);
         self.selected = toggled;
+        self
+    }
+
+    /// Sets whether text may lie behind the button. The default is `true`: a labelled button the part styles make clear
+    /// or stained glass is [`busy`](gpui::BackdropMaterial::busy), so its label is the only thing to read. Turn it off
+    /// over a photo or a plain area for the clearest glass.
+    pub fn over_text(mut self, over_text: bool) -> Self {
+        self.over_text = over_text;
         self
     }
 
@@ -682,15 +694,24 @@ impl RenderOnce for Button {
             window,
             cx,
         );
-        // G13: a surface the part styles make glass lights where a press lands (docs/widgets-glass.md).
+        // Glass from the part styles: calm behind a label.
+        let glass = parts.resolve(ButtonPart::Surface, &states).backdrop;
+        let glass = match glass {
+            Some(Backdrop::Material(glass)) if !icon_only && self.over_text => {
+                Some(Backdrop::Material(labelled(glass)))
+            }
+            glass => glass,
+        };
+        let visual = match glass {
+            // Liquid glass answers by moving and by its light: a fill would hide it.
+            Some(Backdrop::Material(m)) if m.model == GlassModel::Liquid => {
+                visual.bg(transparent_black()).backdrop(m)
+            }
+            _ => visual,
+        };
+        // G13: it lights where a press lands (docs/widgets-glass.md).
         let visual = match enabled && cx.theme().material.glass.glow {
-            true => glow_surface(
-                visual,
-                (self.id.clone(), "glow"),
-                parts.resolve(ButtonPart::Surface, &states).backdrop,
-                window,
-                cx,
-            ),
+            true => glow_surface(visual, (self.id.clone(), "glow"), glass, window, cx),
             false => visual,
         };
         // Round what is drawn, not the hit box, which a finger's minimum may make larger.
@@ -699,6 +720,18 @@ impl RenderOnce for Button {
             (self.id.clone(), "ring"),
             ringed,
             RingPlace::Outside,
+            window,
+            cx,
+        );
+        let material = match glass {
+            Some(Backdrop::Material(glass)) => Material::Backdrop(glass),
+            _ => Material::Solid(background),
+        };
+        let visual = answering(
+            visual.into_any_element(),
+            (self.id.clone(), "answer").into(),
+            material,
+            (hovered, held),
             window,
             cx,
         );

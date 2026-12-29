@@ -37,7 +37,8 @@ use crate::{
     CalendarState, ControlSize, Customize, Date, DateBounds, DateField, DateFieldEvent,
     DateFieldState, DateOrder, DateTime, HourCycle, Matcher, Modals, MotionTokens, Popover,
     PopoverPart, SegmentLabel, State, StateStyle, StyleSheet, StyledExt as _, TimeField,
-    TimeFieldEvent, TimeFieldState, TimePrecision,
+    TimeFieldEvent, TimeFieldState, TimePrecision, glass_motion::popup_transitions,
+    part_draw::close_mark,
 };
 
 actions!(
@@ -1017,7 +1018,13 @@ impl RenderOnce for DatePicker {
         // The theme's sheet under the app's styles (docs/widgets-styling.md).
         self.parts = cx.theme().styles.date_picker.then(&self.parts);
         let gap = cx.theme().size.control(ControlSize::Medium).gap;
-        let motion = DatePickerMotion::from_theme(&cx.theme().motion);
+        let mut motion = DatePickerMotion::from_theme(&cx.theme().motion);
+        (motion.open, motion.close) = popup_transitions(
+            cx.theme().material.popover,
+            (motion.open, motion.close),
+            window,
+            cx,
+        );
         let motion = match self.motion {
             Some(build) => build(motion),
             None => motion,
@@ -1172,7 +1179,7 @@ impl RenderOnce for DatePicker {
                 .variant(ButtonVariant::Ghost)
                 .size(ControlSize::Small)
                 .accessibility_label(self.clear_label.clone())
-                .icon(icon("x").size(cx.theme().size.control(ControlSize::Small).icon_size))
+                .icon(close_mark(cx))
                 .on_click(move |_, window, cx| clear(window, cx))
         });
 

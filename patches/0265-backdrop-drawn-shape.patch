@@ -1,0 +1,78 @@
+gpui: a backdrop's capture and cache key cover what its glass draws.
+
+What: the backdrop plan uses the material's morph shape and its group's bulge, not the bounds alone, and the cache
+key also counts the shadow's reach.
+
+Why: glass merging in a group, or morphing from a rect outside its element, sampled the clamped edge of a capture too
+small for it, and a later capture under it was reused after it changed. Retire with 0156 to 0169.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/backdrop_plan.rs b/gpui/src/backdrop_plan.rs
+index 7040d77..657f460 100644
+--- a/gpui/src/backdrop_plan.rs
++++ b/gpui/src/backdrop_plan.rs
+@@ -11,8 +11,8 @@
+ //!   pyramid that holds a key, whichever batch, place in the frame or frame built it.
+ 
+ use crate::{
+-    Bounds, DevicePixels, LiveImage, MaterialUniforms, NativeViewStacking, PaintNativeView,
+-    PathCurve, PathPaint, PathTile, PrimitiveBatch, ScaledPixels, Scene, Size,
++    Bounds, DevicePixels, LiveImage, MaterialUniforms, NativeViewStacking, PaintBackdrop,
++    PaintNativeView, PathCurve, PathPaint, PathTile, PrimitiveBatch, ScaledPixels, Scene, Size,
+     TransformationMatrix, native_view_placement::visible, point, size,
+ };
+ use gpui_util::collections::FxHasher;
+@@ -126,6 +126,20 @@ pub fn reads(scene: &Scene, batch: &PrimitiveBatch) -> bool {
+     }
+ }
+ 
++/// How far a material's shadow is drawn past its shape, device pixels (`shadow_reach` in shaders_material.wgsl).
++const GLASS_SHADOW_REACH: f32 = 48.;
++
++/// Where a backdrop's glass may show: its shape (on its way from the rect it morphs from) with its bounds, grown by
++/// its group's bulge, clipped.
++fn glass_drawn(backdrop: &PaintBackdrop) -> Bounds<ScaledPixels> {
++    backdrop
++        .shape()
++        .0
++        .union(&backdrop.bounds)
++        .dilate(backdrop.group.bulge())
++        .intersect(&backdrop.content_mask.bounds)
++}
++
+ /// Each element of a reading batch as (index in the batch, drawn area, reach, blur), device pixels. One arm per
+ /// kind [`reads`] names.
+ fn for_each_reader(
+@@ -136,9 +150,13 @@ fn for_each_reader(
+     match batch {
+         PrimitiveBatch::Backdrops(range) => {
+             for (index, backdrop) in scene.backdrops[range.clone()].iter().enumerate() {
+-                let drawn = backdrop.bounds.intersect(&backdrop.content_mask.bounds);
+                 let material = &backdrop.material;
+-                f(index, drawn, material.reach(), material.frost);
++                f(
++                    index,
++                    glass_drawn(backdrop),
++                    material.reach(),
++                    material.frost,
++                );
+             }
+         }
+         PrimitiveBatch::CustomMaterials { range, .. } => {
+@@ -700,7 +718,14 @@ fn walk(
+             }
+             PrimitiveBatch::Backdrops(range) => {
+                 for (element, backdrop) in scene.backdrops[range].iter().enumerate() {
+-                    let drawn = backdrop.bounds.intersect(&backdrop.content_mask.bounds);
++                    // A later capture also sees the shadow around it.
++                    let shadow = match backdrop.material.shadow > 0. {
++                        true => GLASS_SHADOW_REACH,
++                        false => 0.,
++                    };
++                    let drawn = glass_drawn(backdrop)
++                        .dilate(ScaledPixels(shadow))
++                        .intersect(&backdrop.content_mask.bounds);
+                     f(from, drawn, Drawn::Reader(element, record_bytes(backdrop)));
+                 }
+             }

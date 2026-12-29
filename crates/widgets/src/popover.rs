@@ -28,6 +28,7 @@ use crate::{
     ResolvedPosition, Selectable, State, StyleSheet, StyledExt as _,
     actions::{Cancel, Confirm},
     glass::morph_material,
+    glass_motion::popup_transitions,
     popup::OnPosition,
     surface::SurfaceTier,
     theme_tokens::MaterialExt as _,
@@ -566,7 +567,13 @@ impl RenderOnce for Popover {
             }
             state
         });
-        let motion = PopoverMotion::from_theme(&cx.theme().motion);
+        let mut motion = PopoverMotion::from_theme(&cx.theme().motion);
+        (motion.open, motion.close) = popup_transitions(
+            cx.theme().material.popover,
+            (motion.open, motion.close),
+            window,
+            cx,
+        );
         let motion = match self.motion {
             Some(build) => build(motion),
             None => motion,

@@ -1,0 +1,282 @@
+gpui_renderer_wgpu: liquid glass (0290) on wgpu and WebGL2.
+
+What: shaders_liquid.wgsl, joined to the material module of both transports; `fs_backdrop` draws a group with its first
+member's model. The bezel model's code is untouched. At the Blur tier the bend is off and the edge's dark and light line
+stay, which need no further lookup.
+
+Why: a bend that cannot fold over needs one lookup a colour, and none past the edge. Ported from Liquid Glass UI (MIT;
+third_party/liquid-glass-ui/PORTED.md). Needs 0151, 0290.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_renderer_wgpu/src/shaders_liquid.wgsl b/gpui_renderer_wgpu/src/shaders_liquid.wgsl
+new file mode 100644
+index 0000000..c2b4ac2
+--- /dev/null
++++ b/gpui_renderer_wgpu/src/shaders_liquid.wgsl
+@@ -0,0 +1,211 @@
++// --- liquid glass --- //
++
++// Liquid glass (patch 0291).
++//
++// Ported from Liquid Glass UI (https://github.com/bilalgursen/liquid-glass) @ 64e8148 (`engine.ts`: the edge that bends
++// towards the middle along the normal of a rounder box, red and blue apart by a share of the bend, the busy values),
++// MIT, Copyright (c) 2026 Bilal Abdullah Gürşen; second source https://github.com/unzoid/GPUI-Glass @ d061267, MIT,
++// Copyright (c) 2026 unzoid (which carries Copyright (c) 2026 ktiays). The dark and light line, the union of panes, the
++// glow and the frost are the owner's glass shader's (private) @ 8bba8d9. See third_party/liquid-glass-ui/PORTED.md.
++//
++// Changed: the bend is steepness * W / 2 * u^2, whose slope stays below 1, so the page stretches and never folds, and
++// one lookup a colour is enough; the wide shaded bands are gone; the stain absorbs light; frost reads the pyramid
++// through a cubic spline.
++//
++// Concatenated after `shaders_material.wgsl`, whose record, shapes and pyramid it reads.
++
++const GLASS_MODEL_LIQUID: u32 = 1u;
++// The narrowest an edge gets, as a share of the widest (`band`): 6 of 14.
++const LIQUID_BAND_MIN: f32 = 0.4286;
++// Red bends this share of `dispersion` further than green, blue as much less.
++const LIQUID_FRINGE: f32 = 0.35;
++// The standard deviation of a blur radius: 9.5 px at the house frost of 18.
++const LIQUID_SIGMA: f32 = 9.5 / 18.0;
++
++// One level of the pyramid through a cubic B-spline, in four bilinear taps: a level read bilinearly shows its texels.
++fn liquid_spline(q: vec2<f32>, level: f32) -> vec3<f32> {
++    let scale = exp2(level);
++    // Texel centres are at .5 of the capture, which the pyramid's levels start from.
++    let at = (q - capture.origin) / scale - 0.5;
++    let i = floor(at);
++    let f = at - i;
++    let w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
++    let w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
++    let w3 = f * f * f / 6.0;
++    let a = w0 + w1;
++    let b = 1.0 - a;
++    let lo = capture.origin + (i - 0.5 + w1 / a) * scale;
++    let hi = capture.origin + (i + 1.5 + w3 / b) * scale;
++    return (pyramid_level(lo, level) * a.x + pyramid_level(vec2<f32>(hi.x, lo.y), level) * b.x) * a.y
++        + (pyramid_level(vec2<f32>(lo.x, hi.y), level) * a.x + pyramid_level(hi, level) * b.x) * b.y;
++}
++
++// The page at `q` through `blur` px of frost. It starts from the sharp page, so glass that frosts over shows no step.
++fn liquid_back(q: vec2<f32>, blur: f32) -> vec3<f32> {
++    if (blur < 0.5 || capture.max_lod < 1.0) {
++        return pyramid_level(q, 0.0);
++    }
++    let sigma = blur * LIQUID_SIGMA;
++    // A level's own spread is 7/12 of its texels squared, less a quarter pixel: the source's tent, box and spline.
++    let lod = clamp(0.5 * log2((sigma * sigma + 0.25) * 12.0 / 7.0), 0.0, capture.max_lod - 0.001);
++    let l = floor(lod);
++    let frosted = mix(liquid_spline(q, l), liquid_spline(q, l + 1.0), lod - l);
++    let much = (blur - 0.5) / 0.6;
++    if (much >= 1.0) {
++        return frosted;
++    }
++    return mix(pyramid_level(q, 0.0), frosted, much);
++}
++
++fn liquid_backdrop(input: BackdropVarying) -> vec4<f32> {
++    let p = input.position.xy;
++    let first = input.group.x;
++
++    // The union of the group's panes, as `unmasked_backdrop` has it, and with it the rounder box light bends by.
++    let k_merge = max(input.merge, 0.01);
++    var dmin = 1e5;
++    var nearest = 0u;
++    var sum = 0.0;
++    var g = vec2<f32>(0.0);
++    var bend_g = vec2<f32>(0.0);
++    // How much deeper a pixel is in the drawn shape than in the rounder box, and the edge's width.
++    var rounder = 0.0;
++    var width = 0.0;
++    var optics = vec4<f32>(0.0);
++    var show = vec4<f32>(0.0);
++    var finish = vec4<f32>(0.0);
++    var edge = vec4<f32>(0.0);
++    var absorb = vec4<f32>(0.0);
++    var lines = vec4<f32>(0.0);
++    var light = vec2<f32>(0.0);
++    var tint = vec3<f32>(0.0);
++    var shown = 0.0;
++    var bloom = 0.0;
++    for (var k = 0u; k < input.group.y; k++) {
++        let j = first + k;
++        let shape = member_shape(j);
++        let half_size = shape.bounds.zw * 0.5;
++        let local = p - shape.bounds.xy - half_size;
++        let radius = pick_corner_radius(local, Corners(shape.radii.x, shape.radii.y, shape.radii.z, shape.radii.w));
++        let corner_shape = backdrop_words(j, ROW_HEAD).y >> 16u;
++        let member_edge = backdrop_row(j, ROW_LIQUID);
++        // The edge: a quarter of the shorter side between its bounds, never past the middle.
++        let shorter = min(shape.bounds.z, shape.bounds.w);
++        let w_edge = min(clamp(0.25 * shorter, member_edge.z * LIQUID_BAND_MIN, member_edge.z), 0.5 * shorter);
++        var dg = sdg_box(local, half_size, radius, corner_shape);
++        var soft = sdg_box(local, half_size, min(max(radius, 1.5 * w_edge), 0.5 * shorter), corner_shape);
++        if (backdrop_words(j, ROW_LIGHT).w != 0u) {
++            let field = shape_field((p - shape.bounds.xy) / shape.bounds.zw);
++            dg = vec3<f32>(field.x * shape.bounds.z / f32(textureDimensions(t_shape).x), field.yz);
++            soft = dg;
++        }
++        let origin = backdrop_row(j, ROW_BOUNDS).xy;
++        let glow = backdrop_row(j, ROW_GLOW);
++        let r = p - origin - glow.xy;
++        bloom += glow.w * exp(-dot(r, r) / (2.0 * max(glow.z * glow.z, 1.0)));
++        if (dg.x < dmin) {
++            let rescale = exp(-(dmin - dg.x) / k_merge);
++            sum *= rescale;
++            g *= rescale;
++            bend_g *= rescale;
++            rounder *= rescale;
++            width *= rescale;
++            optics *= rescale;
++            show *= rescale;
++            finish *= rescale;
++            edge *= rescale;
++            absorb *= rescale;
++            lines *= rescale;
++            light *= rescale;
++            tint *= rescale;
++            shown *= rescale;
++            dmin = dg.x;
++            nearest = k;
++        }
++        let w = exp(-(dg.x - dmin) / k_merge);
++        if (w < 1e-4) {
++            continue;
++        }
++        sum += w;
++        g += w * dg.yz;
++        bend_g += w * soft.yz;
++        rounder += w * (soft.x - dg.x);
++        width += w * w_edge;
++        optics += w * backdrop_row(j, ROW_OPTICS);
++        show += w * backdrop_row(j, ROW_SHOW);
++        finish += w * backdrop_row(j, ROW_FINISH);
++        edge += w * vec4<f32>(0.0, member_edge.yzw);
++        absorb += w * backdrop_row(j, ROW_ABSORB);
++        lines += w * backdrop_row(j, ROW_LINES);
++        light += w * backdrop_row(j, ROW_LIGHT).yz;
++        let hsla = backdrop_row(j, ROW_TINT);
++        tint += w * hsla_to_rgba(Hsla(hsla.x, hsla.y, hsla.z, hsla.w)).rgb;
++        let alphas = backdrop_row(j, ROW_MORPH_MASK).zw;
++        let ends = backdrop_row(j, ROW_MASK);
++        let along = ends.zw - ends.xy;
++        let t = clamp(dot(p - origin - ends.xy, along) / max(dot(along, along), 1e-4), 0.0, 1.0);
++        shown += w * mix(alphas.x, alphas.y, t);
++    }
++    if (first + nearest != input.group.z) {
++        return vec4<f32>(0.0);
++    }
++    let d = dmin - k_merge * log(sum);
++    let cov = clamp(0.5 - d, 0.0, 1.0);
++    if (cov <= 0.0) {
++        return vec4<f32>(0.0);
++    }
++    optics /= sum;
++    show /= sum;
++    finish /= sum;
++    edge /= sum;
++    absorb /= sum;
++    lines /= sum;
++    tint /= sum;
++    shown /= sum;
++    // Not made a unit vector: where two panes meet, their pulls cancel and the neck bends nothing.
++    bend_g /= sum;
++    g /= max(length(g), 1e-4);
++
++    let refract = clamp(edge.y, 0.0, 1.0);
++    // 1 at the outline, 0 at the edge's inner end and past it.
++    let u = clamp(1.0 + (d + rounder / sum) / max(width / sum, 1e-3), 0.0, 1.0);
++    let frost = optics.w * shown;
++    var c: vec3<f32>;
++    let pull = bend_g * (refract * edge.w * (width / sum) * 0.5 * u * u);
++    if (input.tier != MATERIAL_TIER_FULL || all(pull == vec2<f32>(0.0))) {
++        c = liquid_back(p, frost);
++    } else if (optics.y <= 0.0 || frost >= 3.0) {
++        // Frost hides colour fringes.
++        c = liquid_back(p - pull, frost);
++    } else {
++        let fringe = LIQUID_FRINGE * optics.y;
++        c = vec3<f32>(
++            liquid_back(p - pull * (1.0 + fringe), frost).r,
++            liquid_back(p - pull, frost).g,
++            liquid_back(p - pull * (1.0 - fringe), frost).b,
++        );
++    }
++
++    c = clamp(mix(vec3<f32>(dot(c, LUMA)), c, show.z), vec3<f32>(0.0), vec3<f32>(1.0));
++    // The stain: light loses what `tint` takes on its way through, which is longer at the edge.
++    let path = 1.0 + absorb.z * refract * u * u;
++    let through = pow(max(tint, vec3<f32>(0.02)), vec3<f32>(absorb.x * path));
++    c = mix(c * through, tint, absorb.y);
++    c = mix(c, tint, absorb.w);
++    c = mix(c, tint, show.x);
++
++    // The owner's touch light: evenly inside the glass, and most of it out through the light line.
++    c += (1.0 - c) * (0.2 * min(bloom, 1.0));
++    // The edge as a border: a dark outline, fainter towards the light, and a light line that follows the light.
++    let depth = max(-d, 0.0);
++    let hairline = max(lines.w, 1e-3);
++    let facing = dot(g, normalize(select(vec2<f32>(-0.5, -0.86), light, dot(light, light) > 1e-6)));
++    let shade = lines.x
++        * ((1.0 - 0.25 * facing) * exp(-depth / hairline) + 0.12 * exp(-depth * 0.318 / hairline));
++    c *= 1.0 - refract * shade;
++    let off = (depth - lines.z) * 1.273 / hairline;
++    let lobe = 0.3 + 0.7 * facing * facing * select(0.75, 1.0, facing > 0.0);
++    c += (1.0 - c) * (refract * min(lines.y * lobe + 0.75 * bloom, 1.0) * exp(-off * off));
++
++    return blend_color(vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0), cov * finish.w * shown);
++}
+diff --git a/gpui_renderer_wgpu/src/shaders_material.wgsl b/gpui_renderer_wgpu/src/shaders_material.wgsl
+index f11744e..3bbaaba 100644
+--- a/gpui_renderer_wgpu/src/shaders_material.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_material.wgsl
+@@ -118,6 +118,8 @@ struct BackdropVarying {
+     @location(2) @interpolate(flat) tier: u32,
+     // 1 when the content mask has a rounded shape.
+     @location(3) @interpolate(flat) masked: u32,
++    // The `GlassModel` its group is drawn with: the first member's (patch 0290).
++    @location(4) @interpolate(flat) model: u32,
+ }
+ 
+ @vertex
+@@ -141,6 +143,7 @@ fn vs_backdrop(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) i
+     out.merge = merge;
+     out.tier = head.y & 0xffffu;
+     out.masked = select(0u, 1u, any(backdrop_row(instance_id, ROW_MASK_RADII) != vec4<f32>(0.0)));
++    out.model = backdrop_words(out.group.x, ROW_LIQUID).x;
+     return out;
+ }
+ 
+@@ -215,7 +218,12 @@ fn back(q: vec2<f32>, blur: f32, grain: f32, px: vec2<f32>) -> vec3<f32> {
+ 
+ @fragment
+ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
+-    let color = unmasked_backdrop(input);
++    var color: vec4<f32>;
++    if (input.model == GLASS_MODEL_LIQUID) {
++        color = liquid_backdrop(input);
++    } else {
++        color = unmasked_backdrop(input);
++    }
+     if (input.masked == 0u) {
+         return color;
+     }
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs b/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
+index 9196819..72ccbac 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
+@@ -29,12 +29,14 @@ pub(super) const STORAGE_SHADERS: &str = concat!(
+     include_str!("../shaders_storage.wgsl"),
+     include_str!("../shaders_material_storage.wgsl"),
+     include_str!("../shaders_material.wgsl"),
++    include_str!("../shaders_liquid.wgsl"),
+ );
+ pub(super) const WEBGL_SHADERS: &str = concat!(
+     include_str!("../shaders.wgsl"),
+     include_str!("../shaders_webgl.wgsl"),
+     include_str!("../shaders_material_webgl.wgsl"),
+     include_str!("../shaders_material.wgsl"),
++    include_str!("../shaders_liquid.wgsl"),
+ );
+ 
+ /// `BackdropCapture` in `shaders_material.wgsl`.

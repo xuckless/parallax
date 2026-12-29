@@ -52,6 +52,7 @@ use crate::part_tokens::LabelPlacement;
 use crate::pointer::Holder;
 use crate::reveal::reveal_message;
 use crate::state_style::{State, StyleSheet};
+use crate::theme_tokens::MaterialExt as _;
 use crate::{ActiveTheme as _, StyledExt as _};
 use blink_cursor::BlinkCursor;
 use element::{Shaped, ShapedField, TextElement};
@@ -1611,7 +1612,7 @@ impl Render for TextField {
             .border(look.border_width)
             .border_color(outline)
             .rounded(look.radius)
-            .bg(look.surface)
+            .material(look.material)
             .text_color(look.on_surface)
             .text_size(text_size)
             .when(floating, |this| this.relative())

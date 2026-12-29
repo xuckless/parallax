@@ -12,7 +12,13 @@ use parallax_motion::{Motion, chain::Look};
 
 use crate::part_tokens::{MenuOpen, RingTokens};
 use crate::popup::OnPosition;
-use crate::{ActiveTheme as _, Placement, ResolvedPosition, StyledExt as _, Theme};
+use crate::{ActiveTheme as _, ControlSize, Placement, ResolvedPosition, StyledExt as _, Theme};
+
+/// The mark of every small close or clear button: the icon set's "x" at that button's icon size. A font's "×" sits small
+/// and below the line.
+pub(crate) fn close_mark(cx: &App) -> parallax_icons::Icon {
+    parallax_icons::icon("x").size(cx.theme().size.control(ControlSize::Small).icon_size)
+}
 
 /// Where a focus ring goes round its element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

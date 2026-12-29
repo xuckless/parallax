@@ -63,6 +63,7 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0262](../patches/0262-hdr-decode-limits.patch) | HDR and AVIF decoding keeps to the caller's `ImageDecodeLimits`, and rav1d refuses an oversized frame before allocating it (needs 0162) |
 | [0263](../patches/0263-scale-early-accept.patch) | `ScaleGestureRecognizer::accept_gesture` before the pointer's first event starts the gesture once (needs 0015) |
 | [0264](../patches/0264-pen-flat-tilt.patch) | `pen_angles_from_tilt`: a pen lying flat keeps its direction (needs 0260) |
+| [0265](../patches/0265-backdrop-drawn-shape.patch) | Glass in a group or morphing from outside its element captures all it draws, and later glass sees it change (needs 0156, 0158, 0169) |
 | [0266](../patches/0266-web-clipboard-write-insecure.patch) | Copying on a page served over plain HTTP logs a warning instead of aborting |
 | [0267](../patches/0267-windows-register-app-identity.patch) | An unpackaged app registers its AppUserModelID in `set_app_identity`, so scheduled toasts show |
 | [0268](../patches/0268-reveal-above-keyboard.patch) | Scroll views and lists reaching under the on-screen keyboard reveal above it (needs 0111) |
@@ -74,6 +75,9 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0280](../patches/0280-press-ends-without-listeners.patch) | An element disabled or hidden while pressed is not pressed any more: its `active` and `group_active` styles and its coming click go |
 | [0281](../patches/0281-a11y-password-mask-graphemes.patch) | A password's accessibility mask has one bullet per grapheme, a text run's as many as its own characters (belongs to 0081) |
 | [0282](../patches/0282-end-composition-on-app-edit.patch) | `Window::end_text_composition`: an app's own edit ends the input method's composition; `end_composition` on Wayland, X11 and Windows |
+| [0290](../patches/0290-liquid-glass-record.patch) | `BackdropMaterial` carries liquid glass, built by `clear_glass`, `stained_glass`, `frosted_glass`, `frosted_stained_glass`, `lens` and `busy` ([liquid-glass.md](liquid-glass.md); needs 0150, 0169) |
+| [0291](../patches/0291-liquid-glass-wgpu.patch), [0292](../patches/0292-liquid-glass-metal.patch), [0293](../patches/0293-liquid-glass-d3d11.patch) | Liquid glass on wgpu and WebGL2, Metal and Direct3D 11 (need 0151, 0152, 0153, and 0290) |
+| [0294](../patches/0294-opaque-custom-materials-at-solid.patch) | A custom material whose shader reads nothing behind it is drawn at every tier (needs 0154, 0269) |
 
 ---
 *Last updated: 2026-12-27 · Audited for Parallax 0.11.x*

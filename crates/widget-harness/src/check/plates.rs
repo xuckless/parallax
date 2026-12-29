@@ -5,22 +5,24 @@
 //! To add a widget: a function that builds it (its state through `window.use_keyed_state`) and a row in [`PLATES`].
 
 use parallax::gpui::{
-    AnyElement, App, Context, Entity, IntoElement, SharedString, Window, div, prelude::*, px,
+    AnyElement, App, Context, Entity, IntoElement, SharedString, Window, WindowAppearance, div,
+    prelude::*, px,
 };
 use parallax::widgets::jiff::civil::{Time, date};
 use parallax::widgets::text_field::{Editing, TextField};
 use parallax::widgets::{
-    AppBar, Avatar, AvatarGroup, AvatarSize, Badge, BadgeContent, Banner, BottomAppBar, Button,
-    ButtonGroup, ButtonGroupSelection, ButtonVariant, Calendar, CalendarState, Card, Carousel,
-    CarouselDots, CarouselState, Checkbox, CheckboxState, ColorPicker, ColorPickerState, Combobox,
-    ComboboxState, ContextMenu, DateField, DateFieldState, DatePicker, DatePickerState, Dialog,
-    Disclosure, DropdownMenu, Expander, FloatingToolbar, LevelBar, LevelMode, List, ListRow,
-    ListSection, ListStyle, MenuBuilder as _, MenuItem, Modals, NavigationDrawer,
-    NavigationDrawerItem, Placement, Popover, ProgressBar, Radio, RadioGroup, ScrollView,
-    SearchBar, SegmentItem, SegmentedControl, Select, SelectItem, SelectState, Skeleton,
-    SkeletonShape, Slider, SliderState, SpinButton, SpinButtonState, Spinner, SplitButton, Status,
-    Switch, TabBar, TabBarItem, TabItem, Tabs, TimeDial, TimeDialState, TimeField, TimeFieldState,
-    Toast, ToastTimeout, Toasts, Tooltip, VirtualList, VirtualListState, generic,
+    ActiveTheme as _, AppBar, Appearance, Avatar, AvatarGroup, AvatarSize, Badge, BadgeContent,
+    Banner, BottomAppBar, Button, ButtonGroup, ButtonGroupSelection, ButtonPart, ButtonVariant,
+    Calendar, CalendarState, Card, Carousel, CarouselDots, CarouselState, Checkbox, CheckboxState,
+    ColorPicker, ColorPickerState, Combobox, ComboboxState, ContextMenu, DateField, DateFieldState,
+    DatePicker, DatePickerState, Dialog, Disclosure, DropdownMenu, Expander, FloatingToolbar,
+    LevelBar, LevelMode, List, ListRow, ListSection, ListStyle, MenuBuilder as _, MenuItem, Modals,
+    NavigationDrawer, NavigationDrawerItem, Placement, Popover, ProgressBar, Radio, RadioGroup,
+    ScrollView, SearchBar, SegmentItem, SegmentedControl, Select, SelectItem, SelectState,
+    Skeleton, SkeletonShape, Slider, SliderState, SpinButton, SpinButtonState, Spinner,
+    SplitButton, Status, Switch, TabBar, TabBarItem, TabItem, Tabs, TimeDial, TimeDialState,
+    TimeField, TimeFieldState, Toast, ToastTimeout, Toasts, Tooltip, VirtualList, VirtualListState,
+    generic,
 };
 use parallax_charts::{BarChart, LineChart};
 use parallax_command_palette::{Command, CommandGroup, CommandItem, CommandState};
@@ -28,6 +30,7 @@ use parallax_data_table::{Column, DataTable, TableDelegate, TableState};
 
 use super::rules::Level;
 use crate::subjects::{self, New};
+use parallax::icons::icon;
 
 /// What a state asks of the builder; everything else a state is comes from real input.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -247,7 +250,7 @@ const TOGGLE: &[Move] = &[TOGGLES, TURNS];
 const POPUP: &[Move] = &[OPENS_CLOSES, OPENS_TURNS];
 const PICK: &[Move] = &[PICKS, PICKS_TURNS];
 
-const BASE: Plate = Plate {
+pub const BASE: Plate = Plate {
     id: "",
     make: Make::Build(|_, _, _| div().into_any_element()),
     width: None,
@@ -298,6 +301,25 @@ pub const PLATES: &[Plate] = &[
     Plate {
         id: "button-ghost/themed",
         make: Make::Build(|a, _, _| themed_button(a, ButtonVariant::Ghost)),
+        traits: &[Trait::Centred, Trait::Focusable, Trait::Loose],
+        states: PRESSABLE,
+        moves: BUTTON,
+        ..BASE
+    },
+    Plate {
+        id: "button-glass/themed",
+        make: Make::Build(|a, _, cx| {
+            let glass = super::glass::KINDS[1].1(match cx.theme().appearance {
+                Appearance::Light => WindowAppearance::Light,
+                Appearance::Dark => WindowAppearance::Dark,
+            });
+            Button::new("b")
+                .variant(ButtonVariant::Ghost)
+                .disabled(a.disabled)
+                .part(ButtonPart::Surface, move |s| s.backdrop(glass))
+                .child("Save")
+                .into_any_element()
+        }),
         traits: &[Trait::Centred, Trait::Focusable, Trait::Loose],
         states: PRESSABLE,
         moves: BUTTON,
@@ -937,15 +959,7 @@ pub const PLATES: &[Plate] = &[
     Plate {
         id: "toast/themed",
         excused: TRIGGER,
-        make: Make::Build(|_, _, _| {
-            opener("Save", |window, cx| {
-                let toast = Toast::new("Saved")
-                    .id("t")
-                    .description("The file is on this device.")
-                    .timeout(ToastTimeout::Never);
-                shown(Toasts::show(window, cx, toast));
-            })
-        }),
+        make: Make::Build(|_, _, _| opener("Save", open_toast)),
         room: (520., 400.),
         traits: &[Trait::Raised(Level::Large)],
         states: OPEN_ONLY,
@@ -1757,6 +1771,15 @@ pub const PLATES: &[Plate] = &[
     glass("glass-frosted-stained/material", |a, w, cx| {
         super::glass::make(4, a, w, cx)
     }),
+    glass("glass-clear-busy/material", |a, w, cx| {
+        super::glass::make(5, a, w, cx)
+    }),
+    glass("glass-stained-busy/material", |a, w, cx| {
+        super::glass::make(6, a, w, cx)
+    }),
+    glass("glass-lens/material", |a, w, cx| {
+        super::glass::make(7, a, w, cx)
+    }),
 ];
 
 /// What opens it is a themed button, judged as `button/themed`.
@@ -1829,10 +1852,7 @@ fn themed_button(a: Ask, variant: ButtonVariant) -> AnyElement {
 
 /// A plain outlined icon, the same size and weight in every slot.
 fn square() -> impl IntoElement {
-    div()
-        .size_full()
-        .border_2()
-        .border_color(parallax::gpui::black())
+    icon("square")
 }
 
 /// A button that opens something in the window's root.
@@ -1844,7 +1864,7 @@ fn opener(label: &'static str, open: fn(&mut Window, &mut App)) -> AnyElement {
         .into_any_element()
 }
 
-fn shown<T>(result: Result<T, parallax::widgets::Error>) {
+pub fn shown<T>(result: Result<T, parallax::widgets::Error>) {
     if let Err(error) = result {
         log::error!("check: the overlay did not open: {error}");
     }
@@ -1863,6 +1883,14 @@ fn open_dialog(window: &mut Window, cx: &mut App) {
                     .child("Delete"),
             )
     }));
+}
+
+pub fn open_toast(window: &mut Window, cx: &mut App) {
+    let toast = Toast::new("Saved")
+        .id("t")
+        .description("The file is on this device.")
+        .timeout(ToastTimeout::Never);
+    shown(Toasts::show(window, cx, toast));
 }
 
 fn open_sheet(window: &mut Window, cx: &mut App) {
@@ -1888,7 +1916,7 @@ fn set<T: 'static>(to: &Entity<T>, value: T, window: &mut Window, cx: &mut App) 
 }
 
 /// The three shapes the widgets' change handlers have.
-fn keep<T: 'static>(to: &Entity<T>) -> impl Fn(T, &mut Window, &mut App) + 'static {
+pub fn keep<T: 'static>(to: &Entity<T>) -> impl Fn(T, &mut Window, &mut App) + 'static {
     let to = to.clone();
     move |value, window, cx| set(&to, value, window, cx)
 }
@@ -1896,7 +1924,7 @@ fn keep_ref<T: Clone + 'static>(to: &Entity<T>) -> impl Fn(&T, &mut Window, &mut
     let to = to.clone();
     move |value, window, cx| set(&to, value.clone(), window, cx)
 }
-fn keep_click<T: 'static>(
+pub fn keep_click<T: 'static>(
     to: &Entity<T>,
 ) -> impl Fn(T, &parallax::gpui::ClickEvent, &mut Window, &mut App) + 'static {
     let to = to.clone();

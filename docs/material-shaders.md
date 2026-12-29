@@ -54,7 +54,7 @@ then translated for the platform's renderer. The id hashes the source; registeri
 ## Fallback
 
 - The Solid tier ([material.md](material.md#tiers-one-table)) inserts the material's fallback quad, as for the
-  built-in material: `scene::tests::custom_materials_are_drawn_where_they_were_painted`.
+  built-in material, unless the shader never calls `backdrop`: then it reads nothing and is drawn as ever (patch 0294). `scene::tests::custom_materials_are_drawn_where_they_were_painted`.
 - At draw, a shader the registry doesn't know, one whose pipeline failed (logged once, never retried) or one reading a
   backdrop the renderer didn't capture draws the fallback material: the registry's built-in shader filling the
   fallback colour in the element's shape (rows above: `an unknown shader draws its fallback`).

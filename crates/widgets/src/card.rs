@@ -16,12 +16,13 @@ use gpui::{
 use parallax_motion::{Motion, Transition};
 
 use crate::{
-    ActiveTheme as _, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
+    ActiveTheme as _, Customize, Material, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     part_draw::ring_shadows,
     part_style::{Pointer, apply_part},
     pointer::hover_by_touch,
     surface::{Child, SurfaceTier},
+    theme_tokens::MaterialExt as _,
 };
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -252,7 +253,28 @@ impl RenderOnce for Card {
             (false, true) => Activity::Pressable,
             (false, false) => Activity::Static,
         };
-        let rest = colors.surface;
+        let material = match activity {
+            Activity::Disabled => Material::Solid(colors.muted),
+            Activity::Static | Activity::Pressable => {
+                theme.material_on(theme.material.card, self.tier)
+            }
+        };
+        // Over glass the fill is a veil under the pointer, as strong as the solid step from `surface`.
+        let (rest, lit, held) = match material {
+            Material::Solid(fill) => (fill, colors.accent, colors.muted),
+            Material::Backdrop(_) => {
+                let step = |to: Hsla| (to.l - colors.surface.l).abs();
+                let veil = |to: Hsla| {
+                    let strength = step(to) / step(colors.foreground).max(f32::EPSILON);
+                    colors.foreground.opacity(strength.min(1.))
+                };
+                (
+                    veil(colors.surface),
+                    veil(colors.accent),
+                    veil(colors.muted),
+                )
+            }
+        };
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| CardState {
             focus: cx.focus_handle().tab_stop(true),
             hovered: false,
@@ -260,7 +282,7 @@ impl RenderOnce for Card {
             target: rest,
         });
         let hovered = activity == Activity::Pressable && state.read(cx).hovered;
-        let target = if hovered { colors.accent } else { rest };
+        let target = if hovered { lit } else { rest };
         let (fill, focus) = state.update(cx, |state, cx| {
             if state.target != target {
                 state.target = target;
@@ -279,7 +301,7 @@ impl RenderOnce for Card {
         // GPUI's paint-time states, on the theme's look: only a pressable card with a click handler takes them.
         let pointer = match (activity, self.on_click.is_some()) {
             (Activity::Pressable, true) => {
-                let pressed = StyleRefinement::default().bg(colors.muted);
+                let pressed = StyleRefinement::default().bg(held);
                 vec![
                     (State::FocusVisible, Pointer::FocusVisible, ring),
                     (State::Pressed, Pointer::Press, pressed),
@@ -318,6 +340,7 @@ impl RenderOnce for Card {
             .flex_col()
             .overflow_hidden()
             .rounded(radius.card)
+            .material(material)
             .bg(fill)
             // A disabled card lies flat on the page.
             .when(activity != Activity::Disabled, |this| {

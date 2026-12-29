@@ -10,7 +10,7 @@ edition.workspace = true
 # (Apache-2.0, LICENSE-ANDROIDX), material-color-utilities' tone and contrast maths and Material 3's surface tones
 # (Apache-2.0, LICENSE-MATERIAL-COLOR-UTILITIES),
 # Radix's slider thumb names and menu pointer grace area (MIT, LICENSE-RADIX), React Native Gesture Handler's swipe
-# release (MIT, LICENSE-RN-GESTURE-HANDLER), Sonner's toast rules (MIT, LICENSE-SONNER), Radix Themes' heading and
+# release (MIT, LICENSE-RN-GESTURE-HANDLER), Liquid Glass UI's springs (MIT, LICENSE-LIQUID-GLASS-UI), Sonner's toast rules (MIT, LICENSE-SONNER), Radix Themes' heading and
 # code sizes (MIT, LICENSE-RADIX-THEMES), Tailwind Typography's prose measure (MIT, LICENSE-TAILWIND-TYPOGRAPHY),
 # Braid's Stack, Inline and Divider layout rules (MIT, LICENSE-BRAID), Capsize's leading trim (MIT, LICENSE-CAPSIZE),
 # flutter_animate's shimmer

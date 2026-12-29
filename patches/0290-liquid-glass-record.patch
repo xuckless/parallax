@@ -1,0 +1,463 @@
+gpui: a backdrop material carries liquid glass, with constructors for its five kinds.
+
+What: three more rows on BackdropMaterial (`model`, `refract`, `band`, `steepness`; `density`, `body`, `rim_path`,
+`cover`; `shade`, `line`, `line_at`, `hairline`), which every renderer's record layout gains (344 bytes), and
+`clear_glass`, `stained_glass`, `frosted_glass`, `frosted_stained_glass`, `lens` and `busy`, read from one table
+(material_liquid.rs). `GlassModel::Bezel` is the default, so `glass()`, `clear()` and `frosted()` draw as before.
+
+Why: glass is either flat, told from the page by its shadow, or refracts at a thin edge that is its border. The bezel
+model has no such edge at its 0 bezel. The renderers that draw it are 0291 to 0293. Numbers ported from Liquid Glass UI
+(MIT) and the owner's glass shader (third_party/liquid-glass-ui/PORTED.md). Needs 0150, 0169.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
+index 4bde4d2..532bf2d 100644
+--- a/gpui/src/gpui.rs
++++ b/gpui/src/gpui.rs
+@@ -64,6 +64,7 @@ mod key_dispatch;
+ mod keymap;
+ mod live_image;
+ mod material;
++mod material_liquid;
+ /// The scenes and comparison every renderer's backdrop golden rows share.
+ #[cfg(any(test, feature = "test-support"))]
+ pub mod material_goldens;
+diff --git a/gpui/src/material.rs b/gpui/src/material.rs
+index 40e094d..112defa 100644
+--- a/gpui/src/material.rs
++++ b/gpui/src/material.rs
+@@ -114,6 +114,62 @@ pub struct BackdropMaterial {
+     /// The drawn shape the glass is cut from ([`crate::Window::paint_backdrop_shape`] sets it); 0 for the element's
+     /// rounded rect.
+     pub shape: u32,
++    // Row 11 (patch 0290): the liquid model and its edge. Everything below is read by [`GlassModel::Liquid`] alone.
++    /// Which optics draw the glass. [`GlassModel::Liquid`] reads `frost`, `dispersion`, `milk`, `saturation`,
++    /// `grain`, `opacity`, `tint`, the light, glow, morph, mask and shape, and the fields below.
++    #[serde(default)]
++    pub model: GlassModel,
++    /// How much of the edge refracts: 0 a flat pane with no edge at all, 1 an edge that bends light, darkens and catches
++    /// the light, which is the pane's border. It scales `steepness`, `shade`, `line` and `rim_path` together, so
++    /// moving this one number morphs between the two kinds of edge.
++    #[serde(default)]
++    pub refract: f32,
++    /// The widest the edge gets: a quarter of the pane's shorter side, up to this.
++    #[serde(default)]
++    pub band: f32,
++    /// The steepest the edge squeezes the page: below 1 it only ever stretches, so nothing folds over or repeats.
++    #[serde(default)]
++    pub steepness: f32,
++    // Row 12: stained glass, by absorption.
++    /// How much colour light loses to `tint` on its way through: `tint` to this power filters it. 0 none.
++    #[serde(default)]
++    pub density: f32,
++    /// How much of `tint` the glass shows by itself, whatever is behind it.
++    #[serde(default)]
++    pub body: f32,
++    /// How much longer light's way is at the very edge, so stained glass is richer there. 0.9 is 90 % longer.
++    #[serde(default)]
++    pub rim_path: f32,
++    /// How much of `tint` covers the page outright, for a label's contrast.
++    #[serde(default)]
++    pub cover: f32,
++    // Row 13: the edge's dark and light lines.
++    /// Strength of the dark outline.
++    #[serde(default)]
++    pub shade: f32,
++    /// Strength of the light line.
++    #[serde(default)]
++    pub line: f32,
++    /// How far inside the outline the light line runs.
++    #[serde(default)]
++    pub line_at: f32,
++    /// How fast the dark outline falls off; the light line's width goes with it.
++    #[serde(default)]
++    pub hairline: f32,
++}
++
++/// The optics that draw a [`BackdropMaterial`].
++#[derive(
++    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema,
++)]
++#[non_exhaustive]
++#[repr(u32)]
++pub enum GlassModel {
++    /// A thick bezel: `bezel`, `curve`, `depth`, `soft`, `ior`, `gap`, `edge` and `shine`.
++    #[default]
++    Bezel = 0,
++    /// Liquid glass (patch 0291): flat panes, and panes whose thin refracting edge is their border.
++    Liquid = 1,
+ }
+ 
+ /// One `const fn` setter per field, so a look's material rows stay `const`. Add a row per new field.
+@@ -131,7 +187,7 @@ macro_rules! setters {
+ 
+ impl BackdropMaterial {
+     /// Plain glass from `engine.ts`'s `pane()` defaults: a thick refracting bezel, no frost.
+-    const PANE: Self = Self {
++    pub(crate) const PANE: Self = Self {
+         bezel: 20.,
+         curve: 1.06,
+         depth: 14.,
+@@ -170,6 +226,18 @@ impl BackdropMaterial {
+         light_x: -0.5,
+         light_y: -0.86,
+         shape: 0,
++        model: GlassModel::Bezel,
++        refract: 0.,
++        band: 0.,
++        steepness: 0.,
++        density: 0.,
++        body: 0.,
++        rim_path: 0.,
++        cover: 0.,
++        shade: 0.,
++        line: 0.,
++        line_at: 0.,
++        hairline: 0.,
+     };
+ 
+     /// The house finish (`widgets.ts`'s `GLASS`), clean as the owner chose it: no bezel (a flat sheet with a bright
+@@ -217,6 +285,9 @@ impl BackdropMaterial {
+         morph_radius: f32, morph: f32, mask_start: f32, mask_end: f32,
+         mask_start_x: f32, mask_start_y: f32, mask_end_x: f32, mask_end_y: f32,
+         shadow: f32, light_x: f32, light_y: f32,
++        model: GlassModel, refract: f32, band: f32, steepness: f32,
++        density: f32, body: f32, rim_path: f32, cover: f32,
++        shade: f32, line: f32, line_at: f32, hairline: f32,
+     }
+ 
+     /// Light from within, entering at `at` (from the element's top-left corner) and spreading `radius`, at
+@@ -282,6 +353,10 @@ impl BackdropMaterial {
+             mask_start_y: self.mask_start_y * factor,
+             mask_end_x: self.mask_end_x * factor,
+             mask_end_y: self.mask_end_y * factor,
++            band: self.band * factor,
++            line_at: self.line_at * factor,
++            hairline: self.hairline * factor,
++            shade: crate::material_liquid::outline_shade(self.shade, self.hairline, factor),
+             ..self
+         }
+     }
+@@ -1314,16 +1389,19 @@ mod tests {
+ 
+     #[test]
+     fn the_gpu_layout_is_rows_of_four() {
+-        // Shaders read the material as eleven vec4 rows and the primitive at these offsets; a new field moves both.
+-        assert_eq!(std::mem::size_of::<BackdropMaterial>(), 11 * 16);
++        // Shaders read the material as fourteen vec4 rows and the primitive at these offsets; a new field moves both.
++        assert_eq!(std::mem::size_of::<BackdropMaterial>(), 14 * 16);
+         assert_eq!(std::mem::offset_of!(PaintBackdrop, bounds), 8);
+         assert_eq!(std::mem::offset_of!(PaintBackdrop, material), 88);
+         assert_eq!(std::mem::offset_of!(BackdropMaterial, glow_x), 6 * 16);
+         assert_eq!(std::mem::offset_of!(BackdropMaterial, mask_start_x), 9 * 16);
+         assert_eq!(std::mem::offset_of!(BackdropMaterial, shadow), 10 * 16);
+-        assert_eq!(std::mem::offset_of!(PaintBackdrop, group), 264);
++        assert_eq!(std::mem::offset_of!(BackdropMaterial, model), 11 * 16);
++        assert_eq!(std::mem::offset_of!(BackdropMaterial, density), 12 * 16);
++        assert_eq!(std::mem::offset_of!(BackdropMaterial, shade), 13 * 16);
++        assert_eq!(std::mem::offset_of!(PaintBackdrop, group), 312);
+         assert_eq!(std::mem::offset_of!(BackdropGroup, members), 12);
+-        assert_eq!(std::mem::size_of::<PaintBackdrop>(), 296);
++        assert_eq!(std::mem::size_of::<PaintBackdrop>(), 344);
+     }
+ 
+     /// A 20 px element with the house glass behind it, at an opacity.
+diff --git a/gpui/src/material_liquid.rs b/gpui/src/material_liquid.rs
+new file mode 100644
+index 0000000..ddcaafe
+--- /dev/null
++++ b/gpui/src/material_liquid.rs
+@@ -0,0 +1,171 @@
++// Ported from Liquid Glass UI (https://github.com/bilalgursen/liquid-glass) @ 64e8148 (its clear, tinted and frosted
++// faces and their busy values), MIT, Copyright (c) 2026 Bilal Abdullah Gürşen; second source
++// https://github.com/unzoid/GPUI-Glass @ d061267, MIT, Copyright (c) 2026 unzoid. The frosted finish is the owner's
++// glass shader's. See third_party/liquid-glass-ui/PORTED.md.
++//
++// Changed: two kinds of edge and nothing between (their hybrid face is dropped), a bend that cannot fold, a stain that
++// absorbs light instead of laying colour over it.
++
++//! Liquid glass (patch 0290): one table of rows, and the materials built from it. A pane is flat, told from the page by
++//! its shadow and its wash, or it refracts at its edge, which is its border. Draw no stroke around either.
++
++use crate::{BackdropMaterial, GlassModel, Hsla, WindowAppearance, hsla};
++
++/// A kind of glass. Pairs are (on a light page, on a dark page).
++struct Row {
++    refract: f32,
++    frost: f32,
++    /// How much of the wash colour is mixed in.
++    wash: [f32; 2],
++    density: f32,
++    body: f32,
++    saturation: f32,
++    steepness: f32,
++    dispersion: f32,
++    shade: [f32; 2],
++    line: [f32; 2],
++}
++
++/// A blur of 9.5 px standard deviation, as the owner's frosted finish has.
++const FROST: f32 = 18.;
++/// What a busy pane blurs by, 3 px: enough that words behind a label are no longer words.
++const BUSY_FROST: f32 = FROST * 3. / 9.5;
++/// What a busy pane shows of its wash, or of its stain.
++const BUSY: (f32, f32) = (0.85, 0.72);
++/// What a wash mixes in.
++const WASH: [Hsla; 2] = [hsla(0., 0., 1., 1.), hsla(2. / 3., 0.0435, 0.1353, 1.)];
++/// What a lens is where nothing refracts: a mark that lets the label under it show.
++const LENS_FALLBACK: [Hsla; 2] = [hsla(0., 0., 0., 0.06), hsla(0., 0., 1., 0.12)];
++/// Where the light line runs: inside the dark outline on a light page, on the outline itself on a dark one.
++const LINE_AT: [f32; 2] = [1.5, 0.55];
++
++// A flat row keeps the numbers of the edge it does not show, so `refract` alone brings the edge in.
++const CLEAR: Row = Row {
++    refract: 1.,
++    frost: 0.,
++    wash: [0.6, 0.66],
++    density: 0.,
++    body: 0.,
++    saturation: 1.,
++    steepness: 0.65,
++    dispersion: 0.12,
++    shade: [0.4, 0.2],
++    line: [0.8, 0.62],
++};
++const STAINED: Row = Row {
++    wash: [0., 0.],
++    density: 0.8,
++    body: 0.55,
++    saturation: 0.6,
++    dispersion: 0.06,
++    shade: [0.34, 0.2],
++    line: [0.32, 0.5],
++    ..CLEAR
++};
++const FROSTED: Row = Row {
++    refract: 0.,
++    frost: FROST,
++    wash: [0.48, 0.62],
++    saturation: 1.4,
++    ..CLEAR
++};
++const FROSTED_STAINED: Row = Row {
++    refract: 0.,
++    frost: FROST,
++    body: 0.66,
++    saturation: 0.8,
++    ..STAINED
++};
++const LENS: Row = Row {
++    wash: [0., 0.],
++    steepness: 0.45,
++    dispersion: 0.06,
++    ..CLEAR
++};
++
++const fn page(appearance: WindowAppearance) -> usize {
++    match appearance {
++        WindowAppearance::Light | WindowAppearance::VibrantLight => 0,
++        WindowAppearance::Dark | WindowAppearance::VibrantDark => 1,
++    }
++}
++
++const fn liquid(row: Row, page: usize, tint: Hsla, fallback: Hsla) -> BackdropMaterial {
++    BackdropMaterial {
++        model: GlassModel::Liquid,
++        bezel: 0.,
++        depth: 0.,
++        gap: 0.,
++        grain: 0.,
++        shine: 0.,
++        refract: row.refract,
++        frost: row.frost,
++        milk: row.wash[page],
++        density: row.density,
++        body: row.body,
++        rim_path: 0.9,
++        saturation: row.saturation,
++        band: 14.,
++        steepness: row.steepness,
++        dispersion: row.dispersion,
++        shade: row.shade[page],
++        line: row.line[page],
++        line_at: LINE_AT[page],
++        hairline: 0.7,
++        tint,
++        fallback,
++        ..BackdropMaterial::PANE
++    }
++}
++
++/// Liquid glass. Each says what page it is on: glass is light on a light page and dark on a dark one.
++impl BackdropMaterial {
++    /// Clear glass: a thin crisp edge that bends the page, the middle untouched but for a wash that carries a label.
++    /// Over text, make it [`BackdropMaterial::busy`].
++    pub const fn clear_glass(appearance: WindowAppearance) -> Self {
++        let page = page(appearance);
++        liquid(CLEAR, page, WASH[page], WASH[page])
++    }
++
++    /// Clear glass coloured by `tint`, richer at its edge. Over text, make it [`BackdropMaterial::busy`].
++    pub const fn stained_glass(appearance: WindowAppearance, tint: Hsla) -> Self {
++        liquid(STAINED, page(appearance), tint, tint)
++    }
++
++    /// A flat, evenly frosted pane: no rim, no bend. For what carries text and has content scrolling under it.
++    pub const fn frosted_glass(appearance: WindowAppearance) -> Self {
++        let page = page(appearance);
++        liquid(FROSTED, page, WASH[page], WASH[page])
++    }
++
++    /// A flat frosted pane coloured by `tint`.
++    pub const fn frosted_stained_glass(appearance: WindowAppearance, tint: Hsla) -> Self {
++        liquid(FROSTED_STAINED, page(appearance), tint, tint)
++    }
++
++    /// Clear glass with no wash, for a thumb or a selection that moves over a label: the label stays as it is.
++    pub const fn lens(appearance: WindowAppearance) -> Self {
++        let page = page(appearance);
++        liquid(LENS, page, WASH[page], LENS_FALLBACK[page])
++    }
++
++    /// [`BackdropMaterial::clear_glass`] or [`BackdropMaterial::stained_glass`] with text behind it: blurred, and
++    /// showing more of itself, so its label is the only thing to read.
++    pub const fn busy(self) -> Self {
++        let busy = self.frost(BUSY_FROST);
++        if self.density > 0. {
++            busy.body(BUSY.1)
++        } else {
++            busy.milk(BUSY.0)
++        }
++    }
++}
++
++/// `shade` for a screen of `factor` device pixels a logical one, so the outline's outermost pixel is as dark as at 2. That
++/// pixel is read at its middle, which on a coarser screen is further in, where the outline has already faded.
++pub(crate) fn outline_shade(shade: f32, hairline: f32, factor: f32) -> f32 {
++    if hairline <= 0. {
++        return shade;
++    }
++    (shade * ((0.5 / factor - 0.25) / hairline).max(0.).exp()).min(1.)
++}
+diff --git a/gpui_renderer_d3d11/src/material.hlsl b/gpui_renderer_d3d11/src/material.hlsl
+index ae01c30..5f77c75 100644
+--- a/gpui_renderer_d3d11/src/material.hlsl
++++ b/gpui_renderer_d3d11/src/material.hlsl
+@@ -29,6 +29,11 @@ struct BackdropMaterial {
+     float4 morph_mask; // morph radius, morph progress, mask alpha at start, at end
+     float4 mask;       // mask start x, y, end x, y (from the bounds' origin)
+     float4 light;      // shadow, light x, light y, drawn shape id bits (patch 0160; not read here yet)
++    // Patch 0290: liquid glass.
++    uint model;        // GlassModel
++    float3 edge;       // refract, band, steepness
++    float4 absorb;     // density, body, rim path, cover
++    float4 lines;      // shade, line, line at, hairline
+ };
+ 
+ struct BackdropGroup {
+@@ -39,7 +44,7 @@ struct BackdropGroup {
+     Bounds bounds;
+ };
+ 
+-// `PaintBackdrop`, 296 bytes.
++// `PaintBackdrop`, 344 bytes.
+ struct Backdrop {
+     uint order;
+     uint tier_and_corner_shape; // the tier in the low half, the corner shape in the high half
+diff --git a/gpui_renderer_metal/src/material.metal b/gpui_renderer_metal/src/material.metal
+index 2908c54..e82d8ac 100644
+--- a/gpui_renderer_metal/src/material.metal
++++ b/gpui_renderer_metal/src/material.metal
+@@ -20,7 +20,7 @@
+ // Dropped from the original: the shadow (GPUI draws box shadows), stain across overlapping panes, layers, the ink
+ // canvas, drawn shapes, water drops, damage and the lamp.
+ 
+-// What the shaders read of a `PaintBackdrop` (gpui's material.rs): 264 bytes, rows packed at 4-byte alignment as
++// What the shaders read of a `PaintBackdrop` (gpui's material.rs): 344 bytes, rows packed at 4-byte alignment as
+ // Rust lays them out. metal_backdrop.rs checks the size.
+ struct BackdropMaterialRows {
+   packed_float4 shape;   // bezel, curve, depth, soft
+@@ -34,6 +34,11 @@ struct BackdropMaterialRows {
+   packed_float4 morph_mask; // morph radius, morph progress, mask alpha at start, at end
+   packed_float4 mask;       // mask start x, y, end x, y (from the bounds' origin)
+   packed_float4 light;      // shadow, light x, light y, drawn shape id bits (patch 0160; not read here yet)
++  // Patch 0290: liquid glass.
++  uint model;               // GlassModel
++  packed_float3 edge;       // refract, band, steepness
++  packed_float4 absorb;     // density, body, rim path, cover
++  packed_float4 lines;      // shade, line, line at, hairline
+ };
+ 
+ struct BackdropGroup {
+diff --git a/gpui_renderer_metal/src/metal_backdrop.rs b/gpui_renderer_metal/src/metal_backdrop.rs
+index e53cb1c..4a23723 100644
+--- a/gpui_renderer_metal/src/metal_backdrop.rs
++++ b/gpui_renderer_metal/src/metal_backdrop.rs
+@@ -552,7 +552,7 @@ fn draw_materials(
+     uniforms: &BackdropUniforms,
+     backdrops: Range<usize>,
+ ) {
+-    // SAFETY: the scene's backdrops were written to `instances` with the shader's layout (264-byte rows, checked
++    // SAFETY: the scene's backdrops were written to `instances` with the shader's layout (344-byte rows, checked
+     // by the tests), the uniforms are copied by Metal, and the pyramid lives in the renderer past the frame.
+     unsafe {
+         encoder.setVertexBuffer_offset_atIndex(
+diff --git a/gpui_renderer_metal/src/metal_backdrop_tests.rs b/gpui_renderer_metal/src/metal_backdrop_tests.rs
+index de38877..bbaf812 100644
+--- a/gpui_renderer_metal/src/metal_backdrop_tests.rs
++++ b/gpui_renderer_metal/src/metal_backdrop_tests.rs
+@@ -77,7 +77,7 @@ fn opaque_prepass_segments_end_at_each_backdrop() {
+ #[test]
+ fn the_shader_reads_the_rust_layouts() {
+     // material.metal's BackdropInstance and scene.h's BackdropUniforms.
+-    assert_eq!(mem::size_of::<PaintBackdrop>(), 296);
++    assert_eq!(mem::size_of::<PaintBackdrop>(), 344);
+     assert_eq!(mem::size_of::<BackdropUniforms>(), 36);
+ }
+ 
+diff --git a/gpui_renderer_wgpu/src/shaders_material.wgsl b/gpui_renderer_wgpu/src/shaders_material.wgsl
+index 5012bce..f11744e 100644
+--- a/gpui_renderer_wgpu/src/shaders_material.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_material.wgsl
+@@ -14,9 +14,9 @@
+ // with integers (`pcg2d`) so every backend draws the same grain, `luminosity` is new, and the plain mode is the
+ // blit of an indirect frame. Layers, ink, drawn shapes, water and damage are not ported.
+ //
+-// Lengths are device pixels, y down. A `PaintBackdrop` record (296 bytes; `material.rs` pins the layout) is read
++// Lengths are device pixels, y down. A `PaintBackdrop` record (344 bytes; `material.rs` pins the layout) is read
+ // in rows of four words at these word offsets:
+-const BACKDROP_WORDS: u32 = 74u;
++const BACKDROP_WORDS: u32 = 86u;
+ const ROW_HEAD: u32 = 0u; // order, tier and corner shape
+ const ROW_BOUNDS: u32 = 2u;
+ const ROW_CONTENT_MASK: u32 = 6u;
+@@ -33,7 +33,10 @@ const ROW_MORPH: u32 = 50u; // the rect it morphs from: x, y (from the bounds' o
+ const ROW_MORPH_MASK: u32 = 54u; // morph radius, morph progress, mask alpha at start, at end
+ const ROW_MASK: u32 = 58u; // mask start x, y, end x, y (from the bounds' origin)
+ const ROW_LIGHT: u32 = 62u; // shadow, light x, light y, drawn shape id (patch 0160)
+-const ROW_GROUP: u32 = 66u; // group id, merge, member, members
++const ROW_LIQUID: u32 = 66u; // model, refract, band, steepness (patch 0290)
++const ROW_ABSORB: u32 = 70u; // density, body, rim path, cover
++const ROW_LINES: u32 = 74u; // shade, line, line at, hairline
++const ROW_GROUP: u32 = 78u; // group id, merge, member, members
+ 
+ // Where the pyramid sits in the frame and how much of it holds the capture. For the build mode it describes the
+ // level read.
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
+index 807b9e1..c6936bf 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
+@@ -281,9 +281,9 @@ fn backdrop_shaders_are_valid_wgsl() {
+ }
+ 
+ #[test]
+-fn backdrop_records_are_74_words() {
+-    // `shaders_material.wgsl` reads 74 words per backdrop (`BACKDROP_WORDS`).
+-    assert_eq!(std::mem::size_of::<gpui::PaintBackdrop>(), 74 * 4);
++fn backdrop_records_are_86_words() {
++    // `shaders_material.wgsl` reads 86 words per backdrop (`BACKDROP_WORDS`).
++    assert_eq!(std::mem::size_of::<gpui::PaintBackdrop>(), 86 * 4);
+ }
+ 
+ #[test]

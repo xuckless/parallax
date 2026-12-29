@@ -34,6 +34,7 @@ use parallax_motion::{Motion, Transition};
 use crate::{
     ActiveTheme as _, Customize, MotionTokens, Placement, Positioner, Root, RootPlugin, StyleSheet,
     StyledExt as _,
+    glass_motion::glass_transition,
     measure::measure,
     part_draw::{Anchored, AnchoredCell, grow_from_anchor},
     pointer::{hover_by_touch, press_by_touch},
@@ -576,7 +577,14 @@ impl RenderOnce for Tooltip {
             let state = state.read(cx);
             (state.focus.clone(), state.info.clone())
         };
-        let motion = TooltipMotion::from_theme(&cx.theme().motion);
+        let mut motion = TooltipMotion::from_theme(&cx.theme().motion);
+        motion.open = glass_transition(
+            cx.theme().material.tooltip,
+            |glass| glass.open,
+            motion.open,
+            window,
+            cx,
+        );
         {
             let mut info = info.borrow_mut();
             info.text = self.text;

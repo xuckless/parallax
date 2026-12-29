@@ -60,7 +60,9 @@ use crate::{
     StyledExt as _,
     actions::{Cancel, Confirm},
     glass::{Arrival, arrive_material, detent_material},
+    glass_motion::glass_transition,
     measure::measure,
+    part_draw::close_mark,
     pointer::press_by_touch,
     positioner::frame_insets,
     scaffold::window_corner_radii,
@@ -1695,7 +1697,17 @@ impl Render for Modals {
                 .into_iter()
                 .map(|child| child.build(inner, window, cx))
                 .collect();
-            let theme_motion = DialogMotion::from_theme(&cx.theme().motion);
+            let mut theme_motion = DialogMotion::from_theme(&cx.theme().motion);
+            // A sheet slides along its edge and never passes it; a dialog is free to.
+            if dialog.presentation == Presentation::Center {
+                let (enter, exit) = (theme_motion.enter, theme_motion.exit);
+                let surface = cx.theme().material.surface;
+                theme_motion = DialogMotion {
+                    enter: glass_transition(surface, |glass| glass.cross, enter, window, cx),
+                    exit: glass_transition(surface, |glass| glass.close, exit, window, cx),
+                    ..theme_motion
+                };
+            }
             let motion = match dialog.motion.take() {
                 Some(customize) => customize(theme_motion),
                 None => theme_motion,
@@ -1960,8 +1972,8 @@ impl LayerView {
             ),
             (None, _) => (
                 (|host: gpui::Div| host.items_center().justify_center()) as HostLayout,
-                // It rises into place, as the generic dialog does.
-                point(px(0.), rise * hidden),
+                // It rises into place, as the generic dialog does; on glass's spring a little past it.
+                point(px(0.), rise * (1. - reveal)),
             ),
         };
 
@@ -2030,7 +2042,7 @@ impl LayerView {
                 cx,
             )
         });
-        let close_icon_size = cx.theme().size.control(ControlSize::Small).icon_size;
+        let mark = close_mark(cx);
         let close = close_button.then(|| {
             let close_with = close_with.clone();
             // A press here is the button's, not the start of a mouse drag on the header.
@@ -2048,13 +2060,7 @@ impl LayerView {
                         .size(ControlSize::Small)
                         // Last in Tab order, as Radix places `Dialog.Close`: focus opens on the content.
                         .tab_index(1)
-                        // The icon set's "x" at the button's icon size (`theme.size.control(Small).icon_size`), as the
-                        // title bar's close button: a font's "×" glyph sits small and below the title's line.
-                        .icon(dialog.close_icon.unwrap_or_else(|| {
-                            parallax_icons::icon("x")
-                                .size(close_icon_size)
-                                .into_any_element()
-                        }))
+                        .icon(dialog.close_icon.unwrap_or_else(|| mark.into_any_element()))
                         .on_click(move |_, window, cx| close_with(CloseReason::Cancel, window, cx)),
                 )
         });

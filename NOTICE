@@ -115,6 +115,13 @@ shaders_material.wgsl, material.metal, material.hlsl) include the smooth union o
 light and the morph of the owner's glass shader (private) @ 8bba8d9, the Parallax owner's own code, contributed under
 the Apache License 2.0 (third_party/owner-glass/PORTED.md).
 
+parallax-gpui, parallax-gpui-wgpu, parallax-gpui-metal and parallax-gpui-d3d11 (patches 0290 to 0293: material_liquid.rs,
+shaders_liquid.wgsl, liquid.metal, liquid.hlsl) and parallax-widgets (glass_motion.rs) include code ported from Liquid
+Glass UI (https://github.com/bilalgursen/liquid-glass) @ 64e8148 and GPUI-Glass (https://github.com/unzoid/GPUI-Glass)
+@ d061267, licensed under the MIT License (LICENSE-LIQUID-GLASS-UI in each crate, third_party/liquid-glass-ui/LICENSE).
+Copyright (c) 2026 Bilal Abdullah Gürşen, Copyright (c) 2026 unzoid, Copyright (c) 2026 ktiays, Copyright (c) 2026
+Glass HQ, Copyright (c) 2025-2026 ktiays (IPR), Copyright (c) 2024-Present ktiays (Respring).
+
 parallax-gpui includes code ported from libultrahdr (https://github.com/google/libultrahdr) @ 979c537, its
 gain map, transfer function and gamut maths (patch 0162, hdr_image/gainmap_math.rs, decode.rs), licensed under
 the Apache License 2.0 or the MIT License, used under the Apache License 2.0 (third_party/libultrahdr/LICENSE,
