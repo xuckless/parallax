@@ -15,9 +15,10 @@ use std::rc::Rc;
 use gpui::{
     App, Axis, ClickEvent, Div, ElementId, FocusHandle, InteractiveElement, IntoElement,
     KeyDownEvent, KeyboardClickEvent, ParentElement as _, RenderOnce, Role, SharedString, Stateful,
-    StatefulInteractiveElement, StyleRefinement, Styled, Toggled, Window, accesskit, div,
+    StatefulInteractiveElement, StyleRefinement, Styled, Toggled, Window, accesskit, div, point,
     prelude::FluentBuilder as _,
 };
+use parallax_motion::chain::Look as Grow;
 
 use crate::{
     ActiveTheme as _, LayoutDirection, State, StyledExt as _,
@@ -132,9 +133,17 @@ impl RenderOnce for Radio {
             .border_color(ink)
             // The keyboard is on a group with nothing chosen yet.
             .when_some(keyed, |this, keyed| this.refine_style(&keyed))
-            // The dot fades in and out on the check motion.
+            // The dot grows out of the middle and goes back into it on the check motion.
             .when(shown > 0., |this| {
-                this.child(look.part(TogglePart::Mark, mark.opacity(shown)))
+                let dot = look.part(TogglePart::Mark, mark).into_any_element();
+                this.child(match shown < 1. {
+                    true => Grow::Scale {
+                        scale: shown,
+                        alignment: point(0.5, 0.5),
+                    }
+                    .wrap(dot),
+                    false => dot,
+                })
             });
 
         // A checked radio takes no activation: it cannot uncheck itself.

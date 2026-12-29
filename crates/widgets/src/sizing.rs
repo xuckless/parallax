@@ -17,7 +17,7 @@ use crate::{
     containers::kit::Base,
     feedback::Grid,
     overlays::OverlayBase,
-    part_tokens::{MenuOpen, PartTokens, RingTokens},
+    part_tokens::{CheckDraw, MenuOpen, PartTokens, RingTokens},
     pickers::PickerBase,
     select::elastic::{ElasticSelectTokens, ListBase, ListMetrics, ListTuning},
     skeleton::elastic::{ElasticSkeletonTokens, SkeletonBase, SkeletonMetrics, SkeletonTuning},
@@ -265,6 +265,8 @@ impl PartTokens {
                 animate: true,
             },
             // A menu grows out of what opened it, from the generic tooltip's first size: 1/φ.
+            // The tick is drawn as a hand draws it, once its box has filled.
+            check: CheckDraw { draw_in: true },
             menu_open: MenuOpen::FromAnchor {
                 start_scale: 1. / ElasticBase::DEFAULT.phi,
             },
