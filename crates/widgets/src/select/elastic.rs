@@ -32,7 +32,8 @@ use crate::slider::elastic::{
 use crate::switch::elastic::{contrast, mix};
 use crate::text_field::elastic::{
     Config, FieldBase, FieldInput, FieldMetrics, FieldModel, FieldTarget, FieldTuning, InOut, Lead,
-    Paints, Trail, fade, field_parts, follow, logical, paint_text, pick, raised, text_width,
+    Paints, Trail, fade, field_parts, focused_fill, follow, logical, paint_text, pick, raised,
+    text_width,
 };
 use crate::text_scale::AtTextScale as _;
 use crate::theme_tokens::ColorTokens;
@@ -46,7 +47,7 @@ pub struct ListBase {
     pub field: FieldBase,
     /// Most rows shown before the list scrolls (Hick's law: 7 ± 2; 6).
     pub max_rows: f32,
-    /// Opening time, s (Material medium 300 ms).
+    /// Opening time, s (the owner's popups: 180 ms).
     pub open_time: f32,
     /// A row's grow or shrink, the highlight's and check's slide and the scroll, s (Material short 200 ms).
     pub row_time: f32,
@@ -59,7 +60,7 @@ impl ListBase {
     pub const DEFAULT: Self = Self {
         field: FieldBase::DEFAULT,
         max_rows: 6.,
-        open_time: 0.3,
+        open_time: 0.18,
         row_time: 0.2,
         row_delay: 0.03,
     };
@@ -654,8 +655,8 @@ pub fn list_geometry(m: &ListMetrics, t: &ListTuning) -> Vec<Rule> {
             "motion",
             "open spring",
             t.open.0.0,
-            "ζ = 1, t = 0.3 s",
-            "Material medium 300 ms, critically damped (Encouraged #13); closing runs 20% faster (#1).",
+            "ζ = 1, t = 0.18 s",
+            "The owner's popups open in 180 ms, critically damped (Encouraged #13); closing runs 20% faster (#1).",
             When::Spec,
             Measure::None,
         ),
@@ -835,7 +836,14 @@ pub(crate) fn paint_list(
         }
         let chosen = part("selected").map(|p| (p.bounds.origin.y, p.opacity));
         for (i, (row, (top, reveal))) in rows.iter().zip(&tracks).enumerate() {
-            let alpha = reveal * model.rows.get(i).map_or(1., |r| r.x / UNIT);
+            // While the panel opens or closes its edge cuts no word: a row's come once they are inside. At rest a
+            // scrolled list is cut as any.
+            let room = (row_h - trow) / 2.;
+            let inside = match model.opened() < 1. {
+                true => ((area.bottom() - (top + room + trow)) / room.max(1.)).clamp(0., 1.),
+                false => 1.,
+            };
+            let alpha = inside * reveal * model.rows.get(i).map_or(1., |r| r.x / UNIT);
             if alpha <= 0. {
                 continue;
             }
@@ -965,7 +973,7 @@ pub fn select_parts(model: &SelectModel, frame: &crate::text_field::elastic::Fra
         .iter()
         .find(|p| p.name == "panel")
         .map(|p| p.bounds.origin.y + p.bounds.size.height);
-    // The indicator rides the panel's bottom edge as the panel grows (one shared element).
+    // An error's line rides the panel's bottom edge as the panel grows (one shared element).
     if let (Some(bottom), Some(ind)) = (bottom, parts.iter_mut().find(|p| p.name == "indicator")) {
         let h = ind.bounds.size.height;
         ind.bounds.origin.y = bottom - h;
@@ -1382,8 +1390,16 @@ impl RenderOnce for ElasticSelect {
                     // The one surface: the field's own height, growing downwards.
                     if let Some(p) = part("panel") {
                         window.paint_quad(
-                            gpui::fill(logical(&p.bounds, s), paints.fill)
-                                .corner_radii(gpui::Corners::all(px(fm.radius))),
+                            gpui::fill(
+                                logical(&p.bounds, s),
+                                // Open, the list's own quieter fill says it.
+                                focused_fill(
+                                    paints.fill,
+                                    paints.text,
+                                    model.field.bar_extent() * (1. - model.list.opened()),
+                                ),
+                            )
+                            .corner_radii(gpui::Corners::all(px(fm.radius))),
                         );
                     }
                     let err = model.field.error_weight();

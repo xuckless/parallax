@@ -40,7 +40,7 @@ pub struct PickerBase {
     pub font: f32,
     /// The travelling indicator's spring: damping ratio (1: no bounce, owner's Encouraged #13).
     pub settle_zeta: f32,
-    /// Its settling time, s (Material medium 300 ms).
+    /// Its settling time, s (the owner's surface, 200 ms).
     pub settle_time: f32,
     /// The stretch spring's damping ratio (0.7: the squash may overshoot, damped).
     pub stretch_zeta: f32,
@@ -65,7 +65,7 @@ impl PickerBase {
         line: std::f32::consts::SQRT_2,
         font: 14.,
         settle_zeta: 1.,
-        settle_time: 0.3,
+        settle_time: 0.2,
         stretch_zeta: 0.7,
         stretch_time: 0.2,
         stretch_max: 0.12,

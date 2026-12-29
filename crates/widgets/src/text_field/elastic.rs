@@ -49,7 +49,7 @@ pub struct FieldBase {
     pub small: f32,
     /// Label float time, s (Material short 200 ms).
     pub float_time: f32,
-    /// Focus indicator time, s (Material medium 300 ms, as the switch's settle).
+    /// The focused look's time, s (Material medium 300 ms, as the switch's settle).
     pub bar_time: f32,
     /// Error colour and helper swap time, s (Material short 200 ms).
     pub error_time: f32,
@@ -107,7 +107,7 @@ pub struct FieldMetrics {
     pub value_row: f32,
     /// Floated label row: even(small·√2) = 16.
     pub label_row: f32,
-    /// Focus indicator thickness: u = 2.
+    /// The error line's thickness: u = 2.
     pub indicator_h: f32,
     /// Gap from the field to its helper text: 2u = 4.
     pub helper_gap: f32,
@@ -219,7 +219,7 @@ pub type InOut = ((f32, f32), (f32, f32));
 pub struct FieldTuning {
     /// The label's float, in and out.
     pub float: InOut,
-    /// The focus indicator's growth, in and out.
+    /// The focused look coming in, and out.
     pub bar: InOut,
     /// The error colour and hint swap, in and out.
     pub error: InOut,
@@ -311,7 +311,7 @@ pub fn geometry(m: &FieldMetrics, t: &FieldTuning, cfg: Config) -> Vec<Rule> {
         rule("value", "value row", m.value_row, "even(font·√2) = 20", "Inside the 1.3–1.5 UI line-height band, on an even pixel so the text box centres on a whole line.", When::Always, Measure::Height("value")),
         rule("value", "value left inset", m.value_left(cfg.lead), match cfg.lead { Lead::None => "pad", Lead::Search => "pad + icon + gap = 12 + 20 + 8" }, "The value starts at the shared left edge; a leading icon pushes it right by the icon and one 4u gap.", When::Always, Measure::Distance(("field", Side::Left), ("value", Side::Left))),
         rule("value", "value right inset", m.value_right(cfg.trail), match cfg.trail { Trail::None => "pad", Trail::Chevron => "pad + icon + gap" }, "Equal to the left padding unless a trailing chevron needs its box.", When::Always, Measure::Distance(("value", Side::Right), ("field", Side::Right))),
-        rule("indicator", "indicator thickness", m.indicator_h, "u = 2", "WCAG 2.4.7 focus visible with 1.4.11 3:1; the owner's focus outline is 2 px. A bar, not a ring: it stays inside the field's silhouette (no bordered container, Avoid #8).", When::Spec, Measure::None),
+        rule("indicator", "indicator thickness", m.indicator_h, "u = 2", "The error's line, 3:1 (WCAG 1.4.11). Focus draws no line (the owner, 2026-12): the caret, the label's ink and a darker fill show it.", When::Spec, Measure::None),
         rule("indicator", "indicator flush", 0., "indicator_bottom − field_bottom = 0", "Sits on the field's bottom edge in every frame while shown, inside the straight run between the corner arcs.", When::Always, Measure::Distance(("indicator", Side::Bottom), ("field", Side::Bottom))),
         rule("indicator", "indicator centred", 0., "indicator_cx − field_cx = 0", "It grows from the centre outwards, so it stays centred at every width (width even, field even).", When::Always, Measure::Distance(("field", Side::CentreX), ("indicator", Side::CentreX))),
     ];
@@ -471,7 +471,7 @@ pub struct FieldModel {
     pub target: FieldTarget,
     /// Label float, 0 resting, `UNIT` floated.
     pub float: SpringState,
-    /// Focus indicator extent, 0 none, `UNIT` full.
+    /// How far the focused look has come in: the label's ink and the fill, 0 to `UNIT`.
     pub bar: SpringState,
     /// Error colour and message, 0 helper, `UNIT` error.
     pub error: SpringState,
@@ -493,7 +493,7 @@ impl FieldModel {
             time: t,
             target,
             float: at(target.focused || target.filled),
-            bar: at(target.focused || target.error),
+            bar: at(target.focused),
             error: at(target.error),
             icon: at(target.filled),
             value: at(true),
@@ -505,7 +505,7 @@ impl FieldModel {
         self.float.x / UNIT
     }
 
-    /// Indicator extent 0..1.
+    /// How far the focused look has come in, 0..1.
     pub fn bar_extent(&self) -> f32 {
         self.bar.x / UNIT
     }
@@ -530,7 +530,7 @@ impl FieldModel {
         let t = self.target;
         [
             (self.float, on(t.focused || t.filled)),
-            (self.bar, on(t.focused || t.error)),
+            (self.bar, on(t.focused)),
             (self.error, on(t.error)),
             (self.icon, on(t.filled)),
             (self.value, UNIT),
@@ -625,7 +625,8 @@ pub fn field_parts(model: &FieldModel, f: &Frame) -> Vec<Part> {
     let lrow = even(lerp(m.value_row, m.label_row) * s);
     let ltop = oy + dev(lerp(m.label_rest_top(), m.label_float_top()) * s);
     let bar_max = w - 2. * dev(m.radius * s);
-    let bar = even(bar_max * model.bar_extent());
+    // The line is the error's alone: focus shows in the caret, the label's ink and the fill.
+    let bar = even(bar_max * model.error_weight());
     let ind = dev(m.indicator_h * s);
     let mut parts = vec![
         Part {
@@ -731,7 +732,7 @@ pub struct Paints {
     pub quiet: Hsla,
     /// The floated label while focused.
     pub active: Hsla,
-    /// The focus indicator.
+    /// The line under a field in error, before the error colour.
     pub indicator: Hsla,
     /// The error colour: text and indicator.
     pub error: Hsla,
@@ -754,6 +755,11 @@ pub(crate) fn field_fill(c: &ColorTokens) -> Hsla {
 
 /// How far an open surface's fill is from a field's to the page's.
 pub(crate) const RAISED: f32 = 0.6;
+
+/// `fill` of a field that is focused, `k` of the way: a step towards its text's colour, as a button's under the pointer.
+pub(crate) fn focused_fill(fill: Hsla, text: Hsla, k: f32) -> Hsla {
+    mix(fill, text, crate::button::FIELD_STEPS.0 * k.clamp(0., 1.))
+}
 
 /// `fill` as the field opens (`k`, 0..=1) into a list: a larger surface is quieter than a field.
 pub(crate) fn raised(fill: Hsla, c: &ColorTokens, k: f32) -> Hsla {
@@ -1369,8 +1375,11 @@ impl RenderOnce for ElasticField {
                         let part = |name: &str| parts.iter().find(|p| p.name == name);
                         if let Some(p) = part("field") {
                             window.paint_quad(
-                                gpui::fill(logical(&p.bounds, s), paints.fill)
-                                    .corner_radii(gpui::Corners::all(px(metrics.radius))),
+                                gpui::fill(
+                                    logical(&p.bounds, s),
+                                    focused_fill(paints.fill, paints.text, model.bar_extent()),
+                                )
+                                .corner_radii(gpui::Corners::all(px(metrics.radius))),
                             );
                         }
                         let err = model.error_weight();

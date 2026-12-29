@@ -411,7 +411,7 @@ pub fn geometry(m: &DialMetrics, t: &DialTuning) -> Vec<Rule> {
             "motion",
             "settle time",
             b.settle_time,
-            "300 ms",
+            "200 ms",
             "Material medium duration.",
             When::Spec,
             Measure::None,

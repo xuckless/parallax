@@ -483,7 +483,7 @@ pub fn geometry(m: &CalendarMetrics, t: &CalendarTuning) -> Vec<Rule> {
             "motion",
             "settle time",
             b.settle_time,
-            "300 ms",
+            "200 ms",
             "Material medium duration; the owner's track fade .3 s.",
             When::Spec,
             Measure::None,

@@ -183,7 +183,7 @@ fn look(variant: ButtonVariant, disabled: bool, c: &ColorTokens) -> ButtonColors
 }
 
 /// How far a field's fill goes to its text's colour under a pointer, and while pressed.
-const FIELD_STEPS: (f32, f32) = (0.05, 0.1);
+pub(crate) const FIELD_STEPS: (f32, f32) = (0.05, 0.1);
 
 /// The background a button rests at, or animates to while hovered.
 fn background(look: ButtonColors, selected: bool, hovered: bool, pressed: bool) -> Hsla {

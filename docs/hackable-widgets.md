@@ -11,7 +11,7 @@ lives in an `elastic.rs` beside its themed widget (the [`ElasticSlider`](../crat
 - **Every default is derived.** Defaults come from a few base numbers, each with a reason in its doc comment:
   grid unit `u` (2 px, even, so half of any multiple is a whole pixel), touch target `T` (44), the golden ratio
   `phi` and `sqrt(2)` (proportions, line height), and each spring as a damping ratio and a settling time
-  (`settle_zeta` 1, `settle_time` 0.3 s; `stretch_zeta` 0.7, `stretch_time` 0.2 s).
+  (`settle_zeta` 1, `settle_time` 0.2 s; `stretch_zeta` 0.7, `stretch_time` 0.2 s).
 - **Change a base and everything follows.** Derive again and every size re-derives; the structural rules hold for
   any values: ends flush, one centre line, equal insets, even sizes on whole device pixels.
 
