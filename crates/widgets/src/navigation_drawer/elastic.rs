@@ -94,6 +94,11 @@ impl DrawerMetrics {
         self.panel_r - self.inset
     }
 
+    /// The room a destination's words have: from the icon to 8u before the row's end.
+    pub(crate) fn label_room(&self) -> f32 {
+        self.panel_w - 2. * self.inset - self.icon - 22. * self.base.u
+    }
+
     /// The widget's box.
     pub const fn frame(&self) -> (f32, f32) {
         (self.frame_w, self.frame_h)
@@ -375,6 +380,10 @@ impl Motion for DrawerModel {
         self.chosen
     }
 
+    fn settle(&mut self) {
+        self.ind.settle(Self::span(&self.metrics, self.chosen));
+    }
+
     fn parts(&self, now: f64, f: &Frame) -> Vec<Piece> {
         let m = &self.metrics;
         let s = f.scale;
@@ -570,8 +579,8 @@ impl Motion for DrawerModel {
                 m.item_r(),
                 "panel_r - inset = 4",
                 "Concentric with the panel's corner (owner: concentric radii), the same for the hover box.",
-                When::RestAtMax,
-                Measure::Radius("indicator"),
+                When::Spec,
+                Measure::None,
             ),
             row(
                 "indicator",

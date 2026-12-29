@@ -18,7 +18,7 @@ use gpui::{
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, RenderOnce, Role, ScrollEvent,
     SharedString, StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, Window, canvas,
-    div, note_vertical_scroll_room, point, px, size,
+    deferred, div, note_vertical_scroll_room, point, prelude::FluentBuilder as _, px, size,
 };
 use parallax_motion::touch_physics::{SpringState, band, spring_step};
 
@@ -26,8 +26,11 @@ use crate::ActiveTheme as _;
 use crate::actions::Confirm;
 use crate::adaptive::{OverlayPresentation, OverlaySurface, open_sheet, present_native_choice};
 use crate::dialog::DialogId;
+use crate::fluid::Ruler;
+use crate::positioner::below;
 use crate::select::elastic::{ListTarget, Row, SheetList, Shown, key_input};
 use crate::select_list::{ListInput, resolve};
+use crate::sizing::step;
 pub use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, elastic_font, spring_for,
 };
@@ -109,6 +112,31 @@ impl OverlayBase {
     pub const fn row(&self) -> f32 {
         even_const(self.font * self.line)
     }
+}
+
+impl OverlayBase {
+    /// The room on each side of a button's or a tab's words: 9u on a 44 px target = 18, the generic button's.
+    pub(crate) const fn label_pad(&self) -> f32 {
+        step(9., self.u, self.target)
+    }
+}
+
+/// A text's width in logical px, by (text, font size).
+pub(crate) type Words<'a> = &'a dyn Fn(&str, f32) -> f32;
+
+/// The width of a box for `words` at `font`: the widest with `pad` on each side, on even px, and at least `least`.
+pub(crate) fn hold<'a>(
+    words: impl IntoIterator<Item = &'a SharedString>,
+    font: f32,
+    pad: f32,
+    least: f32,
+    measure: Words,
+) -> f32 {
+    let widest = words
+        .into_iter()
+        .map(|t| measure(t, font))
+        .fold(0f32, f32::max);
+    least.max(2. * (widest / 2. + pad).ceil())
 }
 
 impl Default for OverlayBase {
@@ -229,6 +257,20 @@ pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
+/// The parts only the harness's page has: the tabs' picture and copy line.
+const DEMO: [&str; 2] = ["art", "copy"];
+
+/// The parts of a popover or a menu that are not on its surface.
+const AROUND: [&str; 7] = [
+    "screen",
+    "panel",
+    "anchor",
+    "anchor-label",
+    "anchor-chevron",
+    "ring",
+    "hint",
+];
+
 /// Most details a presence staggers.
 pub const MAX_ROWS: usize = 8;
 
@@ -297,14 +339,14 @@ impl Presence {
         }
     }
 
-    /// Opens or closes from wherever it is: enters ease-out, leaves ease-in and faster; details leave first and
-    /// together, and arrive one stagger apart.
+    /// Opens or closes from wherever it is: enters ease-out, leaves on the same curve and faster, so it answers at once.
+    /// Details leave first and together, and arrive one stagger apart.
     pub fn set(&mut self, now: f64, open: bool, t: &PresenceTuning) {
         self.open = open;
         let (to, dur, curve) = if open {
             (1., t.enter, Curve::Ease)
         } else {
-            (0., t.exit, Curve::In)
+            (0., t.exit, Curve::Ease)
         };
         self.body.go(now, to, 0., dur, curve);
         for (i, row) in self.rows.iter_mut().enumerate() {
@@ -317,7 +359,7 @@ impl Presence {
                     Curve::Ease,
                 );
             } else {
-                row.go(now, 0., 0., t.detail_out, Curve::In);
+                row.go(now, 0., 0., t.detail_out, Curve::Ease);
             }
         }
     }
@@ -373,6 +415,13 @@ impl Travel {
     /// Jumps to `a..b` (only while it is not visible).
     pub fn set(&mut self, a: f32, b: f32) {
         *self = Self::at(a, b);
+    }
+
+    /// Puts it at `to` when that is not where it rests or goes: its item's size or place changed under it.
+    pub(crate) fn settle(&mut self, to: (f32, f32)) {
+        if (self.a.to, self.b.to) != to {
+            self.set(to.0, to.1);
+        }
     }
 
     /// The edges at `now`.
@@ -1039,6 +1088,10 @@ pub trait Motion {
     fn apply(&mut self, now: f64, input: Input);
     /// One fixed physics step ending at `now` (only springs need it; tweens read the clock).
     fn step(&mut self, _now: f64, _dt: f32) {}
+    /// Puts what rests on an item's px (an indicator) where the metrics now have the item. Called once the frame's
+    /// metrics are final, so a theme, a text size or a window of another size moves it at once, and a journey between
+    /// items of one size goes on.
+    fn settle(&mut self) {}
     /// Whether anything is still moving.
     fn moving(&self, now: f64) -> bool;
     /// Whether it is open (or, for a bar, shown).
@@ -1163,6 +1216,95 @@ impl OverlayModel {
         self.advance_to(timed.t);
         let now = self.time;
         each!(&mut self.body, m => m.apply(now, timed.input));
+    }
+
+    /// Puts what rests on an item's px where the metrics now have it: after the metrics were changed.
+    pub fn settle(&mut self) {
+        each!(&mut self.body, m => m.settle());
+    }
+
+    /// Widens the boxes that hold `content`'s words to hold them. `icons`: a tab bar has icons over its words;
+    /// `most`: the widest a menu may be.
+    fn fit(&mut self, content: &Content, icons: bool, most: f32, words: Words) {
+        match &mut self.body {
+            Body::Popover(m) => m.metrics = m.metrics.fitted(content, words),
+            Body::Menu(m) => m.metrics = m.metrics.fitted(content, most, words),
+            Body::Dialog(m) => m.metrics = m.metrics.fitted(content, words),
+            Body::Tabs(m) => m.metrics = m.metrics.fitted(content, words),
+            Body::TabBar(m) => m.metrics = m.metrics.fitted(content, icons, words),
+            Body::FloatingToolbar(m) => m.metrics = m.metrics.fitted(content, words),
+            Body::AppBar(_) | Body::BottomAppBar(_) | Body::Drawer(_) => {}
+        }
+    }
+
+    /// The room each item's words have, and their font size; longer ones end in an ellipsis.
+    fn word_room(&self, icons: bool) -> Option<(f32, f32)> {
+        match &self.body {
+            Body::Menu(m) => Some((m.metrics.label_room(), m.metrics.base.font)),
+            Body::Tabs(m) => Some((m.metrics.label_room(), m.metrics.base.font)),
+            Body::TabBar(m) => Some((m.metrics.label_room(icons), m.metrics.label_font)),
+            Body::Drawer(m) => Some((m.metrics.label_room(), m.metrics.base.font)),
+            Body::Popover(_)
+            | Body::Dialog(_)
+            | Body::AppBar(_)
+            | Body::BottomAppBar(_)
+            | Body::FloatingToolbar(_) => None,
+        }
+    }
+
+    /// An app's widget at rest, without the harness's page: its box, logical px. A menu's is its trigger, tabs' the
+    /// tabs.
+    fn bare_frame(&mut self) -> (f32, f32) {
+        match &mut self.body {
+            Body::Menu(m) => m.metrics.frame_w = m.metrics.anchor_w,
+            Body::Tabs(m) => m.metrics.frame_w = m.metrics.bed_w(),
+            _ => {}
+        }
+        let (w, h) = self.frame(false);
+        match &self.body {
+            Body::Menu(m) => (w, m.metrics.base.target),
+            Body::Tabs(m) => (w, m.metrics.base.target),
+            _ => (w, h),
+        }
+    }
+
+    /// Fits an app's widget into the `width` its layout gave it: tabs and a tab bar share it out, a menu's trigger
+    /// gives way.
+    fn share(&mut self, width: f32) {
+        match &mut self.body {
+            Body::Tabs(m) => m.metrics = m.metrics.sharing(width),
+            Body::TabBar(m) => m.metrics = m.metrics.sharing(width),
+            Body::Menu(m) => {
+                (m.metrics.anchor_w, m.metrics.frame_w) = (width, width);
+            }
+            _ => {}
+        }
+    }
+
+    /// An app's menu while its surface shows: the surface's size and its gap to the trigger, logical px.
+    fn hanging(&self) -> Option<(gpui::Size<Pixels>, f32)> {
+        match &self.body {
+            Body::Menu(m) if m.presence.open || m.presence.moving(self.time) => {
+                let m = &m.metrics;
+                Some((size(px(m.panel_w), px(m.panel_h())), m.gap))
+            }
+            _ => None,
+        }
+    }
+
+    /// What an app's widget draws: no page, no hint and no demo content; a tab bar's `icons`; a menu's surface moved
+    /// `by` px from its place.
+    fn bare_parts(&self, frame: &Frame, icons: &[IconSpec], by: Point<f32>) -> Vec<Piece> {
+        let now = self.time;
+        match &self.body {
+            Body::Menu(m) => m.hung(now, frame, by),
+            Body::TabBar(m) => m.drawn(now, frame, icons),
+            body => {
+                let mut out = each!(body, m => m.parts(now, frame));
+                out.retain(|p| !DEMO.contains(&p.part.name));
+                out
+            }
+        }
     }
 
     /// Whether anything is still moving.
@@ -1323,6 +1465,7 @@ impl OverlayModel {
             // `new` made the same kind as `self`, so the pairs above are the only ones.
             (_, _) => {}
         }
+        n.settle();
         n
     }
 
@@ -1883,7 +2026,11 @@ pub struct ElasticOverlay {
     on_parts: Option<PartsHook>,
     label: SharedString,
     presentation: OverlayPresentation,
-    hint: bool,
+    icons: Vec<IconSpec>,
+    /// The width an app's tabs share, over their words' own.
+    width: Option<f32>,
+    /// The harness's page: a fixed frame, demo content and a hint. An app's widget (the builders') has none of it.
+    demo: bool,
 }
 
 impl ElasticOverlay {
@@ -1896,7 +2043,9 @@ impl ElasticOverlay {
             on_parts: None,
             label: SharedString::default(),
             presentation: OverlayPresentation::Auto,
-            hint: true,
+            icons: Vec::new(),
+            width: None,
+            demo: true,
         }
     }
 
@@ -1909,9 +2058,21 @@ impl ElasticOverlay {
         self
     }
 
-    /// Without the harness's hint line under the widget (an app's widget).
-    pub(crate) fn without_hint(mut self) -> Self {
-        self.hint = false;
+    /// An app's widget: it takes its own room and no more, and a menu's surface floats over the page.
+    pub(crate) fn bare(mut self) -> Self {
+        self.demo = false;
+        self
+    }
+
+    /// The width an app's tabs share.
+    pub(crate) fn width(mut self, width: Option<f32>) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// A tab bar's icons, in order; none by default.
+    pub(crate) fn icons(mut self, icons: Vec<IconSpec>) -> Self {
+        self.icons = icons;
         self
     }
 
@@ -1941,11 +2102,18 @@ impl ElasticOverlay {
 }
 
 impl RenderOnce for ElasticOverlay {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.clone();
         let state = self.state.clone();
         let (metrics, tuning, presentation) = (self.metrics, self.tuning, self.presentation);
-        state.update(cx, |s, cx| {
+        let (icons, demo) = (self.icons, self.demo);
+        let has_icons = demo || !icons.is_empty();
+        let ruler = Ruler::new(elastic_font(window, cx));
+        let laid = ruler.clone();
+        let margin = cx.theme().size.overlay_margin;
+        let most = f32::from(window.viewport_size().width - 2. * margin);
+        let own = self.width;
+        let (w, h) = state.update(cx, |s, cx| {
             s.presentation = presentation;
             crate::slider::elastic::advance(
                 &mut s.clock,
@@ -1963,13 +2131,18 @@ impl RenderOnce for ElasticOverlay {
             if let Some(t) = tuning {
                 s.model.set_tuning(t);
             }
+            let words = |text: &str, size: f32| ruler.width(window, text, size);
+            s.model.fit(&s.content, has_icons, most, &words);
+            match demo {
+                true => s.model.frame(true),
+                false => s.model.bare_frame(),
+            }
         });
-        let (kind, disabled, focus) = {
+        let (kind, disabled, focus, lifted) = {
             let s = state.read(cx);
-            (s.model.kind(), s.disabled, s.focus.clone())
+            let lifted = !demo && s.model.hanging().is_some();
+            (s.model.kind(), s.disabled, s.focus.clone(), lifted)
         };
-        let hint = self.hint;
-        let (w, h) = state.read(cx).model.frame(hint);
         let palette = Palette::of(cx, disabled, &OverlayBase::DEFAULT);
         let label = if self.label.is_empty() {
             SharedString::from(kind.name())
@@ -1977,17 +2150,28 @@ impl RenderOnce for ElasticOverlay {
             self.label
         };
         let on_parts = self.on_parts;
+        let lay_state = state.clone();
         let paint_state = state.clone();
         let key_state = state.clone();
         let ring_focus = focus.clone();
         div()
             .id(("elastic-overlay", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(kind.info().4)
             .aria_label(label)
             .aria_disabled(disabled)
-            .w(px(w))
-            .h(px(h))
+            .relative()
+            // An app's tab bar fills its column; everything else is as wide as its words, and gives way in a narrower
+            // column.
+            .map(|this| match (demo, kind) {
+                (true, _) => this.w(px(w)).h(px(h)),
+                (false, OverlayKind::TabBar) => this.w_full().h(px(h)).flex_none(),
+                (false, _) => this
+                    .w(px(own.unwrap_or(w)))
+                    .max_w_full()
+                    .h(px(h))
+                    .min_h(px(h)),
+            })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let name = event.keystroke.key.as_str();
                 let key = key_of(kind, name, event.keystroke.modifiers.shift);
@@ -2004,37 +2188,44 @@ impl RenderOnce for ElasticOverlay {
                     cx.stop_propagation();
                 }
             })
-            .child(
-                canvas(
-                    move |bounds, window, _| {
-                        window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal)
+            .child({
+                let canvas = canvas(
+                    move |bounds, window, cx| {
+                        let mut content = lay_state.read(cx).content.clone();
+                        let (room, hanging) = lay_state.update(cx, |s, _| {
+                            if !demo {
+                                s.model.share(f32::from(bounds.size.width));
+                            }
+                            // The sizes are final here, before anything is drawn on them.
+                            s.model.settle();
+                            let hanging = s.model.hanging().filter(|_| !demo);
+                            (s.model.word_room(has_icons), hanging)
+                        });
+                        if let Some((room, font_size)) = room {
+                            for item in &mut content.items {
+                                *item = laid.cut(window, item, font_size, room);
+                            }
+                        }
+                        // The surface blocks the pointer from what it covers.
+                        let hung = hanging.map(|(size, gap)| {
+                            let at = below(bounds, size, px(gap), margin, window, cx);
+                            let home = point(
+                                bounds.center().x - size.width / 2.,
+                                bounds.bottom() + px(gap),
+                            );
+                            let by = (at.origin - home).map(f32::from);
+                            (
+                                by,
+                                window.insert_hitbox(at, gpui::HitboxBehavior::BlockMouse),
+                            )
+                        });
+                        let own = window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal);
+                        (content, own, hung)
                     },
-                    move |bounds, hitbox, window, cx| {
+                    move |bounds, (content, hitbox, hung), window, cx| {
                         let s = window.scale_factor();
                         let model = paint_state.read(cx).model.clone();
-                        let content = paint_state.read(cx).content.clone();
-                        let font = elastic_font(window, cx);
-                        let measure = |text: &str, size_px: f32| {
-                            let run = TextRun {
-                                len: text.len(),
-                                font: font.clone(),
-                                color: gpui::black(),
-                                background_color: None,
-                                underline: None,
-                                strikethrough: None,
-                            };
-                            f32::from(
-                                window
-                                    .text_system()
-                                    .shape_line(
-                                        SharedString::from(text.to_string()),
-                                        px(size_px),
-                                        &[run],
-                                        None,
-                                    )
-                                    .width,
-                            )
-                        };
+                        let measure = |text: &str, size: f32| ruler.width(window, text, size);
                         let frame = Frame {
                             origin: bounds.origin,
                             scale: s,
@@ -2042,16 +2233,23 @@ impl RenderOnce for ElasticOverlay {
                             ring: crate::part_draw::focus_visible(&ring_focus, window),
                             measure: &measure,
                         };
-                        let mut pieces = model.parts(&frame);
+                        let by = hung.as_ref().map_or(point(0., 0.), |(by, _)| *by);
+                        let mut pieces = match demo {
+                            true => model.parts(&frame),
+                            false => model.bare_parts(&frame, &icons, by),
+                        };
                         // The theme picks the keyboard's mark: the ring round it or the fill under it.
                         let other = match cx.theme().parts.ring.visible {
                             true => "key",
                             false => "ring",
                         };
                         pieces.retain(|p| p.part.name != other);
-                        if !hint {
-                            pieces.retain(|p| p.part.name != "hint");
-                        }
+                        let surface = hung.map(|(_, hitbox)| hitbox);
+                        let own = hitbox.clone();
+                        let over = move |window: &Window| {
+                            own.is_hovered(window)
+                                || surface.as_ref().is_some_and(|b| b.is_hovered(window))
+                        };
                         // A native menu hangs from the trigger.
                         if let Some(trigger) = pieces.iter().find(|p| p.hit == Some(Hit::Trigger)) {
                             let b = trigger.part.bounds;
@@ -2060,7 +2258,36 @@ impl RenderOnce for ElasticOverlay {
                                 size(px(b.size.width / s), px(b.size.height / s)),
                             ));
                         }
-                        paint_pieces(&pieces, &palette, bounds, 2., window, cx);
+                        // Only what slides out of its own frame is cut at it: anything else has a shadow or a ring there.
+                        let clip = match kind {
+                            OverlayKind::Drawer
+                            | OverlayKind::AppBar
+                            | OverlayKind::BottomAppBar => bounds,
+                            OverlayKind::Popover
+                            | OverlayKind::Menu
+                            | OverlayKind::Dialog
+                            | OverlayKind::Tabs
+                            | OverlayKind::TabBar
+                            | OverlayKind::FloatingToolbar => window.content_mask().bounds,
+                        };
+                        // A growing or shrinking surface cuts its content at its own edge.
+                        let surface = pieces.iter().find(|p| {
+                            matches!(kind, OverlayKind::Popover | OverlayKind::Menu)
+                                && p.part.name == "panel"
+                        });
+                        let (inside, around): (Vec<Piece>, Vec<Piece>) = pieces
+                            .iter()
+                            .cloned()
+                            .partition(|p| surface.is_some() && !AROUND.contains(&p.part.name));
+                        paint_pieces(&around, &palette, clip, 2., window, cx);
+                        if let Some(surface) = surface {
+                            let b = surface.part.bounds;
+                            let clip = Bounds::new(
+                                point(px(b.origin.x / s), px(b.origin.y / s)),
+                                size(px(b.size.width / s), px(b.size.height / s)),
+                            );
+                            paint_pieces(&inside, &palette, clip, 2., window, cx);
+                        }
                         if let Some(hook) = &on_parts {
                             let parts: Vec<Part> = pieces.iter().map(|p| p.part.clone()).collect();
                             hook(&parts, window, cx);
@@ -2088,13 +2315,12 @@ impl RenderOnce for ElasticOverlay {
                         let drags = kind == OverlayKind::Drawer;
                         let down = paint_state.clone();
                         let outside = paint_state.clone();
-                        let hit_box_down = hitbox.clone();
-                        let hit_box_move = hitbox.clone();
+                        let (over_down, over_move) = (over.clone(), over);
                         let hit_down = hit_of.clone();
                         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
                             if phase.bubble()
                                 && event.button == MouseButton::Left
-                                && hit_box_down.is_hovered(window)
+                                && over_down(window)
                             {
                                 let hit = hit_down(event.position);
                                 down.update(cx, |s, cx| {
@@ -2133,8 +2359,10 @@ impl RenderOnce for ElasticOverlay {
                             moves.update(cx, |s, cx| {
                                 if s.held {
                                     s.input(Input::Move(along(event.position)), cx);
-                                } else if matches!(kind, OverlayKind::Menu | OverlayKind::Drawer) {
-                                    let over = hit_box_move.is_hovered(window);
+                                } else if s.model.open()
+                                    && matches!(kind, OverlayKind::Menu | OverlayKind::Drawer)
+                                {
+                                    let over = over_move(window);
                                     let item = match hit_move(event.position) {
                                         Some(Hit::Item(i)) if over => Some(i),
                                         Some(_) | None => None,
@@ -2178,8 +2406,15 @@ impl RenderOnce for ElasticOverlay {
                         });
                     },
                 )
-                .size_full(),
-            )
+                .size_full();
+                // An app's menu floats while its surface shows, trigger and surface together: one grows out of the other.
+                match lifted {
+                    true => deferred(div().absolute().inset_0().child(canvas))
+                        .with_priority(crate::popup::POPUP_PRIORITY)
+                        .into_any_element(),
+                    false => canvas.into_any_element(),
+                }
+            })
     }
 }
 

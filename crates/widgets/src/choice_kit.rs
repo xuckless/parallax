@@ -350,6 +350,19 @@ pub(crate) fn key_tint(fill: Hsla, label: Hsla, keyed: bool, at: f32, i: usize) 
     )
 }
 
+/// Where a button's fill stands between its two roles, 0 to 1: `x`, moved `mark` toward the other role by how near the
+/// keyboard is, `near` (0 to 1). The mark on the button the arrow keys are at is a fill, as a hover's is.
+pub(crate) fn marked(x: f32, near: f32, mark: f32) -> f32 {
+    let x = x.clamp(0., 1.);
+    x + (1. - 2. * x) * mark * near.clamp(0., 1.)
+}
+
+/// The label's colour on a button whose fill is on its way between its two roles: the one of their inks that reads best
+/// there. A mix of the inks is unreadable half way.
+pub(crate) fn ink_at(paints: &crate::switch::elastic::Paints, fill: Hsla) -> Hsla {
+    crate::surface::best_on(paints.knob.0, paints.knob.1, fill)
+}
+
 /// The focus ring: `width` px (device) round `b`, corners `radius` logical px, on whole pixels.
 pub fn paint_ring(
     window: &mut Window,

@@ -15,18 +15,19 @@ use crate::text_scale::AtTextScale as _;
 use gpui::{
     App, Context, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
     Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
-    TextAlign, Window, canvas, div, px,
+    TextAlign, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::button_group::elastic::{
-    GroupMetrics, GroupTuning, corners, matches_button, ring_corners,
+    BASE, GroupMetrics, GroupTuning, corners, matches_button, ring_corners,
 };
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, key_tint, logical, paint_corners, paint_icon,
+    ChoiceBase, ChoiceState, Motion, hitbox, ink_at, logical, marked, paint_corners, paint_icon,
     paint_ring_corners, paint_text, rows, shape, wire,
 };
+use crate::fluid::Ruler;
 use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, rect, spring_for,
 };
@@ -62,8 +63,18 @@ impl SplitMetrics {
         }
     }
 
-    /// The owner's design, derived from [`ChoiceBase::DEFAULT`].
-    pub const DESIGN: Self = Self::derive(ChoiceBase::DEFAULT);
+    /// The owner's design, derived from [`ChoiceBase::DEFAULT`] with the button's letters.
+    pub const DESIGN: Self = Self::derive(BASE);
+
+    /// The main button's width for a label `label` px wide, device px.
+    fn main_w(&self, label: f32, s: f32) -> f32 {
+        even(dev(label * s) + 2. * dev(self.group.pad * s)).max(even(self.group.height * s))
+    }
+
+    /// What the main button leaves free of `width`, device px.
+    fn beside(&self, s: f32) -> f32 {
+        dev(self.group.gap * s) + even(self.menu_w * s)
+    }
 }
 
 impl Default for SplitMetrics {
@@ -362,7 +373,7 @@ pub fn split_parts(model: &SplitModel, frame: &Frame) -> Vec<Part> {
     let cy = dev(f32::from(frame.origin.y) * s) + dev(g.height * s / 2.);
     let (bh, row, ring) = (even(g.height * s), even(g.label_row * s), dev(g.ring() * s));
     let (lw, gap, icon) = (dev(frame.label_width * s), dev(g.gap * s), even(m.icon * s));
-    let main_w = even(lw + 2. * dev(g.pad * s)).max(even(g.height * s));
+    let main_w = m.main_w(frame.label_width, s);
     let menu_w = even(m.menu_w * s);
     let left =
         dev(f32::from(frame.origin.x) * s) + dev((frame.width * s - main_w - gap - menu_w) / 2.);
@@ -418,19 +429,19 @@ type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
 pub struct ElasticSplitButton {
     state: Entity<SplitState>,
     label: SharedString,
-    width: f32,
+    width: Option<f32>,
     metrics: Option<SplitMetrics>,
     tuning: Option<SplitTuning>,
     on_parts: Option<PartsHook>,
 }
 
 impl ElasticSplitButton {
-    /// A split button over `state`, in a 300 px box.
+    /// A split button over `state`, as wide as its two buttons.
     pub fn new(state: &Entity<SplitState>, label: impl Into<SharedString>) -> Self {
         Self {
             state: state.clone(),
             label: label.into(),
-            width: 300.,
+            width: None,
             metrics: None,
             tuning: None,
             on_parts: None,
@@ -449,9 +460,9 @@ impl ElasticSplitButton {
         self
     }
 
-    /// The box's width, logical px.
+    /// The box's width, logical px, over the buttons' own; they are centred in it, and a long label is cut to fit it.
     pub fn width(mut self, width: f32) -> Self {
-        self.width = width;
+        self.width = Some(width);
         self
     }
 
@@ -476,29 +487,41 @@ impl RenderOnce for ElasticSplitButton {
         };
         let paints = Paints::of(cx, disabled, g.base.contrast);
         let font = elastic_font(window, cx);
-        let (label, width, on_parts) = (self.label.clone(), self.width, self.on_parts);
+        let (label, on_parts) = (self.label.clone(), self.on_parts);
+        let scale = window.scale_factor();
+        let ruler = Ruler::new(font.clone());
+        let whole = ruler.width(window, &label, g.font);
+        let main_w = metrics.main_w(whole, scale) / scale;
+        let hug = main_w + metrics.beside(scale) / scale;
+        let width = self.width.unwrap_or(hug);
+        let hugs = self.width.is_none();
         let height = g.height;
         let paint_state = state.clone();
         let key_state = state.clone();
         // The screen reader's nodes sit under the canvas, so they never take its pointer.
-        let half = width / 2.;
+        let left = (width - hug) / 2.;
+        let menu_x = hug - metrics.menu_w;
+        let spots = [(left, main_w), (left + menu_x, metrics.menu_w)];
         let node = |i: usize| {
             div()
                 .id(("elastic-split-node", i))
                 .absolute()
                 .top_0()
-                .left(px(half * i as f32))
-                .w(px(half))
+                .left(px(spots[i].0))
+                .w(px(spots[i].1))
                 .h(px(g.height))
                 .role(Role::Button)
         };
         div()
             .id(("elastic-split-button", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(Role::Group)
             .aria_disabled(disabled)
             .relative()
             .w(px(width))
+            // Siblings never squeeze it under what it paints; a column narrower than its buttons does.
+            .flex_none()
+            .when(hugs, |this| this.max_w_full())
             .h(px(height))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 if !crate::slider::chorded(&event.keystroke.modifiers)
@@ -519,8 +542,15 @@ impl RenderOnce for ElasticSplitButton {
                     move |bounds, window, _| hitbox(bounds, window),
                     move |bounds, hitbox, window, cx| {
                         let s = window.scale_factor();
-                        let line_width =
-                            f32::from(shape(window, &label, g.font, paints.label, &font).width);
+                        let width = f32::from(bounds.size.width);
+                        // The last px is what rounding a width to even may add.
+                        let room = match metrics.main_w(whole, s) + metrics.beside(s) {
+                            all if all <= width * s + 1. => f32::INFINITY,
+                            _ => width - (metrics.beside(s) + 2.) / s - 2. * g.pad,
+                        };
+                        let label = ruler.cut(window, &label, g.font, room);
+                        let line_width = ruler.width(window, &label, g.font);
+                        let mark = crate::part_draw::focus_visible(&focus, window);
                         let model = paint_state.read(cx).model.clone();
                         let frame = Frame {
                             origin: bounds.origin,
@@ -531,12 +561,13 @@ impl RenderOnce for ElasticSplitButton {
                             metrics,
                         };
                         let parts = split_parts(&model, &frame);
-                        let keyed = crate::part_draw::key_visible(&focus, window, cx);
-                        let fill = |i: usize| model.fill[i].x.clamp(0., 1.);
-                        let body = |i: usize| {
-                            let label = mix(paints.knob.0, paints.knob.1, fill(i));
-                            let fill = mix(paints.track.0, paints.track.1, fill(i));
-                            key_tint(fill, label, keyed, model.ring.x, i)
+                        let fill = |i: usize| {
+                            let near = match mark {
+                                true => 1. - (model.ring.x - i as f32).abs(),
+                                false => 0.,
+                            };
+                            let k = marked(model.fill[i].x, near, model.tuning.group.preview);
+                            mix(paints.track.0, paints.track.1, k)
                         };
                         for part in parts.iter().filter(|p| p.opacity > 0.) {
                             let b = logical(&part.bounds, s);
@@ -555,22 +586,22 @@ impl RenderOnce for ElasticSplitButton {
                                     &part.bounds,
                                     s,
                                     corners(0, 2, &g),
-                                    body(MAIN),
+                                    fill(MAIN),
                                 ),
                                 "menu" => paint_corners(
                                     window,
                                     &part.bounds,
                                     s,
                                     corners(1, 2, &g),
-                                    body(MENU),
+                                    fill(MENU),
                                 ),
                                 "main-label" => {
-                                    let colour = mix(paints.knob.0, paints.knob.1, fill(MAIN));
+                                    let colour = ink_at(&paints, fill(MAIN));
                                     let line = shape(window, &label, g.font, colour, &font);
                                     paint_text(&line, &b, TextAlign::Left, window, cx);
                                 }
                                 "chevron" => {
-                                    let colour = mix(paints.knob.0, paints.knob.1, fill(MENU));
+                                    let colour = ink_at(&paints, fill(MENU));
                                     let turn = model.turn.x.clamp(0., 1.);
                                     let drawn = parallax_icons::MORPHS
                                         .iter()

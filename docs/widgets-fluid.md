@@ -23,7 +23,14 @@ VStack::new(Space::Related)
 | Text field, search, select trigger | Fill | both icon columns + T of text (`FieldMetrics::min_width`) |
 | Card | Fill | 2 · pad + T (`CardMetrics::min_width`) |
 | Progress bar, banner | the width they are made with; `.sizing(Width::Fill)` fills | thickness; 2 · pad + T |
-| Spin button, button group | the fixed 300 px they had, never squeezed | — |
+| Button group, split button | Hug the buttons; `.width(px)` centres them in a box | T a button; past the column, long labels are cut to one width |
+| Spin button | Hug | — |
+| Segmented control's segments | all as wide as the widest label; `.width(px)` shares it out | even(T · φ) a segment |
+| Tooltip's anchor | its own size | — |
+| Popover, menu, dialog, toolbar trigger | Hug their words | T |
+| Menu panel | the widest row, and at least its trigger | — |
+| Tabs | Hug: every tab as wide as the widest label; `.width(px)` shares it out | even(T · φ) a tab |
+| Tab bar | Fill: the columns share it | — |
 | Combobox | the fixed 300 px it had; `.sizing(Width::Fill)` fills (its list and sheet follow) | `FieldMetrics::min_width` |
 
 Every builder that fills also takes `.max_w(px)` (a cap) and `.sizing(Width)`; `.width(px)` still fixes it

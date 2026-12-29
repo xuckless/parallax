@@ -11,13 +11,14 @@ use gpui::{
 
 use super::kit::*;
 use crate::ActiveTheme as _;
+use crate::sizing::step;
 
 /// The avatar's sizes: every field derives from [`Base`] ([`AvatarMetrics::derive`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AvatarMetrics {
     /// The base numbers.
     pub base: Base,
-    /// The diameter: 20u = 40.
+    /// The diameter: 20u = 40 at a 44 px target, the same share of a smaller one.
     pub d: f32,
     /// The initials' font size: even(d / φ²) = 16.
     pub font: f32,
@@ -28,7 +29,7 @@ pub struct AvatarMetrics {
 impl AvatarMetrics {
     /// Every size from `b`.
     pub const fn derive(b: Base) -> Self {
-        let d = 20. * b.u;
+        let d = step(20., b.u, b.target);
         Self {
             base: b,
             d,
@@ -100,7 +101,7 @@ pub fn geometry(m: &AvatarMetrics, t: &AvatarTuning) -> Vec<Rule> {
             "diameter",
             m.d,
             "d = 20u",
-            "Material and HIG avatars are 40; the 44 px row target holds it with 2 px to spare each side.",
+            "Material and HIG avatars are 40; the 44 px row target holds it with 2 px to spare each side, and a smaller row's target the same share.",
             When::Always,
             Measure::Width("disc"),
         ),

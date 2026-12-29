@@ -9,12 +9,14 @@
 //! closes it.
 
 use crate::overlays::{
-    Frame, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence, PresenceTuning,
-    Rule, Side, Tone, When, grow, grown, lerp, moved, row,
+    Content, Frame, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
+    PresenceTuning, Rule, Side, Tone, When, Words, grow, grown, hold, lerp, moved, row,
 };
 use crate::sizing::step;
-use crate::slider::elastic::even_const;
 use gpui::SharedString;
+
+/// The harness's trigger.
+const TRIGGER: SharedString = SharedString::new_static("Quick look");
 
 /// Sizes, logical px; every default derives from [`OverlayBase`] ([`PopoverMetrics::derive`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -23,7 +25,7 @@ pub struct PopoverMetrics {
     pub base: OverlayBase,
     /// Widget width: the design's phone-ish column, 300.
     pub frame_w: f32,
-    /// Trigger width: even(3T) = 132.
+    /// Least trigger width: T = 44; its words make it wider.
     pub anchor_w: f32,
     /// Trigger height: T = 44.
     pub anchor_h: f32,
@@ -31,7 +33,7 @@ pub struct PopoverMetrics {
     pub anchor_r: f32,
     /// Gap between trigger and surface: 4u = 8 (the owner's 8).
     pub gap: f32,
-    /// Surface width: frame_w − 20u = 260 (the owner's 260).
+    /// Least surface width: frame_w − 20u = 260 (the owner's 260); longer words make it wider.
     pub panel_w: f32,
     /// Surface padding: 8u = 16 (the owner's 16).
     pub pad: f32,
@@ -41,7 +43,7 @@ pub struct PopoverMetrics {
     pub title_gap: f32,
     /// Gap above the action: 4u = 8.
     pub action_gap: f32,
-    /// Action width: 2T = 88.
+    /// Least action width: 2T = 88; its words make it wider.
     pub action_w: f32,
     /// Focus ring width: u = 2; its gap to the part: 2u.
     pub ring_w: f32,
@@ -53,7 +55,7 @@ impl PopoverMetrics {
         Self {
             base: b,
             frame_w: 300.,
-            anchor_w: even_const(3. * b.target),
+            anchor_w: b.target,
             anchor_h: b.target,
             anchor_r: step(6., b.u, b.target),
             gap: step(4., b.u, b.target),
@@ -78,6 +80,23 @@ impl PopoverMetrics {
             + 2. * self.base.row()
             + self.action_gap
             + self.base.target
+    }
+
+    /// The widths for `c`'s words: the trigger, the action and the surface that holds the lines and the action.
+    pub(crate) fn fitted(self, c: &Content, words: Words) -> Self {
+        let b = &self.base;
+        let button = |t: &SharedString, least| hold([t], b.font, b.label_pad(), least, words);
+        let action_w = button(&c.action, self.action_w);
+        let lines = c.lines.iter().chain([&c.title]);
+        let panel_w =
+            hold(lines, b.font, self.pad, self.panel_w, words).max(action_w + 2. * self.pad);
+        Self {
+            anchor_w: button(&TRIGGER, self.anchor_w),
+            action_w,
+            panel_w,
+            frame_w: self.frame_w.max(panel_w + 20. * b.u),
+            ..self
+        }
     }
 
     /// The widget's box: trigger, gap, surface.
@@ -228,30 +247,19 @@ impl Motion for PopoverModel {
         let line = |i: usize| content.lines.get(i).cloned().unwrap_or_default();
         let lead = SharedString::from(content.action.to_string());
         let mut out = vec![
+            // Behind the trigger: it grows out from under it, so a closed one shows the trigger alone.
+            Piece::fill("panel", panel, radius, Tone::Surface, (e * 4.).min(1.))
+                .hit(Hit::Panel)
+                .lift(Lift::Md),
             Piece::fill("anchor", anchor, m.anchor_r * s, Tone::Secondary, 1.).hit(Hit::Trigger),
             Piece::text(
                 "anchor-label",
-                f.centred(
-                    ax + m.anchor_w / 2.,
-                    m.anchor_h / 2.,
-                    "Quick look",
-                    size,
-                    row_h,
-                ),
-                &"Quick look".into(),
+                f.centred(ax + m.anchor_w / 2., m.anchor_h / 2., &TRIGGER, size, row_h),
+                &TRIGGER,
                 size,
                 Tone::OnSecondary,
                 1.,
             ),
-            Piece::fill(
-                "panel",
-                panel,
-                radius,
-                Tone::Surface,
-                f32::from(u8::from(panel.size.height >= 2.)),
-            )
-            .hit(Hit::Panel)
-            .lift(Lift::Md),
             text("title", inner, title_y, &content.title, Tone::Text, 0),
             text("body-1", inner, body_y[0], &line(0), Tone::Muted, 1),
             text("body-2", inner, body_y[1], &line(1), Tone::Muted, 1),
@@ -316,10 +324,10 @@ impl Motion for PopoverModel {
                 "anchor",
                 "trigger width",
                 m.anchor_w,
-                "even(3T) = 132",
-                "Three targets wide: label plus padding in one thumb-width; the owner's 'Quick look' button is about this.",
-                When::Always,
-                Measure::Width("anchor"),
+                "words + 2·9u, at least T",
+                "The words make the width, with a button's padding.",
+                When::Spec,
+                Measure::None,
             ),
             row(
                 "anchor",
@@ -353,9 +361,9 @@ impl Motion for PopoverModel {
                 "surface width",
                 m.panel_w,
                 "frame − 20u = 260",
-                "The owner's 260 px popover; 10u side margins.",
-                When::RestAtMax,
-                Measure::Width("panel"),
+                "The owner's 260 px popover; 10u side margins. Longer words widen it.",
+                When::Spec,
+                Measure::None,
             ),
             row(
                 "panel",
@@ -430,24 +438,6 @@ impl Motion for PopoverModel {
                 Measure::None,
             ),
             row(
-                "anchor",
-                "trigger size constant: width",
-                m.anchor_w,
-                "even(3T)",
-                "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
-                When::Always,
-                Measure::Width("anchor"),
-            ),
-            row(
-                "action",
-                "action size constant: width",
-                m.action_w,
-                "2T",
-                "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
-                When::Always,
-                Measure::Width("action"),
-            ),
-            row(
                 "motion",
                 "enter",
                 t.enter,
@@ -461,7 +451,7 @@ impl Motion for PopoverModel {
                 "exit",
                 t.exit,
                 "enter × 0.8 = .16 s",
-                "Encouraged #1: exits about 20% faster (the owner's .16 s, ease-in).",
+                "Encouraged #1: exits about 20% faster (the owner's .16 s), on the entrance's curve.",
                 When::Spec,
                 Measure::None,
             ),

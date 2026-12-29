@@ -417,6 +417,31 @@ fn resolve_in(
     }
 }
 
+/// Where a popup of `size` that its own widget draws goes: under `trigger`, `offset` away and centred on it; above it
+/// when only there it fits; always `margin` inside the window.
+pub(crate) fn below(
+    trigger: Bounds<Pixels>,
+    size: Size<Pixels>,
+    offset: Pixels,
+    margin: Pixels,
+    window: &Window,
+    cx: &App,
+) -> Bounds<Pixels> {
+    resolve_in(
+        Strategy::Side {
+            trigger_bounds: trigger,
+            placement: Some(Placement::Bottom),
+            align: Align::Center,
+            offset,
+        },
+        size,
+        window.viewport_size(),
+        window_margin(window, margin, None),
+        LayoutDirection::global(cx),
+    )
+    .bounds
+}
+
 /// Preferred side → which side a tie in room goes to. With no preference a popup prefers `Top`. Add a side with a row.
 const TIES: [(Placement, Placement); 4] = [
     (Placement::Top, Placement::Bottom),

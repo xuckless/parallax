@@ -7,11 +7,10 @@
 //! selected tool.
 
 use crate::overlays::{
-    Frame, Hit, IconSpec, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
-    PresenceTuning, Rule, Side, Tone, Travel, When, grown, moved, overlap, row,
+    Content, Frame, Hit, IconSpec, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
+    PresenceTuning, Rule, Side, Tone, Travel, When, Words, grown, hold, moved, overlap, row,
 };
 use crate::sizing::step;
-use crate::slider::elastic::even_const;
 
 const ICONS: [IconSpec; 4] = [
     IconSpec::Name("bold"),
@@ -33,7 +32,7 @@ pub struct ToolbarMetrics {
     pub items: usize,
     /// The capsule's padding: 3u = 6.
     pub pad: f32,
-    /// Trigger width: even(3T) = 132.
+    /// Least trigger width: T = 44; its words make it wider.
     pub trigger_w: f32,
     /// Gap capsule to the frame's bottom: 4u = 8.
     pub below: f32,
@@ -54,7 +53,7 @@ impl ToolbarMetrics {
             frame_h: 140.,
             items: 4,
             pad: step(3., b.u, b.target),
-            trigger_w: even_const(3. * b.target),
+            trigger_w: b.target,
             below: step(4., b.u, b.target),
             rise: 10. * b.u,
             icon: step(12., b.u, b.target),
@@ -73,6 +72,15 @@ impl ToolbarMetrics {
     /// Capsule width: items·T + 2·pad = 188.
     pub fn bar_w(&self) -> f32 {
         self.items as f32 * self.base.target + 2. * self.pad
+    }
+
+    /// The trigger's width for `c`'s words.
+    pub(crate) fn fitted(self, c: &Content, words: Words) -> Self {
+        let b = &self.base;
+        Self {
+            trigger_w: hold([&c.action], b.font, b.label_pad(), self.trigger_w, words),
+            ..self
+        }
     }
 
     /// The widget's box.
@@ -224,6 +232,10 @@ impl Motion for ToolbarModel {
 
     fn chosen(&self) -> usize {
         self.selected
+    }
+
+    fn settle(&mut self) {
+        self.ind.settle(Self::span(&self.metrics, self.selected));
     }
 
     fn parts(&self, now: f64, f: &Frame) -> Vec<Piece> {

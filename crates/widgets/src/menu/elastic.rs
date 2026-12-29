@@ -8,12 +8,14 @@
 
 //! The generic menu: a trigger and a surface of rows. One highlight travels between rows; rows stagger in.
 
+use gpui::{Point, point};
+
 use crate::overlays::{
-    Curve, Frame, HOVER_MIX, Hit, IconSpec, Input, Key, Lift, Measure, Motion, OverlayBase, Piece,
-    Presence, PresenceTuning, Rule, Side, Tone, Travel, Tween, When, grow, grown, lerp, moved, row,
+    Content, Curve, Frame, HOVER_MIX, Hit, IconSpec, Input, Key, Lift, Measure, Motion,
+    OverlayBase, Piece, Presence, PresenceTuning, Rule, Side, Tone, Travel, Tween, When, Words,
+    grow, grown, hold, lerp, moved, row,
 };
 use crate::sizing::step;
-use crate::slider::elastic::even_const;
 
 /// Sizes, logical px; every default derives from [`OverlayBase`] ([`MenuMetrics::derive`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -24,13 +26,13 @@ pub struct MenuMetrics {
     pub frame_w: f32,
     /// Rows: 4 (Hick's law: far under 7).
     pub items: usize,
-    /// Trigger width: even(3T) = 132.
+    /// Least trigger width: T = 44; the widest of its words makes it wider.
     pub anchor_w: f32,
     /// Trigger corner radius: 6u = 12.
     pub anchor_r: f32,
     /// Gap trigger to surface: 4u = 8.
     pub gap: f32,
-    /// Surface width: 220 (the owner's 220).
+    /// Least surface width: 220 (the owner's 220); longer words make it wider.
     pub panel_w: f32,
     /// Surface padding: 3u = 6 (the owner's 6).
     pub pad: f32,
@@ -38,7 +40,7 @@ pub struct MenuMetrics {
     pub row_h: f32,
     /// Row corner radius: 4u = 8.
     pub row_r: f32,
-    /// Swatch diameter and its inset in the row: 6u = 12.
+    /// The room before and after a row's content, inside its highlight: 6u = 12.
     pub swatch: f32,
     /// Tick and chevron box: 8u = 16.
     pub glyph: f32,
@@ -53,7 +55,7 @@ impl MenuMetrics {
             base: b,
             frame_w: 300.,
             items: 4,
-            anchor_w: even_const(3. * b.target),
+            anchor_w: b.target,
             anchor_r: step(6., b.u, b.target),
             gap: step(4., b.u, b.target),
             panel_w: 220.,
@@ -77,6 +79,28 @@ impl MenuMetrics {
     /// Surface corner radius: row radius + padding (concentric) = 14.
     pub fn panel_r(&self) -> f32 {
         self.row_r + self.pad
+    }
+
+    /// From an edge of the trigger or the surface to its content, the same on every side of both: pad + 6u = 18.
+    pub(crate) fn inset(&self) -> f32 {
+        self.pad + self.swatch
+    }
+
+    /// The widths for `c`'s words, at most `most`: the trigger holds the widest label, so a pick never resizes it, and
+    /// the surface is at least as wide as the trigger.
+    pub(crate) fn fitted(self, c: &Content, most: f32, words: Words) -> Self {
+        let words = hold(&c.items, self.base.font, self.inset(), 0., words);
+        let anchor_w = self.anchor_w.max(words + self.gap + self.glyph).min(most);
+        Self {
+            anchor_w,
+            panel_w: self.panel_w.max(anchor_w).min(most),
+            ..self
+        }
+    }
+
+    /// The room a label has in the trigger, and so in a row.
+    pub(crate) fn label_room(&self) -> f32 {
+        self.anchor_w - 2. * self.inset() - self.gap - self.glyph
     }
 
     /// The widget's box.
@@ -178,7 +202,15 @@ impl MenuModel {
 
     /// At rest, closed, with row `chosen` ticked (a controlled menu's start).
     pub fn closed_on(chosen: usize) -> Self {
-        let mut m = Self::new(false);
+        Self::sized(MenuMetrics::DESIGN, chosen)
+    }
+
+    /// At rest, closed, with row `chosen` of `metrics`' rows ticked.
+    pub(crate) fn sized(metrics: MenuMetrics, chosen: usize) -> Self {
+        let mut m = Self {
+            metrics,
+            ..Self::new(false)
+        };
         let rows = m.rows();
         let chosen = chosen.min(rows.saturating_sub(1));
         m.ticks[0] = Tween::rest(0.);
@@ -199,12 +231,18 @@ impl MenuModel {
         }
     }
 
+    /// The highlight's edges on row `i`, px from the surface's top.
+    fn span(m: &MenuMetrics, i: usize) -> (f32, f32) {
+        let a = m.pad + i as f32 * m.row_h;
+        (a, a + m.row_h)
+    }
+
     fn light_row(&mut self, now: f64, i: Option<usize>) {
         let m = self.metrics;
         self.lit = i;
         match i {
             Some(i) => {
-                let (a, b) = (m.pad + i as f32 * m.row_h, m.pad + (i + 1) as f32 * m.row_h);
+                let (a, b) = Self::span(&m, i);
                 if self.shown.to == 0. && self.shown.done(now) {
                     self.light.set(a, b);
                 } else {
@@ -232,6 +270,145 @@ impl MenuModel {
         self.chosen = i;
         self.ticks[i].go(now, 1., 0., fade, Curve::Ease);
         self.open_to(now, false);
+    }
+
+    /// What is drawn with the surface moved `by` px from its place under the trigger's middle: where the window has room.
+    pub(crate) fn hung(&self, now: f64, f: &Frame, by: Point<f32>) -> Vec<Piece> {
+        let m = &self.metrics;
+        let s = f.scale;
+        let e = self.presence.e(now);
+        let size = m.base.font;
+        let rh = m.base.row();
+        let ax = (m.frame_w - m.anchor_w) / 2.;
+        let anchor = f.rect(ax, 0., m.anchor_w, m.base.target);
+        let (pl, pt) = (
+            (m.frame_w - m.panel_w) / 2. + by.x,
+            m.base.target + m.gap + by.y,
+        );
+        let full = f.rect(pl, pt, m.panel_w, m.panel_h());
+        let panel = grow(&anchor, &full, e);
+        let cy = m.base.target / 2.;
+        let mut out = Vec::new();
+        // Behind the trigger: it grows out from under it, so a closed menu shows the trigger alone and nothing covers
+        // its words on the way.
+        if e > 0. {
+            out.push(
+                Piece::fill(
+                    "panel",
+                    panel,
+                    lerp(m.anchor_r, m.panel_r(), e) * s,
+                    Tone::Surface,
+                    (e * 4.).min(1.),
+                )
+                .hit(Hit::Panel)
+                .lift(Lift::Md),
+            );
+        }
+        out.push(
+            Piece::fill("anchor", anchor, m.anchor_r * s, Tone::Secondary, 1.).hit(Hit::Trigger),
+        );
+        let items = &f.content.items;
+        let name = |i: usize| items.get(i).cloned().unwrap_or_default();
+        for (i, tick) in self.ticks.iter().enumerate().take(m.items) {
+            let t = tick.at(now).clamp(0., 1.);
+            let label = name(i);
+            out.push(Piece::text(
+                "anchor-label",
+                f.line(ax + m.inset(), cy, &label, size, rh),
+                &label,
+                size,
+                Tone::OnSecondary,
+                t,
+            ));
+        }
+        let chev = IconSpec::Morph("chevron-down", "chevron-up", e);
+        out.push(Piece::icon(
+            "anchor-chevron",
+            f.about(
+                ax + m.anchor_w - m.inset() - m.glyph / 2.,
+                cy,
+                m.glyph,
+                m.glyph,
+            ),
+            chev,
+            Tone::OnSecondary,
+            1.,
+        ));
+        let (la, lb) = self.light.edges(now);
+        let lit = f.rect(pl + m.pad, pt + la, m.panel_w - 2. * m.pad, lb - la);
+        let shown = self.shown.at(now).clamp(0., 1.) * e;
+        let items = self.rows();
+        // Hover: the surface mixed a little toward primary, a solid colour (never an opacity), one box that travels.
+        out.push(
+            Piece::fill(
+                "hover",
+                lit,
+                m.row_r * s,
+                Tone::Surface,
+                f32::from(u8::from(shown > 0.)),
+            )
+            .blend(Tone::Primary, HOVER_MIX * shown),
+        );
+        for i in 0..items {
+            let r = self.presence.row(i, now);
+            let top = pt + m.pad + i as f32 * m.row_h;
+            let spot = f.rect(pl + m.pad, top, m.panel_w - 2. * m.pad, m.row_h);
+            // Selected: a primary box on the chosen row, as the same radius as the hover box.
+            out.push(Piece::fill(
+                "row-selected",
+                spot,
+                m.row_r * s,
+                Tone::Primary,
+                self.ticks[i].at(now).clamp(0., 1.) * r,
+            ));
+            out.push(Piece::area("row", spot, r).hit(Hit::Item(i)));
+        }
+        let rise = |r: f32| f.len(2. * m.base.u * (1. - r));
+        for i in 0..items {
+            let r = self.presence.row(i, now);
+            let ry = pt + m.pad + i as f32 * m.row_h;
+            let c = ry + m.row_h / 2.;
+            let up = |b: gpui::Bounds<f32>| moved(&b, 0., -rise(r));
+            let label = name(i);
+            out.push(
+                Piece::text(
+                    "row-label",
+                    up(f.line(pl + m.inset(), c, &label, size, rh)),
+                    &label,
+                    size,
+                    Tone::Text,
+                    r,
+                )
+                .blend(Tone::OnPrimary, self.ticks[i].at(now).clamp(0., 1.)),
+            );
+            let t = self.ticks[i].at(now).clamp(0., 1.) * r;
+            out.push(
+                Piece::icon(
+                    "row-tick",
+                    up(f.about(
+                        pl + m.panel_w - m.inset() - m.glyph / 2.,
+                        c,
+                        m.glyph,
+                        m.glyph,
+                    )),
+                    IconSpec::Name("check"),
+                    Tone::Text,
+                    t,
+                )
+                .blend(Tone::OnPrimary, 1.),
+            );
+        }
+        let ring = f.len(2. * m.base.u + m.ring_w);
+        let (target, radius) = match self.focus {
+            Focus::Trigger => (anchor, m.anchor_r),
+            Focus::Row(_) => (lit, m.row_r),
+        };
+        out.push(Piece::ring(
+            grown(&target, ring),
+            radius * s + ring,
+            f.ring && (self.focus == Focus::Trigger || shown > 0.99),
+        ));
+        out
     }
 }
 
@@ -291,144 +468,14 @@ impl Motion for MenuModel {
         self.chosen
     }
 
+    fn settle(&mut self) {
+        if let Some(i) = self.lit {
+            self.light.settle(Self::span(&self.metrics, i));
+        }
+    }
+
     fn parts(&self, now: f64, f: &Frame) -> Vec<Piece> {
-        let m = &self.metrics;
-        let s = f.scale;
-        let e = self.presence.e(now);
-        let size = m.base.font;
-        let rh = m.base.row();
-        let ax = (m.frame_w - m.anchor_w) / 2.;
-        let anchor = f.rect(ax, 0., m.anchor_w, m.base.target);
-        let (pl, pt) = ((m.frame_w - m.panel_w) / 2., m.base.target + m.gap);
-        let full = f.rect(pl, pt, m.panel_w, m.panel_h());
-        let panel = grow(&anchor, &full, e);
-        let cy = m.base.target / 2.;
-        let mut out = vec![
-            Piece::fill("anchor", anchor, m.anchor_r * s, Tone::Secondary, 1.).hit(Hit::Trigger),
-        ];
-        let items = &f.content.items;
-        let name = |i: usize| items.get(i).cloned().unwrap_or_default();
-        for (i, tick) in self.ticks.iter().enumerate().take(m.items) {
-            let t = tick.at(now).clamp(0., 1.);
-            out.push(Piece::fill(
-                "anchor-swatch",
-                f.about(ax + 2. * m.swatch, cy, m.swatch, m.swatch),
-                m.swatch * s / 2.,
-                Tone::Swatch(i as u8),
-                t,
-            ));
-            let label = name(i);
-            out.push(Piece::text(
-                "anchor-label",
-                f.line(ax + 2. * m.swatch + m.swatch, cy, &label, size, rh),
-                &label,
-                size,
-                Tone::OnSecondary,
-                t,
-            ));
-        }
-        let chev = IconSpec::Morph("chevron-down", "chevron-up", e);
-        out.push(Piece::icon(
-            "anchor-chevron",
-            f.about(ax + m.anchor_w - m.glyph, cy, m.glyph, m.glyph),
-            chev,
-            Tone::OnSecondary,
-            1.,
-        ));
-        out.push(
-            Piece::fill(
-                "panel",
-                panel,
-                lerp(m.anchor_r, m.panel_r(), e) * s,
-                Tone::Surface,
-                f32::from(u8::from(panel.size.height >= 2.)),
-            )
-            .hit(Hit::Panel)
-            .lift(Lift::Md),
-        );
-        let (la, lb) = self.light.edges(now);
-        let lit = f.rect(pl + m.pad, pt + la, m.panel_w - 2. * m.pad, lb - la);
-        let shown = self.shown.at(now).clamp(0., 1.) * e;
-        let items = self.rows();
-        // Hover: the surface mixed a little toward primary, a solid colour (never an opacity), one box that travels.
-        out.push(
-            Piece::fill(
-                "hover",
-                lit,
-                m.row_r * s,
-                Tone::Surface,
-                f32::from(u8::from(shown > 0.)),
-            )
-            .blend(Tone::Primary, HOVER_MIX * shown),
-        );
-        for i in 0..items {
-            let r = self.presence.row(i, now);
-            let top = pt + m.pad + i as f32 * m.row_h;
-            let spot = f.rect(pl + m.pad, top, m.panel_w - 2. * m.pad, m.row_h);
-            // Selected: a primary box on the chosen row, as the same radius as the hover box.
-            out.push(Piece::fill(
-                "row-selected",
-                spot,
-                m.row_r * s,
-                Tone::Primary,
-                self.ticks[i].at(now).clamp(0., 1.) * r,
-            ));
-            out.push(Piece::area("row", spot, r).hit(Hit::Item(i)));
-        }
-        let rise = |r: f32| f.len(2. * m.base.u * (1. - r));
-        for i in 0..items {
-            let r = self.presence.row(i, now);
-            let ry = pt + m.pad + i as f32 * m.row_h;
-            let c = ry + m.row_h / 2.;
-            let lx = pl + m.pad + m.swatch;
-            let up = |b: gpui::Bounds<f32>| moved(&b, 0., -rise(r));
-            out.push(Piece::fill(
-                "row-swatch",
-                up(f.about(lx + m.swatch / 2., c, m.swatch, m.swatch)),
-                m.swatch * s / 2.,
-                Tone::Swatch(i as u8),
-                r,
-            ));
-            let label = name(i);
-            out.push(
-                Piece::text(
-                    "row-label",
-                    up(f.line(lx + m.swatch + 2. * m.base.u * 2., c, &label, size, rh)),
-                    &label,
-                    size,
-                    Tone::Text,
-                    r,
-                )
-                .blend(Tone::OnPrimary, self.ticks[i].at(now).clamp(0., 1.)),
-            );
-            let t = self.ticks[i].at(now).clamp(0., 1.) * r;
-            out.push(
-                Piece::icon(
-                    "row-tick",
-                    up(f.about(
-                        pl + m.panel_w - m.pad - m.swatch - m.glyph / 2.,
-                        c,
-                        m.glyph,
-                        m.glyph,
-                    )),
-                    IconSpec::Name("check"),
-                    Tone::Text,
-                    t,
-                )
-                .blend(Tone::OnPrimary, 1.),
-            );
-        }
-        let ring = f.len(2. * m.base.u + m.ring_w);
-        let (target, radius) = match self.focus {
-            Focus::Trigger => (anchor, m.anchor_r),
-            Focus::Row(_) => (lit, m.row_r),
-        };
-        out.push(Piece::ring(
-            grown(&target, ring),
-            radius * s + ring,
-            f.ring && (self.focus == Focus::Trigger || shown > 0.99),
-        ));
-        out
+        self.hung(now, f, point(0., 0.))
     }
 
     fn rules(&self) -> Vec<Rule> {
@@ -458,10 +505,10 @@ impl Motion for MenuModel {
                 "anchor",
                 "trigger width",
                 m.anchor_w,
-                "even(3T) = 132",
-                "Three targets wide.",
-                When::Always,
-                Measure::Width("anchor"),
+                "widest label + 2·inset + gap + chevron, at least T",
+                "The words make the width, the widest of them, so a pick never resizes the trigger.",
+                When::Spec,
+                Measure::None,
             ),
             row(
                 "anchor",
@@ -588,15 +635,6 @@ impl Motion for MenuModel {
                 "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
                 When::Always,
                 Measure::Distance(("anchor", Side::CentreY), ("anchor-label", Side::CentreY)),
-            ),
-            row(
-                "anchor",
-                "trigger size constant: width",
-                m.anchor_w,
-                "even(3T)",
-                "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
-                When::Always,
-                Measure::Width("anchor"),
             ),
             row(
                 "motion",

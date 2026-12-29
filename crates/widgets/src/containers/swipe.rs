@@ -11,6 +11,7 @@ use gpui::{
 
 use super::kit::*;
 use crate::ActiveTheme as _;
+use crate::text_scale::AtTextScale as _;
 
 /// The swipe row's sizes: every field derives from [`Base`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -388,6 +389,7 @@ pub struct ElasticSwipe {
     state: Entity<ContainerState<SwipeModel>>,
     title: SharedString,
     actions: [SharedString; 2],
+    metrics: Option<SwipeMetrics>,
     tuning: Option<SwipeTuning>,
     on_parts: Option<PartsHook>,
 }
@@ -403,9 +405,15 @@ impl ElasticSwipe {
             state: state.clone(),
             title: title.into(),
             actions,
+            metrics: None,
             tuning: None,
             on_parts: None,
         }
+    }
+    /// Sizes for this instance, its width included, over the theme's.
+    pub fn metrics(mut self, m: SwipeMetrics) -> Self {
+        self.metrics = Some(m);
+        self
     }
     /// The feel for this instance, over the theme's.
     pub fn tuning(mut self, t: SwipeTuning) -> Self {
@@ -424,6 +432,29 @@ impl RenderOnce for ElasticSwipe {
         let tokens = cx.theme().parts.containers.swipe;
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
+        // The sizes the app made the model with, and the ones drawn last: a model that holds other sizes than those
+        // drawn was given them by the app. The design's own sizes stand for the theme's, at the app's width.
+        let seen = state.read(cx).model.metrics;
+        let sizes = window.use_keyed_state(
+            ("elastic-swipe-sizes", state.entity_id()),
+            cx,
+            move |_, _| (seen, seen),
+        );
+        let (given, drawn) = *sizes.read(cx);
+        let given = if seen == drawn { given } else { seen };
+        let metrics = self
+            .metrics
+            .unwrap_or(
+                match given == SwipeMetrics::derive(Base::DEFAULT, given.width) {
+                    true => SwipeMetrics {
+                        width: given.width,
+                        ..tokens.metrics
+                    },
+                    false => given,
+                },
+            )
+            .at_text_scale(cx);
+        sizes.update(cx, |s, _| *s = (given, metrics));
         state.update(cx, |s, cx| {
             crate::slider::elastic::advance(
                 &mut s.clock,
@@ -433,6 +464,13 @@ impl RenderOnce for ElasticSwipe {
                 |m| m.moving(),
             );
             s.model.tuning = tuning;
+            if s.model.metrics != metrics {
+                // A row that stands open stays open over actions of another width.
+                if !s.model.held() && s.model.open() > 0.5 {
+                    s.model.axis.rest = Some(-metrics.reach(s.model.n));
+                }
+                s.model.metrics = metrics;
+            }
         });
         let m = state.read(cx).model.metrics;
         let c = cx.theme().colors;
@@ -450,19 +488,32 @@ impl RenderOnce for ElasticSwipe {
         );
         let title_w = f32::from(title.width);
         let dis = state.read(cx).disabled;
+        let shadow = if dis {
+            Vec::new()
+        } else {
+            cx.theme().shadow.sm.clone()
+        };
         let actions = self.actions;
         let focus = state.read(cx).focus.clone();
         let key_state = state.clone();
         let hook = self.on_parts;
         div()
             .id(("elastic-swipe", state.entity_id()))
-            .track_focus(&focus)
+            // It stands off the page as a card does: its fill alone is the page's own colour in a light theme.
+            .rounded(px(m.radius))
+            .shadow(shadow)
+            // Its box is what it paints: a column never squeezes it.
+            .flex_none()
+            .track_focus(&focus.clone().tab_stop(!dis))
             .role(Role::ListItem)
             .aria_label(self.title)
             .aria_disabled(dis)
             .relative()
             .w(px(m.width))
-            .h(px(m.row))
+            // The row's own height as drawn: even in device pixels.
+            .h(px(
+                even(m.row * window.scale_factor()) / window.scale_factor()
+            ))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 let own = key_state.read(cx).model.key(event.keystroke.key.as_str());
                 if let Some(own) = own

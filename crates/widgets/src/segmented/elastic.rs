@@ -11,7 +11,8 @@
 use gpui::{
     App, Bounds, Context, Entity, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, Pixels, Point, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TextAlign, Window, canvas, div, px,
+    StatefulInteractiveElement as _, Styled as _, TextAlign, Window, canvas, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
@@ -20,7 +21,9 @@ use crate::choice_kit::{
     ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_fill, paint_ring, paint_text, rows,
     shape, wire,
 };
+use crate::fluid::Ruler;
 use crate::radio::elastic::MAX;
+use crate::sizing::step;
 use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, even_const, kick_for, rect,
     spring_for,
@@ -42,7 +45,7 @@ pub struct SegmentedMetrics {
     pub base: ChoiceBase,
     /// The container's height: T = 44, the touch target; every segment is a target.
     pub height: f32,
-    /// One segment's width: even(T·φ) = 72.
+    /// One segment's least width: even(T·φ) = 72. Every segment is as wide as the widest label needs.
     pub segment: f32,
     /// The indicator's inset from the container: 2u = 4.
     pub inset: f32,
@@ -85,6 +88,33 @@ impl SegmentedMetrics {
     /// Where the ring reaches outside the container: gap + width.
     pub fn ring(&self) -> f32 {
         self.ring_gap + self.ring_w
+    }
+
+    /// The room at each side of a label inside the indicator: 6u = 12.
+    fn pad(&self) -> f32 {
+        step(6., self.base.u, self.base.target)
+    }
+
+    /// The widest label a segment holds.
+    fn label_room(&self) -> f32 {
+        self.indicator_w() - 2. * self.pad()
+    }
+
+    /// These with segments wide enough for a label `label` px wide, each a whole even number of device pixels.
+    fn fitted(self, label: f32, s: f32) -> Self {
+        let words = even(label.ceil() + 2. + 2. * (self.pad() + self.inset));
+        Self {
+            segment: (self.segment.max(words) * s / 2.).ceil() * 2. / s,
+            ..self
+        }
+    }
+
+    /// These with `n` segments sharing `width`, each a whole even number of device pixels.
+    fn sharing(self, width: f32, n: usize, s: f32) -> Self {
+        Self {
+            segment: (width * s / n.max(1) as f32 / 2. + 0.01).floor() * 2. / s,
+            ..self
+        }
     }
 
     /// The indicator's width at rest: a segment less its inset on both sides.
@@ -351,7 +381,7 @@ impl Motion for SegmentedModel {
 
     fn moving(&self) -> bool {
         let rest = |s: &SpringState, at: f32| s.v == 0. && s.x == at;
-        !(rest(&self.x, self.target()) && rest(&self.stretch, 1.))
+        !(rest(&self.x, self.target()) && rest(&self.stretch, self.stretch_target()))
     }
 
     fn held(&self) -> bool {
@@ -486,6 +516,7 @@ type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
 pub struct ElasticSegmented {
     state: Entity<SegmentedState>,
     labels: Vec<SharedString>,
+    width: Option<f32>,
     metrics: Option<SegmentedMetrics>,
     tuning: Option<SegmentedTuning>,
     on_parts: Option<PartsHook>,
@@ -497,10 +528,18 @@ impl ElasticSegmented {
         Self {
             state: state.clone(),
             labels,
+            width: None,
             metrics: None,
             tuning: None,
             on_parts: None,
         }
+    }
+
+    /// The control's width, logical px, shared out among the segments; labels are cut to fit. Without it, every segment
+    /// is as wide as the widest label.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
     }
 
     /// Sizes for this instance, over the theme's (`theme.parts.elastic_segmented.metrics`).
@@ -543,7 +582,14 @@ impl RenderOnce for ElasticSegmented {
         };
         let font = elastic_font(window, cx);
         let (labels, on_parts) = (self.labels.clone(), self.on_parts);
-        let (width, height) = metrics.size(n);
+        let ruler = Ruler::new(font.clone());
+        let widest = labels
+            .iter()
+            .map(|l| ruler.width(window, l, metrics.font))
+            .fold(0., f32::max);
+        let metrics = metrics.fitted(widest, window.scale_factor());
+        let (hug, height) = metrics.size(n);
+        let (width, hugs) = (self.width.unwrap_or(hug), self.width.is_none());
         let paint_state = state.clone();
         let key_state = state.clone();
         // The screen reader's nodes sit under the canvas, so they never take its pointer.
@@ -552,8 +598,8 @@ impl RenderOnce for ElasticSegmented {
                 .id(("elastic-segmented-node", i))
                 .absolute()
                 .top_0()
-                .left(px(i as f32 * metrics.segment))
-                .w(px(metrics.segment))
+                .left(relative(i as f32 / n as f32))
+                .w(relative(1. / n as f32))
                 .h(px(metrics.height))
                 .role(Role::RadioButton)
                 .aria_label(labels.get(i).cloned().unwrap_or_default())
@@ -563,13 +609,14 @@ impl RenderOnce for ElasticSegmented {
         });
         div()
             .id(("elastic-segmented", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(Role::RadioGroup)
             .aria_disabled(disabled)
             .relative()
             .w(px(width))
-            // It hugs its segments: siblings never squeeze its box under what it paints.
+            // Siblings never squeeze its box under what it paints; a column narrower than its segments does.
             .flex_none()
+            .when(hugs, |this| this.max_w_full())
             .h(px(height))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 if !crate::slider::chorded(&event.keystroke.modifiers)
@@ -584,11 +631,15 @@ impl RenderOnce for ElasticSegmented {
                     move |bounds, window, _| hitbox(bounds, window),
                     move |bounds, hitbox, window, cx| {
                         let s = window.scale_factor();
+                        let metrics = metrics.sharing(f32::from(bounds.size.width), n, s);
+                        let room = metrics.label_room().max(0.);
+                        let labels: Vec<SharedString> = labels
+                            .iter()
+                            .map(|l| ruler.cut(window, l, metrics.font, room))
+                            .collect();
                         let widths: Vec<f32> = labels
                             .iter()
-                            .map(|l| {
-                                f32::from(shape(window, l, metrics.font, text_off, &font).width)
-                            })
+                            .map(|l| ruler.width(window, l, metrics.font))
                             .collect();
                         let model = paint_state.read(cx).model.clone();
                         let frame = Frame {

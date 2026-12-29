@@ -12,22 +12,29 @@
 use gpui::{
     App, Context, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
     Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
-    TextAlign, Toggled, Window, canvas, div, px,
+    TextAlign, Toggled, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::button::elastic::{ButtonBase, ButtonMetrics};
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, key_tint, logical, paint_corners, paint_ring_corners,
-    paint_text, rows, shape, wire,
+    ChoiceBase, ChoiceState, Motion, hitbox, ink_at, logical, marked, paint_corners,
+    paint_ring_corners, paint_text, rows, shape, wire,
 };
+use crate::fluid::{Ruler, shared_cap};
 use crate::radio::elastic::MAX;
 use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, rect, spring_for,
 };
 use crate::switch::elastic::{Paints, mix};
 use crate::text_scale::AtTextScale as _;
+
+/// The base numbers of buttons that sit together: the choices', with the elastic button's label size.
+pub(crate) const BASE: ChoiceBase = ChoiceBase {
+    font: ButtonBase::DEFAULT.font,
+    ..ChoiceBase::DEFAULT
+};
 
 /// Part names per button: (button, label). Extend with [`MAX`].
 const NAMES: [[&str; 2]; MAX] = [
@@ -88,6 +95,7 @@ impl GroupMetrics {
             u: b.u,
             target: b.target,
             line: b.line,
+            font: b.font,
             ..ButtonBase::DEFAULT
         });
         Self {
@@ -105,8 +113,8 @@ impl GroupMetrics {
         }
     }
 
-    /// The owner's design, derived from [`ChoiceBase::DEFAULT`].
-    pub const DESIGN: Self = Self::derive(ChoiceBase::DEFAULT);
+    /// The owner's design, derived from [`ChoiceBase::DEFAULT`] with the button's letters.
+    pub const DESIGN: Self = Self::derive(BASE);
 
     /// Where the ring reaches outside a button: gap + width.
     pub fn ring(&self) -> f32 {
@@ -446,16 +454,36 @@ pub struct Frame<'a> {
     pub metrics: GroupMetrics,
 }
 
+/// Each of `n` buttons' width, device px: its label plus its padding, at least T, even.
+fn button_widths(n: usize, labels: &[f32], m: &GroupMetrics, s: f32) -> Vec<f32> {
+    (0..n)
+        .map(|i| {
+            let label = dev(labels.get(i).copied().unwrap_or(0.) * s);
+            even(label + 2. * dev(m.pad * s)).max(even(m.height * s))
+        })
+        .collect()
+}
+
+/// The widest a label may be for the buttons to fit `width`, logical px.
+fn label_room(labels: &[f32], width: f32, m: &GroupMetrics, s: f32) -> f32 {
+    let n = labels.len();
+    let gaps = dev(m.gap * s) * (n as f32 - 1.);
+    let whole = button_widths(n, labels, m, s).iter().sum::<f32>() + gaps;
+    if whole <= width * s + 1. {
+        return f32::INFINITY;
+    }
+    // A short label's button is still T wide; the last px is what rounding a width to even may add.
+    let pad = 2. * dev(m.pad * s) + 2.;
+    let least = even(m.height * s) - pad;
+    let taken: Vec<f32> = labels.iter().map(|l| (l * s).max(least)).collect();
+    shared_cap(&taken, width * s - gaps - pad * n as f32) / s
+}
+
 /// Each button's (left, width), device px, centred in the frame: a label plus its padding, at least T, even.
 pub fn layout(model: &GroupModel, frame: &Frame) -> Vec<(f32, f32)> {
     let (s, m) = (frame.scale, frame.metrics);
-    let (pad, gap, floor) = (dev(m.pad * s), dev(m.gap * s), even(m.height * s));
-    let widths: Vec<f32> = (0..model.n)
-        .map(|i| {
-            let label = dev(frame.label_widths.get(i).copied().unwrap_or(0.) * s);
-            even(label + 2. * pad).max(floor)
-        })
-        .collect();
+    let gap = dev(m.gap * s);
+    let widths = button_widths(model.n, frame.label_widths, &m, s);
     let total = widths.iter().sum::<f32>() + gap * (model.n as f32 - 1.);
     let mut left = dev(f32::from(frame.origin.x) * s) + dev((frame.width * s - total) / 2.);
     widths
@@ -541,19 +569,19 @@ type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
 pub struct ElasticButtonGroup {
     state: Entity<GroupState>,
     labels: Vec<SharedString>,
-    width: f32,
+    width: Option<f32>,
     metrics: Option<GroupMetrics>,
     tuning: Option<GroupTuning>,
     on_parts: Option<PartsHook>,
 }
 
 impl ElasticButtonGroup {
-    /// A group over `state`, one label per button the state holds, in a 300 px box.
+    /// A group over `state`, one label per button the state holds, as wide as its buttons.
     pub fn new(state: &Entity<GroupState>, labels: Vec<SharedString>) -> Self {
         Self {
             state: state.clone(),
             labels,
-            width: 300.,
+            width: None,
             metrics: None,
             tuning: None,
             on_parts: None,
@@ -572,9 +600,9 @@ impl ElasticButtonGroup {
         self
     }
 
-    /// The box's width, logical px.
+    /// The box's width, logical px, over its buttons' own; they are centred in it, and long labels are cut to fit it.
     pub fn width(mut self, width: f32) -> Self {
-        self.width = width;
+        self.width = Some(width);
         self
     }
 
@@ -604,7 +632,30 @@ impl RenderOnce for ElasticButtonGroup {
         };
         let paints = Paints::of(cx, disabled, metrics.base.contrast);
         let font = elastic_font(window, cx);
-        let (labels, width, on_parts) = (self.labels.clone(), self.width, self.on_parts);
+        let (labels, on_parts) = (self.labels.clone(), self.on_parts);
+        let scale = window.scale_factor();
+        let ruler = Ruler::new(font.clone());
+        let widths: Vec<f32> = labels
+            .iter()
+            .map(|l| ruler.width(window, l, metrics.font))
+            .collect();
+        let hug = {
+            let boxes = button_widths(n, &widths, &metrics, scale);
+            (boxes.iter().sum::<f32>() + dev(metrics.gap * scale) * (n as f32 - 1.)) / scale
+        };
+        let width = self.width.unwrap_or(hug);
+        let hugs = self.width.is_none();
+        let spots = layout(
+            &state.read(cx).model,
+            &Frame {
+                origin: Point::default(),
+                width,
+                scale,
+                label_widths: &widths,
+                ring: false,
+                metrics,
+            },
+        );
         let height = metrics.height;
         let paint_state = state.clone();
         let key_state = state.clone();
@@ -619,8 +670,8 @@ impl RenderOnce for ElasticButtonGroup {
                 .id(("elastic-button-group-node", i))
                 .absolute()
                 .top_0()
-                .left(px(width / n as f32 * i as f32))
-                .w(px(width / n as f32))
+                .left(px(spots[i].0 / scale))
+                .w(px(spots[i].1 / scale))
                 .h(px(metrics.height))
                 .role(item_role)
                 .aria_label(labels.get(i).cloned().unwrap_or_default());
@@ -639,13 +690,14 @@ impl RenderOnce for ElasticButtonGroup {
         });
         div()
             .id(("elastic-button-group", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(group_role)
             .aria_disabled(disabled)
             .relative()
             .w(px(width))
-            // A fixed box: siblings never squeeze it under what it paints.
+            // Siblings never squeeze it under what it paints; a column narrower than its buttons does.
             .flex_none()
+            .when(hugs, |this| this.max_w_full())
             .h(px(height))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 if !crate::slider::chorded(&event.keystroke.modifiers)
@@ -660,12 +712,17 @@ impl RenderOnce for ElasticButtonGroup {
                     move |bounds, window, _| hitbox(bounds, window),
                     move |bounds, hitbox, window, cx| {
                         let s = window.scale_factor();
+                        let width = f32::from(bounds.size.width);
+                        let room = label_room(&widths, width, &metrics, s);
+                        let labels: Vec<SharedString> = labels
+                            .iter()
+                            .map(|l| ruler.cut(window, l, metrics.font, room))
+                            .collect();
                         let widths: Vec<f32> = labels
                             .iter()
-                            .map(|l| {
-                                f32::from(shape(window, l, metrics.font, paints.label, &font).width)
-                            })
+                            .map(|l| ruler.width(window, l, metrics.font))
                             .collect();
+                        let mark = crate::part_draw::focus_visible(&focus, window);
                         let model = paint_state.read(cx).model.clone();
                         let frame = Frame {
                             origin: bounds.origin,
@@ -675,8 +732,15 @@ impl RenderOnce for ElasticButtonGroup {
                             ring: crate::part_draw::ring_visible(&focus, window, cx),
                             metrics,
                         };
-                        let keyed = crate::part_draw::key_visible(&focus, window, cx);
                         let parts = group_parts(&model, &frame);
+                        let fill = |i: usize| {
+                            let near = match mark {
+                                true => 1. - (model.ring.x - i as f32).abs(),
+                                false => 0.,
+                            };
+                            let k = marked(model.fill[i].x, near, model.tuning.preview);
+                            mix(paints.track.0, paints.track.1, k)
+                        };
                         for part in parts.iter().filter(|p| p.opacity > 0.) {
                             let b = logical(&part.bounds, s);
                             let at = NAMES.iter().position(|names| names.contains(&part.name));
@@ -695,23 +759,14 @@ impl RenderOnce for ElasticButtonGroup {
                                     &part.bounds,
                                     s,
                                     corners(i, n, &metrics),
-                                    {
-                                        let k = model.fill[i].x.clamp(0., 1.);
-                                        let fill = mix(paints.track.0, paints.track.1, k);
-                                        let label = mix(paints.knob.0, paints.knob.1, k);
-                                        key_tint(fill, label, keyed, model.ring.x, i)
-                                    },
+                                    fill(i),
                                 ),
                                 (_, Some(i)) => {
                                     let line = shape(
                                         window,
                                         &labels.get(i).cloned().unwrap_or_default(),
                                         metrics.font,
-                                        mix(
-                                            paints.knob.0,
-                                            paints.knob.1,
-                                            model.fill[i].x.clamp(0., 1.),
-                                        ),
+                                        ink_at(&paints, fill(i)),
                                         &font,
                                     );
                                     paint_text(&line, &b, TextAlign::Left, window, cx);
