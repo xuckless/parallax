@@ -1,7 +1,7 @@
 //! Morph pairs: two icons drawn ORIGINALLY on one skeleton (the same segment kinds in the same order, in the same
 //! number of paths), so every point has a partner and [`morph`] slides one into the other. This is the owner's
 //! "morph over teleport" rule (a state change reshapes what is on screen, it never jumps), and what the owner's
-//! design does with its Morph icons (+ to x, arrow to tick). Reduced motion may pass t = 0 or 1 straight.
+//! design does with its Morph icons (+ to x, arrow to tick). Any other pair is matched stroke by stroke (between.rs).
 //! To add a pair: draw both with the same commands (a line that has no partner doubles another line of the same
 //! drawing, hidden under it), add a row to [`MORPHS`].
 
@@ -24,7 +24,12 @@ pub struct MorphPair {
     pub to: &'static [&'static str],
 }
 
-/// The pairs. Add a row per pair (module doc).
+/// Lucide's play, its round apex in two halves.
+const PLAY: &str = "M5 5A2 2 0 0 1 8.008 3.272L20.005 10.27A2 2 0 0 1 21.001 12L21.001 12A2 2 0 0 1 20.008 13.728L8.008 20.728A2 2 0 0 1 5 19Z";
+/// The tray under upload and download.
+const TRAY: &str = "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4";
+
+/// The pairs, each end drawn as the icon itself is. Add a row per pair (module doc).
 pub const MORPHS: &[MorphPair] = &[
     // The plus turned a quarter-eighth: each stroke's ends travel to an x stroke's ends.
     MorphPair {
@@ -45,7 +50,7 @@ pub const MORPHS: &[MorphPair] = &[
         a: "menu",
         b: "arrow-left",
         from: &["M4 5L20 5", "M4 12L20 12", "M4 19L20 19"],
-        to: &["M4 12L11 5", "M4 12L20 12", "M4 12L11 19"],
+        to: &["M5 12L12 5", "M5 12L19 12", "M5 12L12 19"],
     },
     MorphPair {
         a: "chevron-down",
@@ -64,8 +69,54 @@ pub const MORPHS: &[MorphPair] = &[
     MorphPair {
         a: "play",
         b: "pause",
-        from: &["M6 4L19 12L19 12L6 20Z", "M6 4L19 12L19 12L6 20Z"],
-        to: &["M6 4L10 4L10 20L6 20Z", "M14 4L18 4L18 20L14 20Z"],
+        from: &[PLAY, PLAY],
+        to: &[
+            "M5 4A1 1 0 0 1 6 3L9 3A1 1 0 0 1 10 4L10 20A1 1 0 0 1 9 21L6 21A1 1 0 0 1 5 20Z",
+            "M14 4A1 1 0 0 1 15 3L18 3A1 1 0 0 1 19 4L19 20A1 1 0 0 1 18 21L15 21A1 1 0 0 1 14 20Z",
+        ],
+    },
+    // The head slides along the shaft and turns over on its way; the tray stays.
+    MorphPair {
+        a: "upload",
+        b: "download",
+        from: &["M12 3L12 15", "M7 8L12 3L17 8", TRAY],
+        to: &["M12 3L12 15", "M7 10L12 15L17 10", TRAY],
+    },
+    // The pieces of the crossed-out camera lie on the whole one; what they lack draws back into them, the slash grows out.
+    MorphPair {
+        a: "video",
+        b: "video-off",
+        from: &[
+            "M8 6L14 6A2 2 0 0 1 16 8L16 10.5L21.248 7.438A0.5 0.5 0 0 1 22 7.87L22 16.066A0.5 0.5 0 0 1 21.223 16.482L16 13",
+            "M16 10.5L16 16A2 2 0 0 1 14 18L4 18A2 2 0 0 1 2 16L2 8A2 2 0 0 1 4 6L8 6",
+            "M16 16L16 16",
+        ],
+        to: &[
+            "M10.66 6L14 6A2 2 0 0 1 16 8L16 10.5L21.248 7.438A0.5 0.5 0 0 1 22 7.87L22 16.066A0.5 0.5 0 0 1 22 16.066L22 16.066",
+            "M16 16L16 16A2 2 0 0 1 14 18L4 18A2 2 0 0 1 2 16L2 8A2 2 0 0 1 4 6L6 6",
+            "M2 2L22 22",
+        ],
+    },
+    // Each tile flattens into its row's dot or line; the middle row slides out from under the upper tiles.
+    MorphPair {
+        a: "layout-grid",
+        b: "list",
+        from: &[
+            "M3 4A1 1 0 0 1 4 3L9 3A1 1 0 0 1 10 4L10 9A1 1 0 0 1 9 10L4 10A1 1 0 0 1 3 9Z",
+            "M14 4A1 1 0 0 1 15 3L20 3A1 1 0 0 1 21 4L21 9A1 1 0 0 1 20 10L15 10A1 1 0 0 1 14 9Z",
+            "M4 10L9 10",
+            "M15 10L20 10",
+            "M3 15A1 1 0 0 1 4 14L9 14A1 1 0 0 1 10 15L10 20A1 1 0 0 1 9 21L4 21A1 1 0 0 1 3 20Z",
+            "M14 15A1 1 0 0 1 15 14L20 14A1 1 0 0 1 21 15L21 20A1 1 0 0 1 20 21L15 21A1 1 0 0 1 14 20Z",
+        ],
+        to: &[
+            "M3 5A0.01 0.01 0 0 1 3 5L3.01 5A0.01 0.01 0 0 1 3.01 5L3.01 5A0.01 0.01 0 0 1 3.01 5L3 5A0.01 0.01 0 0 1 3 5Z",
+            "M8 5A0.01 0.01 0 0 1 8 5L21 5A0.01 0.01 0 0 1 21 5L21 5A0.01 0.01 0 0 1 21 5L8 5A0.01 0.01 0 0 1 8 5Z",
+            "M3 12L3.01 12",
+            "M8 12L21 12",
+            "M3 19A0.01 0.01 0 0 1 3 19L3.01 19A0.01 0.01 0 0 1 3.01 19L3.01 19A0.01 0.01 0 0 1 3.01 19L3 19A0.01 0.01 0 0 1 3 19Z",
+            "M8 19A0.01 0.01 0 0 1 8 19L21 19A0.01 0.01 0 0 1 21 19L21 19A0.01 0.01 0 0 1 21 19L8 19A0.01 0.01 0 0 1 8 19Z",
+        ],
     },
 ];
 
@@ -78,6 +129,30 @@ impl MorphPair {
                 .collect::<Result<Vec<_>, _>>()
         };
         morph(&parse(self.from)?, &parse(self.to)?, t)
+    }
+
+    /// Its two drawings, from `a` to `b`, if these are the drawings of its icons (an app's set may give a name to another).
+    pub(crate) fn of_drawings(&self, a: &[Vec<Seg>], b: &[Vec<Seg>]) -> Option<[Paths; 2]> {
+        let parse = |d: &[&str]| {
+            d.iter()
+                .map(|s| parse_path(s))
+                .collect::<Result<Paths, _>>()
+                .ok()
+        };
+        let is = |name: &str, drawing: &[Vec<Seg>]| {
+            crate::lookup(name)
+                .and_then(|data| parse(data.paths))
+                .is_some_and(|own| *own == *drawing)
+        };
+        let ends = match (
+            is(self.a, a) && is(self.b, b),
+            is(self.b, a) && is(self.a, b),
+        ) {
+            (true, _) => [parse(self.from)?, parse(self.to)?],
+            (_, true) => [parse(self.to)?, parse(self.from)?],
+            _ => return None,
+        };
+        morph(&ends[0], &ends[1], 0.).is_ok().then_some(ends)
     }
 
     /// The drawing at `t` when going from icon `from` to icon `to` (either order of the pair); None for another pair.

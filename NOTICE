@@ -512,6 +512,13 @@ parallax-icons (crates/icons) carries the icon drawings of Lucide (https://githu
 under the MIT License (third_party/lucide/PORTED.md, crates/icons/LICENSE-LUCIDE). Copyright (c) 2026 Lucide Icons
 and Contributors; Copyright (c) 2013-present Cole Bemis (Feather).
 
+parallax-icons' morph between any two drawings (between.rs) includes code ported from AndroidX
+(https://github.com/androidx/androidx @ 5086ec67: graphics-shapes' Morph.kt, PolygonMeasure.kt and FeatureMapping.kt),
+licensed under the Apache License 2.0 (LICENSE-ANDROIDX in parallax-icons, third_party/androidx/PORTED.md; Copyright
+2022 - 2023 The Android Open Source Project), and from flubber (https://github.com/veltman/flubber @ 0cadadf3:
+src/rotate.js, src/order.js), licensed under the MIT License (LICENSE-FLUBBER in parallax-icons,
+third_party/flubber/PORTED.md; Copyright (c) 2017 Noah Veltman).
+
 parallax-widgets' layout containers (VStack, HStack, Cluster, Section, Divider) follow the Stack, Inline and Divider
 layout rules of Braid (https://github.com/seek-oss/braid-design-system @ braid-design-system@34.11.1:
 packages/braid-design-system/src/lib/components/Stack/Stack.tsx, Inline/Inline.tsx, Divider/Divider.tsx), licensed

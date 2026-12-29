@@ -233,3 +233,101 @@ pub fn parse_path(d: &str) -> Result<Vec<Seg>, Error> {
         prev = next;
     }
 }
+
+/// One list per `Move`.
+pub(crate) fn subpaths(path: &[Seg]) -> Vec<Vec<Seg>> {
+    let mut out: Vec<Vec<Seg>> = Vec::new();
+    for seg in path {
+        match (seg, out.last_mut()) {
+            (Seg::Move(_), _) | (_, None) => out.push(vec![*seg]),
+            (_, Some(last)) => last.push(*seg),
+        }
+    }
+    out
+}
+
+/// An arc by its centre: where it starts and how far it goes, in radians.
+pub(crate) struct Sweep {
+    centre: [f32; 2],
+    r: [f32; 2],
+    /// The ellipse's own turn, as sine and cosine.
+    turn: (f32, f32),
+    start: f32,
+    pub(crate) angle: f32,
+}
+
+/// SVG's endpoint arc, by its centre (SVG 2, appendix B.2.4); None for one that is only a line to its end.
+pub(crate) fn arc_sweep(from: [f32; 2], arc: ArcSeg) -> Option<Sweep> {
+    let (sin, cos) = arc.rot.to_radians().sin_cos();
+    let (hx, hy) = ((from[0] - arc.to[0]) / 2., (from[1] - arc.to[1]) / 2.);
+    let (x, y) = (cos * hx + sin * hy, cos * hy - sin * hx);
+    let grow = ((x / arc.r[0]).powi(2) + (y / arc.r[1]).powi(2))
+        .max(1.)
+        .sqrt();
+    let (rx, ry) = (arc.r[0].abs() * grow, arc.r[1].abs() * grow);
+    if rx <= 0. || ry <= 0. || (hx == 0. && hy == 0.) || !grow.is_finite() {
+        return None;
+    }
+    let (a, b) = ((rx * y).powi(2), (ry * x).powi(2));
+    let reach = (((rx * ry).powi(2) - a - b) / (a + b)).max(0.).sqrt();
+    let reach = if arc.large == arc.sweep {
+        -reach
+    } else {
+        reach
+    };
+    let (cx, cy) = (reach * rx * y / ry, -reach * ry * x / rx);
+    let angle = |px: f32, py: f32| ((py - cy) / ry).atan2((px - cx) / rx);
+    let (start, end) = (angle(x, y), angle(-x, -y));
+    let turn = std::f32::consts::TAU;
+    Some(Sweep {
+        centre: [
+            cos * cx - sin * cy + (from[0] + arc.to[0]) / 2.,
+            sin * cx + cos * cy + (from[1] + arc.to[1]) / 2.,
+        ],
+        r: [rx, ry],
+        turn: (sin, cos),
+        start,
+        angle: match arc.sweep {
+            true => (end - start).rem_euclid(turn),
+            false => -(start - end).rem_euclid(turn),
+        },
+    })
+}
+
+impl Sweep {
+    /// The arc's point at `part` (0 to 1) of its way.
+    pub(crate) fn at(&self, part: f32) -> [f32; 2] {
+        let (sin, cos) = (self.start + self.angle * part).sin_cos();
+        self.place([cos, sin])
+    }
+
+    /// A point of the unit circle on the ellipse.
+    fn place(&self, unit: [f32; 2]) -> [f32; 2] {
+        let (x, y) = (unit[0] * self.r[0], unit[1] * self.r[1]);
+        let (sin, cos) = self.turn;
+        [
+            cos * x - sin * y + self.centre[0],
+            sin * x + cos * y + self.centre[1],
+        ]
+    }
+
+    /// The arc as cubics of a quarter turn at most: start, two controls, end.
+    pub(crate) fn cubics(&self) -> impl Iterator<Item = [[f32; 2]; 4]> + '_ {
+        let count = (self.angle.abs() / std::f32::consts::FRAC_PI_2 - 1e-3)
+            .ceil()
+            .max(1.);
+        let step = self.angle / count;
+        // The control's reach that keeps a cubic on the circle.
+        let reach = 4. / 3. * (step / 4.).tan();
+        (0..count as usize).map(move |ix| {
+            let (sin, cos) = (self.start + step * ix as f32).sin_cos();
+            let (sin2, cos2) = (self.start + step * (ix + 1) as f32).sin_cos();
+            [
+                self.place([cos, sin]),
+                self.place([cos - reach * sin, sin + reach * cos]),
+                self.place([cos2 + reach * sin2, sin2 - reach * cos2]),
+                self.place([cos2, sin2]),
+            ]
+        })
+    }
+}
