@@ -7,58 +7,74 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased] (0.11.2)
 
+Apps built for 0.11.1 compile unchanged and look different: the neutral look was drawn anew. Each change of looks names the line
+that brings the old way back. The OS looks (`parallax-looks`) keep their own sizes, motion and marks.
+
 ### Changed
 
-- `IconSet::with_svg` follows the paint a file names: a shape with a fill is filled, where it was drawn as a line; one with neither fill
-  nor stroke is not drawn. Lines all alike, and files that name no paint, look as before.
-- The play/pause and menu/arrow-left pairs of `MORPHS` end exactly at Lucide's icons.
-- Fields (text, search, select, combobox, date, time, spin button) are drawn as tall as a button for a finger too: 36, inside a hit area
-  of 48 that lies over the gaps round them and no longer widens a form or a column. A tap between two goes to the nearer.
-- Navigation: the tab bar marks the chosen item with a thicker icon and full ink instead of a pill, and is lower (50, 60 for a finger);
-  wide rail and navigation drawer rows are 32 (48), and a wide rail's badge stands after its label; the floating toolbar is 40 (56) thick.
-- Pickers: the time dial is seven touch targets wide, at most 256, under lower tiles; a date picker without presets has no empty column.
-- Cards, lists and forms: closer rows, radio buttons and card content; a two-line expander header has a list row's room; a form's footer
-  beside its labels is as wide as it is.
-- Command palette and data table: rows a press reaches are at least a touch target tall, and the palette's search icon stands off the words.
-- Dock panels: the tab strip is 32 (48) tall, a long title ends in an ellipsis, and the close button has equal room on both sides.
-  `DockAreaRenderer` has `closed_dock_extent_in`, for a skin whose closed strip follows the theme.
-- Generic popover, menu, dialog, drawer, floating toolbar and date picker open over the page; closed, they take only their trigger's or
-  field's room. None is taller than the window less its margins: in a low window the content scrolls inside. A press outside no
-  longer closes the toolbar.
-- Generic menu is as wide as its widest row (`MenuMetrics::panel_w` is now the control's height by default), and a generic badge as wide as
-  its count (`BadgeMetrics::cells` is now the least number of cells, 1). App bars, tab bar, drawer, colour picker and carousel dots are
-  smaller.
-- Generic widgets share one family of quiet fills and one disabled look. A field, which has no outline, has a darker fill that is seen on
-  the page, as the themed date picker's button.
-- Close and clear marks in dock panels and the code editor are as small as a toast's, and the dock's other icons with them.
-- Bar chart: the value axis ends at the first round step past the data, so it can have fewer ticks than `value_tick_count`.
-- The OS looks keep their own sizes for text, date and time fields, search bars, drawers, cards, expanders and list rows.
+What people see:
+
+- **Tab bar**: the neutral one floats over the page as smoked glass: round ends, icons without labels, the chosen one filled. In a
+  `Scaffold` of 600 px and more it stands at the side. Back: `theme.size.nav.tab_bar_shape = TabBarShape::Docked` (edge to edge);
+  `.layout(TabBarLayout::Bottom)`; `.labels(true)`; `theme.size.nav.item_mark = ItemMark::Pill`; `theme.motion.tab_bar = None`.
+- **Surfaces** are liquid glass: frosted bars, menus, popovers, dialogs and toasts, a lens over what is held or slides; cards and
+  fields stay solid. Back: `theme.material = MaterialTokens::solid(&theme.colors)`.
+- **Edges**: a hairline ring and a short shadow in place of a border. Back: `theme.shadow = ShadowTokens::elevations(color)`.
+- **No outline round the focused control**; the item the keyboard is on inside a widget takes its hover fill. Back:
+  `theme.parts.ring.visible = true`.
+- **Sizes** follow what points at a control: 32 drawn under a mouse, 36 under a finger inside a hit area of 44 or 48 that may lie over
+  the gaps, fitted to the screen in `parallax::app`. Fields, drawer, wide rail, floating toolbar, cards, lists, forms, pickers, command
+  palette, data table and dock tabs take their sizes from it. Back: `Theme::neutral_sized(appearance, &row, &Sizing::design(&row))`.
+- **Motion**: 180 ms in, 140 out, 190 to move. Popups grow out of what opened them and go back into it, a dialog rises, a press gives
+  .97, a check mark is drawn, a slider's thumb grows a little, popups with glass settle on its springs. Back:
+  `theme.parts.menu_open = MenuOpen::InPlace`, `theme.parts.dialog.metrics.rise = 0.`, `theme.parts.press_morph.scale = None`,
+  `theme.parts.check.draw_in = false`, `theme.parts.track.thumb_grows = None`; every time is in `theme.motion`.
+- **Colours**: muted text, danger, warning, field edges and a switch that is off reach their contrast in the light theme; a slider's and
+  a level bar's empty part have a colour of their own. Each is a field of `theme.colors`.
+- **Corners** come from the control's height, a surface's from its padding. Each is a field of `theme.radius`.
+- **Icons that change glide**: play and pause, the password eye, a sort mark, maximize and restore. Back: a global `IconMotion` whose transition takes no time.
+- **Generic widgets** share one family of quiet fills, one disabled look and the button's letters, follow the system's text size and
+  reduced motion, and are as wide as their words. Popovers, menus, dialogs, drawers, toolbars and date pickers open over the page and
+  are never taller than the window. A press outside no longer closes the toolbar.
+- **More contrast**: under `parallax::app` the neutral look follows the OS's setting, with edges round fields, quiet buttons and
+  popups, solid surfaces, a ring on the control the keyboard is on and stronger muted text. Back: `Theme::sync_window`.
+- Menus keep a column for ticks only where a row can be checked. A bar chart's axis ends at the first round step past the data.
+
+In code:
+
+- `IconSet::with_svg` follows the paint a file names: a shape with a fill is filled, where it was drawn as a line; one with neither
+  fill nor stroke is not drawn. Files that name no paint look as before.
+- An `Icon` is an element itself: `<Icon as IntoElement>::Element` is `Icon`, where it was `ViewElement<Icon>`. Only code that spells
+  that type out has to change.
+- `MenuMetrics::panel_w` is a least width, by default the control's height; `BadgeMetrics::cells` a least number of cells.
 
 ### Added
 
-- The neutral look's `TabBar` floats: smoked glass with round ends, no labels, the chosen icon filled, `dot()` beside
-  `badge`. `theme.material.tab_bar` or `TabBar::material` makes it any glass, frosted or solid; `shrink_on_scroll` folds it to
-  its chosen icon; in a `Scaffold` it lies over the page, which leaves it room, and moves to the side of a wide window
-  (`TabBarLayout::ByWidth`, `Side`; `size.nav.side_bar_place`: middle or top). `TabBar::over`, `TabBar::labels`,
-  `TabBar::bottom_room`. The bar from edge to edge: `theme.size.nav.tab_bar_shape = TabBarShape::Docked`. OS looks do
-  not change.
-- `Icon::chosen`: an icon's filled form, derived from its outline. `Material::smoke`.
-- `Icon::morphs(id)`: an icon given another name glides to it, for any two drawings, an app's own included; `Icon::transition` and
-  the global `IconMotion` say how. It can turn back halfway and lands at once under reduced motion. Two too unlike cross-fade.
-  `Icon::morph` takes any two names of the theme's set, and `IconMorph` any two drawings.
-- `IconSet::with_filled_svg`: a file that names no paint is filled, as the icons of Material, Font Awesome and Simple Icons mean it.
-- `IconSet::with_svg` reads SVG as Figma, Illustrator and Inkscape export it: any `viewBox`, transforms, fills by either rule,
-  strokes of their own width, cap and join. What an icon cannot hold is an error that names it (`Error::Unsupported`,
-  `Error::Colours`, `Error::Svg`).
-- `disabled` on the generic slider.
+- **Tab bar**: `TabBarLayout::ByWidth`, `Side`; `shrink_on_scroll`, `TabBar::over`, `labels`, `material`, `bottom_room`, `dot()`;
+  `theme.material.tab_bar`, `size.nav.side_bar_place`.
+- **Glass**: `BackdropMaterial::clear_glass`, `stained_glass`, `frosted_glass`, `frosted_stained_glass`, `lens`, `busy`; `stained` (the
+  ink to write on it); `Material::smoke`; `GlassMotion`, `theme.material.glass.motion` and `.lens`.
+- **Icons**: `Icon::morphs(id)` glides between any two drawings, `Icon::morph` and `IconMorph` draw one between two, `Icon::chosen` is the
+  filled form. `IconSet::with_svg` reads what Figma, Illustrator and Inkscape export; what an icon cannot hold is an error that names
+  it. `IconSet::with_filled_svg` for sets that mean a file without paint as filled.
+- **The OS's settings**: `Theme::sync_neutral`; `Theme::sync_window_and_contrast` for a theme of your own; `Theme::with_contrast`;
+  `theme.parts.edges`.
+- `Motion::keeping_speed`: a motion sent back goes on at the speed it has, then turns.
+- `disabled` on the generic slider. `DockAreaRenderer::closed_dock_extent_in`.
 
 ### Fixed
 
-- Generic overlays keep their speed when turned back and never cut a word while they close. A drawer's destinations after the fifth no
+- A tab's line, a segmented control's thumb and a scrollbar follow a resize, a longer label or another text size at once.
+- Generic widgets are Tab stops. Overlays turned back keep their speed and cut no word; a drawer's destinations after the fifth no
   longer stay faded.
-- Generic scroll view: with reduced motion a wheel's turn lands at once.
-- A window that dropped to the Solid material tier under load gets its glass and custom materials back once frames are fast again. It
-  stayed flat until it was closed (fork patch 0269).
+- A menu can be used from its first frame, and popups land on whole device pixels.
+- A masked field takes text typed or pasted before its last character. Text set by the app ends an input method's unfinished word.
+- Toasts and tooltips grow with the OS's text size. A window's size fits the monitor it moves to, by its own scale.
+- Glass and custom materials come back after a slow spell; they stayed flat until the window was closed. Two groups of glass in one
+  place stay two when each is inside an element with an id.
+- Code editor: a search in any case works beyond ASCII, and the search panel keeps room for its query.
+- iOS: a context menu goes with its element. Old Android web views pass no page messages, and the app is told.
+- UnifiedPush: a message with a title or body shows a notification while the app is not in front.
 
 ## [0.11.1] - 2026-12-28
 

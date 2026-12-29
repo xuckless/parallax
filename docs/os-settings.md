@@ -63,7 +63,7 @@ several Activities send the same values.
 ## More contrast
 
 `observe_system_colors` tells it ([system-colors.md](system-colors.md)); the neutral look follows it through
-`Theme::sync_neutral` ([widgets-theme.md](widgets-theme.md#following-the-os-lightdark-setting)).
+`Theme::sync_neutral` ([widgets-theme.md](widgets-theme-os.md#more-contrast)).
 
 ## Text scale in hello
 

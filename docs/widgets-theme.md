@@ -44,28 +44,9 @@ from a preset and assigns fields instead of writing a struct literal: one contro
 group with a doc comment saying who reads it and a neutral value (both palettes for a colour); a new palette is a
 `ColorTokens` const and a row in `Theme::neutral`'s appearance table.
 
-## Following the OS light/dark setting
+## Following the OS
 
-A theme set with `theme.set(cx)` stays as it is. To follow the OS, the app opts in once per window:
-
-```rust
-let row = parallax::platform::behaviour::device_behaviour()?;
-self.sync = Some(Theme::sync_neutral(window, cx, row));
-self.sync = Some(Theme::sync_window_and_contrast(window, cx, row, |appearance, sizing| my_theme(appearance, sizing)));
-```
-
-The first is the neutral look, as `parallax::app` has it; the second a theme of your own. Both follow light and dark, the
-window's screen ([widgets-sizing.md](widgets-sizing.md)) and the contrast setting. `Theme::sync_window` leaves out the
-contrast, `Theme::sync_system_appearance` the screen too.
-
-**More contrast** ([theme_contrast.rs](../crates/widgets/src/theme_contrast.rs)): `theme.with_contrast(Contrast::More)` gives fields,
-quiet buttons and raised surfaces an edge, makes every surface solid, rings the control the keyboard is on and strengthens
-muted text, from the theme's own colours; `Contrast::Standard` changes nothing. An [OS look](looks.md) has contrast colours of its
-own: `Look::theme_dynamic`. With **less transparency** every surface is solid by itself, in any theme ([os-settings.md](os-settings.md)).
-
-Each sets the theme for the window's appearance now (`Appearance::of_window`: vibrant variants count as light
-or dark) and on every OS switch (`observe_window_appearance`) while the subscription lives. A "Light / Dark / System"
-setting keeps it for System and drops it for a fixed choice.
+Light and dark, more contrast, less transparency and the window's screen: [widgets-theme-os.md](widgets-theme-os.md).
 
 ## Reduce motion
 
