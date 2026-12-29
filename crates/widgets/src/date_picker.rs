@@ -1070,6 +1070,7 @@ impl RenderOnce for DatePicker {
         let parts = &self.parts;
         let trigger = match self.entry {
             DateEntry::Button => Button::new("trigger")
+                .field()
                 .parts(parts.forward(DatePickerPart::Trigger, ButtonPart::Surface))
                 .debug_selector(|| "date-picker-trigger".into())
                 .when_some(self.accessibility_id.clone(), |this, id| {

@@ -32,7 +32,7 @@ use crate::slider::elastic::{
 use crate::switch::elastic::{contrast, mix};
 use crate::text_field::elastic::{
     Config, FieldBase, FieldInput, FieldMetrics, FieldModel, FieldTarget, FieldTuning, InOut, Lead,
-    Paints, Trail, fade, field_parts, follow, logical, paint_text, pick, text_width,
+    Paints, Trail, fade, field_parts, follow, logical, paint_text, pick, raised, text_width,
 };
 use crate::text_scale::AtTextScale as _;
 use crate::theme_tokens::ColorTokens;
@@ -730,6 +730,15 @@ impl ListPaints {
     }
 }
 
+/// The paints of a list on a surface of its own.
+pub(super) fn list_paints(cx: &App, disabled: bool, base: &FieldBase) -> Paints {
+    let paints = Paints::of(cx, disabled, base);
+    Paints {
+        fill: raised(paints.fill, &cx.theme().colors, 1.),
+        ..paints
+    }
+}
+
 /// Contrast rows for the row boxes on the light and dark neutral palettes and the live theme (WCAG 1.4.3, 4.5:1).
 pub fn list_contrast_rows(live: &ColorTokens, base: &FieldBase) -> Vec<Rule> {
     // One name pair per palette, in the order of the palettes below; add a pair to add a palette.
@@ -1332,6 +1341,10 @@ impl RenderOnce for ElasticSelect {
                 move |bounds, _, window, cx| {
                     let s = window.scale_factor();
                     let model = paint_state.read(cx).model.clone();
+                    let paints = Paints {
+                        fill: raised(paints.fill, &colors, model.list.opened()),
+                        ..paints
+                    };
                     let (helper, error, last_error) = {
                         let st = paint_state.read(cx);
                         (
@@ -1669,7 +1682,7 @@ pub(crate) fn list_canvas(
             let width = f32::from(bounds.size.width);
             let (model, live) = (host.read)(cx);
             let fm = cx.theme().parts.elastic_field.metrics.at_text_scale(cx);
-            let paints = Paints::of(cx, false, &fm.base);
+            let paints = list_paints(cx, false, &fm.base);
             let font = elastic_font(window, cx);
             let lf = ListFrame {
                 origin: point(bounds.origin.x, bounds.origin.y + px(top)),

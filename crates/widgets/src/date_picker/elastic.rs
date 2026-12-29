@@ -17,6 +17,7 @@ use crate::pickers::{
 use crate::slider::elastic::{
     Measure, Rule, STEP, Side, Timed, When, dev, even, even_const, rect, rule, spring_for,
 };
+use crate::text_field::elastic::RAISED;
 use crate::time_field::elastic::{FieldInput, FieldMetrics, FieldModel, FieldTuning};
 
 /// Sizes, logical px, derived from [`PickerBase`]; the formula and reason of each is its row in [`geometry`].
@@ -362,8 +363,8 @@ impl DatePickerModel {
             field: FieldModel::date(tuning.field, t),
             calendar: {
                 let mut c = CalendarModel::on(tuning.calendar, t, today);
-                // The calendar sits on the card.
-                c.ground = Role::Field;
+                // The calendar sits on the open surface.
+                c.ground = Role::Background;
                 c
             },
         }
@@ -554,7 +555,8 @@ impl Subject for DatePickerModel {
             "card",
             card,
             radius,
-            Look::Fill(Colour::Role(Role::Field)),
+            // Closed it is a field; open it is a surface over the page, near the page's own colour.
+            Look::Fill(Colour::Mix(Role::Field, Role::Background, RAISED * k)),
         ));
         let at =
             |dx: f32, dy: f32| gpui::point(f.origin.x + gpui::px(dx), f.origin.y + gpui::px(dy));

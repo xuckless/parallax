@@ -22,6 +22,7 @@ use crate::ActiveTheme as _;
 use crate::overlays::Room;
 use crate::slider::elastic::{Clock, Part, Rule, Timed, elastic_font};
 use crate::switch::elastic::{contrast, mix};
+use crate::text_field::elastic::field_fill;
 use crate::{DeferredPopover, GlobalState, TouchHold, TouchPointer, on_touch_pointer};
 
 /// The picker family's base numbers. Every widget's metrics and tuning derive from these, as the switch's do.
@@ -87,7 +88,7 @@ pub enum Role {
     Background,
     /// Text on the page.
     Foreground,
-    /// A field's fill (the theme's quiet action colour).
+    /// A field's fill: a quiet one that is seen on the page.
     Field,
     /// The selection: indicators, hands, highlights.
     Primary,
@@ -106,7 +107,7 @@ impl Role {
         match (self, disabled) {
             (Role::Background, _) => c.background,
             (Role::Foreground, false) => c.foreground,
-            (Role::Field, false) => c.secondary,
+            (Role::Field, false) => field_fill(&c),
             (Role::Primary, false) => c.primary,
             (Role::OnPrimary, false) => c.primary_foreground,
             (Role::Quiet, _) => c.muted_foreground,

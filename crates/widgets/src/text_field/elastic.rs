@@ -737,6 +737,29 @@ pub struct Paints {
     pub error: Hsla,
 }
 
+/// The least contrast of a field's fill on its page: a field without an outline is seen by its fill alone, as
+/// Material's filled field is (1.2 : 1).
+const FIELD_CONTRAST: f32 = 1.2;
+
+/// A field's fill: the quietest of the theme's quiet fills that is seen on the page (1.26 : 1 in the neutral light
+/// theme, 1.31 : 1 in the dark one).
+pub(crate) fn field_fill(c: &ColorTokens) -> Hsla {
+    pick(
+        &[c.secondary, c.secondary_hover, c.secondary_active, c.border],
+        c.background,
+        FIELD_CONTRAST,
+        c.input,
+    )
+}
+
+/// How far an open surface's fill is from a field's to the page's.
+pub(crate) const RAISED: f32 = 0.6;
+
+/// `fill` as the field opens (`k`, 0..=1) into a list: a larger surface is quieter than a field.
+pub(crate) fn raised(fill: Hsla, c: &ColorTokens, k: f32) -> Hsla {
+    mix(fill, c.background, RAISED * k.clamp(0., 1.))
+}
+
 impl Paints {
     /// From the theme, enabled or disabled.
     pub fn of(cx: &App, disabled: bool, base: &FieldBase) -> Self {
@@ -749,7 +772,10 @@ impl Paints {
         disabled: bool,
         base: &FieldBase,
     ) -> (Self, [&'static str; 5]) {
-        let fill = c.muted;
+        let fill = match disabled {
+            false => field_fill(c),
+            true => c.muted,
+        };
         let text_ok = |x: Hsla| contrast(x, fill) >= base.text_contrast;
         // The bar must read against the field and against the surface behind it (WCAG 1.4.11 on both).
         let bar_ok = |x: Hsla| {

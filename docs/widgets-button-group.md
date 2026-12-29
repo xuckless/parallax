@@ -62,7 +62,8 @@ buttons (`aria-pressed`) or radio buttons. Item node ids: `<id>-<index>`.
 
 Tabs and the segmented control lie on `muted` with `muted_foreground` words. Buttons that touch (button group, split
 button, spin button) have the secondary button's fills: rest, `secondary_hover` under the pointer or the arrow keys,
-`secondary_active` pressed; one that is on has the primary's. Disabled is `muted` with `muted_foreground` words. The 3:1
+`secondary_active` pressed; one that is on has the primary's. A field has no outline, so its fill is the first of those that
+is 1.2 : 1 on the page (1.26 light, 1.31 dark), and quieter once open. Disabled is `muted` with `muted_foreground` words. The 3:1
 role `input` draws edges (an off checkbox or radio) and a switch's off track, never another fill; progress and level bars
 have the slider's `slider_track`.
 
