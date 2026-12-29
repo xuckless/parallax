@@ -17,7 +17,7 @@ use crate::{
     containers::kit::Base,
     feedback::Grid,
     overlays::OverlayBase,
-    part_tokens::{CheckDraw, MenuOpen, PartTokens, PressMorph, RingTokens},
+    part_tokens::{CheckDraw, MenuOpen, PartTokens, PressMorph, RingTokens, TrackTokens},
     pickers::PickerBase,
     select::elastic::{ElasticSelectTokens, ListBase, ListMetrics, ListTuning},
     skeleton::elastic::{ElasticSkeletonTokens, SkeletonBase, SkeletonMetrics, SkeletonTuning},
@@ -268,6 +268,11 @@ impl PartTokens {
             press_morph: PressMorph {
                 scale: Some(ButtonBase::DEFAULT.press_scale),
                 ..PressMorph::default()
+            },
+            // The owner's, tuned in Scute.
+            track: TrackTokens {
+                thumb_grows: Some((1.12, 1.25)),
+                ..TrackTokens::default()
             },
             // The tick is drawn as a hand draws it, once its box has filled.
             check: CheckDraw { draw_in: true },

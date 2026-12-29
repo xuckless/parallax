@@ -41,7 +41,7 @@ use crate::{
     glass::{held_material, held_shadows},
     glass_motion::{draws_glass, glass_transition, held_growth},
     part_style::{Pointer, PointerStyle, apply_part, bare},
-    pointer::Holder,
+    pointer::{Holder, hover_by_touch},
     theme_text::Typeset as _,
     theme_tokens::MaterialExt as _,
     toggle_control::{Hold, ThumbMotion, TouchStep, ink, touch_drag_layer},
@@ -771,6 +771,10 @@ struct SliderView {
     glides: [ThumbMotion; 2],
     /// How far each thumb is into being held, where it turns into a lens.
     held: [ThumbMotion; 2],
+    /// The pointer is on the slider.
+    hovered: bool,
+    /// How much each thumb has grown, a share of its size.
+    grown: [ThumbMotion; 2],
 }
 
 /// A slider's visible pieces, for [`Slider::part`]: the track (the whole bar), the range (the filled part) and each
@@ -1199,6 +1203,8 @@ impl RenderOnce for Slider {
             focus: [cx.focus_handle(), cx.focus_handle()],
             glides: jumped.map(|at| ThumbMotion::new(at, reduce_motion)),
             held: [(); 2].map(|()| ThumbMotion::new(0., reduce_motion)),
+            hovered: false,
+            grown: [(); 2].map(|()| ThumbMotion::new(0., reduce_motion)),
         });
         let press = glass_transition(
             lens.unwrap_or(thumb_material),
@@ -1217,6 +1223,25 @@ impl RenderOnce for Slider {
                 start.sample(on(Thumb::Start), Some(press.clone()), window, cx),
                 end.sample(on(Thumb::End), Some(press), window, cx),
             ]
+        });
+        let hover_motion = cx.theme().motion.hover.clone();
+        let grown = view.update(cx, |view, cx| {
+            let hovered = view.hovered && !disabled;
+            let [start, end] = &mut view.grown;
+            let mut sample = |motion: &mut ThumbMotion, thumb: Thumb| {
+                let (over, down) = tokens.thumb_grows.unwrap_or((1., 1.));
+                let to = match held == Some(thumb) && !disabled {
+                    // The lens has its own growth.
+                    true if lens.is_some() => 1.,
+                    true => down,
+                    false if hovered => over,
+                    false => 1.,
+                };
+                // Even, so its edges are on whole pixels where it comes to rest.
+                let by = (f32::from(t.slider_thumb) * (to - 1.) / 2.).round() * 2.;
+                motion.sample(by, Some(hover_motion.clone()), window, cx)
+            };
+            [sample(start, Thumb::Start), sample(end, Thumb::End)]
         });
         // Drawn short of its real place by the part of its jumps still to go, which shrinks to nothing: a drag moves the
         // real place, so it is followed at once whether or not a glide runs.
@@ -1410,12 +1435,12 @@ impl RenderOnce for Slider {
             false => Vec::new(),
         };
         let thumbs = Thumb::of(value).iter().map(|&thumb| {
-            let (at, lit) = match thumb {
-                Thumb::Start => (at[0], lit[0]),
-                Thumb::End => (at[1], lit[1]),
+            let (at, lit, larger) = match thumb {
+                Thumb::Start => (at[0], lit[0], grown[0]),
+                Thumb::End => (at[1], lit[1], grown[1]),
             };
             // Held, it grows about its centre; its outline gives way to the lens's own edge.
-            let grown = held_growth(t.slider_thumb) * (lit.max(0.) * 2.);
+            let grown = held_growth(t.slider_thumb) * (lit.max(0.) * 2.) + px(larger);
             let (along, width) = (along + grown, t.slider_thumb + grown);
             let (cross, half) = ((t.slider_track - width) / 2., -(along / 2.));
             let shown = lit.clamp(0., 1.);
@@ -1631,7 +1656,17 @@ impl RenderOnce for Slider {
                 window.focus(handle, cx);
             };
         root.when(!disabled, |this| {
-            this.on_mouse_down(MouseButton::Left, {
+            this.on_hover({
+                let view = view.clone();
+                move |hovered, window, cx| {
+                    let hovered = *hovered && !hover_by_touch(window);
+                    view.update(cx, |view, cx| {
+                        view.hovered = hovered;
+                        cx.notify();
+                    });
+                }
+            })
+            .on_mouse_down(MouseButton::Left, {
                 let state = state.clone();
                 let focus = focus.clone();
                 move |event, window, cx| {

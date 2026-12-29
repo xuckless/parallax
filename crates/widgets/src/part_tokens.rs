@@ -230,6 +230,10 @@ pub struct TrackTokens {
     pub thumb_width: Option<Pixels>,
     /// Thickness of the range / indicator when thicker than the track; `None`: the track's.
     pub indicator_thickness: Option<Pixels>,
+    /// How large a slider's thumb is while the pointer is on the slider and while it is held, over its size, in whole
+    /// pixels. A thumb that turns into a lens as it is held (`MaterialTokens::glass`) grows as the lens does. `None`: it
+    /// keeps its size.
+    pub thumb_grows: Option<(f32, f32)>,
     /// Diameter of the inner dot of a nested thumb (`SliderPart::InnerThumb`); `None`: no inner thumb.
     pub inner_thumb: Option<Pixels>,
 }

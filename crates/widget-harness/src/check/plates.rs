@@ -593,6 +593,34 @@ pub const PLATES: &[Plate] = &[
         ..BASE
     },
     Plate {
+        id: "slider-disabled/themed",
+        make: Make::Build(|_, window, cx| {
+            let value = window.use_keyed_state("slider", cx, |_, _| {
+                SliderState::new()
+                    .min(0.)
+                    .max(100.)
+                    .step(1.)
+                    .default_value(40.)
+            });
+            Slider::new(&value)
+                .accessibility_label("Volume")
+                .disabled(true)
+                .into_any_element()
+        }),
+        width: Some(240.),
+        at: (0.4, 0.5),
+        traits: &[
+            Trait::Drags,
+            Trait::Focusable,
+            Trait::Edged,
+            Trait::Fills,
+            Trait::Loose,
+        ],
+        states: &[REST],
+        moves: BUTTON,
+        ..BASE
+    },
+    Plate {
         id: "slider/generic",
         make: Make::Build(|a, window, cx| {
             let value = kept(window, cx, 40f32);
@@ -613,6 +641,22 @@ pub const PLATES: &[Plate] = &[
             ],
         }],
         scripts: Some(subjects::slider::new),
+        ..BASE
+    },
+    Plate {
+        id: "slider-disabled/generic",
+        make: Make::Build(|_, window, cx| {
+            let value = kept(window, cx, 40f32);
+            let slider = generic::Slider::new("sl", *value.read(cx))
+                .width(240.)
+                .disabled(true)
+                .on_change(keep_ref(&value));
+            slider.into_any_element()
+        }),
+        at: (0.4067, 0.75),
+        traits: &[Trait::Drags, Trait::Focusable, Trait::Edged],
+        states: &[REST],
+        moves: BUTTON,
         ..BASE
     },
     Plate {
@@ -1350,6 +1394,14 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "navigation-drawer/generic",
+        excused: &[
+            (
+                "motion.pops",
+                "quad 256x460",
+                "it slides in from beyond the window's edge, whole",
+            ),
+            ("motion.jump", "path 15x2", "the menu icon under the scrim"),
+        ],
         states: OPENS,
         moves: POPUP,
         // Its trigger is an icon in a target.
