@@ -66,6 +66,7 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0266](../patches/0266-web-clipboard-write-insecure.patch) | Copying on a page served over plain HTTP logs a warning instead of aborting |
 | [0267](../patches/0267-windows-register-app-identity.patch) | An unpackaged app registers its AppUserModelID in `set_app_identity`, so scheduled toasts show |
 | [0268](../patches/0268-reveal-above-keyboard.patch) | Scroll views and lists reaching under the on-screen keyboard reveal above it (needs 0111) |
+| [0269](../patches/0269-governor-recovers-from-solid.patch) | The frame-time governor also judges frames at Solid, so a window gets its glass back (needs 0156) |
 
 ---
 *Last updated: 2026-12-27 · Audited for Parallax 0.11.x*

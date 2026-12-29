@@ -1,0 +1,179 @@
+gpui: a window whose glass went solid gets it back.
+
+What: `Scene::judges_glass` is set when a frame paints glass, drawn as glass or, at the Solid tier, as its fallback
+quad. The frame-time governor (0156) judges those frames, where it looked for glass in the scene's lists.
+
+Why: at Solid every backdrop and custom material becomes a quad, so the lists were empty and no frame was judged:
+after two slow windows of 45 frames the governor never stepped back up, and the window stayed flat until it closed.
+
+Tests: `the_window_steps_its_tier_by_its_gpu_frame_time` now also goes back up, to Blur and to Full.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/material.rs b/gpui/src/material.rs
+index 35edd06..40e094d 100644
+--- a/gpui/src/material.rs
++++ b/gpui/src/material.rs
+@@ -1429,59 +1429,75 @@ mod tests {
+                 crate::div()
+             }
+         }
+-        // (name, whether the window shows glass, the renderer's GPU time per frame, frames drawn, the tier after
+-        // them). A frame judges the one drawn before it, so the first judges nothing.
+-        let rows = [
++        // (name, whether the window shows glass, the frames drawn as (the renderer's GPU time per frame, how many),
++        // the tier after them). A frame judges the one drawn before it, so the first judges nothing.
++        let rows: &[(&str, bool, &[(Option<Duration>, u32)], MaterialTier)] = &[
+             (
+                 "frames within budget keep the glass",
+                 true,
+-                Some(ms(5)),
+-                46,
++                &[(Some(ms(5)), 46)],
+                 Full,
+             ),
+             (
+                 "a slow window of frames draws blur",
+                 true,
+-                Some(ms(40)),
+-                46,
++                &[(Some(ms(40)), 46)],
++                Blur,
++            ),
++            (
++                "two slow windows draw solid",
++                true,
++                &[(Some(ms(40)), 91)],
++                Solid,
++            ),
++            // Two steps down make a step up wait for eight good windows.
++            (
++                "eight good windows at solid draw blur again",
++                true,
++                &[(Some(ms(40)), 91), (Some(ms(5)), 8 * 45)],
+                 Blur,
+             ),
+-            ("two slow windows draw solid", true, Some(ms(40)), 91, Solid),
++            (
++                "eight more draw the full glass again",
++                true,
++                &[(Some(ms(40)), 91), (Some(ms(5)), 16 * 45)],
++                Full,
++            ),
+             (
+                 "a renderer that can't time frames keeps the glass",
+                 true,
+-                None,
+-                90,
++                &[(None, 90)],
+                 Full,
+             ),
+             (
+                 "slow frames without glass don't judge it",
+                 false,
+-                Some(ms(40)),
+-                90,
++                &[(Some(ms(40)), 90)],
+                 Full,
+             ),
+         ];
+-        for (name, glass, gpu_time, frames, expected) in rows {
++        for (name, glass, phases, expected) in rows {
+             let window: crate::AnyWindowHandle = match glass {
+                 true => cx.add_window(|_, _| Glass(1.)).into(),
+                 false => cx.add_window(|_, _| Plain).into(),
+             };
+             cx.test_window(window).set_gpu_tier(GpuTier::High);
+-            cx.test_window(window).set_gpu_frame_time(gpu_time);
+-            // Every frame drawn and presented, unthrottled, as the display asks for them.
+-            for _ in 0..frames {
+-                cx.test_window(window)
+-                    .simulate_frame_request(crate::RequestFrameOptions {
+-                        force_render: true,
+-                        require_presentation: true,
+-                        ..Default::default()
+-                    });
++            for (gpu_time, frames) in *phases {
++                cx.test_window(window).set_gpu_frame_time(*gpu_time);
++                // Every frame drawn and presented, unthrottled, as the display asks for them.
++                for _ in 0..*frames {
++                    cx.test_window(window)
++                        .simulate_frame_request(crate::RequestFrameOptions {
++                            force_render: true,
++                            require_presentation: true,
++                            ..Default::default()
++                        });
++                }
+             }
+             let tier = window
+                 .update(cx, |_, window, _| window.material_tier())
+                 .unwrap();
+-            assert_eq!(tier, expected, "{name}");
++            assert_eq!(tier, *expected, "{name}");
+         }
+     }
+ 
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
+index bbb3138..8f73174 100644
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
+@@ -124,6 +124,8 @@ pub struct Scene {
+     /// The native views painted so far, so glass painted over one without a
+     /// picture can draw solid: the renderer can't read the view.
+     views_under_glass: Vec<ViewUnderGlass>,
++    /// Whether the frame's cost judges glass: it painted some, drawn as glass or, at the Solid tier, as its fallback.
++    pub(crate) judges_glass: bool,
+     /// Which glass reaches which native view, drawn as glass or not.
+     pub(crate) glass_over_native_views: Vec<GlassOverNativeView>,
+     /// The draw order each backdrop group took with its first member; every later member shares it, so a group is
+@@ -169,6 +171,7 @@ impl Scene {
+         self.backdrops.clear();
+         self.custom_materials.clear();
+         self.views_under_glass.clear();
++        self.judges_glass = false;
+         self.glass_over_native_views.clear();
+         self.backdrop_group_orders.clear();
+         self.animations.clear();
+@@ -448,13 +451,18 @@ impl Scene {
+             }
+             Primitive::Backdrop(backdrop) => {
+                 let blur = ScaledPixels(backdrop.material.frost);
+-                (!self.can_draw_glass(backdrop.tier, backdrop.reach_bounds(), blur))
+-                    .then(|| backdrop.fallback_quad())
++                let drawn = self.can_draw_glass(backdrop.tier, backdrop.reach_bounds(), blur);
++                self.judges_glass |= drawn || backdrop.tier == MaterialTier::Solid;
++                (!drawn).then(|| backdrop.fallback_quad())
+             }
+             Primitive::CustomMaterial(material) => {
+                 // How much an app's shader blurs is its own: as sharp as clear glass.
+-                (!self.can_draw_glass(material.tier, material.reach_bounds(), ScaledPixels(0.)))
+-                    .then(|| material.fallback_quad())
++                let drawn =
++                    self.can_draw_glass(material.tier, material.reach_bounds(), ScaledPixels(0.));
++                self.judges_glass |= (drawn || material.tier == MaterialTier::Solid)
++                    && (self.material_shaders.get(material.material.shader))
++                        .is_some_and(|shader| shader.reads_backdrop);
++                (!drawn).then(|| material.fallback_quad())
+             }
+             _ => None,
+         };
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 60caa74..a11ff65 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -4876,14 +4876,8 @@ impl Window {
+     fn judge_glass_by_gpu_time(&mut self) {
+         // Only frames that drew glass (at any tier, so a lowered tier can step back up) judge it: a slow frame
+         // without any says nothing about what glass costs.
+-        let scene = &self.rendered_frame.scene;
+-        let drew_glass = !scene.backdrops.is_empty()
+-            || scene.custom_materials.iter().any(|material| {
+-                (scene.material_shaders.get(material.material.shader))
+-                    .is_some_and(|shader| shader.reads_backdrop)
+-            });
+         if let Some(gpu_time) = self.platform_window.gpu_frame_time()
+-            && drew_glass
++            && self.rendered_frame.scene.judges_glass
+         {
+             self.material_governor.record(gpu_time);
+         }

@@ -5,6 +5,13 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [api-stability.md](docs/api-stability.md).
 
+## [Unreleased]
+
+### Fixed
+
+- A window that dropped to the Solid material tier under load gets its glass and custom materials back once frames are fast again. It
+  stayed flat until it was closed (fork patch 0269).
+
 ## [0.11.1] - 2026-12-28
 
 ### Security

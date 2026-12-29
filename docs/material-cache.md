@@ -34,7 +34,9 @@ judges their mean GPU time: over 24 ms is slow (one tier down, Full → Blur →
 back up after `patience` good windows in a row; patience starts at 2 and doubles at each step down, up to 64, so a
 tier that doesn't fit is retried ever more rarely. `govern(state, verdict)` is the whole transition table
 (`the_governor_steps_by_its_table`). A tier change refreshes the window. Only frames that drew glass (a backdrop, or
-a custom material that reads it, at any tier) count, so slow frames without glass never lower it.
+a custom material that reads it, at any tier) count, so slow frames without glass never lower it. At Solid the glass is
+in the scene as plain quads, so the scene notes that it was painted (`Scene::judges_glass`, patch
+[0269](../patches/0269-governor-recovers-from-solid.patch)).
 
 `PlatformWindow::gpu_frame_time()` feeds it: wgpu with timestamp queries where the adapter has them (none on GL and
 WebGL2, whose windows keep their tier), Metal from each command buffer's GPU start and end, Direct3D 11 with
