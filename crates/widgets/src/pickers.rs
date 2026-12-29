@@ -585,7 +585,7 @@ impl<S: Subject> RenderOnce for Picker<S> {
         let label = self.label.clone();
         div()
             .id(("picker", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(S::ROLE)
             .aria_label(label)
             .aria_value(value)

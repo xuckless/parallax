@@ -326,7 +326,7 @@ impl RenderOnce for ElasticCombobox {
                 |m| m.moving(),
             );
             let now = s.clock.now(cx);
-            s.list.metrics = metrics;
+            s.list.fit(metrics);
             s.list.tuning = tuning;
             if s.list.target != target {
                 let timed = Timed {
