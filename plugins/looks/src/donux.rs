@@ -343,6 +343,7 @@ fn sizes(t: &mut Theme) {
     // 12 margin.
     t.lists.row_min_height = px(54.);
     t.lists.row_padding_x = px(14.);
+    t.lists.row_padding_y = px(8.);
     t.lists.inset_margin = px(12.);
     // The overlay scrollbars: 3 idle, 8 hovered (_scrolling.scss).
     t.lists.scrollbar_thumb = px(3.);
