@@ -209,6 +209,9 @@ pub struct SliderState {
     /// The track's bounds when last drawn.
     bounds: Bounds<Pixels>,
     hold: Hold<Grip>,
+    /// How far each thumb has gone in all by anything but a drag, along the track in [`Thumb`] order: the view plays
+    /// each such step as a glide, over whatever a drag does meanwhile.
+    jumped: [f32; 2],
 }
 
 impl EventEmitter<SliderEvent> for SliderState {}
@@ -224,6 +227,21 @@ impl SliderState {
             value: SliderValue::Single(0.),
             bounds: Bounds::default(),
             hold: Hold::Idle,
+            jumped: [0.; 2],
+        }
+    }
+
+    /// Runs `change`, which puts the value somewhere without a drag, and adds how far the thumbs went to `jumped`.
+    fn jump(&mut self, change: impl FnOnce(&mut Self)) {
+        let before = self.fractions();
+        change(self);
+        let after = self.fractions();
+        let gone = [after.start - before.start, after.end - before.end];
+        for (jumped, gone) in self.jumped.iter_mut().zip(gone) {
+            // An empty or NaN range has no place on the track.
+            if gone.is_finite() {
+                *jumped += gone;
+            }
         }
     }
 
@@ -284,7 +302,7 @@ impl SliderState {
 
     /// Sets the value.
     pub fn set_value(&mut self, value: impl Into<SliderValue>, cx: &mut Context<Self>) {
-        self.value = self.clamped(value.into());
+        self.jump(|state| state.value = state.clamped(value.into()));
         cx.notify();
     }
 
@@ -380,7 +398,7 @@ impl SliderState {
         cx: &mut Context<Self>,
     ) {
         cx.emit(SliderEvent::Start(self.value()));
-        self.move_thumb_to(axis, position, thumb, rtl, cx);
+        self.jump(|state| state.move_thumb_to(axis, position, thumb, rtl, cx));
     }
 
     /// Moves `thumb` to the step nearest `position`, without passing the other thumb, and emits a change.
@@ -744,10 +762,11 @@ impl Render for SliderDrag {
     }
 }
 
-/// Per-slider state kept across frames: each thumb's focus handle and animated position, in [`Thumb`] order.
+/// Per-slider state kept across frames, in [`Thumb`] order: each thumb's focus handle, and how much of its `jumped` it
+/// has been drawn going.
 struct SliderView {
     focus: [FocusHandle; 2],
-    thumbs: [ThumbMotion; 2],
+    glides: [ThumbMotion; 2],
 }
 
 /// A slider's visible pieces, for [`Slider::part`]: the track (the whole bar), the range (the filled part) and each
@@ -825,12 +844,13 @@ fn stop_ends(range: bool, reverse: bool) -> &'static [f32] {
 /// The group name a slider's track and range follow the pointer by.
 const SLIDER_GROUP: &str = "parallax-slider";
 
-/// The transitions a slider runs, from the theme's `motion.toggle`; reduced motion still lands them at once.
+/// The transitions a slider runs, from the theme's `motion.glide`; reduced motion still lands them at once.
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct SliderMotion {
-    /// The thumbs' slide to a new value after a key, click or screen reader step (a held thumb follows the pointer
-    /// at once).
+    /// The thumbs' and the fill's glide to a new value after a press, a key, a screen reader's step or
+    /// [`SliderState::set_value`]. Only what is drawn glides: the value is there at once, and a drag that starts
+    /// meanwhile moves the thumb as it goes.
     pub thumb: Transition,
 }
 
@@ -838,11 +858,11 @@ impl SliderMotion {
     /// The theme's transitions.
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
-            thumb: motion.toggle.clone(),
+            thumb: motion.glide.clone(),
         }
     }
 
-    /// The thumbs' slide.
+    /// The thumbs' glide.
     pub fn thumb(mut self, transition: impl Into<Transition>) -> Self {
         self.thumb = transition.into();
         self
@@ -860,7 +880,7 @@ type ValueText = Rc<dyn Fn(f32) -> SharedString>;
 /// height unless given one).
 ///
 /// Keys (focused): arrows a step (left and right mirrored in right to left), Page Up and Page Down ten, Home and End
-/// to the ends. Pointer: a press jumps the nearer thumb there and a drag moves it; on a range's coincident thumbs the
+/// to the ends. Pointer: a press brings the nearer thumb there and a drag moves it; on a range's coincident thumbs the
 /// drag's direction picks the thumb. Touch: a tap jumps, a drag past the touch slop moves the thumb. Screen readers: a
 /// slider node with value (and value text), minimum, maximum and step that takes Increment, Decrement and SetValue; a
 /// range has one such node per thumb, named apart.
@@ -1159,23 +1179,26 @@ impl RenderOnce for Slider {
         // How far either side of a thumb a press still takes it (Flutter's thumb touch radius).
         let touch_radius = t.slider_thumb.max(size.min_touch_target) / 2.;
 
-        let (value, fractions, held) = {
+        let (value, fractions, jumped, held) = {
             let s = self.state.read(cx);
-            (s.value(), s.fractions(), s.held_thumb())
+            (s.value(), s.fractions(), s.jumped, s.held_thumb())
         };
         let held_any = held.is_some();
         let view = window.use_keyed_state(("slider-view", entity_id), cx, |_, cx| SliderView {
             focus: [cx.focus_handle(), cx.focus_handle()],
-            thumbs: [fractions.start, fractions.end].map(|at| ThumbMotion::new(at, reduce_motion)),
+            glides: jumped.map(|at| ThumbMotion::new(at, reduce_motion)),
         });
-        // A held thumb follows the finger; a key, click or screen reader step slides it.
-        let transition = (!held_any).then_some(transition);
+        // Drawn short of its real place by the part of its jumps still to go, which shrinks to nothing: a drag moves the
+        // real place, so it is followed at once whether or not a glide runs.
         let (focus, at) = view.update(cx, |view, cx| {
-            let [start, end] = &mut view.thumbs;
-            let at = [
-                start.sample(fractions.start, transition.clone(), window, cx),
-                end.sample(fractions.end, transition, window, cx),
-            ];
+            let [start, end] = &mut view.glides;
+            let mut drawn = |glide: &mut ThumbMotion, real: f32, jumped: f32| {
+                let gone = glide.sample(jumped, Some(transition.clone()), window, cx);
+                (real - (jumped - gone)).clamp(0., 1.)
+            };
+            let end = drawn(end, fractions.end, jumped[1]);
+            // A thumb gliding past where the other is drawn never turns the fill inside out.
+            let at = [drawn(start, fractions.start, jumped[0]).min(end), end];
             (view.focus.clone(), at)
         });
         let focus = [

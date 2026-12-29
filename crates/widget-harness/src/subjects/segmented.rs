@@ -115,6 +115,8 @@ const SPEC: Spec<SegmentedModel> = Spec {
         // than the room the container leaves it.
         let find = |name: &str| parts.iter().find(|p| p.name == name).map(|p| p.bounds);
         let mut out = centred(parts, &[("indicator", "container")]);
+        // It stands on the chosen segment: only its height is the container's.
+        out.retain(|t| !t.ends_with("(x)"));
         if let (Some(i), Some(c)) = (find("indicator"), find("container")) {
             let inset = i.origin.y - c.origin.y;
             let left = i.origin.x - c.origin.x;

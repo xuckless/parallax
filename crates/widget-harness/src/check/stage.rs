@@ -13,12 +13,12 @@ use parallax::gpui::{
     size,
 };
 use parallax::platform::{Target, behaviour::behaviour};
-use parallax::widgets::slider::elastic::{Clock, Part};
+use parallax::widgets::slider::elastic::{Clock, Part, Timed};
 use parallax::widgets::{self, ActiveTheme as _, Appearance, Root, Theme};
 
 use super::plates::{Ask, Make, Plate, Step, Trait};
 use super::record::{Frame, Log, Recorder, Rect, Shared};
-use crate::subject::{DynSubject, Model};
+use crate::subject::{Act, DynSubject, Model};
 
 /// Where the widget's box starts, logical px: a whole device pixel at 1, 1.25, 1.5 and 2.
 pub const ORIGIN: f32 = 80.;
@@ -253,7 +253,6 @@ impl Stage {
         let none = Modifiers::default();
         match step {
             Step::Hover => cx.simulate_mouse_move(at, None, none),
-            Step::HoverAt(x, y) => cx.simulate_mouse_move(self.point((x, y)), None, none),
             Step::Away => cx.simulate_mouse_move(point(px(4.), px(4.)), None, none),
             Step::Press => {
                 cx.simulate_mouse_move(at, None, none);
@@ -296,6 +295,27 @@ impl Stage {
                 }
             }
             Step::Wait(seconds) => self.settle(seconds),
+            Step::Script(name) => {
+                if let Err(error) = self.script(name) {
+                    log::error!("{name}: {error}");
+                }
+            }
+        }
+    }
+
+    /// The subject as it is when its script `name` has ended.
+    fn script(&self, name: &str) -> anyhow::Result<()> {
+        let Some(subject) = &self.subject else {
+            return Ok(());
+        };
+        let live = self.read(|_, cx| subject.live(cx))?;
+        let (start, path) = (subject.script(name, &live))
+            .ok_or_else(|| anyhow::anyhow!("no script of that name"))?;
+        let mut run = crate::timeline::scripted(name, start, path);
+        run.cache();
+        match run.cached.last() {
+            Some((_, model, _)) => self.show(model),
+            None => Ok(()),
         }
     }
 
@@ -310,6 +330,37 @@ impl Stage {
             app.update_window(self.window, |_, window, cx| window.draw(cx).clear(cx))?;
         }
         Ok(())
+    }
+
+    /// Puts `model` on the subject and lets its clock run from there, as in an app.
+    pub fn run_from(&self, model: Model) {
+        if let Some(subject) = &self.subject {
+            self.cx.update(|cx| {
+                let clock = match Clock::live(cx) {
+                    Clock::Live(now) => now
+                        .checked_sub(Duration::from_secs_f64(model.time()))
+                        .map_or(Clock::Live(now), Clock::Live),
+                    set => set,
+                };
+                subject.set_live(model, clock, cx);
+            });
+            self.cx.run_until_parked();
+        }
+    }
+
+    /// Gives the running subject one input of its script.
+    pub fn input(&self, input: Act) {
+        if let Some(subject) = &self.subject {
+            self.cx.update(|cx| {
+                let clock = subject.clock(cx);
+                let t = clock.now(cx);
+                let mut model = subject.live(cx);
+                model.advance_to(t);
+                model.apply(Timed { t, input });
+                subject.set_live(model, clock, cx);
+            });
+            self.cx.run_until_parked();
+        }
     }
 
     /// Reads the window and the app.
@@ -356,7 +407,21 @@ impl Render for Host {
                             cx,
                         );
                         let (w, h) = subject.size();
-                        div().w(px(w)).h(px(h)).child(element).into_any_element()
+                        // The harness gives it this room; its box is what it takes of it.
+                        let own = self.body.clone();
+                        div()
+                            .w(px(w))
+                            .h(px(h))
+                            .flex()
+                            .flex_col()
+                            .items_start()
+                            .on_children_prepainted(move |boxes, _, _| {
+                                if let Some(first) = boxes.first() {
+                                    own.set(*first);
+                                }
+                            })
+                            .child(element)
+                            .into_any_element()
                     }
                     None => div().into_any_element(),
                 }
@@ -364,6 +429,7 @@ impl Render for Host {
         };
         let colors = cx.theme().colors;
         let body = self.body.clone();
+        let measured = matches!(self.make, Make::Subject(_));
         let room = window.viewport_size();
         div()
             .id("plate")
@@ -380,7 +446,7 @@ impl Render for Host {
                     .items_start()
                     .when_some(self.width, |row, width| row.w(px(width)))
                     .on_children_prepainted(move |boxes, _, _| {
-                        if let Some(first) = boxes.first() {
+                        if let Some(first) = boxes.first().filter(|_| !measured) {
                             body.set(*first);
                         }
                     })

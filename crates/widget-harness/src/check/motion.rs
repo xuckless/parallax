@@ -7,11 +7,11 @@ use image::RgbaImage;
 use parallax::gpui::MaterialTier;
 use parallax::widgets::slider::elastic::Part;
 
-use super::plates::{Ask, Move, Plate, Step, Trait};
+use super::plates::{Ask, Move, Plate, Trait};
 use super::record::{Drawn, Frame, Kind, Rect};
 use super::rules::{Finding, find};
 use super::stage::{Lab, Look, Stage};
-use crate::subject::Model;
+use crate::subject::{Act, Model};
 use crate::timeline;
 
 /// Samples a second; every fourth is a display's frame.
@@ -35,6 +35,9 @@ pub struct Track {
     glass: bool,
     /// Only an edge: a focus ring, which may come at once.
     outline: bool,
+    /// One of several parts of a name (days, rows), or a name that moves to another of them (`day-selected`): the
+    /// name is not the thing, so its curve says nothing.
+    alike: bool,
     colour: [f32; 3],
     /// Its value at each sample; None while it is not there.
     pub values: Vec<Option<Values>>,
@@ -68,15 +71,7 @@ pub fn runs(
     look: Look,
     mut each: impl FnMut(Run) -> anyhow::Result<()>,
 ) -> anyhow::Result<()> {
-    if let Some(new) = plate.scripts {
-        let alone = Plate {
-            make: super::plates::Make::Subject(new),
-            width: None,
-            room: (plate.room.0.max(560.), plate.room.1.max(460.)),
-            states: &[],
-            ..*plate
-        };
-        let mut stage = lab.open(&alone, Ask::default(), look)?;
+    if let Some(mut stage) = alone(lab, plate, look)? {
         let scripts = stage.subject.as_ref().map_or(&[][..], |s| s.scripts());
         for (name, _) in scripts {
             if let Some(run) = scripted(&mut stage, name)? {
@@ -103,7 +98,66 @@ const HELD: [&str; 12] = [
     "track", "resize",
 ];
 
-fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
+/// Whether a pointer drags in script `name`: many inputs close together are a hand moving, whatever it is called.
+fn held(name: &str, path: &[(f64, Act)]) -> bool {
+    let close = path.windows(2).filter(|w| w[1].0 - w[0].0 < 0.03).count();
+    close > 3 || HELD.iter().any(|h| name.contains(h))
+}
+
+/// The harness subject of `plate` in a window of its own.
+fn alone(lab: &Lab, plate: &Plate, look: Look) -> anyhow::Result<Option<Stage>> {
+    let Some(new) = plate.scripts else {
+        return Ok(None);
+    };
+    let alone = Plate {
+        make: super::plates::Make::Subject(new),
+        width: None,
+        room: (plate.room.0.max(560.), plate.room.1.max(460.)),
+        states: &[],
+        ..*plate
+    };
+    lab.open(&alone, Ask::default(), look).map(Some)
+}
+
+/// Every script against the geometry table alone, no pictures: for the sizes the motions are not recorded at.
+pub fn aligned(lab: &Lab, plate: &Plate, look: Look) -> anyhow::Result<Vec<Finding>> {
+    let mut out = Vec::new();
+    let Some(mut stage) = alone(lab, plate, look)? else {
+        return Ok(out);
+    };
+    let scripts = stage.subject.as_ref().map_or(&[][..], |s| s.scripts());
+    for (name, _) in scripts {
+        if let Some(replay) = replay(&mut stage, name)? {
+            out.extend(broken(&replay.geometry, name, look));
+        }
+    }
+    Ok(out)
+}
+
+/// The subject's own rules that a script broke.
+pub fn broken(geometry: &[(&'static str, String, usize)], state: &str, look: Look) -> Vec<Finding> {
+    let finding = |(rule, text, times): &(&'static str, String, usize)| Finding {
+        rule: find(rule),
+        state: state.to_string(),
+        look: look.name(),
+        what: format!("{text} ({times} samples)"),
+        got: *times as f32,
+        limit: 0.,
+    };
+    geometry.iter().map(finding).collect()
+}
+
+/// A script played on the model alone.
+struct Replay {
+    rec: timeline::Recording,
+    held: bool,
+    models: Vec<Model>,
+    rows: Vec<Vec<Part>>,
+    /// The subject's own alignment rules, broken: (rule, text, times seen).
+    geometry: Vec<(&'static str, String, usize)>,
+}
+
+fn replay(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Replay>> {
     let Some(subject) = stage.subject.clone() else {
         return Ok(None);
     };
@@ -115,11 +169,9 @@ fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
         return Ok(None);
     }
     // Many inputs close together are a hand moving, whatever the script is called.
-    let close = path.windows(2).filter(|w| w[1].0 - w[0].0 < 0.03).count();
-    let held = close > 3 || HELD.iter().any(|h| name.contains(h));
+    let held = held(name, &path);
     let mut rec = timeline::scripted(name, start, path);
     rec.cache();
-    let t0 = rec.t0();
     let origin = stage.origin();
     let scale = stage.look.scale;
     let models: Vec<Model> = rec.cached.iter().map(|(_, m, _)| m.clone()).collect();
@@ -147,10 +199,10 @@ fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
                     for text in timeline::derived(&set, &parts, m, scale) {
                         note("geometry.table", text);
                     }
-                    for text in timeline::check(&parts)
-                        .into_iter()
-                        .chain(subject.checks(&parts))
-                    {
+                    for text in timeline::check(&parts) {
+                        note("geometry.names", text);
+                    }
+                    for text in subject.checks(&parts) {
                         note("geometry.checks", text);
                     }
                 }
@@ -159,6 +211,27 @@ fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
             .collect();
         (rows, geometry)
     })?;
+    Ok(Some(Replay {
+        rec,
+        held,
+        models,
+        rows,
+        geometry,
+    }))
+}
+
+fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
+    let Some(Replay {
+        rec,
+        held,
+        models,
+        rows,
+        geometry,
+    }) = replay(stage, name)?
+    else {
+        return Ok(None);
+    };
+    let (t0, scale) = (rec.t0(), stage.look.scale);
     let mut tracks: Vec<Track> = Vec::new();
     let n = rows.len();
     for (i, parts) in rows.iter().enumerate() {
@@ -178,6 +251,7 @@ fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
                         kind: None,
                         glass: false,
                         outline: part.name.contains("ring"),
+                        alike: part.name.ends_with("-selected"),
                         colour: [0.; 3],
                         values: vec![None; n],
                     });
@@ -196,6 +270,18 @@ fn scripted(stage: &mut Stage, name: &str) -> anyhow::Result<Option<Run>> {
                 ]
             });
         }
+    }
+    let firsts: Vec<String> = (tracks.iter())
+        .filter_map(|t| t.name.strip_suffix(" 2").map(String::from))
+        .collect();
+    for track in &mut tracks {
+        let of_many = |f: &String| {
+            track
+                .name
+                .strip_prefix(f.as_str())
+                .is_some_and(|r| r.is_empty() || r.starts_with(' '))
+        };
+        track.alike |= firsts.iter().any(of_many);
     }
     let mut pictures = Vec::new();
     let mut tier = MaterialTier::Full;
@@ -258,6 +344,13 @@ fn driven(stage: &mut Stage, room: (f32, f32), motion: &Move) -> anyhow::Result<
     let mut tracks = follow.tracks;
     for track in &mut tracks {
         track.values.resize(n, None);
+        // Glass shows as much as it does to the page, against the most it ever does.
+        if track.glass {
+            let most = (track.values.iter().flatten()).fold(0f32, |a, v| a.max(v[OPACITY]));
+            for v in track.values.iter_mut().flatten() {
+                v[OPACITY] = if most > 0. { v[OPACITY] / most } else { 1. };
+            }
+        }
     }
     Ok(Run {
         name: format!("{} (input)", motion.name),
@@ -287,7 +380,11 @@ impl Follow {
             .items
             .iter()
             .filter(|i| matches!(i.kind, Kind::Quad | Kind::Glass | Kind::Path))
-            .filter(|i| i.seen().is_some())
+            // Half a pixel at the window's edge is not in sight yet, and may still take its size.
+            .filter(|i| {
+                i.seen()
+                    .is_some_and(|r| r.w.min(r.h) >= (i.rect.w.min(i.rect.h)).min(2. * scale))
+            })
             .filter(|i| i.rect.w < page.0 * 0.98 || i.rect.h < page.1 * 0.98)
             .collect();
         let mut pairs: Vec<(f32, usize, usize)> = Vec::new();
@@ -351,6 +448,7 @@ impl Follow {
                 kind: Some(thing.kind),
                 glass: thing.kind == Kind::Glass,
                 outline: thing.kind == Kind::Quad && thing.fill.is_none_or(|f| f.a < 0.01),
+                alike: false,
                 colour: colour(thing),
                 values: values_so_far,
             });
@@ -373,7 +471,10 @@ fn values(d: &Drawn, scale: f32) -> Values {
         d.rect.w / scale,
         d.rect.h / scale,
         d.radii[0].min(d.rect.w.min(d.rect.h) / 2.) / scale,
-        d.alpha(),
+        match d.kind {
+            Kind::Glass => d.alpha() * d.strength,
+            _ => d.alpha(),
+        },
     ]
 }
 
@@ -418,6 +519,14 @@ fn still_from(track: &Track, span: std::ops::Range<usize>) -> usize {
 pub fn judge(run: &Run, plate: &Plate, look: Look) -> Vec<Finding> {
     let mut out = Vec::new();
     let mut say = |rule: &str, got: f32, limit: f32, what: String| {
+        // What lies on a panel moves with it: the panel, which comes first, tells for all.
+        let when = |t: &str| t.rsplit(" at ").next().map(String::from);
+        let told = |o: &Finding| {
+            o.rule.name == rule && (o.got - got).abs() <= got * 0.02 && when(&o.what) == when(&what)
+        };
+        if rule.starts_with("motion") && out.iter().any(told) {
+            return;
+        }
         out.push(Finding {
             rule: find(rule),
             state: run.name.clone(),
@@ -434,9 +543,6 @@ pub fn judge(run: &Run, plate: &Plate, look: Look) -> Vec<Finding> {
         .iter()
         .map(|t| (t * RATE).round() as usize)
         .collect();
-    for (rule, text, times) in &run.geometry {
-        say(rule, *times as f32, 0., format!("{text} ({times} samples)"));
-    }
     // Input → the stretch until the next one.
     let segments: Vec<(usize, std::ops::Range<usize>)> = marks
         .iter()
@@ -446,7 +552,16 @@ pub fn judge(run: &Run, plate: &Plate, look: Look) -> Vec<Finding> {
     let mut settles = vec![0usize; segments.len()];
     // A wait before a hint is not part of its motion.
     let mut starts: Vec<usize> = segments.iter().map(|(_, s)| s.end).collect();
-    for track in &run.tracks {
+    let size = |t: &&Track| {
+        t.values
+            .iter()
+            .flatten()
+            .map(|v| v[2] * v[3])
+            .fold(0., f32::max)
+    };
+    let mut tracks: Vec<&Track> = run.tracks.iter().filter(|t| !t.alike).collect();
+    tracks.sort_by(|a, b| size(b).total_cmp(&size(a)));
+    for track in tracks {
         for span in spans(track) {
             if !run.held && !loops {
                 // The worst channel tells: a thing that jumps does so in more than one.
@@ -477,8 +592,17 @@ pub fn judge(run: &Run, plate: &Plate, look: Look) -> Vec<Finding> {
                 let Some(v) = v.filter(|v| big(*v) && v[2] * v[3] >= largest * 0.1) else {
                     continue;
                 };
-                let inside = edge > 1 && edge < n && !loops && !track.outline;
+                let inside = edge > 1 && edge < n && !loops && !run.held && !track.outline;
+                // What slides in from beside its place came from under an edge.
+                let rest = if edge == span.start { last } else { first };
+                let slides = rest.is_some_and(|r| {
+                    // One that grows moves its corner too: that is not sliding.
+                    (0..2).any(|c| {
+                        (r[c] - v[c]).abs() > r[c + 2] * 0.5 && (r[c + 2] - v[c + 2]).abs() < 3.
+                    })
+                });
                 if inside
+                    && !slides
                     && v[OPACITY] > limit
                     && !replaced(run, track, edge)
                     && !uncovered(run, track, edge)
@@ -574,19 +698,23 @@ pub fn judge(run: &Run, plate: &Plate, look: Look) -> Vec<Finding> {
             if run.held || loops {
                 continue;
             }
-            let lost = (0..4).filter_map(|e| {
-                let (before, after) = (
-                    speed(track, segment.start, e, -1)?,
-                    speed(track, segment.start, e, 1)?,
-                );
+            let lost = |e: usize, count: usize| {
+                let speed = |i, side| speed(track, i, e, side, count);
+                let (before, after) = (speed(segment.start, -1)?, speed(segment.start, 1)?);
                 let top = (0..n)
                     .step_by(4)
-                    .filter_map(|i| speed(track, i, e, 1))
+                    .filter_map(|i| speed(i, 1))
                     .fold(0f32, |a, s| a.max(s.abs()));
                 let share = (after - before).abs() / top.max(1.);
                 // Whole pixels make a slow thing's speed a guess.
                 (before.abs() > 100. && (after - before).abs() > 150.)
                     .then_some((share, before, after, e))
+            };
+            // Nine samples blur a 120 ms spring that turns, five make a slow one's whole pixels a guess: a speed is
+            // lost when both say so. A spring that keeps it reads up to 0.27, a tween begun again 0.9 and more.
+            let lost = (0..4).filter_map(|e| {
+                let (long, short) = (lost(e, 9)?, lost(e, 5)?);
+                Some(if long.0 < short.0 { long } else { short })
             });
             if let Some((share, before, after, e)) = lost.max_by(|a, b| a.0.total_cmp(&b.0)) {
                 let limit = find("motion.speed").limit;
@@ -622,14 +750,18 @@ pub fn judge(run: &Run, plate: &Plate, look: Look) -> Vec<Finding> {
         }
     }
     // What opens on the first input and closes on the second.
-    if run.name.starts_with("open") && seconds.len() == 2 && seconds[0] > 0.03 && seconds[1] > 0. {
-        let share = (seconds[1] / seconds[0]) as f32;
-        let what = format!(
-            "in {:.0} ms, out {:.0} ms",
-            seconds[0] * 1000.,
-            seconds[1] * 1000.
-        );
-        if share > find("motion.exit").limit {
+    let open = run.name.starts_with("open") && seconds.len() == 2;
+    // The panel itself where one comes and goes; else (it grows in place) all that moved.
+    let both = match open {
+        true => passage(run, marks[0], marks[1]).or(Some((seconds[0], seconds[1]))),
+        false => None,
+    };
+    if let Some((came, went)) = both.filter(|(came, went)| *came > 0.03 && *went > 0.) {
+        let share = (went / came) as f32;
+        let what = format!("in {:.0} ms, out {:.0} ms", came * 1000., went * 1000.);
+        // Two samples are no difference.
+        let slack = (2. / RATE / came) as f32;
+        if share > find("motion.exit").limit + slack {
             say("motion.exit", share, find("motion.exit").limit, what);
         } else if share < find("motion.exit.short").limit {
             say(
@@ -644,6 +776,32 @@ pub fn judge(run: &Run, plate: &Plate, look: Look) -> Vec<Finding> {
         }
     }
     out
+}
+
+/// How long the largest thing that comes at `open` and goes at `close` moves each time, seconds. A wait (a tooltip's
+/// grace) is no motion; one that only vanishes took no time, which `motion.pops` tells.
+fn passage(run: &Run, open: usize, close: usize) -> Option<(f64, f64)> {
+    let fine = |a: &Values, b: &Values| {
+        (0..6).any(|c| (a[c] - b[c]).abs() > if c == OPACITY { 0.004 } else { 0.3 })
+    };
+    let area = |v: &Values| v[2] * v[3];
+    let (track, span) = (run.tracks.iter().filter(|t| !t.alike && !t.outline))
+        .flat_map(|t| spans(t).into_iter().map(move |s| (t, s)))
+        .filter(|(t, s)| {
+            s.start > open && s.start < close && s.end > close && s.end < t.values.len()
+        })
+        .max_by(|a, b| {
+            let of = |(t, _): &(&Track, _)| t.values[close].as_ref().map_or(0., area);
+            of(a).total_cmp(&of(b))
+        })?;
+    let full = track.values[close]?;
+    let differs = |i: &usize| track.values[*i].is_some_and(|v| fine(&v, &full));
+    let there = (span.start..close)
+        .rev()
+        .find(differs)
+        .map_or(span.start, |i| i + 1);
+    let leaves = (close..span.end).find(differs).unwrap_or(span.end);
+    Some((at(there - span.start), at(span.end - leaves)))
 }
 
 const EDGES: [&str; 4] = ["left", "top", "right", "bottom"];
@@ -669,6 +827,10 @@ fn jump(
     span: &std::ops::Range<usize>,
     c: usize,
 ) -> Option<(usize, f32, f32, usize)> {
+    // A path is drawn on by growing: its box jumps with every bend.
+    if c != OPACITY && track.kind == Some(Kind::Path) {
+        return None;
+    }
     let limit = if c == OPACITY {
         0.12
     } else {
@@ -684,24 +846,32 @@ fn jump(
     (coarse > limit && step > coarse * 0.6).then_some((c, step, limit, when))
 }
 
-/// How fast edge `e` goes at sample `m`, px/s, by a parabola through the nine samples before (-1) or after (1) it: a
+/// How fast edge `e` goes at sample `m`, px/s, by a parabola through `count` samples before (-1) or after (1) it: a
 /// spring changes its speed fast, and whole pixels make any two samples a guess.
-fn speed(track: &Track, m: usize, e: usize, side: isize) -> Option<f32> {
-    const N: usize = 9;
+fn speed(track: &Track, m: usize, e: usize, side: isize, count: usize) -> Option<f32> {
     let (mut sy, mut sty, mut stty) = (0f64, 0f64, 0f64);
     let (mut s1, mut s2, mut s3, mut s4) = (0f64, 0f64, 0f64, 0f64);
-    for k in 0..N {
+    // A jump has no speed: it is a fault of its own.
+    let (mut last, mut low, mut high, mut step) = (None, f32::MAX, f32::MIN, 0f32);
+    for k in 0..count {
         let v = track
             .values
             .get(m.checked_add_signed(side * k as isize)?)
             .copied()
             .flatten()?;
-        let (t, y) = ((side * k as isize) as f64, edge(&v, e) as f64);
+        let here = edge(&v, e);
+        (low, high) = (low.min(here), high.max(here));
+        step = step.max(last.map_or(0., |l: f32| (l - here).abs()));
+        last = Some(here);
+        let (t, y) = ((side * k as isize) as f64, here as f64);
         (sy, sty, stty) = (sy + y, sty + t * y, stty + t * t * y);
         (s1, s2, s3, s4) = (s1 + t, s2 + t * t, s3 + t.powi(3), s4 + t.powi(4));
     }
+    if step > 3. && step > (high - low) * 0.6 {
+        return None;
+    }
     // The middle row of the normal equations' solution: the slope at t = 0.
-    let n = N as f64;
+    let n = count as f64;
     let det = |m: [f64; 9]| {
         m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6])
             + m[2] * (m[3] * m[7] - m[4] * m[6])
@@ -718,39 +888,37 @@ fn uncovered(run: &Run, track: &Track, sample: usize) -> bool {
     let Some(mine) = track.values[here].or_else(|| track.values[here.saturating_sub(1)]) else {
         return false;
     };
+    let holds = |panel: &Values| {
+        area(panel) > area(&mine) * 1.5
+            && (0..2).all(|e| edge(panel, e) <= edge(&mine, e) + 1.)
+            && (2..4).all(|e| edge(panel, e) >= edge(&mine, e) - 1.)
+    };
     run.tracks.iter().any(|panel| {
-        let Some(largest) = panel
-            .values
-            .iter()
-            .flatten()
-            .max_by(|a, b| area(a).total_cmp(&area(b)))
-        else {
-            return false;
-        };
-        let around = area(largest) > area(&mine) * 1.5
-            && (0..2).all(|e| edge(largest, e) <= edge(&mine, e) + 1.)
-            && (2..4).all(|e| edge(largest, e) >= edge(&mine, e) - 1.);
-        // Around the moment it is away, faint, not yet at its size or on its way.
         let at = |i: usize| panel.values.get(i).copied().flatten();
-        let size = |i: usize| at(i).map_or(0., |v| area(&v) * v[OPACITY]);
-        let small = [here.saturating_sub(2), here]
-            .iter()
-            .any(|i| size(*i) < area(largest) * 0.9);
-        let grows = (size(here.saturating_sub(4)) - size(here + 4)).abs() > area(largest) * 0.01;
-        let small = small || grows;
-        !std::ptr::eq(panel, track) && around && small
+        let (before, after) = (at(here.saturating_sub(24)), at(here + 4));
+        // Around the moment the panel comes, goes or is on its way.
+        let moves = changed(before, after) || (before.is_none() && at(here).is_some());
+        let around = panel.values.iter().flatten().any(holds);
+        !std::ptr::eq(panel, track) && moves && around
     })
 }
 
 /// Whether another thing takes `track`'s place at `edge`: the same surface drawn another way, not a pop.
-fn replaced(run: &Run, track: &Track, edge: usize) -> bool {
+fn replaced(run: &Run, track: &Track, sample: usize) -> bool {
     let value = |t: &Track, i: usize| t.values.get(i).copied().flatten();
-    let mine = value(track, edge).or_else(|| value(track, edge.wrapping_sub(1)));
+    let mine = value(track, sample).or_else(|| value(track, sample.wrapping_sub(1)));
     let Some(mine) = mine else { return false };
     run.tracks.iter().any(|other| {
         !std::ptr::eq(other, track)
-            && [edge.wrapping_sub(1), edge].iter().any(|i| {
-                value(other, *i).is_some_and(|o| (0..4).all(|c| (o[c] - mine[c]).abs() < 3.))
+            && [sample.wrapping_sub(1), sample].iter().any(|i| {
+                value(other, *i).is_some_and(|o| {
+                    // The same but for one side: a bar whose end jumped, told as a jump.
+                    let same = (0..4)
+                        .filter(|e| (edge(&o, *e) - edge(&mine, *e)).abs() < 3.)
+                        .count();
+                    let twin = other.kind == track.kind && other.colour == track.colour;
+                    same == 4 || (same == 3 && twin && track.kind.is_some())
+                })
             })
     })
 }
@@ -802,22 +970,39 @@ pub fn quiet(lab: &Lab, plate: &Plate, look: Look) -> anyhow::Result<Vec<Finding
     };
     if !plate.is(Trait::Loops) {
         for motion in plate.moves {
-            // A tooltip's wait is not a motion.
-            let Some((_, first)) = (motion.steps.first())
-                .filter(|(_, s)| !matches!(s, Step::Hover) || motion.name == "hover")
-            else {
-                continue;
-            };
             let stage = lab.open(plate, Ask::default(), calm)?;
             stage.settle(0.5);
-            stage.act(*first);
-            stage.step(1. / FPS);
-            stage.step(1. / FPS);
-            let early = stage.frame();
-            stage.settle(1.2);
-            let late = stage.frame();
-            if let Some((got, what)) = differs(&early, &late, look.scale) {
-                say("motion.reduced", motion.name, got, what);
+            for (_, step) in motion.steps {
+                let before = stage.frame();
+                stage.act(*step);
+                if let Some((got, what)) = lands(before, &watch(&stage, 1.2), look.scale) {
+                    say("motion.reduced", motion.name, got, what);
+                }
+            }
+        }
+        // A subject's inputs, on a clock that runs: a script shown moment by moment never lands by itself.
+        if let Some(stage) = alone(lab, plate, calm)? {
+            let scripts = stage.subject.as_ref().map_or(&[][..], |s| s.scripts());
+            for (name, _) in scripts {
+                let Some(subject) = stage.subject.clone() else {
+                    continue;
+                };
+                let live = stage.read(|_, cx| subject.live(cx))?;
+                let Some((start, path)) = subject.script(name, &live) else {
+                    continue;
+                };
+                if held(name, &path) {
+                    continue;
+                }
+                stage.run_from(start);
+                stage.step(1. / FPS);
+                for (_, input) in path {
+                    let before = stage.frame();
+                    stage.input(input);
+                    if let Some((got, what)) = lands(before, &watch(&stage, 1.2), look.scale) {
+                        say("motion.reduced", name, got, what);
+                    }
+                }
             }
         }
         let stage = lab.open(plate, Ask::default(), look)?;
@@ -839,12 +1024,54 @@ pub fn quiet(lab: &Lab, plate: &Plate, look: Look) -> anyhow::Result<Vec<Finding
     Ok(out)
 }
 
-/// The largest difference between two frames' shapes, if it is one to see.
-fn differs(a: &Frame, b: &Frame, scale: f32) -> Option<(f32, String)> {
+/// The frames of the next `seconds`.
+fn watch(stage: &Stage, seconds: f64) -> Vec<Frame> {
+    (0..(seconds * FPS) as usize)
+        .map(|_| {
+            stage.step(1. / FPS);
+            stage.frame()
+        })
+        .collect()
+}
+
+/// How far what an input moved was from its end two frames after it began to move. A wait before that is no motion, and
+/// what never comes to rest (a spinner) has no end.
+fn lands(before: Frame, after: &[Frame], scale: f32) -> Option<(f32, String)> {
+    let frames: Vec<&Frame> = std::iter::once(&before).chain(after).collect();
+    let moves: Vec<bool> = (frames.windows(2))
+        .map(|w| differs(w[0], w[1], scale, 0.1).is_some())
+        .collect();
+    let first = moves.iter().position(|m| *m)? + 1;
+    let rest =
+        (first..moves.len().saturating_sub(3)).find(|i| !moves[*i..i + 3].contains(&true))?;
+    if rest <= first + 1 {
+        return None;
+    }
+    let (got, what) = differs(
+        frames[first + 1],
+        frames[rest],
+        scale,
+        find("motion.reduced").limit,
+    )?;
+    let ms = (rest - first) as f64 / FPS * 1000.;
+    Some((got, format!("{what}, and lands {ms:.0} ms after it began")))
+}
+
+/// The largest difference between two frames' shapes, if it is more than `least`: what is in one and not in the other
+/// counts with its size.
+fn differs(a: &Frame, b: &Frame, scale: f32, least: f32) -> Option<(f32, String)> {
+    let one = |a, b, word| one_way(a, b, scale, least, word);
+    (one(a, b, "comes").into_iter().chain(one(b, a, "goes"))).max_by(|x, y| x.0.total_cmp(&y.0))
+}
+
+fn one_way(a: &Frame, b: &Frame, scale: f32, least: f32, word: &str) -> Option<(f32, String)> {
     let shapes = |f: &Frame| -> Vec<Drawn> {
         (f.items.iter())
             .filter(|i| {
-                matches!(i.kind, Kind::Quad | Kind::Glass | Kind::Path) && i.seen().is_some()
+                matches!(i.kind, Kind::Quad | Kind::Glass | Kind::Path)
+                    && i.seen().is_some()
+                    // A caret blinks.
+                    && i.rect.w > CARET * scale
             })
             .cloned()
             .collect()
@@ -856,7 +1083,9 @@ fn differs(a: &Frame, b: &Frame, scale: f32) -> Option<(f32, String)> {
             .filter(|e| e.kind == late.kind)
             .map(|e| {
                 let moved = e.rect.away(&late.rect) / scale;
-                let faded = (e.alpha() - late.alpha()).abs() * 20.;
+                let most = e.strength.max(late.strength).max(0.001);
+                let grown = (e.strength - late.strength).abs() / most;
+                let faded = (e.alpha() - late.alpha()).abs().max(grown) * 20.;
                 (moved.max(faded), moved, faded / 20.)
             })
             .min_by(|x, y| x.0.total_cmp(&y.0));
@@ -870,9 +1099,9 @@ fn differs(a: &Frame, b: &Frame, scale: f32) -> Option<(f32, String)> {
                     late.rect.h / scale
                 ),
             ),
-            None => (size, "something comes later".to_string()),
+            None => (size, format!("something {word} later")),
         };
-        if got > find("motion.reduced").limit && worst.as_ref().is_none_or(|w| got > w.0) {
+        if got > least && worst.as_ref().is_none_or(|w| got > w.0) {
             worst = Some((got, what));
         }
     }
