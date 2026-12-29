@@ -34,8 +34,8 @@ impl Spec for Refresh {
         to.tuning = from.tuning;
     }
     const GRAPHED: (&'static str, &'static str) = ("indicator", "content");
-    fn model(_cx: &App) -> RefreshModel {
-        RefreshModel::new(RefreshMetrics::DESIGN, 0.)
+    fn model(cx: &App) -> RefreshModel {
+        RefreshModel::new(cx.theme().parts.containers.refresh.metrics, 0.)
     }
     fn element(state: &Entity<ContainerState<RefreshModel>>, hook: PartsHook, tuned: &RefreshModel, cx: &mut App) -> AnyElement {
         let c = cx.theme().colors;

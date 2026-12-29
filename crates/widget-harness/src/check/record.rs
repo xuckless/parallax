@@ -109,13 +109,13 @@ pub struct Drawn {
     /// Its colour; None for a gradient, an image or glass.
     pub fill: Option<Rgba>,
     pub border: Option<Rgba>,
-    pub widths: [f32; 4],
     /// A shadow's Gaussian sigma.
     pub sigma: f32,
     pub inset: bool,
-    /// Glass: its frost (0 is clear), its rim (the edge's own shading and light) and the tier it was drawn at.
+    /// Glass: its frost (0 is clear).
     pub frost: f32,
-    pub rim: f32,
+    /// Glass: how much it does to the page in all. It arrives by growing this, its opacity whole from the start.
+    pub strength: f32,
 }
 
 impl Drawn {
@@ -251,11 +251,10 @@ fn frame(scene: &Scene) -> Frame {
         radii: [0.; 4],
         fill: None,
         border: None,
-        widths: [0.; 4],
         sigma: 0.,
         inset: false,
         frost: 0.,
-        rim: 0.,
+        strength: 0.,
     };
     let ink = |order, b, clip, color: Hsla, m: &TransformationMatrix| Drawn {
         fill: Some(color.to_rgb()),
@@ -283,7 +282,6 @@ fn frame(scene: &Scene) -> Frame {
                 .iter()
                 .any(|w| *w > 0.)
                 .then(|| q.border_color.to_rgb()),
-            widths,
             ..plain(
                 Kind::Quad,
                 q.order,
@@ -350,7 +348,11 @@ fn frame(scene: &Scene) -> Frame {
                 ..b.material.tint.to_rgb()
             }),
             frost: b.material.frost,
-            rim: b.material.edge.max(b.material.shine),
+            // Not its bend: arriving glass is a strong clear lens that turns into frost.
+            strength: {
+                let m = &b.material;
+                m.frost + 40. * (m.milk + m.stain + m.edge)
+            },
             ..plain(Kind::Glass, b.order, bounds.into(), b.content_mask.bounds)
         }
     }));

@@ -46,8 +46,8 @@ impl Spec for Carousel {
         to.tuning = from.tuning;
     }
     const GRAPHED: (&'static str, &'static str) = ("page-a", "marker");
-    fn model(_cx: &App) -> CarouselModel {
-        CarouselModel::new(CarouselMetrics::DESIGN, PAGES, 0.)
+    fn model(cx: &App) -> CarouselModel {
+        CarouselModel::new(cx.theme().parts.containers.carousel.metrics, PAGES, 0.)
     }
     fn element(state: &Entity<ContainerState<CarouselModel>>, hook: PartsHook, tuned: &CarouselModel, cx: &mut App) -> AnyElement {
         let col = cx.theme().colors;

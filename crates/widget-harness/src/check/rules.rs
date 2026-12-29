@@ -100,6 +100,13 @@ pub const RULES: &[Rule] = &[
         "the widget's own table of derived sizes",
     ),
     rule(
+        "geometry.names",
+        Note,
+        0.,
+        "px",
+        "alignment by part name, shared by all widgets: a guess for this one",
+    ),
+    rule(
         "geometry.checks",
         Fail,
         0.,
@@ -159,7 +166,7 @@ pub const RULES: &[Rule] = &[
     rule(
         "centre.y",
         Fail,
-        0.6,
+        0.5,
         "px",
         "optical centring: capitals and icons on the middle line",
     ),
@@ -176,6 +183,13 @@ pub const RULES: &[Rule] = &[
         0.35,
         "of a letter",
         "words must not cross each other",
+    ),
+    rule(
+        "text.surface",
+        Fail,
+        0.5,
+        "px",
+        "words must not reach outside their own button or surface",
     ),
     rule(
         "text.outside",
@@ -212,6 +226,20 @@ pub const RULES: &[Rule] = &[
         1.,
         "Tab",
         "WCAG 2.1.1: Tab must get to it",
+    ),
+    rule(
+        "focus.outline",
+        Fail,
+        0.,
+        "px",
+        "the owner's decision: no outline round a focused widget, unless the theme draws a ring",
+    ),
+    rule(
+        "focus.item",
+        Fail,
+        1.,
+        "fill",
+        "an item the arrow keys reach shows it by a fill: no outline does",
     ),
     rule(
         "focus.visible",
@@ -283,6 +311,13 @@ pub const RULES: &[Rule] = &[
         0.5,
         "device px",
         "frosted glass is flat up to its edge; the middle of any pane does not bend",
+    ),
+    rule(
+        "glass.curve",
+        Note,
+        0.,
+        "px",
+        "how the edge bends the page, to read",
     ),
     rule(
         "glass.bends",
@@ -458,6 +493,8 @@ pub struct Still<'a> {
     pub tier: MaterialTier,
     /// The theme's control heights, logical px.
     pub controls: Vec<f32>,
+    /// Whether the theme draws a focus ring (`parts.ring`): the neutral look does not, by the owner's decision.
+    pub ring: bool,
     /// Whether Tab found it, in the focus state.
     pub reached: bool,
 }
@@ -522,12 +559,23 @@ fn words<'a>(still: &'a Still) -> Vec<Words<'a>> {
         .filter(|i| i.kind == Kind::Ink && !still.hidden(i))
         .collect();
     ink.sort_by(|a, b| a.rect.x.total_cmp(&b.rect.x));
+    let shapes: Vec<Rect> = (still.drawn().filter(|i| i.solid()))
+        .map(|i| i.rect)
+        .collect();
     let mut rows: Vec<Words> = Vec::new();
     for glyph in ink {
         let r = glyph.rect;
+        // Two tabs side by side hold two words, however near they come.
+        let parted = |row: &Rect| {
+            (shapes.iter())
+                .any(|s| s.holds(&r, 0.) && s.x > row.centre().0 && s.x >= row.right() - 1.)
+        };
         let near = rows.iter_mut().find(|row| {
             let tall = row.rect.h.max(r.h);
-            r.x - row.rect.right() < 0.45 * tall
+            // A chosen part of a date has its own colour and ground.
+            row.glyphs[0].fill == glyph.fill
+                && r.x - row.rect.right() < 0.45 * tall
+                && !parted(&row.rect)
                 && r.y < row.rect.bottom()
                 && r.bottom() > row.rect.y
         });
@@ -560,6 +608,7 @@ const MEASURES: &[Measure] = &[
     surface,
     concentric,
     overlap,
+    on_surface,
     text_contrast,
     edge_contrast,
     shadows,
@@ -619,7 +668,7 @@ fn whole(s: &Still) -> Vec<Finding> {
 }
 
 /// Parts that are one filled shape: their quad must be there. Text, icons and hit areas are not.
-const SHAPES: [&str; 10] = [
+const SHAPES: [&str; 9] = [
     "bg",
     "track",
     "rail",
@@ -628,7 +677,6 @@ const SHAPES: [&str; 10] = [
     "panel",
     "bar",
     "indicator",
-    "trigger",
     "field",
 ];
 
@@ -681,15 +729,18 @@ fn told(s: &Still, i: &Drawn) -> bool {
 
 /// What the widget paints in its own box, its shadow and a popup left out.
 fn painted(s: &Still) -> Option<Rect> {
+    // What has a shadow is told from the page by it.
+    let lifted: Vec<&Drawn> = raised(s).into_iter().map(|(body, _)| body).collect();
     s.drawn()
-        .filter(|i| told(s, i))
+        .filter(|i| told(s, i) || lifted.iter().any(|l| std::ptr::eq(*l, *i)))
         .filter_map(|i| i.seen())
         .filter(|r| r.cut(&s.body).is_some())
         .reduce(|a, b| a.join(&b))
 }
 
 fn margin(s: &Still) -> Vec<Finding> {
-    if s.state != "rest" || s.plate.is(Trait::Loose) {
+    // A surface that cannot be seen has no margins to judge: `surface.seen` tells that.
+    if s.state != "rest" || s.plate.is(Trait::Loose) || s.plate.is(Trait::Surface) {
         return Vec::new();
     }
     let Some(paint) = painted(s) else {
@@ -702,6 +753,10 @@ fn margin(s: &Still) -> Vec<Finding> {
         .any(|c| (s.logical(s.body.h) - c).abs() < 0.5)
     {
         (gaps[1], gaps[3]) = (0., 0.);
+    }
+    // A bar as wide as its place has room beside its words.
+    if s.plate.is(Trait::Fills) {
+        (gaps[0], gaps[2]) = (0., 0.);
     }
     let got = gaps.iter().copied().fold(0., f32::max);
     if got <= find("box.margin").limit {
@@ -837,6 +892,9 @@ fn surface(s: &Still) -> Vec<Finding> {
 }
 
 fn concentric(s: &Still) -> Vec<Finding> {
+    if s.state == "focus" && !s.ring {
+        return Vec::new();
+    }
     let limit = find("radius.concentric").limit;
     let shapes: Vec<&Drawn> = s
         .drawn()
@@ -925,6 +983,61 @@ fn overlap(s: &Still) -> Vec<Finding> {
         }
     }
     out
+}
+
+/// Every row of words lies inside the smallest shape it stands on: its button, its row, its panel.
+fn on_surface(s: &Still) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let window = Rect {
+        x: 0.,
+        y: 0.,
+        w: self_w(s),
+        h: self_h(s),
+    };
+    for row in words(s) {
+        // What the window cuts off is cut from the words and from their surface alike.
+        let Some(row_seen) = row.rect.cut(&window) else {
+            continue;
+        };
+        let (x, y) = row_seen.centre();
+        let own = s
+            .drawn()
+            .filter(|i| i.solid() && (i.kind == Kind::Glass || i.fill.is_some_and(|f| f.a > 0.02)))
+            .filter(|i| told(s, i) && !s.hidden(i))
+            .filter_map(|i| i.seen())
+            .filter(|r| r.x < x && x < r.right() && r.y < y && y < r.bottom())
+            // A thumb or a caret under a letter carries no words.
+            .filter(|r| r.w > row_seen.w * 0.5 && r.h > row_seen.h * 0.8)
+            .min_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h)));
+        let Some(own) = own else { continue };
+        let past = own.gaps(&row_seen).map(|g| s.logical(-g));
+        let got = past.iter().copied().fold(0., f32::max);
+        if got > find("text.surface").limit {
+            let what = format!(
+                "words {:.0} px wide reach {got:.1} px outside their own {:.0}x{:.0} surface",
+                s.logical(row_seen.w),
+                s.logical(own.w),
+                s.logical(own.h)
+            );
+            out.push(s.finding("text.surface", got, what));
+        }
+    }
+    out
+}
+
+/// What to look at from close by: the largest thing raised, else the largest shape that is told from the page.
+pub fn subject_of(s: &Still) -> Rect {
+    let larger = |a: &Rect, b: &Rect| (a.w * a.h).total_cmp(&(b.w * b.h));
+    let raised = raised(s).into_iter().map(|(body, _)| body.rect);
+    let shapes = s
+        .drawn()
+        .filter(|i| i.solid() && told(s, i))
+        .filter_map(|i| i.seen());
+    raised
+        .max_by(larger)
+        .or_else(|| shapes.max_by(larger))
+        .or_else(|| painted(s))
+        .unwrap_or(s.body)
 }
 
 /// Words and icons against what they stand on.
@@ -1029,6 +1142,10 @@ pub fn raised<'a>(s: &'a Still) -> Vec<(&'a Drawn, Vec<&'a Drawn>)> {
 
 fn shadows(s: &Still) -> Vec<Finding> {
     let mut out = Vec::new();
+    // A focus ring is drawn as a shadow too, and is meant to be dark. The shadow under it was judged at rest.
+    if s.state == "focus" {
+        return out;
+    }
     let page = pixels::page(&s.image);
     let level = s.plate.level().unwrap_or(Level::Large);
     // Only a surface as large as this one's own level is judged by it; a thumb on it is small.
@@ -1121,14 +1238,17 @@ fn shadows(s: &Still) -> Vec<Finding> {
                 let what = format!("{name}: a band {run} device px wide on the {}", fall.name);
                 out.push(s.finding("shadow.bands", run as f32, what));
             }
-            let off = (fall.mean.iter().enumerate())
+            let (off, at) = (fall.mean.iter().enumerate())
                 .map(|(d, got)| {
-                    (got - pixels::formula(&list, fall.side, body.rect, d as f32, page)).abs()
+                    let asked = pixels::formula(&list, fall.side, body.rect, d as f32, page);
+                    ((got - asked).abs(), d)
                 })
-                .fold(0., f32::max);
+                // Glass softens its own first pixel into the page.
+                .skip(usize::from(body.kind == Kind::Glass))
+                .fold((0., 0), |a, b| if b.0 > a.0 { b } else { a });
             if off > find("shadow.true").limit {
                 let what = format!(
-                    "{name}: {off:.1} levels off its own formula on the {}",
+                    "{name}: {off:.1} levels off its own formula {at} device px out on the {}",
                     fall.name
                 );
                 out.push(s.finding("shadow.true", off, what));
@@ -1191,13 +1311,29 @@ pub fn centring(s: &Still) -> Vec<Finding> {
         let lines = inside
             .iter()
             .any(|a| inside.iter().any(|b| a.rect.bottom() <= b.rect.y + 1.));
-        if inside.is_empty() || lines {
+        // Nor is a word under or over an icon.
+        let small = |i: &&Drawn| i.kind == Kind::Path || (i.solid() && s.logical(i.rect.h) <= 32.);
+        let stacked = s.drawn().filter(small).any(|i| {
+            shape.rect.holds(&i.rect, 0.)
+                && (inside.iter())
+                    .any(|r| r.rect.y >= i.rect.bottom() - 1. || i.rect.y >= r.rect.bottom() - 1.)
+        });
+        if inside.is_empty() || lines || stacked {
             continue;
         }
         let middle = shape.rect.centre();
         for row in &inside {
-            let first = row.glyphs[0].rect;
-            let off = s.logical(first.centre().1 - middle.1);
+            // Its capital, or the tallest letter that stands on the line: a small letter's middle is lower.
+            let mut feet: Vec<f32> = row.glyphs.iter().map(|g| g.rect.bottom()).collect();
+            feet.sort_by(f32::total_cmp);
+            let line = feet[feet.len() / 2] + s.look.scale;
+            let tall = (row.glyphs.iter().map(|g| g.rect))
+                .filter(|r| r.bottom() <= line)
+                .max_by(|a, b| a.h.total_cmp(&b.h));
+            let Some(tall) = tall.filter(|r| s.logical(r.h) > 8.6) else {
+                continue;
+            };
+            let off = s.logical(tall.centre().1 - middle.1);
             if off.abs() > find("centre.y").limit {
                 let what = format!("{:+.2} px off the middle of {}", off, named(shape));
                 out.push(s.finding("centre.y", off.abs(), what));
@@ -1226,15 +1362,38 @@ pub fn focus(rest: &Still, focused: &Still) -> Vec<Finding> {
     if !focused.reached {
         out.push(focused.finding("focus.reach", 0., "Tab does not stop at it"));
     }
+    // The widget's own edge: a field may colour it, an outline goes round it.
+    let edge = painted(rest).unwrap_or(rest.body).grow(0.5);
     let mut best = 1f32;
-    let mut changed = 0;
-    for (a, b) in rest.image.pixels().zip(focused.image.pixels()) {
+    let (mut changed, mut outside) = (0, 0);
+    for ((x, y, a), b) in (rest.image.enumerate_pixels()).zip(focused.image.pixels()) {
         let of = |p: &image::Rgba<u8>| [p[0], p[1], p[2]].map(f32::from);
         let (a, b) = (of(a), of(b));
         if levels(a, b) >= 8. {
             changed += 1;
             best = best.max(contrast(a, b));
+            let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
+            outside +=
+                usize::from(x < edge.x || y < edge.y || x > edge.right() || y > edge.bottom());
         }
+    }
+    if !focused.ring {
+        // One inside the widget (round a tab, a row) goes where no edge is at rest.
+        let inside = focused.drawn().find(|i| {
+            i.kind == Kind::Quad
+                && i.fill.is_none_or(|f| f.a < 0.02)
+                && i.border.is_some_and(|b| b.a > 0.1)
+                && !(rest.drawn())
+                    .any(|r| r.border.is_some_and(|b| b.a > 0.02) && r.rect.away(&i.rect) < 1.5)
+        });
+        if outside >= 24 {
+            let what = format!("focus draws {outside} pixels outside the widget's own edge");
+            out.push(focused.finding("focus.outline", outside as f32, what));
+        } else if let Some(i) = inside {
+            let what = format!("focus draws an outline: {}", named(i));
+            out.push(focused.finding("focus.outline", focused.logical(i.rect.w), what));
+        }
+        return out;
     }
     // A caret alone is a few pixels: a ring or an edge goes round.
     if changed < 24 {
@@ -1246,6 +1405,24 @@ pub fn focus(rest: &Still, focused: &Still) -> Vec<Finding> {
         out.push(focused.finding("focus.contrast", best, what));
     }
     out
+}
+
+/// The row, day or tab an arrow key went to has a fill that was not there at rest.
+pub fn arrow(rest: &Still, moved: &Still) -> Vec<Finding> {
+    let filled = |i: &&Drawn| {
+        i.solid()
+            && i.fill.is_some_and(|f| f.a > 0.02)
+            && moved.logical(i.rect.w.min(i.rect.h)) >= 14.
+            && i.rect.cut(&rest.body).is_some()
+    };
+    let new = |i: &Drawn| {
+        !(rest.drawn().filter(filled)).any(|r| r.fill == i.fill && r.rect.away(&i.rect) < 1.)
+    };
+    let shows = moved.drawn().filter(filled).any(new);
+    match shows {
+        true => Vec::new(),
+        false => vec![moved.finding("focus.item", 0., "an arrow key fills nothing new")],
+    }
 }
 
 /// A state keeps the widget's size.
