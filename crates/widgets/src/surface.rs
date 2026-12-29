@@ -147,6 +147,7 @@ fn solve_tier(colors: ColorTokens, surfaces: SurfaceTokens, tier: SurfaceTier) -
         secondary_active: step(c.secondary_active),
         muted: step(c.muted),
         muted_foreground,
+        disabled_foreground: step(c.disabled_foreground),
         accent: step(c.accent),
         border: step(c.border),
         input: step(c.input),

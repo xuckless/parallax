@@ -339,7 +339,7 @@ impl RenderOnce for Tabs {
                 let handle = handles[ix].clone();
                 let tracked = !item.disabled || handle.is_focused(window);
                 let text = match (item.disabled, selected) {
-                    (true, _) => colors.muted_foreground.opacity(0.5),
+                    (true, _) => colors.disabled_foreground,
                     (false, true) => colors.foreground,
                     (false, false) => colors.muted_foreground,
                 };

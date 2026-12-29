@@ -142,6 +142,7 @@ pub const THEME_TOKENS: &[ThemeToken] = &[
     token!(Color, colors.secondary_active),
     token!(Color, colors.muted),
     token!(Color, colors.muted_foreground),
+    token!(Color, colors.disabled_foreground),
     token!(Color, colors.accent),
     token!(Color, colors.accent_foreground),
     token!(Color, colors.danger),

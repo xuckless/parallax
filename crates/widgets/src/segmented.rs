@@ -424,7 +424,7 @@ impl RenderOnce for SegmentedControl {
                 let handle = handles[ix].clone();
                 let tracked = !disabled[ix] || handle.is_focused(window);
                 let text = match (disabled[ix], selected) {
-                    (true, _) => colors.muted_foreground.opacity(0.5),
+                    (true, _) => colors.disabled_foreground,
                     (false, true) => colors.foreground,
                     (false, false) => colors.muted_foreground,
                 };

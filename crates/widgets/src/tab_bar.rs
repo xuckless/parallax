@@ -151,7 +151,7 @@ impl<P: Copy + Eq> Destination<'_, P> {
         let states = destination_states(selected, disabled);
         let colors = cx.theme().colors;
         let ink = match (disabled, selected) {
-            (true, _) => colors.muted_foreground.opacity(0.5),
+            (true, _) => colors.disabled_foreground,
             (false, true) => colors.foreground,
             (false, false) => colors.muted_foreground,
         };
@@ -726,7 +726,7 @@ impl RenderOnce for TabBar {
                     corner: radius.md,
                     parts,
                     part: TabBarPart::Item,
-                    press: (!item.disabled).then(|| StyleRefinement::default().opacity(0.7)),
+                    press: (!item.disabled).then(|| StyleRefinement::default().bg(colors.accent)),
                     hover: None,
                 }
                 .render(window, cx, |row, states| {

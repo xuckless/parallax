@@ -495,9 +495,11 @@ impl RenderOnce for Tab {
             .border_e(px(1.), cx)
             .border_color(border)
             .when(!self.prefixed, |tab| tab.border_s(px(0.), cx))
-            .text_color(tab_foreground)
+            .text_color(match selected {
+                true => colors.foreground,
+                false => tab_foreground,
+            })
             .when(selected, |tab| tab.bg(active))
-            .when(!selected, |tab| tab.opacity(0.7))
             .children(self.children)
             .children(self.suffix);
         tab.style().refine(&self.style);

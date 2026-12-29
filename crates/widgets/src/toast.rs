@@ -1419,7 +1419,6 @@ fn render_toast(
             .when_some(toast.description.clone(), |this, description| {
                 this.child(
                     div()
-                        .opacity(0.9)
                         .child(description)
                         .refine_style(&resolve(ToastPart::Description)),
                 )

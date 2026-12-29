@@ -47,6 +47,8 @@ pub struct ColorTokens {
     pub muted: Hsla,
     /// Text on `muted`.
     pub muted_foreground: Hsla,
+    /// Text of a tab or segment that is off: fainter than `muted_foreground`, still 3:1 on the page and the surface.
+    pub disabled_foreground: Hsla,
     /// What a pointer or focus lights up (a ghost button's hover, a menu row).
     pub accent: Hsla,
     /// Text and icons on `accent`.
@@ -93,6 +95,7 @@ impl ColorTokens {
         secondary_active: hsla(0., 0., 0.898, 1.),
         muted: hsla(0., 0., 0.961, 1.),
         muted_foreground: hsla(0., 0., 0.4, 1.),
+        disabled_foreground: hsla(0., 0., 0.55, 1.),
         accent: hsla(0., 0., 0.961, 1.),
         accent_foreground: hsla(0., 0., 0.09, 1.),
         danger: hsla(0., 0.842, 0.46, 1.),
@@ -124,6 +127,7 @@ impl ColorTokens {
         secondary_active: hsla(0., 0., 0.24, 1.),
         muted: hsla(0., 0., 0.149, 1.),
         muted_foreground: hsla(0., 0., 0.639, 1.),
+        disabled_foreground: hsla(0., 0., 0.4, 1.),
         accent: hsla(0., 0., 0.149, 1.),
         accent_foreground: hsla(0., 0., 0.98, 1.),
         danger: hsla(0., 0.906, 0.708, 1.),
