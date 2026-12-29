@@ -8,8 +8,9 @@ map), selections and multiple carets, an undo history, search, auto-closing pair
 diagnostics, completions, hover, code actions and inlay hints through the language-server types (`lsp-types`), gutter and
 overview-ruler decorations, and touch selection with handles.
 
-- `src/input/` is GPUI Kit's base input; `src/support/` the four base files it stands on (text boundaries, touch selection,
-  auto scroll, select actions); `src/kit_glue.rs` the rest of its base crate mapped to ours: our `Scrollbar`, `StateStyle`,
+- `src/input/` is GPUI Kit's base input; the base files it stands on are in [kit base](kit-base.md) (text
+  boundaries, touch selection, auto scroll) and in the widgets (the `ui::` actions: one definition, as GPUI panics at start on
+  a second action of one name); `src/kit_glue.rs` the rest of its base crate mapped to ours: our `Scrollbar`, `StateStyle`,
   `RoleOverride`, `LayoutDirection` and the colour roles.
 - Highlighting is [`parallax-syntax-highlighting`](syntax-highlighting.md) (`src/highlighter/` keeps the editor's adapters over it): off by default. `tree-sitter` plus one feature per language (`tree-sitter-rust`, ...;
   `tree-sitter-languages` for all) builds the grammars, each a C library; `syntect` is the portable, regex-based one. With
