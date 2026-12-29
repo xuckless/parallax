@@ -12,8 +12,8 @@ use gpui::{Point, point};
 
 use crate::overlays::{
     Content, Curve, Frame, Hit, IconSpec, Input, Key, Lift, Measure, Motion, OverlayBase, Piece,
-    Presence, PresenceTuning, Rule, Side, Tone, Travel, Tween, When, Words, grow, grown, hold,
-    lerp, moved, row,
+    Presence, PresenceTuning, Rule, Side, Tone, Travel, Tween, When, Words, clear_edges, grow,
+    grown, hold, lerp, moved, row,
 };
 use crate::sizing::step;
 
@@ -411,6 +411,7 @@ impl MenuModel {
             radius * s + ring,
             f.ring && (self.focus == Focus::Trigger || shown > 0.99),
         ));
+        clear_edges(&mut out, &panel, &full, f.len(8. * m.base.u));
         out
     }
 }

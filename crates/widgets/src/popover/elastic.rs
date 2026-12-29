@@ -10,7 +10,8 @@
 
 use crate::overlays::{
     Content, Frame, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
-    PresenceTuning, Rule, Side, Tone, When, Words, grow, grown, hold, lerp, moved, row,
+    PresenceTuning, Rule, Side, Tone, When, Words, clear_edges, grow, grown, hold, lerp, moved,
+    row,
 };
 use crate::sizing::step;
 use gpui::{Point, SharedString, point};
@@ -280,6 +281,7 @@ impl PopoverModel {
             radius * s + ring,
             f.ring && (self.focus == Focus::Trigger || e >= 1.),
         ));
+        clear_edges(&mut out, &panel, &full, f.len(8. * m.base.u));
         out
     }
 }

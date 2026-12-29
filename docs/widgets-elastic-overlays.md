@@ -14,6 +14,8 @@ toolbar. They sit next to the OS-look widgets of the same names (`<widget>/elast
   Each model's `rules()` is its geometry table (value, formula, reason); the harness checks it on every frame.
 - **Never resizes with state**: triggers, rows, tabs and bars are one box in every phase; only surfaces grow from their
   anchor and indicators stretch while they travel.
+- **Turned back**: a move that is interrupted goes on from the speed it has (`Tween::go`). What lies on a menu's or a
+  popover's surface fades before the surface's edge reaches it, so no word is cut.
 - **Over the page** ([`ElasticOverlay`](../crates/widgets/src/overlays.rs)): a closed widget is as large as what opens it,
   and nothing on the page moves when it opens. A popover's or a menu's surface hangs from its trigger, on the side with
   room; a dialog sits in the middle of the window, a drawer along its start edge, a toolbar over its bottom edge, all clear

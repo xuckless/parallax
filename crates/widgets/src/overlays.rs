@@ -41,6 +41,7 @@ pub use crate::slider::elastic::{
 use crate::slider::elastic::{dev, even, even_const, rect, rule};
 use crate::switch::elastic::{contrast, mix};
 use crate::text_scale::AtTextScale as _;
+use crate::{DeferredPopover, GlobalState};
 use crate::{TouchHold, TouchPointer, on_touch_pointer};
 
 // ───────────────────────────── the base numbers ─────────────────────────────
@@ -204,7 +205,7 @@ pub struct Tween {
     pub to: f32,
     /// When it started, s.
     pub t0: f64,
-    /// Wait before it moves, s.
+    /// Wait before it moves, s. Below 0 it was going the other way: it comes to a stand in that time, then goes.
     pub delay: f32,
     /// Time it takes, s.
     pub dur: f32,
@@ -227,7 +228,9 @@ impl Tween {
 
     /// The value at `now`.
     pub fn at(&self, now: f64) -> f32 {
-        let k = ((now - self.t0) as f32 - self.delay) / self.dur.max(1e-6);
+        let k = ((now - self.t0) as f32 - self.delay.abs()) / self.dur.max(1e-6);
+        // Slowing down is the start of the curve backwards, twice as fast, so that it hardly goes on.
+        let k = if self.delay < 0. { k.max(-2. * k) } else { k };
         if k >= 1. {
             self.to
         } else if k <= 0. {
@@ -239,12 +242,52 @@ impl Tween {
 
     /// Whether it has arrived.
     pub fn done(&self, now: f64) -> bool {
-        now - self.t0 >= f64::from(self.delay + self.dur) - 1e-9
+        now - self.t0 >= f64::from(self.delay.abs() + self.dur) - 1e-9
     }
 
-    /// Heads for `to` from where it is now. A target it already has is left alone (no restart).
+    /// Its speed at `now`, units a second.
+    fn speed(&self, now: f64) -> f32 {
+        const H: f64 = 1e-3;
+        (self.at(now + H) - self.at(now - H)) / (2. * H) as f32
+    }
+
+    /// Heads for `to` from where it is now. A target it already has is left alone (no restart). On its way already, it
+    /// goes on from the speed it has, on [`Curve::Io`] and at once: ahead, or slowing down first when `to` lies behind.
     pub fn go(&mut self, now: f64, to: f32, delay: f32, dur: f32, curve: Curve) {
-        if to != self.to {
+        if to == self.to {
+            return;
+        }
+        let (at, speed) = (self.at(now), self.speed(now));
+        let left = to - at;
+        if speed != 0. && left != 0. && !self.done(now) {
+            // The new move is taken up where the curve has this speed for the way that is left: speed · dur / left is
+            // the curve's slope over its remainder, which only grows along it.
+            let ahead = speed * left > 0.;
+            let pace = if ahead { 1. } else { 2. };
+            let want = (speed * dur / left).abs() / pace;
+            let (mut lo, mut hi) = (0f32, if ahead { 0.98f32 } else { 0.5 });
+            for _ in 0..16 {
+                let mid = (lo + hi) / 2.;
+                let (a, b) = (Curve::Io.at(mid - 0.01), Curve::Io.at(mid + 0.01));
+                match (b - a) / 0.02 < want * (1. - Curve::Io.at(mid)) {
+                    true => lo = mid,
+                    false => hi = mid,
+                }
+            }
+            let (from, into) = (to - left / (1. - Curve::Io.at(lo)), lo * dur / pace);
+            let (t0, delay) = match ahead {
+                true => (now - f64::from(into), 0.),
+                false => (now, -into),
+            };
+            *self = Self {
+                from,
+                to,
+                t0,
+                delay,
+                dur,
+                curve: Curve::Io,
+            };
+        } else {
             *self = Self {
                 from: self.at(now),
                 to,
@@ -354,14 +397,15 @@ impl Presence {
         }
     }
 
-    /// Opens or closes from wherever it is: enters ease-out, leaves on the same curve and faster, so it answers at once.
-    /// Details leave first and together, and arrive one stagger apart.
+    /// Opens or closes from wherever it is: enters ease-out and leaves faster. Details arrive one stagger apart and leave
+    /// first and together, at once; the body starts gently after them, so its edges close over nothing.
     pub fn set(&mut self, now: f64, open: bool, t: &PresenceTuning) {
         self.open = open;
         let (to, dur, curve) = if open {
             (1., t.enter, Curve::Ease)
         } else {
-            (0., t.exit, Curve::Ease)
+            // The gentle curve is seen to move for a quarter longer than the entrance's of the same length.
+            (0., t.exit / 1.25, Curve::Io)
         };
         self.body.go(now, to, 0., dur, curve);
         for (i, row) in self.rows.iter_mut().enumerate() {
@@ -448,6 +492,43 @@ impl Travel {
     pub fn moving(&self, now: f64) -> bool {
         !self.a.done(now) || !self.b.done(now)
     }
+}
+
+/// Fades what lies on a growing surface as the surface's edge nears it, so no word or box is ever cut: out at the edge,
+/// whole `soft` device px inside it, or as far inside as it is once the surface has its `full` size.
+pub(crate) fn clear_edges(
+    pieces: &mut [Piece],
+    surface: &gpui::Bounds<f32>,
+    full: &gpui::Bounds<f32>,
+    soft: f32,
+) {
+    for p in pieces.iter_mut().filter(|p| !AROUND.contains(&p.part.name)) {
+        p.part.opacity *= clear_of(&p.part.bounds, surface, full, soft);
+    }
+}
+
+/// How clear of `surface`'s edges `b` is, 0..=1 (see [`clear_edges`]).
+pub(crate) fn clear_of(
+    b: &gpui::Bounds<f32>,
+    surface: &gpui::Bounds<f32>,
+    full: &gpui::Bounds<f32>,
+    soft: f32,
+) -> f32 {
+    let inside = |s: &gpui::Bounds<f32>| {
+        [
+            b.left() - s.left(),
+            b.top() - s.top(),
+            s.right() - b.right(),
+            s.bottom() - b.bottom(),
+        ]
+    };
+    (inside(surface).into_iter().zip(inside(full)))
+        .map(|(now, rest)| match rest.min(soft) {
+            // It rests at the edge itself: there or not.
+            room if room < 1. => f32::from(u8::from(now >= rest - 0.5)),
+            room => (now / room).clamp(0., 1.),
+        })
+        .fold(1., f32::min)
 }
 
 /// How much of `a..b` lies inside `c..d`, as a fraction of `b − a` (0..=1): the share of an indicator over a tab.
@@ -1983,6 +2064,8 @@ pub struct OverlayState {
     back: Option<gpui::WeakFocusHandle>,
     /// Whether the last frame showed it open.
     was_open: bool,
+    /// Counts among the window's open popups while its surface covers the page, so an OS view steps back.
+    popup: Option<DeferredPopover>,
     scroll_at: f32,
     /// Where an opening menu shows (its element's `presentation`, from the last frame).
     presentation: OverlayPresentation,
@@ -2019,6 +2102,7 @@ impl OverlayState {
             touch: TouchHold::IDLE,
             back: None,
             was_open: shown,
+            popup: None,
             scroll_at: 0.,
             presentation: OverlayPresentation::Auto,
             trigger: Rc::default(),
@@ -2049,6 +2133,8 @@ impl OverlayState {
             self.model.kind(),
             OverlayKind::Popover | OverlayKind::Dialog | OverlayKind::Drawer
         );
+        let covers = takes || self.model.kind() == OverlayKind::Menu;
+        self.popup = (open && covers).then(|| GlobalState::register_deferred_popover(cx));
         let own = self.focus.is_focused(window);
         match (open, takes, own) {
             (true, true, false) => {
@@ -2247,17 +2333,17 @@ impl OverlayState {
 
 /// The window a surface lies over.
 #[derive(Clone, Copy)]
-struct Room {
+pub(crate) struct Room {
     /// All of it, less a client-decorated frame's shadow: a scrim's.
     outer: Bounds<Pixels>,
     /// Less the system's bars and the on-screen keyboard: a surface's.
-    inner: Bounds<Pixels>,
+    pub(crate) inner: Bounds<Pixels>,
     /// The window's own corners.
     corners: gpui::Corners<Pixels>,
 }
 
 impl Room {
-    fn of(window: &Window, cx: &App) -> Self {
+    pub(crate) fn of(window: &Window, cx: &App) -> Self {
         let frame = frame_insets(
             window.window_decorations(),
             window.client_inset().unwrap_or(px(0.)),
