@@ -118,6 +118,12 @@ pub(crate) fn draws_glass(window: &Window) -> bool {
     window.material_tier() != MaterialTier::Solid
 }
 
+/// Whether a selection of `length` that is `off` its place still flies as a lens. From a quarter of its length on it
+/// lands: the lens is a thumb again as it settles, and a spring's bounce past its place does not lift it anew.
+pub(crate) fn in_flight(off: Pixels, length: Pixels) -> bool {
+    off.abs() > length / 4.
+}
+
 /// How much a part of `length` grows on each side when it is held.
 pub(crate) fn press_growth(length: Pixels) -> Pixels {
     growth(length, PRESS.0)

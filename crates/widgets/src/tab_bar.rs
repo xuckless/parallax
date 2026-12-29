@@ -34,8 +34,8 @@ use crate::{
     ActiveTheme as _, ControlSize, Customize, Expansion, Material, MotionTokens, State, StyleSheet,
     StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
-    glass::{glass_shadows, scroll_edge_material},
-    glass_motion::{draws_glass, glass_transition},
+    glass::{held_material, held_shadows, scroll_edge_material},
+    glass_motion::{draws_glass, glass_transition, in_flight, press_growth},
     ink::pressable,
     measure::measure,
     part_draw::{RingPlace, focus_ring, focus_visible},
@@ -45,6 +45,7 @@ use crate::{
     tabs::Activation,
     theme_text::Typeset as _,
     theme_tokens::{MaterialExt as _, TabBarShape},
+    toggle_control::ThumbMotion,
 };
 
 pub(crate) type SelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -343,6 +344,8 @@ enum Pill {
 /// what G17's blur fade follows).
 struct TabBarState {
     pill: Pill,
+    /// How far the pill is up as a lens: while it slides.
+    lift: ThumbMotion,
     shown: Option<usize>,
     /// Each item's pill anchor: its icon box (stacked) or the whole item (beside).
     anchors: Vec<Option<Bounds<Pixels>>>,
@@ -531,14 +534,18 @@ impl RenderOnce for TabBar {
             .then(&StyleSheet::instance(TabBarPart::Root, &self.style))
             .then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
-        // Glass behind the selected item, not over it: its edge would cut the badge.
+        // The pill is glass while it slides, behind the items, not over them: its edge would cut the badge.
         let lens = theme.material.glass.lens.filter(|_| draws_glass(window));
         let lens_shadow = theme.shadow.sm.clone();
         let mut motion = TabBarMotion::from_theme(&theme.motion);
-        motion.indicator = glass_transition(
-            lens.unwrap_or(Material::Solid(colors.secondary_active)),
-            |glass| glass.bar,
-            motion.indicator,
+        let rest = Material::Solid(colors.secondary_active);
+        let moving = lens.unwrap_or(rest);
+        motion.indicator =
+            glass_transition(moving, |glass| glass.bar, motion.indicator, window, cx);
+        let press = glass_transition(
+            moving,
+            |glass| glass.press,
+            theme.motion.toggle.clone(),
             window,
             cx,
         );
@@ -620,6 +627,7 @@ impl RenderOnce for TabBar {
             cx,
             |_, _| TabBarState {
                 pill: Pill::Unplaced,
+                lift: ThumbMotion::new(0., reduce_motion),
                 shown: self.selected,
                 anchors: Vec::new(),
                 bar: None,
@@ -658,7 +666,7 @@ impl RenderOnce for TabBar {
             }
             _ => ScrollBehavior::Pinned,
         };
-        let (pill, hidden, under) = state.update(cx, |state, cx| {
+        let (pill, lift, hidden, under) = state.update(cx, |state, cx| {
             // The selected item's anchor in the bar, from the last frame's measure (absolute children count from
             // the bar's padding box, which is what the bar's measure reports).
             let selected_in_bar = self
@@ -694,22 +702,40 @@ impl RenderOnce for TabBar {
                     Pill::Placed(_) => {}
                 }
             }
-            let pill = match (&mut state.pill, selected_in_bar) {
+            let (pill, travels) = match (&mut state.pill, selected_in_bar) {
                 (Pill::Placed(span), Some(anchor)) => {
                     let (start, end) = span.sample(window, cx);
-                    Some(Bounds::new(
+                    let to = span.target();
+                    let travels = [start - to.0, end - to.1]
+                        .iter()
+                        .any(|off| in_flight(px(*off), px(to.1 - to.0)));
+                    let pill = Bounds::new(
                         anchor.origin.apply_along(axis, |_| px(start)),
                         anchor.size.apply_along(axis, |_| px(end - start)),
-                    ))
+                    );
+                    (Some(pill), travels)
                 }
-                (Pill::Placed(_) | Pill::Unplaced, _) => None,
+                (Pill::Placed(_) | Pill::Unplaced, _) => (None, false),
             };
+            let up = lens.is_some() && travels;
+            let lift = state
+                .lift
+                .sample(if up { 1. } else { 0. }, Some(press), window, cx);
+            // The pill swells about where it is as it turns into the lens.
+            let pill = pill.map(|pill| {
+                pill.dilate(press_growth(pill.size.width.max(pill.size.height)) * lift)
+            });
             state.link = state.link.step(behavior, offset, extent);
             if state.under_target != under_target {
                 state.under_target = under_target;
                 state.under.to(under_target, under_transition.clone());
             }
-            (pill, state.link.collapsed, state.under.sample(window, cx))
+            (
+                pill,
+                lift.clamp(0., 1.),
+                state.link.collapsed,
+                state.under.sample(window, cx),
+            )
         });
 
         let on_select = self.on_select;
@@ -874,8 +900,10 @@ impl RenderOnce for TabBar {
                 .h(pill.size.height)
                 .rounded(radius.full)
                 .map(|this| match lens {
-                    Some(lens) => this.material(lens).shadow(glass_shadows(lens, lens_shadow)),
-                    None => this.bg(colors.secondary_active),
+                    Some(lens) if lift > 0. => this
+                        .material(held_material(rest, lens, lift))
+                        .shadow(held_shadows(&lens_shadow, lift)),
+                    _ => this.material(rest),
                 })
                 .refine_style(&parts.resolve(TabBarPart::Indicator, &pill_states))
         });

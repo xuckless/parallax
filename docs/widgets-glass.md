@@ -17,7 +17,7 @@ material is returned as it is, so the Solid tier and reduced transparency draw w
 | G19 arrive | none: any glass `material.toast` or centred dialog `material.surface` | `Toast`, a centred `Dialog` | `arrive_material`: the glass swells in by its optics (parallax-motion's `Arrive` at the presence), unfaded, its content arriving a beat later (`settle`); a solid fades as before, and so does glass in a window that draws no blur (`MaterialTier::Solid`) | the presence's own; its shadow comes with it |
 
 | Springs | `motion` (default none; the neutral look `GlassMotion::NEUTRAL`) | popups, a centred `Dialog`, a neutral `Toast`, `SegmentedControl`, `TabBar`, a glass `Button`, held thumbs | `glass_transition`, below | the motion's own |
-| Lens | `lens` (default none; the neutral look `BackdropMaterial::lens`) | the segmented thumb (above the labels), the tab bar's pill (behind the icons), a held `Slider` thumb and `Switch` knob | `held_material`: a held thumb runs from its solid colour to the lens and grows by the source's 245 : 132, at most 6 px a side; at the Solid tier the plain thumb and pill | the press's own |
+| Lens | `lens` (default none; the neutral look `BackdropMaterial::lens`) | a held `Slider` thumb and `Switch` knob; the `SegmentedControl`'s thumb while it is held or slides (above the labels) and the `TabBar`'s pill while it slides (behind the icons) | `held_material`: a held thumb runs from its solid colour to the lens and grows by the source's 245 : 132, at most 6 px a side. A selection lifts as it sets off and lands from a quarter of its length before its place (`in_flight`). At rest, and at the Solid tier, every one is the plain thumb or pill: no lens, no second capture | the press's and the slide's own |
 
 ## Bounce
 
@@ -30,12 +30,22 @@ reduced motion both land at once.
 |---|---|---|---|
 | `press` | 16 | .60 | a held part swells to 1.08, at most 6 px a side |
 | `hover_across`, `hover_up` | 17, 12 | .42, .34 | under the pointer a glass button widens to 1.04 and rises 8 % of its height |
-| `select` | 14 | .75 | the segmented lens slides |
+| `select` | 14 | .75 | the segmented thumb slides |
 | `open`, `close` | 30, 37.5 | 1 | a popup comes, goes (`EXIT`: exits are 20 % faster) |
 | `cross` | 16 | .58 | a dialog or a toast travels to its place |
 | `bar` | 15.7 | .85 | the tab bar's pill settles |
 
 Closing, colours and opacity never bounce, and a sheet stays on its edge.
+
+## Cards and fields
+
+Bars, menus, popovers, tooltips, dialogs, sheets and toasts lie over content and are frosted. Cards and text fields lie on the
+plain page, many at once, where a frosted pane looks the same and costs a capture each. So the neutral look paints them solid, in
+the very colour the glass would show there. An app with a photo behind its cards sets one value:
+
+```rust
+theme.material.card = Material::frosted(theme.colors.surface);      // and material.field, with colors.background
+```
 
 ## Labels on glass
 
@@ -58,7 +68,7 @@ Closing, colours and opacity never bounce, and a sheet stays on its edge.
 - **Pull.** The source stretches a slider by how far a drag overshoots its end. A sliding indicator has no overshoot, so
   the pull is its speed times 0.06 s (`PULL_SECONDS`, Parallax's own constant); the 0.28, 0.05 and the centre shift
   are the source's. A look sets `stretch` to scale it.
-- **Shadows.** A refracting edge takes no shadow ring (its outline sits there); a flat pane keeps it (`glass_shadows`).
+- **Shadows.** A lens takes no shadow ring (its outline sits there), and its soft shadow comes up with it (`held_shadows`).
 - **Arrive.** G19's curve is [motion-arrive.md](motion-arrive.md). The widgets take its material only: the bead's
   scale and the content's later `settle` need an element transform, so the content shows with the glass.
 
