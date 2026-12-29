@@ -17,7 +17,7 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_disc, paint_fill, paint_ring,
+    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_disc, paint_mark_box, paint_ring,
     paint_text, rows, wire,
 };
 use crate::fluid::{Width, fitted_line};
@@ -25,7 +25,7 @@ use crate::sizing::step;
 use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, even_const, rect, spring_for,
 };
-use crate::switch::elastic::{Paints, mix};
+use crate::switch::elastic::Paints;
 use crate::text_field::elastic::text_width;
 use crate::text_scale::AtTextScale as _;
 
@@ -184,7 +184,7 @@ pub fn geometry(m: &RadioMetrics, t: &RadioTuning) -> Vec<Rule> {
         "ring", "focus ring offset", m.ring(), "circle_left − ring_left = gap + width = 2u + u", "The switch's ring. Keyboard focus only (WCAG 2.4.7). The circle sits one ring offset in from the row so the ring never leaves it.", Always, M::Distance(("ring", Side::Left), ("radio-0", Side::Left));
         "ring", "focus ring width", m.circle + 2. * m.ring(), "circle + 2·(gap + width)", "Concentric with the circle; it is a circle too.", Always, M::Width("ring");
         "ring", "focus ring slide", t.ring.0, "k = ω², as the settle", "Shared element: the ring travels from the old row to the new one on the settle spring and retargets mid-way; it never jumps (owner's #20, morph over teleport).", Spec, M::None;
-        "colour", "contrast", b.contrast, "off circle: first of secondary, input, ring, muted-fg with ≥ 3:1 on the surface; dot: the higher of background/foreground on the on colour", "WCAG 1.4.11 non-text contrast 3:1. Avoid #7: off and on by colour role, never opacity; disabled uses the muted roles.", Spec, M::None;
+        "colour", "contrast", b.contrast, "off circle's edge: first of secondary, input, ring, muted-fg with ≥ 3:1 on the surface; on circle: primary; dot: the higher of background/foreground on the on colour", "WCAG 1.4.11 non-text contrast 3:1. Avoid #7: off and on by colour role, never opacity; disabled uses the muted roles.", Spec, M::None;
         "motion", "morph, never teleport", 0., "colour, dot and ring are springs; inputs retarget them", "Owner's baseline: morph over teleport. Choosing another radio shrinks the old dot while the new one grows; an interruption retargets from the current value and velocity.", Spec, M::None;
         "motion", "settle ζ, time", b.settle_zeta, "ζ = 1, t = 0.3 s", "Encouraged #13: no bounce on everyday UI; Material medium 300 ms; the switch's.", Spec, M::None;
         "motion", "settle spring", t.settle.0, "k = ω², ω = 5.83/t", "From settle ζ and time.", Spec, M::None;
@@ -621,16 +621,14 @@ impl RenderOnce for ElasticRadioGroup {
                                     metrics.ring_w,
                                     paints.ring,
                                 ),
-                                (name, Some(i)) if name == NAMES[i][0] => paint_fill(
+                                (name, Some(i)) if name == NAMES[i][0] => paint_mark_box(
                                     window,
                                     &part.bounds,
                                     s,
                                     half,
-                                    mix(
-                                        paints.track.0,
-                                        paints.track.1,
-                                        model.fill[i].x.clamp(0., 1.),
-                                    ),
+                                    paints.track,
+                                    model.fill[i].x,
+                                    disabled,
                                 ),
                                 (name, Some(i)) if name == NAMES[i][1] => {
                                     // Smooth while it grows or shrinks; the same disc as the part at rest.

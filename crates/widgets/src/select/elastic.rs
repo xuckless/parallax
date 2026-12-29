@@ -1916,7 +1916,7 @@ pub fn bounds_of(parts: &[Part], name: &str, scale: f32) -> Option<Bounds<Pixels
 /// A colour used where a list item is hovered: the highlight's role. Exposed for the harness's justify panel.
 pub fn highlight_role(cx: &App, fill: Hsla) -> Hsla {
     let c = cx.theme().colors;
-    pick(&[c.accent, c.secondary, c.input], fill, 1.15, c.accent)
+    pick(&[c.accent, c.secondary, c.border], fill, 1.15, c.accent)
 }
 
 /// Whether a window's focus handle is on `handle` (used by the harness).

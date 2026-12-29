@@ -24,14 +24,13 @@ use crate::button_group::elastic::{
     BASE, GroupMetrics, GroupTuning, corners, matches_button, ring_corners,
 };
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, ink_at, logical, marked, paint_corners, paint_icon,
-    paint_ring_corners, paint_text, rows, shape, wire,
+    ButtonFills, ChoiceBase, ChoiceState, Motion, follow_hover, hitbox, logical, paint_corners,
+    paint_icon, paint_ring_corners, paint_text, rows, shape, wire,
 };
 use crate::fluid::Ruler;
 use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, rect, spring_for,
 };
-use crate::switch::elastic::{Paints, mix};
 
 /// The main action's index in the model's arrays.
 pub const MAIN: usize = 0;
@@ -485,7 +484,8 @@ impl RenderOnce for ElasticSplitButton {
             let s = state.read(cx);
             (s.value().open, s.disabled, s.focus.clone())
         };
-        let paints = Paints::of(cx, disabled, g.base.contrast);
+        let colours = cx.theme().colors;
+        let fills = ButtonFills::of(&colours, disabled);
         let font = elastic_font(window, cx);
         let (label, on_parts) = (self.label.clone(), self.on_parts);
         let scale = window.scale_factor();
@@ -561,13 +561,18 @@ impl RenderOnce for ElasticSplitButton {
                             metrics,
                         };
                         let parts = split_parts(&model, &frame);
+                        let (hovers, fading) = paint_state.read(cx).hovers(cx);
                         let fill = |i: usize| {
+                            // The arrow keys' button has the fill of one under the pointer.
                             let near = match mark {
                                 true => 1. - (model.ring.x - i as f32).abs(),
                                 false => 0.,
                             };
-                            let k = marked(model.fill[i].x, near, model.tuning.group.preview);
-                            mix(paints.track.0, paints.track.1, k)
+                            fills.fill(
+                                model.fill[i].x,
+                                model.tuning.group.preview,
+                                hovers[i].max(near),
+                            )
                         };
                         for part in parts.iter().filter(|p| p.opacity > 0.) {
                             let b = logical(&part.bounds, s);
@@ -579,7 +584,7 @@ impl RenderOnce for ElasticSplitButton {
                                     s,
                                     ring_corners(model.ring.x, 2, &g),
                                     g.ring_w,
-                                    paints.ring,
+                                    colours.ring,
                                 ),
                                 "main" => paint_corners(
                                     window,
@@ -596,12 +601,12 @@ impl RenderOnce for ElasticSplitButton {
                                     fill(MENU),
                                 ),
                                 "main-label" => {
-                                    let colour = ink_at(&paints, fill(MAIN));
+                                    let colour = fills.ink(fill(MAIN));
                                     let line = shape(window, &label, g.font, colour, &font);
                                     paint_text(&line, &b, TextAlign::Left, window, cx);
                                 }
                                 "chevron" => {
-                                    let colour = ink_at(&paints, fill(MENU));
+                                    let colour = fills.ink(fill(MENU));
                                     let turn = model.turn.x.clamp(0., 1.);
                                     let drawn = parallax_icons::MORPHS
                                         .iter()
@@ -626,7 +631,9 @@ impl RenderOnce for ElasticSplitButton {
                         if let Some(hook) = &on_parts {
                             hook(&parts, window, cx);
                         }
-                        if model.moving() && matches!(paint_state.read(cx).clock, Clock::Live(_)) {
+                        if (model.moving() || fading)
+                            && matches!(paint_state.read(cx).clock, Clock::Live(_))
+                        {
                             window.request_animation_frame();
                         }
                         // Hit spans of the two buttons in the canvas's own logical px.
@@ -643,6 +650,7 @@ impl RenderOnce for ElasticSplitButton {
                                 .then(|| spans.iter().position(|(a, b)| p.x >= *a && p.x <= *b))
                                 .flatten()
                         };
+                        follow_hover(window, &hitbox, &paint_state, button_at);
                         wire(
                             window,
                             hitbox,

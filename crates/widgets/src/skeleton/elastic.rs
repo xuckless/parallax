@@ -263,7 +263,7 @@ pub fn geometry(m: &SkeletonMetrics, t: &SkeletonTuning) -> Vec<Rule> {
             "colour",
             "contrast",
             1.,
-            "pulse: muted ↔ the first of secondary, border, input that differs",
+            "pulse: muted ↔ the first of secondary, border that differs",
             "Placeholders are decorative (WCAG 1.4.11 exempts them), kept legible against the surface by two solid roles.",
             When::Spec,
             Measure::None,
@@ -437,7 +437,7 @@ impl Paints {
     /// From the theme.
     pub fn of(cx: &App) -> Self {
         let c = cx.theme().colors;
-        let high = [c.secondary, c.border, c.input]
+        let high = [c.secondary, c.border]
             .into_iter()
             .find(|h| contrast(*h, c.muted) >= 1.05)
             .unwrap_or(c.border);

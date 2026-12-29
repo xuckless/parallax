@@ -227,7 +227,7 @@ pub fn geometry(m: &SegmentedMetrics, t: &SegmentedTuning) -> Vec<Rule> {
         "label", "label colour", 0., "mix(unselected, selected, indicator coverage)", "The colour follows the indicator's overlap with the label, so text never sits on the wrong ground for a frame (WCAG 1.4.3 holds at rest on both grounds).", Spec, M::None;
         "ring", "focus ring offset", m.ring(), "container_left − ring_left = gap + width = 2u + u", "The switch's ring. Keyboard focus only (WCAG 2.4.7). The container sits one ring offset in so the ring never leaves the box.", Always, M::Distance(("ring", Side::Left), ("container", Side::Left));
         "ring", "focus ring radius", m.radius + m.ring(), "ring_r = container_r + gap + width", "Concentric radii.", Spec, M::None;
-        "colour", "contrast", b.contrast, "container: first of secondary, input, ring, muted-fg with ≥ 3:1 on the surface; indicator: primary; text on each: the higher of background/foreground", "WCAG 1.4.11 non-text contrast 3:1 for the container, 1.4.3 4.5:1 for text. Avoid #7: selected by colour role, never opacity.", Spec, M::None;
+        "colour", "contrast", b.contrast, "container: muted, as the tabs' bed; indicator: primary; words: muted foreground on the one, the higher of background/foreground on the other", "WCAG 1.4.11 non-text contrast 3:1 for the indicator, which shows the choice; 1.4.3 4.5:1 for text. Avoid #7: selected by colour role, never opacity.", Spec, M::None;
         "motion", "morph, never teleport", 0., "the indicator's position, width and each label's colour follow springs", "Encouraged #20: a shared-element indicator slides and stretches between segments; an interruption retargets from the current position and velocity.", Spec, M::None;
         "motion", "settle ζ, time", b.settle_zeta, "ζ = 1, t = 0.3 s", "Encouraged #13: no bounce; Material medium 300 ms; the switch's.", Spec, M::None;
         "motion", "settle spring", t.settle.0, "k = ω², ω = 5.83/t", "From settle ζ and time.", Spec, M::None;
@@ -574,12 +574,10 @@ impl RenderOnce for ElasticSegmented {
         };
         let colours = cx.theme().colors;
         let paints = Paints::of(cx, disabled, metrics.base.contrast);
-        // Container: the off role; indicator: the on role; text on each: the foreground and the on role's contrast.
-        let (ground, chosen) = (paints.track.0, paints.track.1);
-        let (text_off, text_on) = match disabled {
-            true => (colours.muted_foreground, colours.muted_foreground),
-            false => (paints.label, paints.knob.1),
-        };
+        // Container: the muted fill the tabs' bed has; indicator: the on role; words on each: muted, and the ink of
+        // the on role.
+        let (ground, chosen) = (colours.muted, paints.track.1);
+        let (text_off, text_on) = (colours.muted_foreground, paints.knob.1);
         let font = elastic_font(window, cx);
         let (labels, on_parts) = (self.labels.clone(), self.on_parts);
         let ruler = Ruler::new(font.clone());

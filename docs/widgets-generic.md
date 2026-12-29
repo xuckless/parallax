@@ -53,6 +53,14 @@ tap area is at least `size.min_touch_target`, as the themed one's. Each hugs its
 - **The id keys the state** among its siblings, as any `use_keyed_state` key. Read when first shown: counts and
   labels, a slider's or spin button's range, a text field's placeholder, a button group's mode.
 
+## One family of colours
+
+Tabs and the segmented control lie on `muted` with `muted_foreground` words. Buttons that touch (button group, split
+button, spin button) have the secondary button's fills: rest, `secondary_hover` under the pointer or the arrow keys,
+`secondary_active` pressed; one that is on has the primary's. Disabled is `muted` with `muted_foreground` words. The 3:1
+role `input` draws edges (an off checkbox or radio) and a switch's off track, never another fill; progress and level bars
+have the slider's `slider_track`.
+
 ## Text and the IME
 
 The text field is Flutter's `TextEditingController` semantics, not a fully controlled input: the app's text is

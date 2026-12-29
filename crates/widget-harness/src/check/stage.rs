@@ -129,7 +129,11 @@ impl Lab {
                 size(px(plate.room.0), px(plate.room.1)),
                 move |window, cx| {
                     if let Make::Subject(new) = make {
-                        *subject.borrow_mut() = Some(Rc::from(new(window, cx)));
+                        let made: Rc<dyn DynSubject> = Rc::from(new(window, cx));
+                        if ask.disabled {
+                            made.toggle_disabled(cx);
+                        }
+                        *subject.borrow_mut() = Some(made);
                     }
                     let host = cx.new(|_| Host {
                         make,

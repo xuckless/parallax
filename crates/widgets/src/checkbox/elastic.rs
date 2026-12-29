@@ -17,7 +17,7 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_fill, paint_ring, paint_text, rows,
+    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_mark_box, paint_ring, paint_text, rows,
     stroke_round, trim, wire,
 };
 use crate::fluid::{Width, fitted_line};
@@ -26,7 +26,7 @@ use crate::sizing::step;
 use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, even_const, rect, spring_for,
 };
-use crate::switch::elastic::{Paints, mix};
+use crate::switch::elastic::Paints;
 use crate::text_field::elastic::text_width;
 use crate::text_scale::AtTextScale as _;
 
@@ -204,7 +204,7 @@ pub fn geometry(m: &CheckboxMetrics, t: &CheckboxTuning) -> Vec<Rule> {
         "label", "label row", m.label_row, "even(font·√2)", "Inside the 1.3–1.5 UI line-height band, on an even pixel.", Always, M::Height("label");
         "ring", "focus ring offset", m.ring(), "box_left − ring_left = gap + width = 2u + u", "The switch's ring (the owner's outline 2 px, offset 4 px). Keyboard focus only (WCAG 2.4.7). The box sits one ring offset in from the row so the ring never leaves the row.", Always, M::Distance(("ring", Side::Left), ("box", Side::Left));
         "ring", "focus ring radius", m.radius + m.ring(), "ring_r = box_r + gap + width", "Concentric radii: the ring's curve runs parallel to the box's.", Spec, M::None;
-        "colour", "contrast", b.contrast, "off box: first of secondary, input, ring, muted-fg with ≥ 3:1 on the surface; mark: the higher of background/foreground on the on colour", "WCAG 1.4.11 non-text contrast 3:1. Avoid #7: off and on by colour role, never opacity; disabled uses the muted roles.", Spec, M::None;
+        "colour", "contrast", b.contrast, "off box's edge: first of secondary, input, ring, muted-fg with ≥ 3:1 on the surface; on box: primary; mark: the higher of background/foreground on the on colour", "WCAG 1.4.11 non-text contrast 3:1. Avoid #7: off and on by colour role, never opacity; disabled uses the muted roles.", Spec, M::None;
         "motion", "morph, never teleport", 0., "box colour, mark draw and pose are springs; inputs retarget them", "Owner's baseline: morph over teleport. Off → on draws the tick from its first point; on → mixed moves the three points onto the centre line; an interruption retargets from the current value and velocity.", Spec, M::None;
         "motion", "settle ζ", b.settle_zeta, "ζ = 1", "Encouraged #13: no bounce on everyday UI.", Spec, M::None;
         "motion", "settle time", b.settle_time, "t = 0.3 s; ω = 5.83/t", "Material medium 300 ms; the switch's and slider's.", Spec, M::None;
@@ -606,12 +606,14 @@ impl RenderOnce for ElasticCheckbox {
                             let b = logical(&part.bounds, s);
                             // Part → how it is drawn. A new part adds a row.
                             match part.name {
-                                "box" => paint_fill(
+                                "box" => paint_mark_box(
                                     window,
                                     &part.bounds,
                                     s,
                                     metrics.radius,
-                                    mix(paints.track.0, paints.track.1, model.fill.x.clamp(0., 1.)),
+                                    paints.track,
+                                    model.fill.x,
+                                    disabled,
                                 ),
                                 "mark" => stroke_round(
                                     window,

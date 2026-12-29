@@ -19,13 +19,13 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 use crate::ActiveTheme as _;
 use crate::button_group::elastic::{BASE, GroupMetrics, GroupTuning, matches_button};
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_corners, paint_icon, paint_ring,
-    paint_text, rows, shape, wire,
+    ButtonFills, ChoiceBase, ChoiceState, Motion, follow_hover, hitbox, logical, paint_corners,
+    paint_icon, paint_ring, paint_text, rows, shape, wire,
 };
 use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, even_const, rect, spring_for,
 };
-use crate::switch::elastic::{Paints, mix};
+use crate::switch::elastic::mix;
 use crate::text_scale::AtTextScale as _;
 
 /// The minus stepper's index in the model's arrays.
@@ -528,7 +528,7 @@ impl RenderOnce for ElasticSpinButton {
             (s.model.clone(), s.disabled, s.focus.clone())
         };
         let colours = cx.theme().colors;
-        let paints = Paints::of(cx, disabled, g.base.contrast);
+        let fills = ButtonFills::of(&colours, disabled);
         let font = elastic_font(window, cx);
         let icons = cx.theme().parts.icons.set.clone();
         let hug = metrics.total();
@@ -594,20 +594,23 @@ impl RenderOnce for ElasticSpinButton {
                         let parts = spin_parts(&frame);
                         let find =
                             |name: &str| parts.iter().find(|p| p.name == name).map(|p| p.bounds);
-                        // Cell colours: off role, toward on by the press, toward muted by the limit.
+                        let (hovers, fading) = paint_state.read(cx).hovers(cx);
+                        // Cell colours: the button's, toward muted by the limit.
+                        let button = |i: usize| {
+                            fills.fill(model.fill[i].x, model.tuning.group.preview, hovers[i])
+                        };
                         let cell = |i: usize| {
-                            let on = mix(
-                                paints.track.0,
-                                paints.track.1,
-                                model.fill[i].x.clamp(0., 1.),
-                            );
-                            mix(on, colours.muted, model.limit[i].x.clamp(0., 1.))
+                            mix(button(i), colours.muted, model.limit[i].x.clamp(0., 1.))
                         };
                         let glyph_colour = |i: usize| {
-                            let on =
-                                mix(paints.label, paints.knob.1, model.fill[i].x.clamp(0., 1.));
-                            mix(on, colours.muted_foreground, model.limit[i].x.clamp(0., 1.))
+                            let ink = fills.ink(button(i));
+                            mix(
+                                ink,
+                                colours.muted_foreground,
+                                model.limit[i].x.clamp(0., 1.),
+                            )
                         };
+                        let still = fills.fill(0., model.tuning.group.preview, 0.);
                         for part in parts.iter().filter(|p| p.opacity > 0.) {
                             let b = logical(&part.bounds, s);
                             // Part → how it is drawn. A new part adds a row.
@@ -618,7 +621,7 @@ impl RenderOnce for ElasticSpinButton {
                                     s,
                                     g.radius + g.ring(),
                                     g.ring_w,
-                                    paints.ring,
+                                    colours.ring,
                                 ),
                                 "minus" => paint_corners(
                                     window,
@@ -635,13 +638,7 @@ impl RenderOnce for ElasticSpinButton {
                                     cell(PLUS_AT),
                                 ),
                                 "value" => {
-                                    paint_corners(
-                                        window,
-                                        &part.bounds,
-                                        s,
-                                        [g.inner; 4],
-                                        paints.track.0,
-                                    );
+                                    paint_corners(window, &part.bounds, s, [g.inner; 4], still);
                                     // The rolling rows, clipped to the field: each a field-height apart.
                                     window.with_content_mask(
                                         Some(ContentMask::rect(b)),
@@ -652,7 +649,7 @@ impl RenderOnce for ElasticSpinButton {
                                                     window,
                                                     &text,
                                                     g.font,
-                                                    paints.label,
+                                                    fills.ink(still),
                                                     &font,
                                                 );
                                                 let w = px(f32::from(line.width));
@@ -692,7 +689,9 @@ impl RenderOnce for ElasticSpinButton {
                         if let Some(hook) = &on_parts {
                             hook(&parts, window, cx);
                         }
-                        if model.moving() && matches!(paint_state.read(cx).clock, Clock::Live(_)) {
+                        if (model.moving() || fading)
+                            && matches!(paint_state.read(cx).clock, Clock::Live(_))
+                        {
                             window.request_animation_frame();
                         }
                         // Hit spans of the two steppers in the canvas's own logical px.
@@ -709,6 +708,7 @@ impl RenderOnce for ElasticSpinButton {
                                 .then(|| spans.iter().position(|(a, b)| p.x >= *a && p.x <= *b))
                                 .flatten()
                         };
+                        follow_hover(window, &hitbox, &paint_state, stepper_at);
                         wire(
                             window,
                             hitbox,

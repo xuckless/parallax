@@ -168,7 +168,7 @@ pub fn geometry(shape: Shape, m: &ProgressMetrics, t: &ProgressTuning) -> Vec<Ru
         rule("motion", "glide time", g.medium, "t = 0.3 s; ω = 5.83/t", "Material medium duration 300 ms. A reading that arrives mid-glide retargets with the speed kept.", When::Spec, Measure::None),
         rule("motion", "glide spring", t.glide.0, "k = ω²", "From ζ and time.", When::Spec, Measure::None),
         rule("motion", "glide damping", t.glide.1, "c = 2ζω", "From ζ and time.", When::Spec, Measure::None),
-        rule("colour", "contrast", g.contrast, "track: first of secondary, input, ring, muted-fg with ≥ 3:1 on the surface; fill: primary", "WCAG 1.4.11 non-text contrast 3:1. Solid roles (Avoid #7); disabled uses muted roles.", When::Spec, Measure::None),
+        rule("colour", "contrast", g.contrast, "track: the slider's quiet track; fill: primary", "WCAG 1.4.11 non-text contrast 3:1. Solid roles (Avoid #7); disabled uses muted roles.", When::Spec, Measure::None),
         rule("motion", "indeterminate", 0., "none", "Not built: this widget shows a known fraction. The spinner is the endless one. The owner decides.", When::Spec, Measure::None),
     ]);
     tol_half(rows)
@@ -330,12 +330,12 @@ pub struct Paints {
 }
 
 impl Paints {
-    /// From the theme, enabled or disabled.
-    pub fn of(cx: &App, disabled: bool, min_contrast: f32) -> Self {
+    /// From the theme, enabled or disabled. The groove is as quiet as the slider's: the fill shows the value.
+    pub fn of(cx: &App, disabled: bool, _min_contrast: f32) -> Self {
         let c = cx.theme().colors;
         match disabled {
             false => Self {
-                track: crate::feedback::quiet_track(&c, c.surface, min_contrast),
+                track: c.slider_track,
                 fill: c.primary,
             },
             true => Self {

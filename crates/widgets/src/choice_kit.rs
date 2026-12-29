@@ -9,7 +9,11 @@ use gpui::{
     PathStyle, Pixels, Point, SharedString, StrokeOptions, TextRun, Window, point, px, size,
 };
 
+use crate::overlays::{Curve, OverlayBase, Tween};
+use crate::radio::elastic::MAX;
 use crate::slider::elastic::{Clock, Rule, STEP, Timed, When};
+use crate::switch::elastic::mix;
+use crate::theme_tokens::ColorTokens;
 
 /// The base numbers of every choice widget. Each widget's metrics and tuning derive from these; change one and call
 /// the widget's `derive`, and every size and time hanging off it follows.
@@ -171,6 +175,8 @@ pub struct ChoiceState<M: Motion> {
     /// Disabled: no input, muted colours.
     pub disabled: bool,
     pub(crate) focus: FocusHandle,
+    /// How far each button's hover fill is in, 0 to 1.
+    over: [Tween; MAX],
 }
 
 impl<M: Motion> EventEmitter<Changed<M::Value>> for ChoiceState<M> {}
@@ -185,7 +191,31 @@ impl<M: Motion> ChoiceState<M> {
             journal: None,
             disabled: false,
             focus: cx.focus_handle(),
+            over: [Tween::rest(0.); MAX],
         }
+    }
+
+    /// The pointer is over button `over`, or over none.
+    fn hover(&mut self, over: Option<usize>, cx: &mut Context<Self>) {
+        let now = self.clock.now(cx);
+        let over = over.filter(|_| !self.disabled);
+        let was = self.over;
+        for (i, tween) in self.over.iter_mut().enumerate() {
+            let to = f32::from(u8::from(over == Some(i)));
+            tween.go(now, to, 0., OverlayBase::DEFAULT.fade, Curve::Ease);
+        }
+        if self.over != was {
+            cx.notify();
+        }
+    }
+
+    /// How far each button's hover fill is in now, and whether one is still on its way.
+    pub(crate) fn hovers(&self, cx: &App) -> ([f32; MAX], bool) {
+        let now = self.clock.now(cx);
+        (
+            self.over.map(|tween| tween.at(now)),
+            self.over.iter().any(|tween| !tween.done(now)),
+        )
     }
 
     /// The value.
@@ -243,6 +273,26 @@ impl<M: Motion> ChoiceState<M> {
             cx.emit(Changed(self.model.value()));
         }
     }
+}
+
+/// Tells `state` which button the pointer is over: `at` finds it by px inside `bounds`. A finger hovers over none.
+pub(crate) fn follow_hover<M: Motion>(
+    window: &mut Window,
+    hitbox: &Hitbox,
+    state: &Entity<ChoiceState<M>>,
+    at: impl Fn(Point<f32>) -> Option<usize> + 'static,
+) {
+    let (hitbox, state) = (hitbox.clone(), state.clone());
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+        if phase.bubble() {
+            let on = hitbox.is_hovered(window) && !crate::pointer::hover_by_touch(window);
+            let p = event.position - hitbox.bounds.origin;
+            let over = on
+                .then(|| at(point(f32::from(p.x), f32::from(p.y))))
+                .flatten();
+            state.update(cx, |s, cx| s.hover(over, cx));
+        }
+    });
 }
 
 /// Wires the pointer to a state: `down` maps a press (px inside `bounds`) to an input, `moved` and `up` map the
@@ -321,6 +371,37 @@ pub fn paint_fill(window: &mut Window, b: &Bounds<f32>, scale: f32, radius: f32,
     );
 }
 
+/// Paints a checkbox's box or a radio's circle, `on` of the way from off to on: off it is an edge in the first of
+/// `colors`, on a fill in the second. A disabled one is filled either way, its edge being too quiet to see alone.
+pub(crate) fn paint_mark_box(
+    window: &mut Window,
+    b: &Bounds<f32>,
+    scale: f32,
+    radius: f32,
+    colors: (Hsla, Hsla),
+    on: f32,
+    disabled: bool,
+) {
+    let on = on.clamp(0., 1.);
+    let clear = Hsla { a: 0., ..colors.1 };
+    let fill = match disabled {
+        true => colors.1,
+        false => mix(clear, colors.1, on),
+    };
+    paint_fill(window, b, scale, radius, fill);
+    window.paint_quad(gpui::quad(
+        logical(b, scale),
+        Corners::all(px(radius.max(0.))),
+        gpui::transparent_black(),
+        gpui::Edges::all(px(EDGE)),
+        mix(colors.0, colors.1, on),
+        gpui::BorderStyle::Solid,
+    ));
+}
+
+/// The edge of an off checkbox or radio, px: the themed ones'.
+const EDGE: f32 = 1.;
+
 /// Fills `b` (device px) with `color`, corner radii `[top-left, top-right, bottom-right, bottom-left]` logical px.
 pub fn paint_corners(
     window: &mut Window,
@@ -338,17 +419,55 @@ pub fn paint_corners(
     }));
 }
 
-/// Where a button's fill stands between its two roles, 0 to 1: `x`, moved `mark` toward the other role by how near the
-/// keyboard is, `near` (0 to 1). The mark on the button the arrow keys are at is a fill, as a hover's is.
-pub(crate) fn marked(x: f32, near: f32, mark: f32) -> f32 {
-    let x = x.clamp(0., 1.);
-    x + (1. - 2. * x) * mark * near.clamp(0., 1.)
+/// The colours of buttons that touch (the button group's, the split button's, the spin button's): the secondary
+/// button's fills, and the primary one's for a button that is on.
+#[derive(Clone, Copy)]
+pub(crate) struct ButtonFills {
+    /// Off: at rest, under the pointer or the arrow keys, pressed.
+    off: [Hsla; 3],
+    /// On: at rest, under the pointer or the arrow keys.
+    on: [Hsla; 2],
+    /// The words on each.
+    ink: [Hsla; 2],
 }
 
-/// The label's colour on a button whose fill is on its way between its two roles: the one of their inks that reads best
-/// there. A mix of the inks is unreadable half way.
-pub(crate) fn ink_at(paints: &crate::switch::elastic::Paints, fill: Hsla) -> Hsla {
-    crate::surface::best_on(paints.knob.0, paints.knob.1, fill)
+impl ButtonFills {
+    /// From the theme's roles; disabled, the muted ones.
+    pub(crate) fn of(c: &ColorTokens, disabled: bool) -> Self {
+        match disabled {
+            false => Self {
+                off: [c.secondary, c.secondary_hover, c.secondary_active],
+                on: [c.primary, c.primary_hover],
+                ink: [c.secondary_foreground, c.primary_foreground],
+            },
+            true => Self {
+                off: [c.muted; 3],
+                on: [c.muted; 2],
+                ink: [c.muted_foreground; 2],
+            },
+        }
+    }
+
+    /// The fill of a button `x` of the way to on, 0 to 1, where a press stands at `press`: rest, pressed, on. `hover`
+    /// is how much of the pointer's or the arrow keys' fill it has.
+    pub(crate) fn fill(&self, x: f32, press: f32, hover: f32) -> Hsla {
+        let (x, hover) = (x.clamp(0., 1.), hover.clamp(0., 1.));
+        let press = press.clamp(0.01, 0.99);
+        let [rest, over, active] = self.off;
+        match x <= press {
+            true => mix(mix(rest, over, hover), active, x / press),
+            false => mix(
+                active,
+                mix(self.on[0], self.on[1], hover),
+                (x - press) / (1. - press),
+            ),
+        }
+    }
+
+    /// The words on `fill`: the one of the two inks that reads best there. A mix of the inks is unreadable half way.
+    pub(crate) fn ink(&self, fill: Hsla) -> Hsla {
+        crate::surface::best_on(self.ink[0], self.ink[1], fill)
+    }
 }
 
 /// The focus ring: `width` px (device) round `b`, corners `radius` logical px, on whole pixels.
