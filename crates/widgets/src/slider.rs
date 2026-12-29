@@ -38,6 +38,8 @@ use crate::{
     ActiveTheme as _, ControlSize, Customize, LayoutDirection, MotionTokens, State, StyleSheet,
     ValueMapping,
     a11y_disabled::A11yDisabledExt as _,
+    glass::{held_material, held_shadows},
+    glass_motion::{draws_glass, glass_transition, held_growth},
     part_style::{Pointer, PointerStyle, apply_part, bare},
     pointer::Holder,
     theme_text::Typeset as _,
@@ -748,6 +750,8 @@ impl Render for SliderDrag {
 struct SliderView {
     focus: [FocusHandle; 2],
     thumbs: [ThumbMotion; 2],
+    /// How far each thumb is into being held, where it turns into a lens.
+    held: [ThumbMotion; 2],
 }
 
 /// A slider's visible pieces, for [`Slider::part`]: the track (the whole bar), the range (the filled part) and each
@@ -1139,6 +1143,13 @@ impl RenderOnce for Slider {
         let theme = cx.theme();
         let (colors, size, t) = (theme.colors, theme.size, theme.size.toggle(self.size));
         let thumb_material = theme.material.control;
+        // What a held thumb turns into, in a look that has one.
+        let lens = theme
+            .material
+            .glass
+            .lens
+            .filter(|_| draws_glass(window) && !self.disabled);
+        let lens_shadow = theme.shadow.sm.clone();
         let radius = theme.radius.full;
         let label_radius = theme.radius.md;
         let tokens = theme.parts.track;
@@ -1167,6 +1178,25 @@ impl RenderOnce for Slider {
         let view = window.use_keyed_state(("slider-view", entity_id), cx, |_, cx| SliderView {
             focus: [cx.focus_handle(), cx.focus_handle()],
             thumbs: [fractions.start, fractions.end].map(|at| ThumbMotion::new(at, reduce_motion)),
+            held: [(); 2].map(|()| ThumbMotion::new(0., reduce_motion)),
+        });
+        let press = glass_transition(
+            lens.unwrap_or(thumb_material),
+            |glass| glass.press,
+            transition.clone(),
+            window,
+            cx,
+        );
+        let lit = view.update(cx, |view, cx| {
+            let [start, end] = &mut view.held;
+            let on = |thumb| match lens.is_some() && held == Some(thumb) {
+                true => 1.,
+                false => 0.,
+            };
+            [
+                start.sample(on(Thumb::Start), Some(press.clone()), window, cx),
+                end.sample(on(Thumb::End), Some(press), window, cx),
+            ]
         });
         // A held thumb follows the finger; a key, click or screen reader step slides it.
         let transition = (!held_any).then_some(transition);
@@ -1356,26 +1386,34 @@ impl RenderOnce for Slider {
                 .collect(),
             false => Vec::new(),
         };
-        let cross = (t.slider_track - t.slider_thumb) / 2.;
-        let half = -(along / 2.);
         let thumbs = Thumb::of(value).iter().map(|&thumb| {
-            let at = match thumb {
-                Thumb::Start => at[0],
-                Thumb::End => at[1],
+            let (at, lit) = match thumb {
+                Thumb::Start => (at[0], lit[0]),
+                Thumb::End => (at[1], lit[1]),
             };
+            // Held, it grows about its centre; its outline gives way to the lens's own edge.
+            let grown = held_growth(t.slider_thumb) * (lit.max(0.) * 2.);
+            let (along, width) = (along + grown, t.slider_thumb + grown);
+            let (cross, half) = ((t.slider_track - width) / 2., -(along / 2.));
+            let shown = lit.clamp(0., 1.);
+            let material = lens.map_or(thumb_material, |lens| {
+                held_material(thumb_material, lens, lit)
+            });
+            let shadow = (shown > 0.).then(|| held_shadows(&lens_shadow, shown));
             // The ring shows for keyboard focus only (focus-visible), as every other control's.
             let ringed = focus_visible(focus_of(thumb), window);
             let positioned = place(div(), at, None)
                 .debug_selector(move || format!("slider-thumb-{thumb:?}"))
                 .absolute()
                 .map(|this| match axis {
-                    Axis::Horizontal => this.w(along).h(t.slider_thumb),
-                    Axis::Vertical => this.w(t.slider_thumb).h(along),
+                    Axis::Horizontal => this.w(along).h(width),
+                    Axis::Vertical => this.w(width).h(along),
                 })
                 .rounded(radius)
                 .border(size.border_width * 2.)
-                .border_color(ink)
-                .material(thumb_material)
+                .border_color(ink.opacity(1. - shown))
+                .material(material)
+                .when_some(shadow, |this, shadow| this.shadow(shadow))
                 .flex()
                 .items_center()
                 .justify_center()

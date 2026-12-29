@@ -31,10 +31,11 @@ use parallax_motion::{
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, Expansion, MotionTokens, State, StyleSheet,
+    ActiveTheme as _, ControlSize, Customize, Expansion, Material, MotionTokens, State, StyleSheet,
     StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
-    glass::scroll_edge_material,
+    glass::{glass_shadows, scroll_edge_material},
+    glass_motion::{draws_glass, glass_transition},
     ink::pressable,
     measure::measure,
     part_draw::{RingPlace, focus_ring, focus_visible},
@@ -530,7 +531,17 @@ impl RenderOnce for TabBar {
             .then(&StyleSheet::instance(TabBarPart::Root, &self.style))
             .then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
-        let motion = TabBarMotion::from_theme(&theme.motion);
+        // Glass behind the selected item, not over it: its edge would cut the badge.
+        let lens = theme.material.glass.lens.filter(|_| draws_glass(window));
+        let lens_shadow = theme.shadow.sm.clone();
+        let mut motion = TabBarMotion::from_theme(&theme.motion);
+        motion.indicator = glass_transition(
+            lens.unwrap_or(Material::Solid(colors.secondary_active)),
+            |glass| glass.bar,
+            motion.indicator,
+            window,
+            cx,
+        );
         let motion = match self.motion {
             Some(build) => build(motion),
             None => motion,
@@ -853,6 +864,21 @@ impl RenderOnce for TabBar {
                 .child(header)
                 .refine_style(&parts.resolve(TabBarPart::Header, &[]))
         });
+        let pill = pill.map(|pill| {
+            div()
+                .debug_selector(|| "tab-bar-indicator".into())
+                .absolute()
+                .left(pill.origin.x)
+                .top(pill.origin.y)
+                .w(pill.size.width)
+                .h(pill.size.height)
+                .rounded(radius.full)
+                .map(|this| match lens {
+                    Some(lens) => this.material(lens).shadow(glass_shadows(lens, lens_shadow)),
+                    None => this.bg(colors.secondary_active),
+                })
+                .refine_style(&parts.resolve(TabBarPart::Indicator, &pill_states))
+        });
         // The bar's items in their full extent; the bar around them shrinks as it hides, clipping them.
         let inner = div()
             .relative()
@@ -897,25 +923,14 @@ impl RenderOnce for TabBar {
                     .pt(size.overlay_offset)
                     .border_t(size.border_width),
             })
-            // Behind the items: the bar's measure, then the one pill, slid between items by its two edges.
+            // The bar's measure, then the one pill, slid between items by its two edges.
             .child(measure({
                 let state = state.clone();
                 move |bounds, _, cx| {
                     state.update(cx, |state, _| state.bar.replace(bounds) != Some(bounds))
                 }
             }))
-            .children(pill.map(|pill| {
-                div()
-                    .debug_selector(|| "tab-bar-indicator".into())
-                    .absolute()
-                    .left(pill.origin.x)
-                    .top(pill.origin.y)
-                    .w(pill.size.width)
-                    .h(pill.size.height)
-                    .rounded(radius.full)
-                    .bg(colors.secondary_active)
-                    .refine_style(&parts.resolve(TabBarPart::Indicator, &pill_states))
-            }))
+            .children(pill)
             .children(header)
             .children(items);
 

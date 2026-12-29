@@ -24,8 +24,11 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, LayoutDirection, SwitchThumb,
+    ActiveTheme as _, ControlSize, LayoutDirection, Material, SwitchThumb,
+    glass::{held_material, held_shadows},
+    glass_motion::{draws_glass, glass_transition, held_growth},
     pointer::{Holder, hover_by_touch},
+    theme_tokens::MaterialExt as _,
     toggle_control::{
         ActivateHandler, Hold, ThumbMotion, ToggleCore, TogglePart, TouchStep, toggle_builders,
         touch_drag_layer,
@@ -205,6 +208,25 @@ impl RenderOnce for Switch {
                 });
             gpui::size(width, height)
         });
+        // Held, the knob turns into a lens, in a look that has one.
+        let lens = cx
+            .theme()
+            .material
+            .glass
+            .lens
+            .filter(|_| draws_glass(window));
+        let knob = Material::Solid(cx.theme().colors.background);
+        let shadow = cx.theme().shadow.sm.clone();
+        let lit = lens.map_or(0., |lens| {
+            let press = look.motion.thumb.clone();
+            let press = glass_transition(lens, |glass| glass.press, press, window, cx);
+            let motion = window.use_keyed_state((id.clone(), "lens"), cx, |_, _| {
+                ThumbMotion::new(0., reduce_motion)
+            });
+            motion.update(cx, |motion, cx| {
+                motion.sample(if pressed { 1. } else { 0. }, Some(press), window, cx)
+            })
+        });
         let icon = tokens.icon;
         let indicator = track(
             checked,
@@ -216,6 +238,21 @@ impl RenderOnce for Switch {
             cx,
             |thumb| {
                 let icon_element = slot.as_ref().map(|slot| slot(toggled));
+                let thumb = match lens {
+                    Some(lens) if lit != 0. => {
+                        // It grows about its centre, past the track's edge.
+                        let by = held_growth(base) * lit.max(0.);
+                        let size = extent.unwrap_or(gpui::size(base, base));
+                        thumb
+                            .bg(gpui::transparent_black())
+                            .material(held_material(knob, lens, lit))
+                            .shadow(held_shadows(&shadow, lit.clamp(0., 1.)))
+                            .w(size.width + by * 2.)
+                            .h(size.height + by * 2.)
+                            .m(-by)
+                    }
+                    _ => thumb,
+                };
                 let thumb = look.part(TogglePart::Thumb, thumb);
                 match icon {
                     true => thumb.child(
