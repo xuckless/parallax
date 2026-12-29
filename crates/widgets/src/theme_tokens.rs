@@ -267,6 +267,9 @@ pub struct NavMetrics {
     pub large_title_height: Pixels,
     /// Whether the toolbar title is centred (iOS) or sits at the start after the leading item (Material).
     pub center_title: bool,
+    /// Where the title starts from the bar's edge when nothing stands before it, the large title too, so both line up
+    /// with the rows below. None: `overlay_padding` for the large title, the bar's own padding for the toolbar's.
+    pub title_inset: Option<Pixels>,
     /// A bottom tab bar's height (Material's 80 px navigation bar; iOS's is 49) and a navigation rail's width
     /// (Material's 80).
     pub tab_bar_height: Pixels,
@@ -303,6 +306,7 @@ impl NavMetrics {
         app_bar_height: px(56.),
         large_title_height: px(52.),
         center_title: false,
+        title_inset: Some(px(16.)),
         tab_bar_height: px(80.),
         tab_bar_shape: TabBarShape::Docked,
         rail_width: px(80.),
@@ -388,6 +392,7 @@ impl SizeTokens {
             nav: NavMetrics {
                 app_bar_height: sizing.share(nav.app_bar_height),
                 large_title_height: sizing.share(nav.large_title_height),
+                title_inset: nav.title_inset.map(|inset| sizing.share(inset)),
                 tab_bar_height: sizing.share(nav.tab_bar_height),
                 rail_width: sizing.share(nav.rail_width),
                 wide_rail_width: sizing.share(nav.wide_rail_width),

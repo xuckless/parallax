@@ -331,6 +331,7 @@ fn sizes(t: &mut Theme) {
     // A header bar in a toolbar view is 46 high with its title centred; a tab bar 40 with 34 tabs; a toggle group 34
     // with its toggles 3 inside (measured).
     nav.app_bar_height = px(46.);
+    nav.title_inset = None;
     nav.center_title = true;
     nav.tab_height = px(34.);
     nav.segmented_height = px(34.);

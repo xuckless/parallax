@@ -55,7 +55,7 @@ inside the shown one moves focus to the new tab's last focused element or first 
 | `TabBar` | `Root`, `Item`, `Icon`, `Label`, `Badge`, `Indicator`, `Header` | `Selected`, `Pressed`, `FocusVisible`, `Disabled` | `indicator` (`theme.motion.indicator`): one pill slides between items on two edges, the leading one on `indicator`, the trailing one 15% slower unless `trailing` sets it (parallax-motion's [`span`](../crates/motion/src/span.rs)), measured from each item's icon box (beside: the item), first show and reduced motion without animation (the owner's choice over Material's grow, 2026-12-10); `Indicator` rows take the selected item's states; `rail`: a wide rail's width |
 
 Sizes: `size.nav` (`NavMetrics`: 56 px toolbar, 52 px large title, 80 px bar and rail, 64 × 32 pill, 16 px badge);
-`center_title` picks iOS's centred title. The collapse and hiding follow the scroll, not a transition.
+`center_title` picks iOS's centred title; `title_inset` (16) is where a title with nothing before it starts, the large one too. The collapse and hiding follow the scroll, not a transition.
 
 ## Parity
 
