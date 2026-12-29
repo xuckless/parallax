@@ -799,6 +799,17 @@ impl Material {
         Material::Backdrop(glass.tint(Self::wash(colour)).fallback(colour))
     }
 
+    /// What [`Material::frosted`] over `colour` shows on a plain `page`, as one opaque colour: no capture, so a
+    /// long list of such surfaces costs nothing.
+    const fn rested(colour: Hsla, page: Hsla) -> Self {
+        let wash = Self::wash(colour);
+        let milk = BackdropMaterial::frosted_glass(Self::page_of(colour)).milk;
+        Material::Solid(Hsla {
+            l: page.l + (wash.l - page.l) * milk,
+            ..wash
+        })
+    }
+
     /// The page a surface of `colour` belongs to.
     const fn page_of(colour: Hsla) -> WindowAppearance {
         if colour.l < 0.5 {
@@ -870,9 +881,9 @@ pub struct MaterialTokens {
     pub tooltip: Material,
     /// A neutral toast (a toast with a status paints its status colour).
     pub toast: Material,
-    /// Cards.
+    /// Cards. The neutral preset paints them solid: over a photo set [`Material::frosted`] instead.
     pub card: Material,
-    /// The box of a text field one can write in.
+    /// The box of a text field one can write in. Solid in the neutral preset, as `card`.
     pub field: Material,
     /// A sidebar or navigation rail beside content (for apps and looks; no widget draws one yet).
     pub sidebar: Material,
@@ -884,8 +895,9 @@ pub struct MaterialTokens {
 }
 
 impl MaterialTokens {
-    /// The neutral preset's materials: flat frosted glass on every surface that carries text (its Solid tier is the
-    /// palette's colour), a lens over what is selected or held, springs on glass; the scrim and resting thumbs solid.
+    /// The neutral preset's materials: flat frosted glass on every surface that lies over content (its Solid tier is
+    /// the palette's colour), a lens over what is held or moves, springs on glass. The scrim, resting thumbs, cards and
+    /// fields are solid, the last two in the colour the glass would show on a plain page.
     pub const fn frosted(colors: &ColorTokens) -> Self {
         let solid = Self::solid(colors);
         MaterialTokens {
@@ -896,8 +908,8 @@ impl MaterialTokens {
             popover: Material::frosted(colors.surface),
             tooltip: Material::frosted(colors.surface),
             toast: Material::frosted_bright(colors.surface),
-            card: Material::frosted(colors.surface),
-            field: Material::frosted(colors.background),
+            card: Material::rested(colors.surface, colors.background),
+            field: Material::rested(colors.background, colors.background),
             sidebar: Material::frosted(colors.background),
             glass: GlassTokens {
                 motion: Some(GlassMotion::NEUTRAL),
@@ -973,6 +985,7 @@ mod tests {
             MaterialTokens::solid(&colors),
         );
         let raised = Material::Solid(colors.surface);
+        let rested = |colour| Material::rested(colour, colors.background);
         let rows = [
             ("surface", frosted.surface, solid.surface, true),
             ("scrim", frosted.scrim, solid.scrim, false),
@@ -983,8 +996,9 @@ mod tests {
             ("tooltip", frosted.tooltip, solid.tooltip, true),
             // Frosted, a toast is light on a light page; solid, it is Material's inverse one.
             ("toast", frosted.toast, raised, true),
-            ("card", frosted.card, solid.card, true),
-            ("field", frosted.field, solid.field, true),
+            // In a list there are many of these: solid, as their glass shows on a plain page.
+            ("card", frosted.card, rested(colors.surface), false),
+            ("field", frosted.field, rested(colors.background), false),
             ("sidebar", frosted.sidebar, solid.sidebar, true),
             ("control", frosted.control, solid.control, false),
         ];
