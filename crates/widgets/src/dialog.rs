@@ -51,6 +51,7 @@ use gpui::{
 };
 use parallax_motion::{
     Motion, Release, Transition,
+    chain::Look,
     navigator::{self, BACK_KEYS},
 };
 
@@ -660,6 +661,8 @@ struct Layer {
     id: usize,
     focus: FocusHandle,
     previous_focus: Option<WeakFocusHandle>,
+    /// Where the press that opened it was: a centred dialog comes from that side. `None` from the keyboard.
+    opener: Option<Point<Pixels>>,
     build: Builder,
     stage: Stage,
     /// 0 (gone) to 1 (at `extent`): opacity, how far a sheet has slid in, a bottom sheet's height.
@@ -806,6 +809,7 @@ impl Modals {
     ) -> Result<DialogId, Error> {
         let modals = Self::entity(window, cx)?;
         let previous_focus = window.focused(cx).map(|handle| handle.downgrade());
+        let opener = (!window.last_input_was_keyboard()).then(|| window.mouse_position());
         let reduce_motion = cx.theme().motion.reduce_motion;
         Ok(modals.update(cx, |modals, cx| {
             let id = modals.next_id;
@@ -815,6 +819,7 @@ impl Modals {
                 id,
                 focus,
                 previous_focus,
+                opener,
                 build,
                 stage: Stage::Opening,
                 reveal: Motion::new(0.)
@@ -1792,6 +1797,7 @@ impl Render for Modals {
                 geometry,
                 focus: layer.focus.clone(),
                 reveal,
+                opener: layer.opener,
                 detent: layer.detent.unwrap_or(0),
                 measured: layer.measured.clone(),
                 body: layer.body.clone(),
@@ -1812,6 +1818,15 @@ impl Render for Modals {
     }
 }
 
+/// `away` cut to a length of `most`: far or near, a dialog comes the same little way.
+fn toward(away: Point<Pixels>, most: Pixels) -> Point<Pixels> {
+    let length = away.magnitude() as f32;
+    match length > f32::from(most) {
+        true => away * (f32::from(most) / length),
+        false => away,
+    }
+}
+
 /// One layer's values for this frame.
 struct LayerView {
     /// The dialog's children, built on its inner tier.
@@ -1822,6 +1837,7 @@ struct LayerView {
     geometry: Geometry,
     focus: FocusHandle,
     reveal: f32,
+    opener: Option<Point<Pixels>>,
     detent: usize,
     measured: Rc<Cell<Measured>>,
     body: ScrollHandle,
@@ -1842,6 +1858,7 @@ impl LayerView {
             geometry,
             focus,
             reveal,
+            opener,
             detent,
             measured,
             body,
@@ -1961,6 +1978,7 @@ impl LayerView {
         };
 
         let hidden = 1. - reveal.clamp(0., 1.);
+        let widest = measured.get().surface.width;
         let sheet = edge.map(sheet_row);
         let detached = bottom && dialog.detached;
         let margin = size.overlay_margin;
@@ -1990,8 +2008,14 @@ impl LayerView {
             ),
             (None, _) => (
                 (|host: gpui::Div| host.items_center().justify_center()) as HostLayout,
-                // It rises into place, as the generic dialog does; on glass's spring a little past it.
-                point(px(0.), rise * (1. - reveal)),
+                // It comes a little way from what was pressed; opened by a key, it stays where it is and only grows.
+                opener.map_or(Point::default(), |at| {
+                    let middle = point(
+                        host.left + host_size.width / 2.,
+                        host.top + host_size.height / 2.,
+                    );
+                    toward(at - (area.origin + middle), rise) * (1. - reveal)
+                }),
             ),
         };
 
@@ -2397,6 +2421,16 @@ impl LayerView {
         } else {
             crate::focus_trap::release_focus_trap(&focus, cx);
             surface.into_any_element()
+        };
+        // Centred, it grows the last `rise` of its width, about its middle: paint only.
+        let width = f32::from(widest.max(rise * 2.));
+        let surface = match edge {
+            None if hidden > 0. => Look::Scale {
+                scale: 1. - f32::from(rise) / width * hidden,
+                alignment: point(0.5, 0.5),
+            }
+            .wrap(surface),
+            _ => surface,
         };
 
         let host = layout(
