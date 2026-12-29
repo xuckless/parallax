@@ -34,6 +34,11 @@ impl TypeStyle {
             line_height,
         }
     }
+
+    /// The height of one line at the text scale `scale`, on the whole px GPUI lays lines out on.
+    pub fn line(&self, scale: f32) -> Pixels {
+        (self.size * scale * self.line_height).round()
+    }
 }
 
 /// Radix Themes' text size 2 (`--font-size-2`, 14 px): its scale's UI text, which the neutral body matches, so the

@@ -24,30 +24,33 @@ use crate::i18n::{Text, text};
 use std::{cell::Cell, future::Future, rc::Rc, time::Duration};
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, Context, ElementId, FocusHandle, InteractiveElement as _,
-    IntoElement, Keystroke, Modifiers, MouseButton, MouseMoveEvent, MouseUpEvent,
-    ParentElement as _, Pixels, Point, PointerDevice, Render, Role, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Task, TouchEvent,
-    TouchPhase, Window, accesskit::Live, anchored, canvas, deferred, div, point,
-    prelude::FluentBuilder as _, px, relative,
+    Anchor, AnyElement, App, Context, ElementId, FocusHandle, InteractiveElement as _, IntoElement,
+    Keystroke, Modifiers, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels,
+    Point, PointerDevice, Render, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Subscription, Task, TouchEvent, TouchPhase, Window, accesskit::Live,
+    anchored, canvas, deferred, div, point, prelude::FluentBuilder as _, px, relative,
 };
 use parallax_motion::{Motion, Release, Transition};
 use web_time::Instant;
 
+mod hug;
 mod manager;
 
+use hug::{Measured, hug};
 pub use manager::{Life, ToastCloseReason, ToastId, ToastMode};
 pub(crate) use manager::{PauseReason, ToastManager, stack_geometry};
 
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, ControlSize, Customize, Error,
-    LayoutDirection, Root, RootPlugin, State, Status, StyleSheet, StyledExt as _,
+    LayoutDirection, Root, RootPlugin, SizeClass, State, Status, StyleSheet, StyledExt as _,
     animate::Tracked,
     glass::{Arrival, arrive_material},
     glass_motion::glass_transition,
     logical_anchor,
-    measure::measure,
-    part_draw::{RingPlace, close_mark, focus_ring, focus_visible},
+    part_draw::{
+        RingPlace, close_mark, close_mark_width, focus_ring, focus_visible, inline_control,
+        inline_reach,
+    },
     part_style::{apply_part, focus_and_press},
     pointer::{Holder, hover_by_touch, press_by_touch},
     positioner::window_margin,
@@ -509,10 +512,13 @@ struct Entry {
     /// Top offset in the stack; placed without motion the first time it shows measured.
     top: Option<Tracked<Pixels>>,
     inset: Tracked<Pixels>,
+    /// Its width in the stack: the widest of the shown ones' words, so a stack is one column. Placed without motion the
+    /// first time it shows measured.
+    width: Option<Tracked<Pixels>>,
     /// The pointer's travel while swiped, then the way back or out.
     swipe: Motion<Point<Pixels>>,
     drag: Drag,
-    bounds: Rc<Cell<Bounds<Pixels>>>,
+    measured: Rc<Cell<Measured>>,
 }
 
 /// The window's toasts: mounted by [`Root`] above the content (and above dialogs); show one with
@@ -525,6 +531,8 @@ pub struct Toasts {
     /// Where focus last was outside the toasts; it goes back there when the focused toast goes.
     before: Option<FocusHandle>,
     height: Tracked<Pixels>,
+    /// The width the window left for them last frame.
+    room: Pixels,
     timer: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -568,6 +576,7 @@ impl Toasts {
             region,
             before: None,
             height: Tracked::at(px(0.), theme.motion.reduce_motion),
+            room: px(0.),
             timer: None,
             _subscriptions: vec![keys, focus_in, focus_out, visibility],
         }
@@ -715,7 +724,8 @@ impl Toasts {
                 inset: std::mem::replace(&mut entry.inset, Tracked::at(px(0.), reduce)),
                 swipe: std::mem::replace(&mut entry.swipe, Motion::new(Point::default())),
                 drag: entry.drag,
-                bounds: entry.bounds.clone(),
+                width: entry.width.take(),
+                measured: entry.measured.clone(),
             },
             None => Entry {
                 toast,
@@ -726,7 +736,8 @@ impl Toasts {
                 inset: Tracked::at(px(0.), reduce),
                 swipe: Motion::new(Point::default()).with_reduce_motion(reduce),
                 drag: Drag::Idle,
-                bounds: Rc::default(),
+                width: None,
+                measured: Rc::default(),
             },
         };
         self.manager.push(id.clone(), entry, countdown, now);
@@ -968,7 +979,7 @@ impl Toasts {
                 let velocity = entry.swipe.velocity();
                 let (along, across) = along_across(velocity, axis);
                 let (extent, _) = along_across(travel, axis);
-                let size = entry.bounds.get().size;
+                let size = entry.measured.get().bounds.size;
                 let size = if axis.x != 0. {
                     size.width
                 } else {
@@ -1085,13 +1096,19 @@ impl Render for Toasts {
         let swipe = self.config.swipe_or_default();
         let swipe_axis = swipe.axis(rtl);
 
-        // Layout: the window's insets (safe area, keyboard) and the theme's margin; width capped by the window.
+        // Layout: the window's insets (safe area, keyboard) and the theme's margin. A toast hugs its words up to the
+        // theme's width; on a compact window it takes the width there is.
         let viewport = window.viewport_size();
         let margin = window_margin(window, theme.size.overlay_margin, None);
-        let width = tokens
-            .width
-            .min(viewport.width - margin.left - margin.right)
-            .max(px(0.));
+        let room = (viewport.width - margin.left - margin.right).max(px(0.));
+        let (least, most) = match SizeClass::of_window(window) {
+            SizeClass::Compact => (room, room),
+            SizeClass::Medium | SizeClass::Expanded => {
+                // The most grows with the OS's text size, so a line holds as many words.
+                let most = tokens.width * cx.text_scale_factor();
+                (tokens.min_width.min(room), most.min(room))
+            }
+        };
 
         let visible: Vec<ToastId> = self
             .manager
@@ -1101,8 +1118,21 @@ impl Render for Toasts {
         let heights: Vec<Pixels> = visible
             .iter()
             .filter_map(|id| self.manager.get(id))
-            .map(|(entry, _)| entry.bounds.get().size.height)
+            .map(|(entry, _)| entry.measured.get().bounds.size.height)
             .collect();
+        let width = visible
+            .iter()
+            .filter_map(|id| self.manager.get(id))
+            .rev()
+            .enumerate()
+            // One behind the front loses a part of the width to each side; its words keep theirs.
+            .map(|(rank, (entry, _))| {
+                entry.measured.get().natural / (1. - tokens.scale_step * rank as f32)
+            })
+            .fold(least, Pixels::max)
+            .min(most);
+        // The room changed with the window: the toasts follow its edge at once.
+        let resized = std::mem::replace(&mut self.room, room) != room;
         let (collapsed_height, expanded_height, offsets) =
             stack_geometry(&heights, tokens.gap, tokens.peek, anchored_bottom);
         let measured = heights.iter().all(|height| *height > px(0.));
@@ -1119,6 +1149,7 @@ impl Render for Toasts {
         );
         let stack_height = self.height.motion.sample(window, cx);
 
+        let (horizontal, vertical) = placement_sides(placement);
         let count = visible.len();
         let hovered = self.manager.is_paused_by(PauseReason::Hover);
         let close_label = self.config.close_label.clone();
@@ -1137,7 +1168,7 @@ impl Render for Toasts {
                 width * (tokens.scale_step * rank as f32 / 2.)
             };
             let motion = entry.motion.clone();
-            let height = entry.bounds.get().size.height;
+            let height = entry.measured.get().bounds.size.height;
             match &mut entry.top {
                 Some(top) => top.aim(top_target, &motion.reflow, height > px(0.)),
                 None => {
@@ -1146,6 +1177,18 @@ impl Render for Toasts {
                 }
             }
             entry.inset.aim(inset_target, &motion.reflow, true);
+            let natural = entry.measured.get().natural;
+            match &mut entry.width {
+                // It grows and shrinks with the stack, but never cuts its own new words.
+                Some(own) => {
+                    let fits = natural.min(most) <= own.motion.value();
+                    own.aim(width, &motion.reflow, fits && !resized)
+                }
+                None => {
+                    entry.width =
+                        (height > px(0.)).then(|| Tracked::at(width, theme.motion.reduce_motion))
+                }
+            }
             let leaving = matches!(life, Life::Leaving(_));
             let (presence_target, presence_motion) = match leaving {
                 true => (0., &motion.exit),
@@ -1159,6 +1202,17 @@ impl Render for Toasts {
                 .map(|top| top.motion.sample(window, cx))
                 .unwrap_or(top_target);
             let inset = entry.inset.motion.sample(window, cx);
+            let own_width = entry
+                .width
+                .as_mut()
+                .map_or(width, |own| own.motion.sample(window, cx));
+            // What the column is wider than this toast lies on the side away from the stack's edge.
+            let spare = width - own_width;
+            let before = match horizontal {
+                Edge::Start => px(0.),
+                Edge::Center => spare / 2.,
+                Edge::End => spare,
+            };
             let travel = entry.swipe.sample(window, cx);
             // Shown along the swipe only, never the other way (Flutter's `_handleDragUpdate`); a dismissed toast
             // keeps its course.
@@ -1187,8 +1241,8 @@ impl Render for Toasts {
                 &self.config,
                 ToastLayout {
                     y,
-                    left: inset + shift.x,
-                    right: inset - shift.x,
+                    left: before + inset + shift.x,
+                    right: spare - before + inset - shift.x,
                     presence,
                     leaving,
                     states,
@@ -1234,7 +1288,6 @@ impl Render for Toasts {
             .size_0()
         };
 
-        let (horizontal, vertical) = placement_sides(placement);
         let region = div()
             .id("toasts")
             .track_focus(&self.region)
@@ -1353,7 +1406,10 @@ fn render_toast(
     let tokens = theme.feedback.toast;
     let mut color = theme.feedback.status.of(toast.status);
     let (size, radius) = (theme.size, theme.radius);
-    let body_role = theme.text.body;
+    let (body_role, label_role, scale) =
+        (theme.text.body, theme.text.label, cx.text_scale_factor());
+    // One line of a toast's words: what is beside them is centred on it and adds no height.
+    let line = label_role.line(scale);
     // A neutral toast is the theme's toast material; a status paints its colour.
     let surface = match toast.status {
         Status::Neutral => theme.material.toast,
@@ -1418,15 +1474,19 @@ fn render_toast(
             .refine_style(&resolve(ToastPart::Icon))
             .opacity(content_opacity)
     });
+    let icon = icon.map(|icon| inline_control(icon, None, line));
 
     let body = match &toast.content {
         Some(content) => content(window, cx),
         None => div()
             .flex()
             .flex_col()
-            .flex_1()
+            // Its own width first, so the surface can hug it; then what the stack's width leaves.
+            .flex_auto()
             .min_w_0()
-            .gap(size.overlay_offset)
+            // One block of text: half a popup's gap between its lines.
+            .gap(size.overlay_offset / 2.)
+            .typeset(label_role, scale)
             .child(
                 div()
                     .font_weight(gpui::FontWeight::SEMIBOLD)
@@ -1461,6 +1521,7 @@ fn render_toast(
             .parts(parts.forward(ToastPart::Action, ButtonPart::Surface))
             .opacity(content_opacity)
     });
+    let action = action.map(|action| inline_control(action, None, line));
     let close = toast.close_button.then(|| {
         let (host, id) = (host.clone(), id.clone());
         Button::new(SharedString::from(format!("{id}-close")))
@@ -1477,8 +1538,17 @@ fn render_toast(
             .parts(parts.forward(ToastPart::Close, ButtonPart::Surface))
             .opacity(content_opacity)
     });
+    // The cross's own width: its visible edge is as far from the toast's end as the words are from its start. It stays on
+    // the title's line when the toast is taller.
+    let cross = close_mark_width(&size);
+    let apart = inline_reach(size.min_touch_target, cross).max(tokens.spacing) - tokens.spacing;
+    let close = close.map(|close| {
+        inline_control(close, Some(cross), line)
+            .self_start()
+            .ml(apart)
+    });
 
-    let bounds = entry.bounds.clone();
+    let measured = entry.measured.clone();
     let press = {
         let (host, id) = (host.clone(), id.clone());
         move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
@@ -1541,7 +1611,7 @@ fn render_toast(
         window,
         cx,
     );
-    // Placed in the stack by a box around the surface, which also measures it (border included): the stack places a
+    // Placed in the stack by a box around the surface; the surface is measured as it is laid out, and the stack places a
     // toast by last frame's size.
     div()
         .absolute()
@@ -1549,8 +1619,8 @@ fn render_toast(
         .left(layout.left)
         .right(layout.right)
         .opacity(presence)
-        .child(surface)
-        .child(measure(move |b, _, _| bounds.replace(b).size != b.size))
+        // The block that stretches the surface to the width the stack gives it.
+        .child(hug(div().child(surface), measured))
         .into_any_element()
 }
 

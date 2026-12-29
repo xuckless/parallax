@@ -315,7 +315,7 @@ pub struct NavMetrics {
     pub tab_height: Pixels,
     /// The selected tab's underline thickness.
     pub tab_indicator_thickness: Pixels,
-    /// A segmented control's height (iOS's 32) and the gap between its track and the sliding thumb (iOS's 2).
+    /// A segmented control's height: a medium button's, so the two stand level in a row.
     pub segmented_height: Pixels,
     /// The gap between a segmented control's track and its thumb.
     pub segmented_inset: Pixels,
@@ -340,7 +340,7 @@ impl NavMetrics {
         badge_size: px(16.),
         tab_height: px(48.),
         tab_indicator_thickness: px(3.),
-        segmented_height: px(32.),
+        segmented_height: px(36.),
         segmented_inset: px(2.),
     };
 }
@@ -416,6 +416,17 @@ impl SizeTokens {
             popover_padding: sizing.share(design.popover_padding),
             dialog_padding: sizing.share(design.dialog_padding),
             toast_padding: sizing.share(design.toast_padding),
+            overlay_offset: sizing.at_fit(design.overlay_offset),
+            overlay_margin: sizing.at_fit(design.overlay_margin),
+            list_max_height: sizing.at_fit(design.list_max_height),
+            menu_max_width: sizing.at_fit(design.menu_max_width),
+            menu_max_height: sizing.at_fit(design.menu_max_height),
+            tooltip_max_width: sizing.at_fit(design.tooltip_max_width),
+            dialogs: DialogMetrics {
+                width: sizing.at_fit(design.dialogs.width),
+                sheet_size: sizing.at_fit(design.dialogs.sheet_size),
+                sheet_max_width: sizing.at_fit(design.dialogs.sheet_max_width),
+            },
             nav: NavMetrics {
                 app_bar_height: sizing.share(nav.app_bar_height),
                 large_title_height: sizing.share(nav.large_title_height),
@@ -429,7 +440,9 @@ impl SizeTokens {
                 item_indicator_width: tab_icon + px(2. * around(3.)),
                 item_indicator_height: tab_icon + px(2. * around(3.)),
                 tab_height: sizing.share(nav.tab_height),
-                segmented_height: even(nav.segmented_height),
+                segmented_height: even(design.control(ControlSize::Medium).height),
+                wide_rail_expanded_width: sizing.at_fit(nav.wide_rail_expanded_width),
+                badge_size: sizing.at_fit(nav.badge_size),
                 ..nav
             },
             ..design

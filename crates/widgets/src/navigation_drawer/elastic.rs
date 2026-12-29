@@ -15,7 +15,7 @@ use crate::overlays::{
     OverlayBase, Piece, Rule, Side, Tone, Travel, Tween, When, at_rest, banded, grown, overlap,
     row, spring_for,
 };
-use crate::sizing::step;
+use crate::sizing::{at_font, step};
 use crate::slider::elastic::even_const;
 
 const ICONS: [IconSpec; 4] = [
@@ -61,10 +61,10 @@ impl DrawerMetrics {
     pub const fn derive(b: OverlayBase) -> Self {
         Self {
             base: b,
-            frame_w: 300.,
+            frame_w: at_font(300., b.font, 14.),
             frame_h: 400.,
             items: 4,
-            panel_w: 300. - 28. * b.u,
+            panel_w: at_font(300., b.font, 14.) - 28. * b.u,
             panel_r: step(8., b.u, b.target),
             inset: step(6., b.u, b.target),
             gap: 2. * b.u,

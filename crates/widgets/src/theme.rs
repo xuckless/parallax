@@ -150,7 +150,7 @@ impl Theme {
             motion: MotionTokens::neutral(),
             material: MaterialTokens::frosted(&colors),
             lists: ListTokens::sized(behaviour.target, sizing),
-            feedback: FeedbackTokens::neutral(appearance, &colors),
+            feedback: FeedbackTokens::sized(appearance, &colors, sizing),
             charts: crate::theme_charts::ChartTokens::derive(&colors, &MotionTokens::neutral()),
             code: crate::theme_code::CodeTokens::derive(&colors, &size),
             dock: crate::theme_dock::DockTokens::derive(&colors),
@@ -252,17 +252,24 @@ impl Theme {
         let (appearance, sizing) = now(window, cx);
         build(appearance, sizing).set(cx);
         let screen = cx.new(|cx| {
-            let build = build.clone();
-            let moved = cx.observe_window_bounds(window, move |screen: &mut Screen, window, cx| {
-                let (appearance, sizing) = now(window, cx);
-                if screen.sizing != sizing {
-                    screen.sizing = sizing;
-                    build(appearance, sizing).set(cx);
+            // A window dragged between two monitors of one scale changes neither its size nor its scale: the display
+            // tells. A monitor whose scale changes keeps its display: the bounds tell.
+            let follow = || {
+                let build = build.clone();
+                move |screen: &mut Screen, window: &mut Window, cx: &mut gpui::Context<Screen>| {
+                    let (appearance, sizing) = now(window, cx);
+                    if screen.sizing != sizing {
+                        screen.sizing = sizing;
+                        build(appearance, sizing).set(cx);
+                    }
                 }
-            });
+            };
             Screen {
                 sizing,
-                _moved: moved,
+                _moved: [
+                    cx.observe_window_bounds(window, follow()),
+                    cx.observe_window_display(window, follow()),
+                ],
             }
         });
         window.observe_window_appearance(move |window, cx| {
@@ -299,7 +306,7 @@ impl Theme {
 /// What [`Theme::sync_window`] last sized the theme for, kept while its subscription lives.
 struct Screen {
     sizing: Sizing,
-    _moved: Subscription,
+    _moved: [Subscription; 2],
 }
 
 /// How widgets read the theme while rendering: `cx.theme()`.

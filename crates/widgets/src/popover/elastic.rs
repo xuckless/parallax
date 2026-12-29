@@ -12,7 +12,7 @@ use crate::overlays::{
     Content, Frame, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
     PresenceTuning, Rule, Side, Tone, When, Words, grow, grown, hold, lerp, moved, row,
 };
-use crate::sizing::step;
+use crate::sizing::{at_font, step};
 use gpui::SharedString;
 
 /// The harness's trigger.
@@ -54,12 +54,12 @@ impl PopoverMetrics {
     pub const fn derive(b: OverlayBase) -> Self {
         Self {
             base: b,
-            frame_w: 300.,
+            frame_w: at_font(300., b.font, 14.),
             anchor_w: b.target,
             anchor_h: b.target,
             anchor_r: step(6., b.u, b.target),
             gap: step(4., b.u, b.target),
-            panel_w: 300. - 20. * b.u,
+            panel_w: at_font(300., b.font, 14.) - 20. * b.u,
             pad: step(8., b.u, b.target),
             panel_r: step(7., b.u, b.target),
             title_gap: 2. * b.u,

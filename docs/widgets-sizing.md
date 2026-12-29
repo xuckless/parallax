@@ -30,6 +30,24 @@ with a floating label holds two lines, so it is 40 under a mouse.
 A few steps, not a slope, so text stays on whole px and controls on even px. A phone or tablet is not fitted: its OS
 already sizes a logical px for its screen. The monitor's scale and the OS text size apply on top, as before.
 
+The width counts as no more than a 16:9 screen of the same short side has, so a monitor on its side keeps its sizes and
+an X11 screen that spans two monitors counts as one. The fit follows the window to another monitor and a monitor to
+another scale. A browser tells of neither until the page's size changes.
+
+Every size takes the fit: controls and paddings as shares of `target`; a popup's widths, heights, gap and margin, a
+toast, a badge and a spinner by `fit` alone, as they follow the text and not the pointer. Lines (borders, strokes, a
+scrollbar) do not.
+
+## The window
+
+Resizing a window never changes a size, only the layout. A popup's width is a most: the window less
+`size.overlay_margin` caps it, and what is taller than the room scrolls inside (a toast has no scroll: keep it short).
+On a compact window (under 600) a toast and a bottom sheet take the width there is; on a wider one a toast hugs its
+words, from `feedback.toast.min_width` to `width`. A side sheet leaves a touch target of the page beside it.
+
+A control's hit area may be larger than what shows of it. In a dialog, sheet, toast and banner the rest lies over the
+padding, so the visible distances are equal and a finger loses nothing.
+
 ## The OS text size
 
 Every widget's text follows `App::text_scale_factor`. A themed control's box grows with its text. A generic widget

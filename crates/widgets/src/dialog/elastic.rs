@@ -11,7 +11,7 @@ use crate::overlays::{
     Content, Curve, Frame, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
     PresenceTuning, Rule, Side, Tone, Tween, When, Words, grown, hold, moved, row,
 };
-use crate::sizing::step;
+use crate::sizing::{at_font, step};
 use crate::slider::elastic::even_const;
 
 /// Sizes, logical px; every default derives from [`OverlayBase`] ([`DialogMetrics::derive`]).
@@ -58,10 +58,10 @@ impl DialogMetrics {
     pub const fn derive(b: OverlayBase) -> Self {
         Self {
             base: b,
-            frame_w: 300.,
+            frame_w: at_font(300., b.font, 14.),
             frame_h: 360.,
             trigger_w: b.target,
-            panel_w: 300. - 20. * b.u,
+            panel_w: at_font(300., b.font, 14.) - 20. * b.u,
             pad: step(12., b.u, b.target),
             panel_r: step(10., b.u, b.target),
             title_font: b.font + 2. * b.u,

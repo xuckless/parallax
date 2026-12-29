@@ -25,7 +25,7 @@ use crate::feedback::{
 };
 use crate::fluid::Ruler;
 use crate::icons::feedback::status_icon;
-use crate::sizing::step;
+use crate::sizing::{at_font, step};
 use crate::slider::elastic::elastic_font;
 use crate::text_scale::AtTextScale as _;
 use crate::theme_feedback::Status;
@@ -65,7 +65,8 @@ impl Default for ToastBase {
 pub struct ToastMetrics {
     /// The base numbers.
     pub base: ToastBase,
-    /// Card width: 344 (Material's snackbar minimum).
+    /// The widest the card grows with its message: 344 for text of 14 (Material's snackbar). [`ToastMetrics::hugging`]
+    /// gives a card its own.
     pub width: f32,
     /// Card height: T + 2u = 48 (Material's one-line snackbar).
     pub height: f32,
@@ -95,7 +96,7 @@ impl ToastMetrics {
         let height = g.target + 2. * g.u;
         Self {
             base: b,
-            width: 344.,
+            width: at_font(344., b.font, 14.),
             height,
             row,
             inset: (height - row) / 2.,
@@ -110,6 +111,15 @@ impl ToastMetrics {
 
     /// The owner's design.
     pub const DESIGN: Self = Self::derive(ToastBase::DEFAULT);
+
+    /// These sizes for a message `text` px wide: the card is as wide as its words, from half of the width to all of it.
+    pub fn hugging(self, text: f32) -> Self {
+        let own = (3. * self.inset + self.row + text).ceil();
+        Self {
+            width: own.clamp(self.width / 2., self.width),
+            ..self
+        }
+    }
 
     /// How far the card travels to leave: its height and the margin to the edge.
     pub fn slide(&self) -> f32 {
@@ -186,10 +196,10 @@ pub fn geometry(m: &ToastMetrics, t: &ToastTuning) -> Vec<Rule> {
             "toast",
             "width",
             m.width,
-            "344",
-            "Material's snackbar minimum width; the card is this wide in every phase.",
-            When::Always,
-            Measure::Width("toast"),
+            "words + 3 · inset + icon, 172 to 344",
+            "The card hugs its message up to Material's snackbar width, and keeps that width in every phase.",
+            When::Spec,
+            Measure::None,
         ),
         rule(
             "toast",
@@ -762,6 +772,8 @@ impl RenderOnce for ElasticToast {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_toast;
         let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
+        let ruler = Ruler::new(elastic_font(window, cx));
+        let metrics = metrics.hugging(ruler.width(window, &self.message, metrics.base.font));
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, _| {
