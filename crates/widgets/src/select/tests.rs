@@ -367,7 +367,7 @@ fn a_drag_scrolls_the_list_without_choosing(cx: &mut TestAppContext) {
     cx.simulate_a11y_activation();
     press(cx, "down");
     settle(cx);
-    let start = node_center(&tree(cx), "Elderberry");
+    let start = node_center(&tree(cx), "Cherry");
     touch(cx, TouchPhase::Started, start);
     for step in 1..=10 {
         touch(

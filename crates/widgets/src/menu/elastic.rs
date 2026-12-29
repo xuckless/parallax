@@ -11,9 +11,9 @@
 use gpui::{Point, point};
 
 use crate::overlays::{
-    Content, Curve, Frame, Hit, IconSpec, Input, Key, Lift, Measure, Motion, OverlayBase, Piece,
-    Presence, PresenceTuning, Rule, Side, Tone, Travel, Tween, When, Words, grow, grown, hold,
-    lerp, moved, row,
+    Content, Curve, Frame, HOVER_MIX, Hit, IconSpec, Input, Key, Lift, Measure, Motion,
+    OverlayBase, Piece, Presence, PresenceTuning, Rule, Side, Tone, Travel, Tween, When, Words,
+    grow, grown, hold, lerp, moved, row,
 };
 use crate::sizing::{at_font, step};
 
@@ -47,9 +47,6 @@ pub struct MenuMetrics {
     /// Focus ring width: u.
     pub ring_w: f32,
 }
-
-/// How far the hover box mixes surface toward primary (solid colour).
-const HOVER_MIX: f32 = 0.14;
 
 impl MenuMetrics {
     /// Every size from `b`.

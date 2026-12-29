@@ -312,6 +312,7 @@ fn set_sizes(theme: &mut Theme) {
     // measure: navigation sizes are NavigationView's (compact pane 48, item 40, indicator 3 × 16) and TabView's (32).
     let n = &mut s.nav;
     n.app_bar_height = px(48.);
+    n.title_inset = None;
     n.tab_bar_height = px(48.);
     n.rail_width = px(48.);
     n.icon_size = px(16.);

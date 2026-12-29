@@ -255,6 +255,12 @@ impl Motion for AppBarModel {
             m.base.target,
             m.base.target,
         );
+        out.push(Piece::key(
+            [nav, search, more][self.focus.min(2)],
+            m.base.target * s / 2.,
+            Tone::Surface,
+            f.ring,
+        ));
         for (name, b, i) in [
             ("nav", nav, 0),
             ("action-1", search, 1),

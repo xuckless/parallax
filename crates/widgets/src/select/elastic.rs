@@ -289,6 +289,19 @@ impl ListModel {
         }
     }
 
+    /// Takes the sizes `metrics`: what stands on a row or between two stays there.
+    pub(crate) fn fit(&mut self, metrics: ListMetrics) {
+        let k = metrics.row_h / self.metrics.row_h;
+        for s in [&mut self.hl, &mut self.check, &mut self.scroll] {
+            *s = SpringState {
+                x: s.x * k,
+                v: s.v * k,
+            };
+        }
+        self.goal *= k;
+        self.metrics = metrics;
+    }
+
     /// Open progress 0..1.
     pub fn opened(&self) -> f32 {
         self.open.x / UNIT
@@ -441,7 +454,7 @@ pub fn list_parts(model: &ListModel, f: &ListFrame) -> Vec<Part> {
     let row = even(m.row_h * s);
     let list_top = oy + head + inset;
     let rows = row_layout(model, f);
-    let open = model.opened() > 0.;
+    let open = model.opened().clamp(0., 1.);
     let trow = even(m.field.value_row * s);
     let check = even(m.check * s);
     let text0 = rows.first().map_or(list_top, |r| r.0) + (row - trow) / 2.;
@@ -459,7 +472,7 @@ pub fn list_parts(model: &ListModel, f: &ListFrame) -> Vec<Part> {
                 w - 2. * inset,
                 row,
             ),
-            opacity: if open && model.hl_on.x > 0. { 1. } else { 0. },
+            opacity: open * (model.hl_on.x / UNIT).clamp(0., 1.),
         },
         Part {
             name: "selected",
@@ -469,11 +482,7 @@ pub fn list_parts(model: &ListModel, f: &ListFrame) -> Vec<Part> {
                 w - 2. * inset,
                 row,
             ),
-            opacity: if open && model.check_on.x > 0. {
-                1.
-            } else {
-                0.
-            },
+            opacity: open * (model.check_on.x / UNIT).clamp(0., 1.),
         },
         Part {
             name: "check",
@@ -483,16 +492,12 @@ pub fn list_parts(model: &ListModel, f: &ListFrame) -> Vec<Part> {
                 check,
                 check,
             ),
-            opacity: if open && model.check_on.x > 0. {
-                1.
-            } else {
-                0.
-            },
+            opacity: open * (model.check_on.x / UNIT).clamp(0., 1.),
         },
         Part {
             name: "text0",
             bounds: rect(ox + dev(m.field.pad_x * s), text0, w / 2., trow),
-            opacity: if open && !rows.is_empty() { 1. } else { 0. },
+            opacity: rows.first().map_or(0., |(_, reveal)| *reveal),
         },
     ]
 }
@@ -814,12 +819,12 @@ pub(crate) fn paint_list(
         for (name, colour) in [("highlight", boxes.hover), ("selected", boxes.selected)] {
             if let Some(p) = part(name) {
                 window.paint_quad(
-                    gpui::fill(logical(&p.bounds, s), colour)
+                    gpui::fill(logical(&p.bounds, s), fade(colour, p.opacity))
                         .corner_radii(gpui::Corners::all(px(m.row_r))),
                 );
             }
         }
-        let selected_top = part("selected").map(|p| p.bounds.origin.y);
+        let chosen = part("selected").map(|p| (p.bounds.origin.y, p.opacity));
         for (i, (row, (top, reveal))) in rows.iter().zip(&tracks).enumerate() {
             let alpha = reveal * model.rows.get(i).map_or(1., |r| r.x / UNIT);
             if alpha <= 0. {
@@ -831,7 +836,9 @@ pub(crate) fn paint_list(
                 px((top + (row_h - trow) / 2. + rise) / s),
             );
             // The text turns on-primary as the chosen box slides under its row (a fraction of the row covered).
-            let covered = selected_top.map_or(0., |y| (1. - (y - top).abs() / row_h).clamp(0., 1.));
+            let covered = chosen.map_or(0., |(y, on)| {
+                (1. - (y - top).abs() / row_h).clamp(0., 1.) * on
+            });
             let colour = match row.disabled {
                 true => paints.quiet,
                 false => mix(paints.text, boxes.selected_text, covered),
@@ -851,7 +858,7 @@ pub(crate) fn paint_list(
             crate::text_field::elastic::paint_check(
                 window,
                 logical(&p.bounds, s),
-                fade(boxes.selected_text, model.check_on.x / UNIT),
+                fade(boxes.selected_text, p.opacity),
                 m.base.field.u,
             );
         }
@@ -1286,7 +1293,7 @@ impl RenderOnce for ElasticSelect {
                 |m, t| m.advance_to(t),
                 |m| m.moving(),
             );
-            s.model.list.metrics = metrics;
+            s.model.list.fit(metrics);
             s.model.list.tuning = list_tuning;
             s.model.field.tuning = field_tokens.tuning;
             if s.model.field.target != field_target {
@@ -1308,12 +1315,9 @@ impl RenderOnce for ElasticSelect {
         let labelled = !label.is_empty();
         let value_dy = crate::text_field::elastic::value_shift(window, &font, &fm, labelled);
         let reserve_helper = self.reserve_helper.unwrap_or(fm.reserve_helper);
-        let helper_room = reserve_helper || state.read(cx).helper.is_some() || has_error;
-        let total = fm.height
-            + match helper_room {
-                true => fm.helper_gap + fm.helper_row,
-                false => 0.,
-            };
+        let kept = reserve_helper || state.read(cx).helper.is_some();
+        let message = state.read(cx).model.field.error_weight();
+        let total = fm.height + fm.helper_room(kept, message);
         let full = total + 2. * metrics.inset + metrics.max_rows * metrics.row_h;
         let open_now = select.read(cx).is_open();
         let on_parts = self.on_parts;
@@ -1344,7 +1348,7 @@ impl RenderOnce for ElasticSelect {
                             width,
                             scale: s,
                             config: Config {
-                                helper: helper_room,
+                                helper: kept || message > 0.,
                                 labelled,
                                 ..SELECT_CONFIG
                             },

@@ -47,7 +47,10 @@ use crate::{
     glass::{Arrival, arrive_material},
     glass_motion::glass_transition,
     logical_anchor,
-    part_draw::{RingPlace, focus_ring, focus_visible, inline_control, inline_reach},
+    part_draw::{
+        RingPlace, close_mark, close_mark_width, focus_ring, focus_visible, inline_control,
+        inline_reach,
+    },
     part_style::{apply_part, focus_and_press},
     pointer::{Holder, hover_by_touch, press_by_touch},
     positioner::window_margin,
@@ -1044,9 +1047,6 @@ fn status_strokes(status: Status) -> Strokes {
     }
 }
 
-/// How much of its box the close mark spans, stroke aside: from 0.28 to 0.72 ([`Status::Danger`]'s strokes).
-const CROSS_SPAN: f32 = 0.72 - 0.28;
-
 /// Paints `strokes` in `color` across the element's box.
 fn glyph(strokes: Strokes, color: gpui::Hsla, width: Pixels) -> impl IntoElement {
     canvas(
@@ -1527,11 +1527,7 @@ fn render_toast(
             .accessibility_label(close_label)
             .variant(ButtonVariant::Ghost)
             .size(ControlSize::Small)
-            .child(div().size(body_role.size).child(glyph(
-                status_strokes(Status::Danger),
-                color.foreground,
-                size.focus_ring_width,
-            )))
+            .icon(close_mark(cx).color(color.foreground))
             .on_click(move |_, window, cx| {
                 _ = host.update(cx, |toasts, cx| {
                     toasts.leave(&id, ToastCloseReason::Close, window, cx)
@@ -1542,7 +1538,7 @@ fn render_toast(
     });
     // The cross's own width: its visible edge is as far from the toast's end as the words are from its start. It stays on
     // the title's line when the toast is taller.
-    let cross = body_role.size * CROSS_SPAN + size.focus_ring_width;
+    let cross = close_mark_width(&size);
     let apart = inline_reach(size.min_touch_target, cross).max(tokens.spacing) - tokens.spacing;
     let close = close.map(|close| {
         inline_control(close, Some(cross), line)
@@ -1601,7 +1597,7 @@ fn render_toast(
                 ToastPart::Surface,
                 this,
                 &layout.states,
-                &focus_and_press(None),
+                &focus_and_press(None, None),
                 None,
             )
         });

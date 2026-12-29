@@ -137,15 +137,8 @@ pub(crate) fn labelled(glass: BackdropMaterial) -> BackdropMaterial {
     }
 }
 
-/// `shadows` as `material` casts them: a refracting edge sits where the fine ring would, so it goes without.
-pub(crate) fn glass_shadows(material: Material, mut shadows: Vec<BoxShadow>) -> Vec<BoxShadow> {
-    if refracts(material) {
-        shadows.retain(|shadow| shadow.blur_radius > px(0.));
-    }
-    shadows
-}
-
-/// The shadow of a thumb `held` of the way into a lens: `shadows` without the ring, coming up with it.
+/// The shadow of a thumb `held` of the way into a lens: `shadows` without the ring, where the lens has its own edge,
+/// coming up with it.
 pub(crate) fn held_shadows(shadows: &[BoxShadow], held: f32) -> Vec<BoxShadow> {
     let soft = shadows.iter().filter(|shadow| shadow.blur_radius > px(0.));
     soft.map(|shadow| BoxShadow {
@@ -164,6 +157,18 @@ pub(crate) fn held_material(rest: Material, lens: Material, held: f32) -> Materi
             Material::Backdrop(Lerp::lerp(opaque, glass, held.min(1.)))
         }
         _ => rest,
+    }
+}
+
+/// `lens` over what is selected, `lift` of the way up: 0 nothing at all, 1 the lens.
+pub(crate) fn lifted(lens: Material, lift: f32) -> Material {
+    match lens {
+        Material::Backdrop(glass) => Material::Backdrop(
+            glass
+                .refract(glass.refract * lift)
+                .opacity(glass.opacity * lift),
+        ),
+        Material::Solid(colour) => Material::Solid(colour.opacity(lift)),
     }
 }
 

@@ -12,9 +12,9 @@ SearchBar::new("search-bar", &field)
     .on_submit(|query, window, cx| run(query))          // Enter, or the keyboard's search key
 ```
 
-A pill holding a leading icon, the app's [`TextField`](widgets-text-field.md) and trailing elements. The query is typed
+A box with the large control's corners, holding a leading icon, the app's [`TextField`](widgets-text-field.md) and trailing elements. The query is typed
 in that field: its placeholder is the bar's hint text, its events (`Change`, `Focus`, …) and `text()` are the app's to
-read. The bar draws the field borderless and unfilled (rows layered under the field's own), so the pill is the only
+read. The bar draws the field borderless and unfilled (rows layered under the field's own), so the box is the only
 box. The leading icon is a drawn magnifier (no icon font needed); a tap on it focuses the field, as a tap on Flutter's
 bar does. `.leading(element)` replaces it (a back or menu button), and that element handles its own taps.
 

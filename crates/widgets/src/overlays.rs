@@ -598,6 +598,13 @@ impl Piece {
         Self::new("ring", b, f32::from(u8::from(on)), Look::Ring(radius))
     }
 
+    /// The hover fill on the item at `b` that the keyboard is on, over `ground`: what marks it in a theme without a
+    /// focus ring.
+    pub(crate) fn key(b: Bounds<f32>, radius: f32, ground: Tone, on: bool) -> Self {
+        Self::fill("key", b, radius, ground, f32::from(u8::from(on)))
+            .blend(Tone::Primary, HOVER_MIX)
+    }
+
     /// Answers a press with `hit`.
     pub fn hit(mut self, hit: Hit) -> Self {
         self.hit = Some(hit);
@@ -621,6 +628,9 @@ impl Piece {
         self
     }
 }
+
+/// How far a hover box mixes its ground toward primary (solid colour).
+pub(crate) const HOVER_MIX: f32 = 0.14;
 
 /// Height of the band under a widget that holds its hint line, logical px: 8 gap, a 16 line, 8.
 pub const HINT_BAND: f32 = 32.;
@@ -646,7 +656,7 @@ pub struct Frame<'a> {
     pub scale: f32,
     /// What it shows.
     pub content: &'a Content,
-    /// Whether the focus ring shows (keyboard focus).
+    /// Whether the widget has keyboard focus: its mark shows (`Piece::ring`, or `Piece::key` in a theme without a ring).
     pub ring: bool,
     /// Text width in logical px by (text, font size).
     pub measure: &'a dyn Fn(&str, f32) -> f32,
@@ -2220,14 +2230,20 @@ impl RenderOnce for ElasticOverlay {
                             origin: bounds.origin,
                             scale: s,
                             content: &content,
-                            ring: crate::part_draw::ring_visible(&ring_focus, window, cx),
+                            ring: crate::part_draw::focus_visible(&ring_focus, window),
                             measure: &measure,
                         };
                         let by = hung.as_ref().map_or(point(0., 0.), |(by, _)| *by);
-                        let pieces = match demo {
+                        let mut pieces = match demo {
                             true => model.parts(&frame),
                             false => model.bare_parts(&frame, &icons, by),
                         };
+                        // The theme picks the keyboard's mark: the ring round it or the fill under it.
+                        let other = match cx.theme().parts.ring.visible {
+                            true => "key",
+                            false => "ring",
+                        };
+                        pieces.retain(|p| p.part.name != other);
                         let surface = hung.map(|(_, hitbox)| hitbox);
                         let own = hitbox.clone();
                         let over = move |window: &Window| {

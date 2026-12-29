@@ -49,8 +49,9 @@ glass needs a picture of it: [live images](../docs/live-images.md#glass-over-a-n
 GlassGroup::new().merge(px(9.)).child(first).child(second)
 ```
 
-The neutral look is glass already: flat frosted panes for bars, menus, popovers, dialogs, toasts, fields and cards, and a
-clear lens over what is selected or held. Its panes are yours too:
+The neutral look is glass already: flat frosted panes for bars, menus, popovers, dialogs and toasts, and a clear
+lens over what is held or moves. Cards and fields are solid: over a photo set `theme.material.card = Material::frosted(colour)`.
+The panes are yours too:
 
 ```rust
 let page = window.appearance();                                   // glass is light on a light page, dark on a dark one

@@ -477,6 +477,7 @@ impl RenderOnce for AppBar {
             (None, _, _) => None,
         };
 
+        let led = leading.is_some();
         // The title content is the app's element, shown once: in the large title while it shows, else the toolbar.
         let (toolbar_content, mut large_content) = match (
             self.title_content,
@@ -534,6 +535,11 @@ impl RenderOnce for AppBar {
                 .children(children)
                 .refine_style(&parts.resolve(part, &states))
         };
+        // The bar's padding and the gap after the empty leading side come off the title's own inset.
+        let title_inset = nav
+            .title_inset
+            .filter(|_| !nav.center_title && !led)
+            .map_or(px(0.), |inset| inset - size.overlay_offset * 2.);
         let bar = div()
             .flex()
             .flex_none()
@@ -548,7 +554,11 @@ impl RenderOnce for AppBar {
                 AppBarPart::Leading,
                 leading.into_iter().collect(),
             ))
-            .child(toolbar_title.when(!nav.center_title, |this| this.flex_1()))
+            .child(
+                toolbar_title
+                    .when(!nav.center_title, |this| this.flex_1())
+                    .ml(title_inset),
+            )
             .child(side("actions", AppBarPart::Actions, self.actions))
             .refine_style(&parts.resolve(AppBarPart::Bar, &states));
 
@@ -563,7 +573,7 @@ impl RenderOnce for AppBar {
                         .h(large_height)
                         // The large title slides up under the toolbar as it collapses.
                         .mt(layout.large - large_height)
-                        .px(size.overlay_padding)
+                        .px(nav.title_inset.unwrap_or(size.overlay_padding))
                         .pb(size.overlay_offset)
                         .typeset(large_role, scale)
                         .child(match large_content.take() {

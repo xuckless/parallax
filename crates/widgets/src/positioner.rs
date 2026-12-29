@@ -634,7 +634,8 @@ impl Element for Positioner {
         }
 
         let offset = position.bounds.origin - bounds.origin;
-        let offset = point(offset.x.round(), offset.y.round());
+        // On whole device pixels, so a popup of half a pixel's height keeps its distance from the trigger.
+        let offset = window.pixel_snap_point(offset);
 
         window.with_element_offset(offset, |window| {
             for child in &mut self.children {

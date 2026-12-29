@@ -45,11 +45,12 @@ here it is the keyboard's stop. `labels` localises the names.
 |---|---|---|
 | `Root`, `Header`, `HourToggle` and `MinuteToggle` (forwarded to their buttons' `Surface`), `Separator`, `Period` (each of AM and PM, forwarded), `Face`, `Number`, `SelectedNumber`, `Selector`, `Hand` (its background colours the line), `Centre` | the buttons' own (`Selected` on the current mode and period); `Face`: `Pressed` while picked, `FocusVisible` | `hand` |
 
-Defaults are Flutter's M3 sizes (`_TimePickerDefaultsM3`: dial 256, selector 48, centre 8, hand 2, toggles 96 × 80,
+Defaults are Flutter's M3 sizes for a 48 px touch target, all scaled together to the theme's `min_touch_target` (`_TimePickerDefaultsM3`: dial 256, selector 48, centre 8, hand 2, toggles 96 × 80,
 period 52 × 80) with the theme's tokens: face `muted`, hand and selector `primary`, labels `foreground` and
 `primary_foreground`, toggles the secondary button, toggle text `text.display`, labels `text.body` (OS scale up to 2).
 The labels are placed for the face's measured size; a label is a box the selector's size, so restyle its text, not its
-size. The labels under the selector are clipped to its circle.
+size. The labels under the selector are clipped to its circle; the inner ring stands 38 inside the outer one (Flutter: 28), clear of
+a selector on an outer hour, and the hand passes behind its numbers.
 
 ## Parity
 

@@ -62,7 +62,7 @@ use crate::{
     glass::{Arrival, arrive_material, detent_material},
     glass_motion::glass_transition,
     measure::measure,
-    part_draw::{inline_control, inline_reach},
+    part_draw::{close_mark, close_mark_width, inline_control, inline_reach},
     pointer::press_by_touch,
     positioner::frame_insets,
     scaffold::window_corner_radii,
@@ -2054,11 +2054,11 @@ impl LayerView {
                 cx,
             )
         });
-        let close_icon_size = cx.theme().size.control(ControlSize::Small).icon_size;
         // The mark on the title's first line, its visible edge on the content's.
-        let mark = match dialog.close_icon {
-            Some(_) => close_icon_size,
-            None => close_icon_size * CROSS_SPAN,
+        let mark = close_mark(cx);
+        let mark_width = match dialog.close_icon {
+            Some(_) => size.control(ControlSize::Small).icon_size,
+            None => close_mark_width(&size),
         };
         let close = close_button.then(|| {
             let close_with = close_with.clone();
@@ -2077,16 +2077,10 @@ impl LayerView {
                         .size(ControlSize::Small)
                         // Last in Tab order, as Radix places `Dialog.Close`: focus opens on the content.
                         .tab_index(1)
-                        // The icon set's "x" at the button's icon size (`theme.size.control(Small).icon_size`), as the
-                        // title bar's close button: a font's "×" glyph sits small and below the title's line.
-                        .icon(dialog.close_icon.unwrap_or_else(|| {
-                            parallax_icons::icon("x")
-                                .size(close_icon_size)
-                                .into_any_element()
-                        }))
+                        .icon(dialog.close_icon.unwrap_or_else(|| mark.into_any_element()))
                         .on_click(move |_, window, cx| close_with(CloseReason::Cancel, window, cx)),
                 );
-            inline_control(button, Some(mark), title_role.line(scale))
+            inline_control(button, Some(mark_width), title_role.line(scale))
         });
         let title = dialog.header.or_else(|| {
             dialog.title.clone().map(|title| {
@@ -2102,7 +2096,7 @@ impl LayerView {
                 .flex()
                 .flex_row()
                 .items_start()
-                .gap(inline_reach(size.min_touch_target, mark).max(body_metrics.gap))
+                .gap(inline_reach(size.min_touch_target, mark_width).max(body_metrics.gap))
                 .child(div().flex_1().children(title))
                 .children(close)
         });
@@ -2488,10 +2482,6 @@ fn sheet_move(
         reveal: layer.reveal.value(),
     }
 }
-
-/// The close mark's width as a share of its icon's box: the "x" of the icon set runs from 5 to 19 of 24, its stroke
-/// included.
-const CROSS_SPAN: f32 = 14. / 24.;
 
 /// The grabber's bar: two focus rings thick.
 fn grabber_height(size: &SizeTokens) -> Pixels {

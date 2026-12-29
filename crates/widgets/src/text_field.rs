@@ -50,6 +50,7 @@ use crate::part_draw::{RingPlace, focus_ring};
 use crate::part_style::{Pointer, PointerStyle, apply_part, bare};
 use crate::part_tokens::LabelPlacement;
 use crate::pointer::Holder;
+use crate::reveal::reveal_message;
 use crate::state_style::{State, StyleSheet};
 use crate::theme_tokens::MaterialExt as _;
 use crate::{ActiveTheme as _, StyledExt as _};
@@ -1704,28 +1705,33 @@ impl Render for TextField {
             window,
             cx,
         );
-        // Helper text, or the error message in its place (Flutter's `InputDecorator`), fading in on error.
-        let helper = match (&self.error, &self.description) {
-            (Some(error), _) => Some(
-                div()
-                    .text_color(look.danger)
-                    .opacity(error_opacity)
-                    .child(error.clone())
-                    .refine_style(&parts.resolve(TextFieldPart::ErrorText, &states)),
-            ),
-            (None, Some(description)) => Some(
-                div()
-                    .text_color(look.helper)
-                    .child(description.clone())
-                    .refine_style(&parts.resolve(TextFieldPart::HelperText, &states)),
-            ),
+        // Helper text, or the error message in its place (Flutter's `InputDecorator`), fading in on error. Its room
+        // opens and closes with it.
+        let message = match (&self.error, &self.description) {
+            (Some(error), _) => Some((error.clone(), true)),
+            (None, Some(description)) => Some((description.clone(), false)),
             (None, None) => None,
-        }
-        .map(|helper| {
-            helper
-                .text_size(px(f32::from(look.helper_text_size) * scale))
-                .mt(look.helper_gap)
-        });
+        };
+        let helper = reveal_message(
+            ElementId::Name(format!("{}-helper", self.id).into()),
+            message,
+            motion.error.clone(),
+            |(text, error)| {
+                let (color, opacity, part) = match error {
+                    true => (look.danger, error_opacity, TextFieldPart::ErrorText),
+                    false => (look.helper, 1., TextFieldPart::HelperText),
+                };
+                let text = div()
+                    .text_color(color)
+                    .opacity(opacity)
+                    .child(text)
+                    .refine_style(&parts.resolve(part, &states))
+                    .text_size(px(f32::from(look.helper_text_size) * scale));
+                div().pt(look.helper_gap).child(text).into_any_element()
+            },
+            window,
+            cx,
+        );
         div()
             .w_full()
             .flex()

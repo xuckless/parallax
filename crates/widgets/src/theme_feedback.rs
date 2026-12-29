@@ -318,8 +318,16 @@ impl FeedbackTokens {
                 effect: SkeletonEffect::Pulse,
                 period: Duration::from_millis(1500),
                 fill: colors.muted,
-                // flutter_animate's default shimmer colour, 50 % white.
-                highlight: hsla(0., 0., 1., 0.5),
+                // White: flutter_animate's 50 % on a light fill, a glint on a dark one.
+                highlight: hsla(
+                    0.,
+                    0.,
+                    1.,
+                    match appearance {
+                        Appearance::Light => 0.5,
+                        Appearance::Dark => 0.08,
+                    },
+                ),
                 line_height: px(12.),
                 line_gap: px(8.),
             },

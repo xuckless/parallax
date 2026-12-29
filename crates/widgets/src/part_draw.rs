@@ -12,7 +12,20 @@ use parallax_motion::{Motion, chain::Look};
 
 use crate::part_tokens::{MenuOpen, RingTokens};
 use crate::popup::OnPosition;
-use crate::{ActiveTheme as _, Placement, ResolvedPosition, StyledExt as _, Theme};
+use crate::{
+    ActiveTheme as _, ControlSize, Placement, ResolvedPosition, SizeTokens, StyledExt as _, Theme,
+};
+
+/// The mark of every small close or clear button: the icon set's "x" at that button's icon size. A font's "×" sits small
+/// and below the line.
+pub(crate) fn close_mark(cx: &App) -> parallax_icons::Icon {
+    parallax_icons::icon("x").size(cx.theme().size.control(ControlSize::Small).icon_size)
+}
+
+/// How wide what shows of a [`close_mark`] is: its strokes run from 5 to 19 of the icon's 24 units, their ends included.
+pub(crate) fn close_mark_width(size: &SizeTokens) -> Pixels {
+    size.control(ControlSize::Small).icon_size * 14. / 24.
+}
 
 /// A small control in a row of words: it takes `width` (its own by default) by `height` of the row and is centred on that
 /// box, so what it shows sits on the line. The rest of its hit area lies over the room around it and is as large as ever.
@@ -87,9 +100,21 @@ pub fn focus_visible(handle: &FocusHandle, window: &Window) -> bool {
     handle.is_focused(window) && window.last_input_was_keyboard()
 }
 
+/// The mark on the item inside a widget that the keyboard is on (a tab, a day, a swatch) in a theme that shows no ring:
+/// `hover`, the item's hover look. A whole widget (a button, a field, a card) gets no mark.
+pub(crate) fn key_fill(theme: &Theme, hover: StyleRefinement) -> Option<StyleRefinement> {
+    (!theme.parts.ring.visible).then_some(hover)
+}
+
 /// Whether a generic widget draws its ring part: [`focus_visible`], in a theme that shows the ring.
 pub(crate) fn ring_visible(handle: &FocusHandle, window: &Window, cx: &App) -> bool {
     cx.theme().parts.ring.visible && focus_visible(handle, window)
+}
+
+/// Whether a generic widget marks the item the keyboard is on by a fill: [`focus_visible`], in a theme that shows no
+/// ring.
+pub(crate) fn key_visible(handle: &FocusHandle, window: &Window, cx: &App) -> bool {
+    !cx.theme().parts.ring.visible && focus_visible(handle, window)
 }
 
 /// `element` with the theme's focus ring round it while `shown` (mostly [`focus_visible`]); unchanged in a theme that

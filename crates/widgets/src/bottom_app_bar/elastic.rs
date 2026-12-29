@@ -210,6 +210,13 @@ impl Motion for BottomAppBarModel {
             let r = self.presence.row(i, now);
             let cx = m.pad + m.base.target * (i as f32 + 0.5);
             let hit = moved(&f.about(cx, c, m.base.target, m.base.target), 0., slide);
+            let keyed = f.ring && self.focus == i;
+            out.push(Piece::key(
+                hit,
+                m.base.target * s / 2.,
+                Tone::Surface,
+                keyed,
+            ));
             out.push(Piece::area("button", hit, 1.).hit(Hit::Item(i)));
             let icon = moved(&f.about(cx, c, m.icon, m.icon), 0., slide - rise(r));
             out.push(Piece::icon(

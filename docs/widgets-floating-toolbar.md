@@ -11,11 +11,11 @@ FloatingToolbar::new("edit").accessibility_label("Edit")
     .fab(Button::new("add").variant(ButtonVariant::Fab).accessibility_label("Add").icon(plus))
 ```
 
-A pill (the theme's bar material, fully round, 64 across, 8 padding, buttons 4 apart) holding the app's
+A pill (the theme's bar material, fully round, a medium control and its gap on both sides across: 64 with 8 for a 48 px finger target, buttons 4 apart) holding the app's
 [`Button`](widgets-button.md)s, laid out along `axis` (`HorizontalFloatingToolbar` / `VerticalFloatingToolbar`), and
 the FAB after it, 8 apart. `Expansion` is one value: `Expanded` or `Collapsed`. With a FAB, collapsing runs one
 progress (`FloatingToolbarMotion::expand`, `theme.motion.fast_spatial`): the pill shrinks to nothing (its buttons'
-extent at full size is measured, `measure.rs`) while the FAB's box grows from 56 to 80 (`FabSizeRange`); a collapsed
+extent at full size is measured, `measure.rs`) while the FAB's box grows from a control and one gap to a control and four (56 to 80 there, `FabSizeRange`); a collapsed
 pill is out of the tab order and hidden from screen readers. Without a FAB the toolbar has nothing to collapse into and
 stays.
 

@@ -19,9 +19,9 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, Div, ElementId, Entity, EventEmitter, FocusHandle,
-    Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Window,
-    div, prelude::FluentBuilder as _,
+    Focusable, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Subscription, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::{
@@ -36,7 +36,7 @@ use crate::{
         RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, SelectMotion, SelectPart, Target,
         anchored_list, contains, matches, present, trailing, transition,
     },
-    text_field::{Editing, TextField, TextFieldEvent},
+    text_field::{Editing, TextField, TextFieldEvent, TextFieldPart},
 };
 
 /// What a [`ComboboxState`] tells its subscribers.
@@ -627,10 +627,42 @@ impl RenderOnce for Combobox {
                 Rc::new(move |window, cx| state.update(cx, |state, cx| state.clear(window, cx)));
             (self.clear_label, clear)
         });
-        // The field draws its own outline and text; the ▾ beside it opens the list (a mouse press on the field
-        // places the caret, a finger's tap also opens the list).
+        // The field draws its own outline and text and leaves room at its end for the ▾, which opens the list (a mouse
+        // press on the field places the caret, a finger's tap also opens the list). The ▾'s hit area overhangs that
+        // room, so its icon stands as far from the edge as the text does (`select_list::trigger_box`'s rule).
         let rtl = LayoutDirection::global(cx).is_rtl();
+        let size = cx.theme().size;
+        let metrics = size.control(self.size);
+        let touch = size.min_touch_target;
+        let caret_end =
+            (metrics.padding_x + size.border_width - (touch - metrics.icon_size) / 2.).max(px(0.));
+        let text_end = metrics.padding_x + metrics.icon_size + metrics.gap;
+        let host = match in_sheet {
+            true => StyleSheet::default(),
+            false => StyleSheet::default().part(TextFieldPart::Field, |s| match rtl {
+                true => s.pl(text_end),
+                false => s.pr(text_end),
+            }),
+        };
+        field.update(cx, |field, _| field.set_host_parts(host));
+        // Over the field, so it takes its own presses, as the trigger round both would.
+        let press_caret = {
+            let (state, focus_handle) = (state.clone(), focus_handle.clone());
+            move |_: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
+                cx.stop_propagation();
+                focus_handle.focus(window, cx);
+                // A press outside the open list has already closed it in this event.
+                if state.read(cx).is_open() == open {
+                    let input = match open {
+                        true => ListInput::Cancel,
+                        false => ListInput::Open(Target::First),
+                    };
+                    apply(&state, input, window, cx);
+                }
+            }
+        };
         let visual = div()
+            .relative()
             .flex()
             .when(rtl, |this| this.flex_row_reverse())
             .flex_grow(1.)
@@ -638,6 +670,7 @@ impl RenderOnce for Combobox {
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .when(!disabled && !open, |this| {
                         let state = state.clone();
                         this.capture_any_mouse_down(move |_, window, cx| {
@@ -655,7 +688,24 @@ impl RenderOnce for Combobox {
                         false => this.child(field.clone()),
                     }),
             )
-            .child(trailing(clear, &look, cx));
+            .child(
+                div()
+                    .absolute()
+                    .occlude()
+                    .when(!disabled, |this| {
+                        this.on_mouse_down(MouseButton::Left, press_caret)
+                    })
+                    .top_0()
+                    // A one-line field's height, whatever stands under it.
+                    .h(size.control(ControlSize::Medium).height.max(touch))
+                    .flex()
+                    .items_center()
+                    .map(|this| match rtl {
+                        true => this.left(caret_end),
+                        false => this.right(caret_end),
+                    })
+                    .child(trailing(clear, &look, cx)),
+            );
         let popup = anchored_list(&state, visual, look, &focus_handle, window, cx);
 
         // The field holds focus, so it is the combobox (APG's editable combobox: role and states on the input; its

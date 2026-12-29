@@ -30,6 +30,7 @@ use parallax_data_table::{Column, DataTable, TableDelegate, TableState};
 
 use super::rules::Level;
 use crate::subjects::{self, New};
+use parallax::icons::icon;
 
 /// What a state asks of the builder; everything else a state is comes from real input.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -249,7 +250,7 @@ const TOGGLE: &[Move] = &[TOGGLES, TURNS];
 const POPUP: &[Move] = &[OPENS_CLOSES, OPENS_TURNS];
 const PICK: &[Move] = &[PICKS, PICKS_TURNS];
 
-const BASE: Plate = Plate {
+pub const BASE: Plate = Plate {
     id: "",
     make: Make::Build(|_, _, _| div().into_any_element()),
     width: None,
@@ -958,15 +959,7 @@ pub const PLATES: &[Plate] = &[
     Plate {
         id: "toast/themed",
         excused: TRIGGER,
-        make: Make::Build(|_, _, _| {
-            opener("Save", |window, cx| {
-                let toast = Toast::new("Saved")
-                    .id("t")
-                    .description("The file is on this device.")
-                    .timeout(ToastTimeout::Never);
-                shown(Toasts::show(window, cx, toast));
-            })
-        }),
+        make: Make::Build(|_, _, _| opener("Save", open_toast)),
         room: (520., 400.),
         traits: &[Trait::Raised(Level::Large)],
         states: OPEN_ONLY,
@@ -1859,10 +1852,7 @@ fn themed_button(a: Ask, variant: ButtonVariant) -> AnyElement {
 
 /// A plain outlined icon, the same size and weight in every slot.
 fn square() -> impl IntoElement {
-    div()
-        .size_full()
-        .border_2()
-        .border_color(parallax::gpui::black())
+    icon("square")
 }
 
 /// A button that opens something in the window's root.
@@ -1874,7 +1864,7 @@ fn opener(label: &'static str, open: fn(&mut Window, &mut App)) -> AnyElement {
         .into_any_element()
 }
 
-fn shown<T>(result: Result<T, parallax::widgets::Error>) {
+pub fn shown<T>(result: Result<T, parallax::widgets::Error>) {
     if let Err(error) = result {
         log::error!("check: the overlay did not open: {error}");
     }
@@ -1893,6 +1883,14 @@ fn open_dialog(window: &mut Window, cx: &mut App) {
                     .child("Delete"),
             )
     }));
+}
+
+pub fn open_toast(window: &mut Window, cx: &mut App) {
+    let toast = Toast::new("Saved")
+        .id("t")
+        .description("The file is on this device.")
+        .timeout(ToastTimeout::Never);
+    shown(Toasts::show(window, cx, toast));
 }
 
 fn open_sheet(window: &mut Window, cx: &mut App) {
@@ -1918,7 +1916,7 @@ fn set<T: 'static>(to: &Entity<T>, value: T, window: &mut Window, cx: &mut App) 
 }
 
 /// The three shapes the widgets' change handlers have.
-fn keep<T: 'static>(to: &Entity<T>) -> impl Fn(T, &mut Window, &mut App) + 'static {
+pub fn keep<T: 'static>(to: &Entity<T>) -> impl Fn(T, &mut Window, &mut App) + 'static {
     let to = to.clone();
     move |value, window, cx| set(&to, value, window, cx)
 }
@@ -1926,7 +1924,7 @@ fn keep_ref<T: Clone + 'static>(to: &Entity<T>) -> impl Fn(&T, &mut Window, &mut
     let to = to.clone();
     move |value, window, cx| set(&to, value.clone(), window, cx)
 }
-fn keep_click<T: 'static>(
+pub fn keep_click<T: 'static>(
     to: &Entity<T>,
 ) -> impl Fn(T, &parallax::gpui::ClickEvent, &mut Window, &mut App) + 'static {
     let to = to.clone();

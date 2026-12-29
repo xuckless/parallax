@@ -489,11 +489,11 @@ fn label_and_icon_parts_take_their_styles(cx: &mut TestAppContext) {
                 true => SegmentItem::new("A").icon(div()),
                 false => SegmentItem::new("A"),
             };
-            div().w(px(400.)).child(
+            // As wide as its one segment: in a wider row the segments share the room.
+            div().flex().child(
                 SegmentedControl::new("icons")
                     .accessibility_id("icons")
                     .segments([item])
-                    .part(SegmentedPart::Segment, |s| s.flex_none())
                     .part(SegmentedPart::Label, |s| s.w(px(20.)))
                     .part(SegmentedPart::Icon, |s| s.w(px(30.))),
             )

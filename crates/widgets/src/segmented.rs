@@ -7,11 +7,12 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, Div, HitboxBehavior, InteractiveElement, Interactivity, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
-    RenderOnce, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement,
-    StyleRefinement, Styled, Toggled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase,
-    Window, accesskit, canvas, div, point, prelude::FluentBuilder as _, px,
+    AnyElement, App, Bounds, BoxShadow, Div, HitboxBehavior, InteractiveElement, Interactivity,
+    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
+    StatefulInteractiveElement, StyleRefinement, Styled, Toggled, TouchDragEvent, TouchDragKind,
+    TouchDragStart, TouchPhase, Window, accesskit, canvas, div, point, prelude::FluentBuilder as _,
+    px,
 };
 use parallax_motion::Transition;
 
@@ -19,12 +20,12 @@ use crate::{
     ActiveTheme as _, ControlSize, Customize, Material, MotionTokens, RadiusTokens, State,
     StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
-    glass::glass_shadows,
+    glass::{held_shadows, lifted},
     glass_motion::{draws_glass, glass_transition, press_growth},
     glow,
     indicator::Indicator,
     ink::pressable,
-    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_draw::{RingPlace, focus_ring, focus_visible, key_fill},
     part_style::{apply_part, focus_and_press},
     pointer::{Holder, press_by_touch},
     press_morph,
@@ -205,8 +206,8 @@ fn segment_at(x: Pixels, segments: &[Bounds<Pixels>]) -> Option<usize> {
 struct SegmentedState {
     track: ScrollHandle,
     thumb: Indicator,
-    /// How far a glass thumb is into being held.
-    held: ThumbMotion,
+    /// How far the thumb is up as a lens: while it is held or slides.
+    lift: ThumbMotion,
     drag: Drag,
     /// Whose the drag is.
     by: Holder,
@@ -338,19 +339,19 @@ impl RenderOnce for SegmentedControl {
         );
         let parts = &theme.styles.segmented.then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
-        // Glass over the selection, drawn above the labels: they are read through it.
+        // Glass over the selection while it moves, drawn above the labels: they are read through it.
         let lens = glass.lens.filter(|_| draws_glass(window));
-        let thumb_material = lens.unwrap_or(thumb_material);
+        let moving_material = lens.unwrap_or(thumb_material);
         let mut motion = SegmentedMotion::from_theme(&theme.motion);
         motion.thumb = glass_transition(
-            thumb_material,
+            moving_material,
             |glass| glass.select,
             motion.thumb,
             window,
             cx,
         );
         let press = glass_transition(
-            thumb_material,
+            moving_material,
             |glass| glass.press,
             motion.press.clone(),
             window,
@@ -393,12 +394,12 @@ impl RenderOnce for SegmentedControl {
             |_, _| SegmentedState {
                 track: ScrollHandle::new(),
                 thumb: Indicator::Unplaced,
-                held: ThumbMotion::new(0., reduce_motion),
+                lift: ThumbMotion::new(0., reduce_motion),
                 drag: Drag::Idle,
                 by: Holder::Mouse,
             },
         );
-        let (track, thumb, drag) = state.update(cx, |state, cx| {
+        let (track, thumb, lift, drag) = state.update(cx, |state, cx| {
             // A disabled control has no drag layer, so no release would end a drag it was disabled during.
             if self.disabled {
                 state.drag = Drag::Idle;
@@ -420,15 +421,16 @@ impl RenderOnce for SegmentedControl {
                 window,
                 cx,
             );
-            // Held, the lens swells about where it is.
-            let held = lens.is_some() && matches!(state.drag, Drag::Dragging { .. });
-            let held = state
-                .held
-                .sample(if held { 1. } else { 0. }, Some(press), window, cx);
+            // The thumb swells about where it is as it turns into the lens.
+            let up = lens.is_some()
+                && (matches!(state.drag, Drag::Dragging { .. }) || state.thumb.travels());
+            let lift = state
+                .lift
+                .sample(if up { 1. } else { 0. }, Some(press), window, cx);
             let thumb = thumb.map(|bounds| {
-                bounds.dilate(press_growth(bounds.size.width.max(bounds.size.height)) * held)
+                bounds.dilate(press_growth(bounds.size.width.max(bounds.size.height)) * lift)
             });
-            (state.track.clone(), thumb, state.drag)
+            (state.track.clone(), thumb, lift.clamp(0., 1.), state.drag)
         });
         let pressed_segment = match drag {
             Drag::Dragging { over, .. } => Some(over),
@@ -451,7 +453,10 @@ impl RenderOnce for SegmentedControl {
                 .into_iter()
                 .flatten()
                 .collect();
-                let pointer = focus_and_press(None);
+                // Not on the selected segment: the thumb marks it. A step darker than the track.
+                let keyed = StyleRefinement::default().bg(colors.secondary_active);
+                let pointer =
+                    focus_and_press(key_fill(cx.theme(), keyed).filter(|_| !selected), None);
                 let handle = handles[ix].clone();
                 let tracked = !disabled[ix] || handle.is_focused(window);
                 let text = match (disabled[ix], selected) {
@@ -549,10 +554,10 @@ impl RenderOnce for SegmentedControl {
             .collect();
 
         // G13: the thumb, when it is glass, lights where a press lands on the control. A lens stays clear: light would
-        // hide its edge and the labels under it.
+        // hide the labels under it.
         let light = glow::track(SharedString::from(format!("{}-glow", self.id)), window, cx);
         let thumb_material = match (thumb_material, thumb) {
-            (Material::Backdrop(thumb_glass), Some(bounds)) if glass.glow && lens.is_none() => {
+            (Material::Backdrop(thumb_glass), Some(bounds)) if glass.glow => {
                 let now = parallax_motion::animation_now(cx);
                 light.update(cx, |light, _| {
                     let origin = track.bounds().origin;
@@ -565,25 +570,32 @@ impl RenderOnce for SegmentedControl {
             }
             (material, _) => material,
         };
-        let thumb = thumb
-            .map(|bounds| {
+        let shadow = cx.theme().shadow.sm.clone();
+        let thumb = |material: Material, shadow: Vec<BoxShadow>| {
+            thumb.map(|bounds| {
                 div()
-                    .debug_selector(|| "segmented-thumb".into())
                     .absolute()
                     .left(bounds.origin.x)
                     .top(bounds.origin.y)
                     .w(bounds.size.width)
                     .h(bounds.size.height)
                     .rounded(thumb_radius)
-                    .material(thumb_material)
-                    .shadow(glass_shadows(thumb_material, cx.theme().shadow.sm.clone()))
+                    .material(material)
+                    .shadow(shadow)
                     .refine_style(&parts.resolve(SegmentedPart::Thumb, &[]))
             })
-            .unwrap_or_else(|| div().absolute().w(px(0.)).h(px(0.)));
+        };
+        // As it lifts, the thumb under the labels goes and the lens over them comes.
+        let over = lens.filter(|_| lift > 0.).and_then(|lens| {
+            thumb(lifted(lens, lift), held_shadows(&shadow, lift))
+                .map(|lens| lens.debug_selector(|| "segmented-lens".into()))
+        });
         // The track's first child is the thumb, or holds its place, so segment indices never shift by one.
-        let (under, over) = match lens {
-            Some(_) => (div().absolute(), Some(thumb)),
-            None => (thumb, None),
+        let under = match thumb(thumb_material, shadow) {
+            Some(thumb) => thumb
+                .debug_selector(|| "segmented-thumb".into())
+                .opacity(1. - lift),
+            None => div().absolute().w(px(0.)).h(px(0.)),
         };
 
         // Mouse and finger drags across the track, outside the segments' own clicks.

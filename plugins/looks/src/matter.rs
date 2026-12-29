@@ -130,6 +130,7 @@ fn sizes(t: &mut Theme) {
     let nav = &mut t.size.nav;
     // AppBarSmall / Large tokens ContainerHeight 64 / 152 (medium is 112).
     nav.app_bar_height = px(64.);
+    nav.title_inset = None;
     nav.large_title_height = px(152.);
     // Measured: Compose's `NavigationBar` is 80 high (NavigationBarTokens.TallContainerHeight; the 64 one is the
     // Expressive `ShortNavigationBar`).

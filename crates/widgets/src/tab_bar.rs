@@ -19,10 +19,9 @@ use std::rc::Rc;
 
 use gpui::{
     Along, AnyElement, App, AppContext as _, Axis, Bounds, Context, Div, Entity, FocusHandle,
-    FontWeight, InteractiveElement, Interactivity, IntoElement, KeyDownEvent, ParentElement,
-    Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
-    StatefulInteractiveElement, StyleRefinement, Styled, Window, accesskit, div,
-    prelude::FluentBuilder as _, px,
+    InteractiveElement, Interactivity, IntoElement, KeyDownEvent, ParentElement, Pixels, Render,
+    RenderOnce, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement,
+    StyleRefinement, Styled, Window, accesskit, div, prelude::FluentBuilder as _, px,
 };
 use parallax_motion::{
     Motion, Transition,
@@ -31,20 +30,21 @@ use parallax_motion::{
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, Expansion, Material, MotionTokens, State, StyleSheet,
-    StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, Expansion, Material, MotionTokens, SizeTokens, State,
+    StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
-    glass::{glass_shadows, scroll_edge_material},
-    glass_motion::{draws_glass, glass_transition},
+    glass::{held_material, held_shadows, scroll_edge_material},
+    glass_motion::{draws_glass, glass_transition, in_flight, press_growth},
     ink::pressable,
     measure::measure,
-    part_draw::{RingPlace, focus_ring, focus_visible},
+    part_draw::{RingPlace, focus_ring, focus_visible, key_fill},
     part_style::{Pointer, apply_part, focus_and_press},
     roving::{self, Arrows, Slot},
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
     tabs::Activation,
     theme_text::Typeset as _,
     theme_tokens::{MaterialExt as _, TabBarShape},
+    toggle_control::ThumbMotion,
 };
 
 pub(crate) type SelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -157,7 +157,11 @@ impl<P: Copy + Eq> Destination<'_, P> {
             (false, false) => colors.muted_foreground,
         };
         let shown = focus_visible(&handle, window);
-        let pointer: Vec<_> = focus_and_press(press)
+        let keyed = hover
+            .clone()
+            .or_else(|| press.clone())
+            .and_then(|hover| key_fill(cx.theme(), hover));
+        let pointer: Vec<_> = focus_and_press(keyed, press)
             .into_iter()
             .chain(hover.map(|hover| (State::Hovered, Pointer::Hover, hover)))
             .collect();
@@ -212,14 +216,35 @@ impl<P: Copy + Eq> Destination<'_, P> {
     }
 }
 
-/// An expanded wide rail's item: its height (`NavigationRailHorizontalItemTokens.ActiveIndicatorHeight`), its side
-/// padding (`FullWidthLeadingSpace`), the gap between icon and label (`IconLabelSpace`); the column's side padding
-/// (`WNRItemHorizontalPadding`) and the space under a header (`NavigationRailBaselineItemTokens.HeaderSpaceMinimum`).
-const WIDE_ITEM_HEIGHT: Pixels = px(56.);
-const WIDE_ITEM_PADDING: Pixels = px(16.);
-const WIDE_ICON_LABEL_GAP: Pixels = px(8.);
-const WIDE_RAIL_PADDING: Pixels = px(20.);
-const HEADER_GAP: Pixels = px(40.);
+/// An expanded wide rail's sizes, from the medium control's (Material's numbers at a finger's sizes).
+struct WideRail {
+    /// An item's side padding (`FullWidthLeadingSpace`), and above and below its icon.
+    padding: Pixels,
+    /// Between icon and label (`IconLabelSpace`).
+    gap: Pixels,
+    /// An item's height (`NavigationRailHorizontalItemTokens.ActiveIndicatorHeight`).
+    item: Pixels,
+    /// The column's side padding (`WNRItemHorizontalPadding`).
+    side: Pixels,
+}
+
+impl WideRail {
+    fn of(size: &SizeTokens) -> Self {
+        let control = size.control(ControlSize::Medium);
+        let (padding, gap) = (control.padding_x, control.gap);
+        Self {
+            padding,
+            gap,
+            item: size.nav.icon_size + padding * 2.,
+            side: size.overlay_padding + gap,
+        }
+    }
+
+    /// The space under a header (`NavigationRailBaselineItemTokens.HeaderSpaceMinimum`).
+    fn header_gap(&self) -> Pixels {
+        self.side * 2.
+    }
+}
 
 /// The transitions a tab bar runs; defaults from `theme.motion`. Change them with [`TabBar::motion`]. Hiding on
 /// scroll follows the scroll and runs no transition.
@@ -343,6 +368,8 @@ enum Pill {
 /// what G17's blur fade follows).
 struct TabBarState {
     pill: Pill,
+    /// How far the pill is up as a lens: while it slides.
+    lift: ThumbMotion,
     shown: Option<usize>,
     /// Each item's pill anchor: its icon box (stacked) or the whole item (beside).
     anchors: Vec<Option<Bounds<Pixels>>>,
@@ -522,6 +549,7 @@ impl RenderOnce for TabBar {
             theme.material.bar,
             theme.material.glass.edge_fade,
         );
+        let wide = WideRail::of(&size);
         // An expanded wide rail's labels (`NavigationRailHorizontalItemTokens.LabelTextFont`, label large).
         let wide_label = theme.text.control(ControlSize::Medium);
         let under_transition = theme.motion.bar.clone();
@@ -531,14 +559,18 @@ impl RenderOnce for TabBar {
             .then(&StyleSheet::instance(TabBarPart::Root, &self.style))
             .then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
-        // Glass behind the selected item, not over it: its edge would cut the badge.
+        // The pill is glass while it slides, behind the items, not over them: its edge would cut the badge.
         let lens = theme.material.glass.lens.filter(|_| draws_glass(window));
         let lens_shadow = theme.shadow.sm.clone();
         let mut motion = TabBarMotion::from_theme(&theme.motion);
-        motion.indicator = glass_transition(
-            lens.unwrap_or(Material::Solid(colors.secondary_active)),
-            |glass| glass.bar,
-            motion.indicator,
+        let rest = Material::Solid(colors.secondary_active);
+        let moving = lens.unwrap_or(rest);
+        motion.indicator =
+            glass_transition(moving, |glass| glass.bar, motion.indicator, window, cx);
+        let press = glass_transition(
+            moving,
+            |glass| glass.press,
+            theme.motion.toggle.clone(),
             window,
             cx,
         );
@@ -620,6 +652,7 @@ impl RenderOnce for TabBar {
             cx,
             |_, _| TabBarState {
                 pill: Pill::Unplaced,
+                lift: ThumbMotion::new(0., reduce_motion),
                 shown: self.selected,
                 anchors: Vec::new(),
                 bar: None,
@@ -658,7 +691,7 @@ impl RenderOnce for TabBar {
             }
             _ => ScrollBehavior::Pinned,
         };
-        let (pill, hidden, under) = state.update(cx, |state, cx| {
+        let (pill, lift, hidden, under) = state.update(cx, |state, cx| {
             // The selected item's anchor in the bar, from the last frame's measure (absolute children count from
             // the bar's padding box, which is what the bar's measure reports).
             let selected_in_bar = self
@@ -694,22 +727,40 @@ impl RenderOnce for TabBar {
                     Pill::Placed(_) => {}
                 }
             }
-            let pill = match (&mut state.pill, selected_in_bar) {
+            let (pill, travels) = match (&mut state.pill, selected_in_bar) {
                 (Pill::Placed(span), Some(anchor)) => {
                     let (start, end) = span.sample(window, cx);
-                    Some(Bounds::new(
+                    let to = span.target();
+                    let travels = [start - to.0, end - to.1]
+                        .iter()
+                        .any(|off| in_flight(px(*off), px(to.1 - to.0)));
+                    let pill = Bounds::new(
                         anchor.origin.apply_along(axis, |_| px(start)),
                         anchor.size.apply_along(axis, |_| px(end - start)),
-                    ))
+                    );
+                    (Some(pill), travels)
                 }
-                (Pill::Placed(_) | Pill::Unplaced, _) => None,
+                (Pill::Placed(_) | Pill::Unplaced, _) => (None, false),
             };
+            let up = lens.is_some() && travels;
+            let lift = state
+                .lift
+                .sample(if up { 1. } else { 0. }, Some(press), window, cx);
+            // The pill swells about where it is as it turns into the lens.
+            let pill = pill.map(|pill| {
+                pill.dilate(press_growth(pill.size.width.max(pill.size.height)) * lift)
+            });
             state.link = state.link.step(behavior, offset, extent);
             if state.under_target != under_target {
                 state.under_target = under_target;
                 state.under.to(under_target, under_transition.clone());
             }
-            (pill, state.link.collapsed, state.under.sample(window, cx))
+            (
+                pill,
+                lift.clamp(0., 1.),
+                state.link.collapsed,
+                state.under.sample(window, cx),
+            )
         });
 
         let on_select = self.on_select;
@@ -803,7 +854,6 @@ impl RenderOnce for TabBar {
                         .refine_style(&parts.resolve(TabBarPart::Icon, states));
                     let label = div()
                         .typeset(label_role, scale)
-                        .when(selected, |this| this.font_weight(FontWeight::SEMIBOLD))
                         .child(item_label)
                         .refine_style(&parts.resolve(TabBarPart::Label, states));
                     row.flex()
@@ -814,9 +864,9 @@ impl RenderOnce for TabBar {
                             }
                             ItemLayout::Beside => this
                                 .justify_start()
-                                .gap(WIDE_ICON_LABEL_GAP)
-                                .h(WIDE_ITEM_HEIGHT)
-                                .px(WIDE_ITEM_PADDING),
+                                .gap(wide.gap)
+                                .h(wide.item)
+                                .px(wide.padding),
                         })
                         .map(|this| match (rail, floating) {
                             (true, _) => this,
@@ -860,7 +910,7 @@ impl RenderOnce for TabBar {
 
         let header = self.header.filter(|_| rail).map(|header| {
             div()
-                .pb(HEADER_GAP)
+                .pb(wide.header_gap())
                 .child(header)
                 .refine_style(&parts.resolve(TabBarPart::Header, &[]))
         });
@@ -874,8 +924,10 @@ impl RenderOnce for TabBar {
                 .h(pill.size.height)
                 .rounded(radius.full)
                 .map(|this| match lens {
-                    Some(lens) => this.material(lens).shadow(glass_shadows(lens, lens_shadow)),
-                    None => this.bg(colors.secondary_active),
+                    Some(lens) if lift > 0. => this
+                        .material(held_material(rest, lens, lift))
+                        .shadow(held_shadows(&lens_shadow, lift)),
+                    _ => this.material(rest),
                 })
                 .refine_style(&parts.resolve(TabBarPart::Indicator, &pill_states))
         });
@@ -890,7 +942,7 @@ impl RenderOnce for TabBar {
                 (true, _) => this
                     .flex_col()
                     .map(|this| match item_layout {
-                        ItemLayout::Beside => this.items_start().px(WIDE_RAIL_PADDING),
+                        ItemLayout::Beside => this.items_start().px(wide.side),
                         ItemLayout::Stacked => this.items_center(),
                     })
                     .gap(size.overlay_padding)

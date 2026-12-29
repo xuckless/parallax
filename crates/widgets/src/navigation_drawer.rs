@@ -268,7 +268,11 @@ impl RenderOnce for NavigationDrawer {
             .map(|build| build(tier, window, cx))
             .collect();
         let theme = cx.theme();
-        let (colors, size, radius) = (theme.colors_on(self.tier), theme.size, theme.radius);
+        let (colors, size, corner) = (
+            theme.colors_on(self.tier),
+            theme.size,
+            theme.control_radius(ControlSize::Large),
+        );
         let (label_role, headline_role) = (theme.text.label_large, theme.text.label);
         let metrics = size.control(ControlSize::Large);
         let parts = &theme
@@ -321,7 +325,7 @@ impl RenderOnce for NavigationDrawer {
                 handle: handles[at].clone(),
                 tab_stop: stop == Some(at),
                 on_select: on_select.clone(),
-                corner: radius.full,
+                corner,
                 parts,
                 part: NavigationDrawerPart::Item,
                 // Hover and press over the item's own fill; the pill stays on top of both.
@@ -336,7 +340,7 @@ impl RenderOnce for NavigationDrawer {
                         .debug_selector(|| "navigation-drawer-indicator".into())
                         .absolute()
                         .inset_0()
-                        .rounded(radius.full)
+                        .rounded(corner)
                         .bg(colors.secondary_active)
                         .refine_style(&resolve(NavigationDrawerPart::ItemIndicator))
                 });

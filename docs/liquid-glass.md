@@ -10,7 +10,7 @@ Glass UI ([ledger](../third_party/liquid-glass-ui/PORTED.md)). `glass()`, `clear
 |---|---|---|
 | `clear_glass(appearance)` | refracts | a control over a photo or a plain area |
 | `stained_glass(appearance, tint)` | refracts | the same, coloured |
-| `frosted_glass(appearance)` | flat | what carries text: bars, menus, dialogs, cards |
+| `frosted_glass(appearance)` | flat | what carries text over content: bars, menus, dialogs |
 | `frosted_stained_glass(appearance, tint)` | flat | the same, coloured |
 | `lens(appearance)` | refracts | a thumb or a selection moving over labels |
 

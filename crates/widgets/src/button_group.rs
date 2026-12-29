@@ -560,6 +560,7 @@ impl RenderOnce for ButtonGroup {
                     })
                     .track_focus(&handles[ix])
                     .tab_stop(stop == Some(ix))
+                    .keyboard_item(false)
                     .flex_grow(1.)
                     .parts(defaults.then(&forwarded))
                     .when(!(chosen && single), |b| {

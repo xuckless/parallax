@@ -401,7 +401,13 @@ pub struct PickerTokens {
 
 /// Steps `s` toward `target` with a spring `(k, c)`.
 pub(crate) fn go(s: &mut SpringState, target: f32, (k, c): (f32, f32), dt: f32) {
+    let was = s.x;
     spring_step(s, target, k, c, dt);
+    // A thousand cells away an `f32` is too coarse for the last steps: the spring would stand short of its target with
+    // a speed that moves nothing, and ask for frames for ever.
+    if s.x == was && (target - s.x).abs() <= s.x.abs() * f32::EPSILON * 128. {
+        *s = SpringState { x: target, v: 0. };
+    }
 }
 
 /// Whether `s` rests at `target`.
@@ -579,7 +585,7 @@ impl<S: Subject> RenderOnce for Picker<S> {
         let label = self.label.clone();
         div()
             .id(("picker", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(S::ROLE)
             .aria_label(label)
             .aria_value(value)
