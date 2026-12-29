@@ -43,7 +43,8 @@ appears or updates, without moving focus. Its buttons are `{id}-action` and `{id
 ## Look and motion
 
 Colours: `theme.feedback.status` row of its `Status` (neutral is the inverse surface, as Material's snack bar). Glyphs
-are drawn paths; `ToastIcon::Spinner` or `Custom` replace them. Reduced motion: it appears and goes at once.
+are drawn paths; `ToastIcon::Spinner` or `Custom` replace them. Reduced motion: it appears and goes at once. A toast
+updated under its id takes its new size and colour in place, on `reflow`.
 
 | Parts (`ToastPart`) | States it sets | Motion (`ToastMotion`, from `theme.feedback.motion`) |
 |---|---|---|

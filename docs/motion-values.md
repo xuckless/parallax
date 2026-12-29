@@ -29,7 +29,8 @@ Flutter's `Color.lerp`); springs and decay run per component, so an `Hsla` sprin
 wrap. Animate colours as `Oklab` (premultiplied OKLab, `From` `Rgba`/`Hsla`): even, perceptual blends with no hue sweep.
 Velocities are `T`s in units per second. `track` feeds each pair of components to a `gpui::VelocityTracker` (public
 since [patch 0099](../patches/0099-public-velocity-tracker.patch)); a value held still 40 ms releases at rest. `set(v)`
-jumps without tracking.
+jumps without tracking. `keeping_speed()`: a spring sent back goes on at its speed, slows and turns; without it, it starts from
+rest (Reanimated's rule).
 
 Reanimated's `withSpring` names: `stiffness`/`damping` or `duration`/`dampingRatio` → `SpringForm`, `mass`,
 `overshootClamping`, `energyThreshold` (Reanimated 4's replacement for `restDisplacementThreshold`/`restSpeedThreshold`);

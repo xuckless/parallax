@@ -58,7 +58,7 @@ close button is `<id>-close` ("Close"). The newest modal dialog is marked modal 
 
 | Parts (`DialogPart`) | States | Motion (`DialogMotion`) |
 |---|---|---|
-| `Scrim`, `Surface`, `Grabber`, `Header`, `Title`, `Description`, `CloseButton`, `Body`, `Footer` | `Open` until it starts closing; `Pressed` while a bottom sheet is dragged | `enter`, `exit` (`motion.dialog`, else `motion.open`, `motion.close`), `snap` (`motion.sheet`) |
+| `Scrim`, `Surface`, `Grabber`, `Header`, `Title`, `Description`, `CloseButton`, `Body`, `Footer` | `Open` until it starts closing; `Pressed` while a bottom sheet is dragged | `enter`, `exit` (`motion.dialog`, else `motion.open`, `motion.close`; a sheet's `motion.sheet`, `motion.sheet_close`), `snap` (`motion.sheet`) |
 
 ## Tests
 

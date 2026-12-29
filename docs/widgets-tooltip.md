@@ -40,11 +40,11 @@ Surface: `material.tooltip`, `shadow.sm` (its ring is the edge), the small contr
 of it above and below, so one line is as tall as that control),
 at most `size.tooltip_max_width` wide (longer text wraps), `size.overlay_offset` from the trigger,
 `size.overlay_margin` and the window insets from the window edge. It fades in with `motion.open` whenever it appears
-from nothing; a switch between triggers does not fade, and it goes at once. Reduced motion: it appears at once.
+from nothing; a switch between triggers does not fade, and it goes with `motion.close`. Reduced motion: it appears and goes at once.
 
 | Parts (`TooltipPart`) | States it sets | Motion (`TooltipMotion`) |
 |---|---|---|
-| `Surface`; GPUI `Styled` styles the box around the trigger | none | `open` (`theme.motion.open`) |
+| `Surface`; GPUI `Styled` styles the box around the trigger | none | `open`, `close` (`theme.motion`'s) |
 
 Styling contract: [widgets-styling.md](widgets-styling.md).
 

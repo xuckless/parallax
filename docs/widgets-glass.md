@@ -32,7 +32,7 @@ reduced motion both land at once.
 | `hover_across`, `hover_up` | 30, 30 | 1, 1 | under the pointer a glass button widens to 1.04 and rises 8 % of its height |
 | `select` | 14 | .75 | the segmented thumb slides |
 | `open`, `close` | 37, 47 | 1 | a popup comes in 180 ms, goes in 140 |
-| `cross` | 16 | .58 | a dialog or a toast travels to its place |
+| `cross` | 16 | .58 | no built-in widget since 0.11.2; for an app's own glass |
 | `bar` | 15.7 | .85 | the tab bar's pill settles |
 
 Closing, colours and opacity never bounce, and a sheet stays on its edge.

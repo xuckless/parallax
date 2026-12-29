@@ -17,7 +17,7 @@ stays clear and `Outline` keeps its edge, only their ink fades.
 
 | Parts (`ButtonPart`) | States it sets | Motion (`ButtonMotion`) |
 |---|---|---|
-| `Root` (hit box; also GPUI `Styled`), `Surface` (visible box, focus ring round it), `Label` (`.label(text)`), `Icon` (`.icon(element)`, `icon_size` square, before the label) | `Hovered`, `Pressed`, `FocusVisible` (root), `Selected`, `Busy`, `Disabled` | `hover` (`theme.motion.hover`) |
+| `Root` (hit box; also GPUI `Styled`), `Surface` (visible box, focus ring round it), `Label` (`.label(text)`), `Icon` (`.icon(element)`, `icon_size` square, before the label) | `Hovered`, `Pressed`, `FocusVisible` (root), `Selected`, `Busy`, `Disabled` | `hover` (`theme.motion.hover`), `press` (`theme.motion.toggle`: it gives a little, [widgets-motion.md](widgets-motion.md)) |
 
 | Feature | gpui-kit | Flutter | React Aria / RN | Parallax |
 |---|---|---|---|---|

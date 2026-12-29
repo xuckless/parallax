@@ -60,7 +60,7 @@ tones by priority (`DayTone::colors`): picked end `primary`, in range `accent` (
 | `Day` | `Selected`, `Hovered`, `FocusVisible` (keyboard day), `Disabled` | every day's box |
 | `Today`, `RangeDay`, `OutsideDay` | as `Day` | refine `Day` for those days |
 
-`CalendarMotion::page` (`theme.motion.open`): a new month, page of years or view fades in. Slot: `Calendar::day(|cell:
+`CalendarMotion::page` (`theme.motion.open`): a new month slides a short way as the old one fades out, another year or view only fades. Slot: `Calendar::day(|cell:
 DayCell, …| …)` draws a day's content (marks, prices); the cell keeps its hit area, keys, name and tone.
 
 Tests: `cargo test -p parallax-widgets -- calendar` (gpui-base's rows, keys, bounds, ranges, RTL, a11y, styling).
