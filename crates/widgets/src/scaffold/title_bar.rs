@@ -182,6 +182,7 @@ fn controls(
                             })
                             .child(
                                 parallax_icons::icon(icon)
+                                    .morphs("icon")
                                     .size(px(16.))
                                     .color(colors.foreground),
                             ),
@@ -199,6 +200,7 @@ fn controls(
                         })
                         .child(
                             parallax_icons::icon(icon)
+                                .morphs("icon")
                                 .size(cx.theme().size.nav.icon_size * 0.75)
                                 .color(colors.foreground),
                         ),

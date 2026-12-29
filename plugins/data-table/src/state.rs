@@ -2412,6 +2412,7 @@ where
                 }))
                 .child(
                     Icon::new(icon)
+                        .morphs("icon")
                         .size(cx.theme().text.caption.size)
                         .color(cx.theme().colors.secondary_foreground),
                 )

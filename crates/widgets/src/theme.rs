@@ -201,6 +201,8 @@ impl Theme {
         crate::dev::over_theme(&mut self, cx);
         self.resolve();
         cx.set_global(self.parts.icons.clone());
+        // An icon given another name glides to it as anything small goes from one place to another.
+        cx.set_global(parallax_icons::IconMotion(self.motion.fast_spatial.clone()));
         cx.set_global(parallax_motion::AppReduceMotion(self.motion.reduce_motion));
         cx.set_global(self);
         cx.refresh_windows();

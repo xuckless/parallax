@@ -183,6 +183,7 @@ pub struct Icon {
     name: IconName,
     size: IconSize,
     color: Option<Hsla>,
+    morphs: Option<ElementId>,
 }
 
 impl Icon {
@@ -191,7 +192,14 @@ impl Icon {
             name,
             size: IconSize::Control(parallax::widgets::ControlSize::Medium),
             color: None,
+            morphs: None,
         }
+    }
+
+    /// Glides to its new drawing when the icon of this `id` is given another name.
+    pub fn morphs(mut self, id: impl Into<ElementId>) -> Self {
+        self.morphs = Some(id.into());
+        self
     }
 
     pub fn size(mut self, size: impl Into<Pixels>) -> Self {
@@ -251,8 +259,12 @@ impl RenderOnce for Icon {
             IconSize::Control(control) => cx.theme().size.control(control).icon_size,
             IconSize::Fixed(size) => size,
         };
-        icon.size(size)
-            .color(self.color.unwrap_or(cx.theme().colors.foreground))
+        match self.morphs {
+            Some(id) => icon.morphs(id),
+            None => icon,
+        }
+        .size(size)
+        .color(self.color.unwrap_or(cx.theme().colors.foreground))
     }
 }
 

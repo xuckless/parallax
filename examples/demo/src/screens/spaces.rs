@@ -655,6 +655,7 @@ impl Room {
                             .cursor_pointer()
                             .child(
                                 icon(if self.paused { "play" } else { "pause" })
+                                    .morphs("room-pause-icon")
                                     .size(px(22.))
                                     .color(palette.text),
                             )

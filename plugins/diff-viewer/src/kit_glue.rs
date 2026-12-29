@@ -66,6 +66,7 @@ pub enum IconName {
 pub struct Icon {
     name: IconName,
     size: parallax::widgets::ControlSize,
+    morphs: Option<ElementId>,
 }
 
 impl Icon {
@@ -73,7 +74,14 @@ impl Icon {
         Icon {
             name,
             size: parallax::widgets::ControlSize::Medium,
+            morphs: None,
         }
+    }
+
+    /// Glides to its new drawing when the icon of this `id` is given another name.
+    pub fn morphs(mut self, id: impl Into<ElementId>) -> Self {
+        self.morphs = Some(id.into());
+        self
     }
 }
 
@@ -97,14 +105,18 @@ impl Sizable for Icon {
 
 impl RenderOnce for Icon {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        parallax::icons::icon(match self.name {
+        let icon = parallax::icons::icon(match self.name {
             IconName::ArrowDown => "arrow-down",
             IconName::ArrowUp => "arrow-up",
             IconName::ChevronDown => "chevron-down",
             IconName::ChevronRight => "chevron-right",
             IconName::ChevronsUpDown => "chevrons-up-down",
             IconName::Plus => "plus",
-        })
+        });
+        match self.morphs {
+            Some(id) => icon.morphs(id),
+            None => icon,
+        }
         .size(cx.theme().size.control(self.size).icon_size)
         .color(cx.theme().colors.foreground)
     }

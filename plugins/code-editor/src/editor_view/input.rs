@@ -21,7 +21,7 @@ use crate::spinner::Spinner;
 use crate::t;
 use crate::touch_overlay::{EditMenuItem, TouchSelectionOverlay};
 use crate::{ActiveTheme, Colorize, v_flex};
-use crate::{IconName, Size};
+use crate::{Icon, IconName, Size};
 use crate::{LayoutDirection, LogicalPadding as _, LogicalStyledExt as _};
 use crate::{RoleOverride, Selectable, StyledExt, h_flex};
 use crate::{Sizable, StyleSized};
@@ -598,11 +598,14 @@ impl Input {
     fn render_toggle_mask_button(state: &TextInputState, cx: &App) -> impl IntoElement {
         let masked = state.presentation(cx).is_masked();
         Button::new("toggle-mask")
-            .icon(if masked {
-                IconName::Eye
-            } else {
-                IconName::EyeOff
-            })
+            .icon(
+                Icon::new(if masked {
+                    IconName::Eye
+                } else {
+                    IconName::EyeOff
+                })
+                .morphs("eye"),
+            )
             .accessibility_label(if masked {
                 t!("Input.Show Password")
             } else {

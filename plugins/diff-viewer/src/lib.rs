@@ -1642,11 +1642,15 @@ fn file_header_bar(
                     Button::new("collapse-file")
                         .ghost()
                         .xsmall()
-                        .icon(if collapsed {
-                            IconName::ChevronRight
-                        } else {
-                            IconName::ChevronDown
-                        })
+                        .icon(
+                            Icon::new(if collapsed {
+                                IconName::ChevronRight
+                            } else {
+                                IconName::ChevronDown
+                            })
+                            // The header stays while the files pass under it: one icon for each file.
+                            .morphs(("chevron", file)),
+                        )
                         .accessibility_label(
                             if collapsed {
                                 t!("Diff.ExpandFile", name = name.as_str())
