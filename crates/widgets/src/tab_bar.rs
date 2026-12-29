@@ -574,6 +574,7 @@ impl RenderOnce for TabBar {
             window,
             cx,
         );
+        let land = glass_transition(moving, |glass| glass.close, press.clone(), window, cx);
         let motion = match self.motion {
             Some(build) => build(motion),
             None => motion,
@@ -743,9 +744,8 @@ impl RenderOnce for TabBar {
                 (Pill::Placed(_) | Pill::Unplaced, _) => (None, false),
             };
             let up = lens.is_some() && travels;
-            let lift = state
-                .lift
-                .sample(if up { 1. } else { 0. }, Some(press), window, cx);
+            let (to, by) = if up { (1., press) } else { (0., land) };
+            let lift = state.lift.sample(to, Some(by), window, cx);
             // The pill swells about where it is as it turns into the lens.
             let pill = pill.map(|pill| {
                 pill.dilate(press_growth(pill.size.width.max(pill.size.height)) * lift)
