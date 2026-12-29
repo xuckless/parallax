@@ -48,7 +48,9 @@ The list is the trigger's width (`menu_width` to change; labels end in an ellips
 (`menu_max_height`) and never taller than the room the popup has beside the trigger: it opens below, flips above when
 there is more room there, and keeps clear of the window insets (safe area, on-screen keyboard). Only the rows in view
 are built (GPUI's `uniform_list`), so long lists stay cheap; every line is one row tall (two text lines when any
-option has a description). Right-to-left layout mirrors the trigger and the rows.
+option has a description). A row runs the list's width, a small inset from its edge on every side: all of it lights up
+and takes the press, its corners parallel to the list's, its text under the trigger's, the chosen row's tick at its end
+under the caret. Right-to-left layout mirrors the trigger and the rows.
 
 ## Screen readers
 
