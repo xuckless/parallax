@@ -38,11 +38,24 @@ Sources: the recorded scene (exact rectangles, radii, colours, clips), the pictu
   (days, rows) cannot be followed, so they are left out: read their filmstrip.
 - Glass is measured over ramps of one level a pixel, which tell where each pixel's light came from. `glass-probe` is a pane
   bent by hand that proves those rules can pass.
+- Speed at an interruption is read over 9 and over 5 samples and the kinder counts: a spring of 120 ms that keeps its speed
+  passes, a tween begun again does not. An exit is the time the panel itself moves: a tooltip's grace is no motion.
+- `motion.reduced` plays every input, a subject's scripts too, on a running clock with reduced motion on. A wait may stay, a
+  dragging pointer is left out.
+- `centre.y` reads a capital at scale 4, for mouse and finger: half a px off fails. Words without a capital, and capitals
+  under 8.6 px (text of about 11 px, as in a badge), are not measured: look at them.
 - [plates.rs](../crates/widget-harness/src/check/plates.rs) has one row per widget and form: how to build it, its states, its inputs, what it
   is (`Trait`), and `excused` findings with their reason. Add a row for a new widget, a line in `glass::KINDS` for a new glass.
 
 **It cannot judge** beauty, softness, whether a spring feels right, odd icons' optical balance, a whole page together, real
 frame rates, other renderers (Metal, WebGL) or a phone in the hand. The owner does.
+
+## No focus outline: the owner's decision
+
+The neutral look draws no outline round a focused widget (`theme.parts.ring.visible` is off). **Do not bring it back**, not
+for WCAG either. `focus.outline` fails when one shows; `focus.visible`, `focus.contrast` and the ring's radius count only in a
+theme that shows the ring. `focus.reach` stays: Tab must get there. What the arrow keys go over (rows, days, tabs, segments,
+cells) shows a fill: `focus.item`.
 
 ## For an agent that fixes a widget
 

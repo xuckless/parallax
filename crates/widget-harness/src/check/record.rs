@@ -348,9 +348,10 @@ fn frame(scene: &Scene) -> Frame {
                 ..b.material.tint.to_rgb()
             }),
             frost: b.material.frost,
+            // Not its bend: arriving glass is a strong clear lens that turns into frost.
             strength: {
                 let m = &b.material;
-                m.frost + m.milk + m.stain + m.bezel + m.depth + m.edge + m.tint.a
+                m.frost + 40. * (m.milk + m.stain + m.edge)
             },
             ..plain(Kind::Glass, b.order, bounds.into(), b.content_mask.bounds)
         }

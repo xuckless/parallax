@@ -1378,12 +1378,13 @@ pub fn focus(rest: &Still, focused: &Still) -> Vec<Finding> {
         }
     }
     if !focused.ring {
-        // One inside the widget (round a tab, a row) goes round nothing that is there at rest.
+        // One inside the widget (round a tab, a row) goes where no edge is at rest.
         let inside = focused.drawn().find(|i| {
             i.kind == Kind::Quad
                 && i.fill.is_none_or(|f| f.a < 0.02)
                 && i.border.is_some_and(|b| b.a > 0.1)
-                && !rest.drawn().any(|r| r.rect.away(&i.rect) < 1.5)
+                && !(rest.drawn())
+                    .any(|r| r.border.is_some_and(|b| b.a > 0.02) && r.rect.away(&i.rect) < 1.5)
         });
         if outside >= 24 {
             let what = format!("focus draws {outside} pixels outside the widget's own edge");
