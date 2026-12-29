@@ -31,7 +31,8 @@ ScrollView::new("feed").accessibility_label("Feed")
   (`theme.motion.scroll_to_top`: Flutter's `Scaffold.handleStatusBarTap`, 1000 ms `easeOutCirc`); a new pan or a
   wheel notch stops it. Fork patch 0171 sends `StatusBarTapEvent` from Flutter's hidden `scrollsToTop` scroll view.
   On by default, as React Native's `scrollsToTop`; `.scrolls_to_top(false)` opts out. The frontmost scroll view that
-  has it on takes the tap (of nested ones, the outer); `ElasticScroll` goes to its start as Home does. Other
+  has it on takes the tap (of nested ones, the outer); `ElasticScroll` goes to its start as Home does. Its wheel and keys
+  glide to where they lead, and land at once under reduced motion; a finger's fling keeps its speed either way. Other
   targets never send it.
 
 | Parts (`ScrollViewPart`) | States | Motion (`ScrollViewMotion`) |

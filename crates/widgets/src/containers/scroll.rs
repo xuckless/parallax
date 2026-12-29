@@ -368,9 +368,14 @@ impl Motion for ScrollModel {
     fn step(&mut self, dt: f32) {
         let t = self.tuning;
         self.axis.lo = -self.metrics.range();
+        // A turn of the wheel or a key heads for a place in the content, wherever its end is by now.
+        self.axis.rest = (self.axis.rest).map(|at| at.clamp(self.axis.lo, self.axis.hi));
         match self.grab {
             Some(_) => {}
             None => self.axis.step(&t.axis, dt),
+        }
+        if self.axis.rest == Some(self.axis.pos.x) && self.axis.pos.v == 0. {
+            self.axis.rest = None;
         }
         let alive = self.axis.moving() || self.hovering || self.grab.is_some();
         self.still = if alive { 0. } else { self.still + dt };
@@ -387,14 +392,15 @@ impl Motion for ScrollModel {
     fn input(&mut self, input: Act<ScrollIn>) {
         let (m, t) = (self.metrics, self.tuning.axis);
         match input {
-            Act::Own(ScrollIn::By(d)) => self.axis.wheel(-d, &t),
+            Act::Own(ScrollIn::By(d)) => self.glide(-d),
             Act::Own(ScrollIn::Edge(end)) => {
                 let target = if end { -m.range() } else { 0. };
-                self.axis.wheel(target - self.axis.pos.x, &t);
+                self.axis.rest = Some(target);
             }
-            Act::Ptr(Ptr::Wheel(_, dy)) => self.axis.wheel(dy, &t),
+            Act::Ptr(Ptr::Wheel(_, dy)) => self.glide(dy),
             Act::Ptr(Ptr::Down(x, y)) => {
                 let (top, len) = self.thumb(m.view_h);
+                self.axis.rest = None;
                 if self.in_zone(x) && (top..=top + len).contains(&y) {
                     self.grab = Some(y - top);
                 } else if self.in_zone(x) {
@@ -459,9 +465,19 @@ impl Motion for ScrollModel {
 }
 
 impl ScrollModel {
-    /// Puts the thumb's width and fade where they are going, for reduced motion. Its wait before it fades, and the
-    /// content a finger moves, run as they do.
-    fn land_thumb(&mut self) {
+    /// Moves the content `d` px from where it is, or is already heading: turns of the wheel add up.
+    fn glide(&mut self, d: f32) {
+        let from = self.axis.rest.unwrap_or(self.axis.pos.x);
+        self.axis.rest = Some((from + d).clamp(self.axis.lo, self.axis.hi));
+    }
+
+    /// Puts what the wheel and the keys move where it is going, and the thumb's width and fade, for reduced motion. The
+    /// thumb's wait before it fades runs as it does, and so does the content a finger flings: it goes on as the hand did.
+    fn land(&mut self) {
+        if let Some(x) = self.axis.rest.take() {
+            self.axis.pos = SpringState { x, v: 0. };
+            self.axis.vel = 0.;
+        }
         let at = |on: f32| SpringState { x: on, v: 0. };
         self.grow = at(f32::from(u8::from(self.hovering || self.grab.is_some())));
         self.shown = at(self.show_target());
@@ -615,7 +631,7 @@ impl RenderOnce for ElasticScroll {
             s.model.width = width;
             s.model.scrollbar = scrollbars;
             if reduced {
-                s.model.land_thumb();
+                s.model.land();
             }
         });
         let model = state.read(cx).model.clone();
