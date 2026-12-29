@@ -1687,6 +1687,8 @@ pub fn parallax_motion::implicit::LayoutExt::layout(self, impl core::convert::In
 impl<E: gpui::element::IntoElement> parallax_motion::LayoutExt for E
 pub fn E::animate_size(self, impl core::convert::Into<gpui::window::ElementId>, impl core::convert::Into<parallax_motion::Transition>) -> parallax_motion::implicit::AnimatedSize
 pub fn E::layout(self, impl core::convert::Into<gpui::window::ElementId>, impl core::convert::Into<parallax_motion::LayoutTransition>) -> parallax_motion::implicit::LayoutAnimated
+pub fn parallax_motion::implicit::layout_frame(&mut gpui::app::App) -> gpui::geometry::Point<gpui::geometry::Pixels>
+pub fn parallax_motion::implicit::with_layout_frame<R>(gpui::geometry::Point<gpui::geometry::Pixels>, &mut gpui::window::Window, &mut gpui::app::App, impl core::ops::function::FnOnce(&mut gpui::window::Window, &mut gpui::app::App) -> R) -> R
 pub type parallax_motion::implicit::Layout = parallax_motion::LinearTransition
 pub mod parallax_motion::motion
 pub enum parallax_motion::motion::AnimationStatus
@@ -1939,6 +1941,7 @@ impl<T: parallax_motion::motion::MotionValue> parallax_motion::Motion<T>
 pub fn parallax_motion::Motion<T>::decay(&mut self, parallax_motion::Decay<T>)
 pub fn parallax_motion::Motion<T>::drive(&mut self, impl parallax_motion::Driver<T> + 'static)
 pub fn parallax_motion::Motion<T>::is_animating(&self) -> bool
+pub fn parallax_motion::Motion<T>::keeping_speed(self) -> Self
 pub fn parallax_motion::Motion<T>::new(T) -> Self
 pub fn parallax_motion::Motion<T>::release(&mut self, parallax_motion::Release<T>, std::time::Instant)
 pub fn parallax_motion::Motion<T>::set(&mut self, T)
@@ -3172,6 +3175,7 @@ impl<T: parallax_motion::motion::MotionValue> parallax_motion::Motion<T>
 pub fn parallax_motion::Motion<T>::decay(&mut self, parallax_motion::Decay<T>)
 pub fn parallax_motion::Motion<T>::drive(&mut self, impl parallax_motion::Driver<T> + 'static)
 pub fn parallax_motion::Motion<T>::is_animating(&self) -> bool
+pub fn parallax_motion::Motion<T>::keeping_speed(self) -> Self
 pub fn parallax_motion::Motion<T>::new(T) -> Self
 pub fn parallax_motion::Motion<T>::release(&mut self, parallax_motion::Release<T>, std::time::Instant)
 pub fn parallax_motion::Motion<T>::set(&mut self, T)

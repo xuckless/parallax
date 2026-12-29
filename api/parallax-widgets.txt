@@ -400,6 +400,7 @@ pub fn parallax_widgets::app_bar::elastic::AppBarModel::moving(&self, f64) -> bo
 pub fn parallax_widgets::app_bar::elastic::AppBarModel::open(&self) -> bool
 pub fn parallax_widgets::app_bar::elastic::AppBarModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::app_bar::elastic::AppBarModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::app_bar::elastic::AppBarModel::settle(&mut self)
 pub fn parallax_widgets::app_bar::elastic::AppBarModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::app_bar::elastic::AppBarTokens
 pub parallax_widgets::app_bar::elastic::AppBarTokens::metrics: parallax_widgets::app_bar::elastic::AppBarMetrics
@@ -671,6 +672,7 @@ pub fn parallax_widgets::badge::elastic::BadgeModel::apply(&mut self, parallax_w
 pub fn parallax_widgets::badge::elastic::BadgeModel::moving(&self) -> bool
 pub fn parallax_widgets::badge::elastic::BadgeModel::set_time(&mut self, f64)
 pub fn parallax_widgets::badge::elastic::BadgeModel::time(&self) -> f64
+pub fn parallax_widgets::badge::elastic::BadgeModel::waiting(&self) -> bool
 pub struct parallax_widgets::badge::elastic::BadgeTuning
 pub parallax_widgets::badge::elastic::BadgeTuning::carry: f32
 pub parallax_widgets::badge::elastic::BadgeTuning::roll: (f32, f32)
@@ -826,8 +828,10 @@ pub fn parallax_widgets::badge::Badge<E>::render(self, &mut gpui::window::Window
 impl<E: gpui::elements::interactivity::StatefulInteractiveElement + gpui::element::IntoElement + 'static> gpui::styled::Styled for parallax_widgets::badge::Badge<E>
 pub fn parallax_widgets::badge::Badge<E>::style(&mut self) -> &mut gpui::style::StyleRefinement
 #[non_exhaustive] pub struct parallax_widgets::badge::BadgeMotion
+pub parallax_widgets::badge::BadgeMotion::count: parallax_motion::motion::driver::Transition
 pub parallax_widgets::badge::BadgeMotion::show: parallax_motion::motion::driver::Transition
 impl parallax_widgets::badge::BadgeMotion
+pub fn parallax_widgets::badge::BadgeMotion::count(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 pub fn parallax_widgets::badge::BadgeMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
 pub fn parallax_widgets::badge::BadgeMotion::show(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::badge::BadgeMotion
@@ -914,6 +918,7 @@ pub fn parallax_widgets::banner::elastic::BannerModel::apply(&mut self, parallax
 pub fn parallax_widgets::banner::elastic::BannerModel::moving(&self) -> bool
 pub fn parallax_widgets::banner::elastic::BannerModel::set_time(&mut self, f64)
 pub fn parallax_widgets::banner::elastic::BannerModel::time(&self) -> f64
+pub fn parallax_widgets::banner::elastic::BannerModel::waiting(&self) -> bool
 pub struct parallax_widgets::banner::elastic::BannerTuning
 pub parallax_widgets::banner::elastic::BannerTuning::detail_lag: f64
 pub parallax_widgets::banner::elastic::BannerTuning::enter: f64
@@ -1113,6 +1118,7 @@ pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::moving(&sel
 pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::open(&self) -> bool
 pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::settle(&mut self)
 pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::bottom_app_bar::elastic::BottomAppBarTokens
 pub parallax_widgets::bottom_app_bar::elastic::BottomAppBarTokens::metrics: parallax_widgets::bottom_app_bar::elastic::BottomAppBarMetrics
@@ -1557,6 +1563,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::button::ButtonVaria
 pub struct parallax_widgets::button::Button
 impl parallax_widgets::button::Button
 pub fn parallax_widgets::button::Button::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::button::Button::arrow(self) -> Self
 pub fn parallax_widgets::button::Button::disabled(self, bool) -> Self
 pub fn parallax_widgets::button::Button::focusable(self, bool) -> Self
 pub fn parallax_widgets::button::Button::icon(self, impl gpui::element::IntoElement) -> Self
@@ -1566,6 +1573,7 @@ pub fn parallax_widgets::button::Button::loading(self, bool) -> Self
 pub fn parallax_widgets::button::Button::new(impl core::convert::Into<gpui::window::ElementId>) -> Self
 pub fn parallax_widgets::button::Button::on_click(self, impl core::ops::function::Fn(&gpui::interactive::ClickEvent, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::button::Button::on_hover(self, impl core::ops::function::Fn(&bool, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
+pub fn parallax_widgets::button::Button::over_text(self, bool) -> Self
 pub fn parallax_widgets::button::Button::role(self, impl core::convert::Into<parallax_widgets::styled::RoleOverride>) -> Self
 pub fn parallax_widgets::button::Button::selected(self, bool) -> Self
 pub fn parallax_widgets::button::Button::size(self, parallax_widgets::theme_tokens::ControlSize) -> Self
@@ -1977,12 +1985,15 @@ pub fn parallax_widgets::calendar::elastic::CalendarModel::a11y(&self, &parallax
 pub fn parallax_widgets::calendar::elastic::CalendarModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::calendar::elastic::CalendarModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::calendar::elastic::CalendarModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::calendar::elastic::CalendarInput>)
+pub fn parallax_widgets::calendar::elastic::CalendarModel::dismiss(&self) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::draws(&self, &parallax_widgets::calendar::elastic::CalendarMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::fit(&mut self, &Self::Metrics)
 pub fn parallax_widgets::calendar::elastic::CalendarModel::focus(&self, bool) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::held(&self) -> bool
 pub fn parallax_widgets::calendar::elastic::CalendarModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::calendar::elastic::CalendarInput>
+pub fn parallax_widgets::calendar::elastic::CalendarModel::marked(&self, &Self::Metrics) -> core::option::Option<(f32, f32)>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::moving(&self) -> bool
+pub fn parallax_widgets::calendar::elastic::CalendarModel::over(&self, &Self::Metrics, &parallax_widgets::pickers::Frame<'_>) -> core::option::Option<parallax_widgets::pickers::Over>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::pointer(&self, &parallax_widgets::calendar::elastic::CalendarMetrics, &parallax_widgets::pickers::Frame<'_>, parallax_widgets::pickers::Ptr) -> alloc::vec::Vec<parallax_widgets::calendar::elastic::CalendarInput>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::released(self) -> Self
 pub fn parallax_widgets::calendar::elastic::CalendarModel::resize(&self, &parallax_widgets::calendar::elastic::CalendarMetrics, f32) -> core::option::Option<parallax_widgets::calendar::elastic::CalendarInput>
@@ -1990,6 +2001,7 @@ pub fn parallax_widgets::calendar::elastic::CalendarModel::rules(&parallax_widge
 pub fn parallax_widgets::calendar::elastic::CalendarModel::set_time(&mut self, f64)
 pub fn parallax_widgets::calendar::elastic::CalendarModel::set_tuning(&mut self, parallax_widgets::calendar::elastic::CalendarTuning)
 pub fn parallax_widgets::calendar::elastic::CalendarModel::size(&parallax_widgets::calendar::elastic::CalendarMetrics, f32) -> (f32, f32)
+pub fn parallax_widgets::calendar::elastic::CalendarModel::text_scaled(parallax_widgets::calendar::elastic::CalendarMetrics, f32) -> parallax_widgets::calendar::elastic::CalendarMetrics
 pub fn parallax_widgets::calendar::elastic::CalendarModel::time(&self) -> f64
 pub fn parallax_widgets::calendar::elastic::CalendarModel::tokens(&parallax_widgets::pickers::PickerTokens) -> (parallax_widgets::calendar::elastic::CalendarMetrics, parallax_widgets::calendar::elastic::CalendarTuning)
 pub fn parallax_widgets::calendar::elastic::CalendarModel::value_text(&self) -> alloc::string::String
@@ -2944,12 +2956,15 @@ pub fn parallax_widgets::color_picker::elastic::ColourModel::a11y(&self, &Self::
 pub fn parallax_widgets::color_picker::elastic::ColourModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::color_picker::elastic::ColourModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::color_picker::elastic::ColourModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::color_picker::elastic::ColourInput>)
+pub fn parallax_widgets::color_picker::elastic::ColourModel::dismiss(&self) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::draws(&self, &parallax_widgets::color_picker::elastic::ColourMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::fit(&mut self, &parallax_widgets::color_picker::elastic::ColourMetrics)
 pub fn parallax_widgets::color_picker::elastic::ColourModel::focus(&self, bool) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::held(&self) -> bool
 pub fn parallax_widgets::color_picker::elastic::ColourModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::color_picker::elastic::ColourInput>
+pub fn parallax_widgets::color_picker::elastic::ColourModel::marked(&self, &Self::Metrics) -> core::option::Option<(f32, f32)>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::moving(&self) -> bool
+pub fn parallax_widgets::color_picker::elastic::ColourModel::over(&self, &Self::Metrics, &parallax_widgets::pickers::Frame<'_>) -> core::option::Option<parallax_widgets::pickers::Over>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::pointer(&self, &parallax_widgets::color_picker::elastic::ColourMetrics, &parallax_widgets::pickers::Frame<'_>, parallax_widgets::pickers::Ptr) -> alloc::vec::Vec<parallax_widgets::color_picker::elastic::ColourInput>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::released(self) -> Self
 pub fn parallax_widgets::color_picker::elastic::ColourModel::resize(&self, &parallax_widgets::color_picker::elastic::ColourMetrics, f32) -> core::option::Option<parallax_widgets::color_picker::elastic::ColourInput>
@@ -2957,6 +2972,7 @@ pub fn parallax_widgets::color_picker::elastic::ColourModel::rules(&parallax_wid
 pub fn parallax_widgets::color_picker::elastic::ColourModel::set_time(&mut self, f64)
 pub fn parallax_widgets::color_picker::elastic::ColourModel::set_tuning(&mut self, parallax_widgets::color_picker::elastic::ColourTuning)
 pub fn parallax_widgets::color_picker::elastic::ColourModel::size(&parallax_widgets::color_picker::elastic::ColourMetrics, f32) -> (f32, f32)
+pub fn parallax_widgets::color_picker::elastic::ColourModel::text_scaled(parallax_widgets::color_picker::elastic::ColourMetrics, f32) -> parallax_widgets::color_picker::elastic::ColourMetrics
 pub fn parallax_widgets::color_picker::elastic::ColourModel::time(&self) -> f64
 pub fn parallax_widgets::color_picker::elastic::ColourModel::tokens(&parallax_widgets::pickers::PickerTokens) -> (parallax_widgets::color_picker::elastic::ColourMetrics, parallax_widgets::color_picker::elastic::ColourTuning)
 pub fn parallax_widgets::color_picker::elastic::ColourModel::value_text(&self) -> alloc::string::String
@@ -4377,6 +4393,7 @@ impl core::marker::Copy for parallax_widgets::containers::swipe::SwipeIn
 impl core::marker::StructuralPartialEq for parallax_widgets::containers::swipe::SwipeIn
 pub struct parallax_widgets::containers::swipe::ElasticSwipe
 impl parallax_widgets::containers::swipe::ElasticSwipe
+pub fn parallax_widgets::containers::swipe::ElasticSwipe::metrics(self, parallax_widgets::containers::swipe::SwipeMetrics) -> Self
 pub fn parallax_widgets::containers::swipe::ElasticSwipe::new(&gpui::app::entity_map::Entity<parallax_widgets::containers::kit::ContainerState<parallax_widgets::containers::swipe::SwipeModel>>, impl core::convert::Into<gpui_shared_string::SharedString>, [gpui_shared_string::SharedString; 2]) -> Self
 pub fn parallax_widgets::containers::swipe::ElasticSwipe::on_parts(self, impl core::ops::function::Fn(&[parallax_widgets::slider::elastic::Part], &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::containers::swipe::ElasticSwipe::tuning(self, parallax_widgets::containers::swipe::SwipeTuning) -> Self
@@ -4724,12 +4741,15 @@ pub fn parallax_widgets::date_picker::elastic::DatePickerModel::a11y(&self, &Sel
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::date_picker::elastic::DatePickerInput>)
+pub fn parallax_widgets::date_picker::elastic::DatePickerModel::dismiss(&self) -> core::option::Option<parallax_widgets::date_picker::elastic::DatePickerInput>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::draws(&self, &parallax_widgets::date_picker::elastic::DatePickerMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::fit(&mut self, &Self::Metrics)
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::focus(&self, bool) -> core::option::Option<parallax_widgets::date_picker::elastic::DatePickerInput>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::held(&self) -> bool
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::date_picker::elastic::DatePickerInput>
+pub fn parallax_widgets::date_picker::elastic::DatePickerModel::marked(&self, &parallax_widgets::date_picker::elastic::DatePickerMetrics) -> core::option::Option<(f32, f32)>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::moving(&self) -> bool
+pub fn parallax_widgets::date_picker::elastic::DatePickerModel::over(&self, &parallax_widgets::date_picker::elastic::DatePickerMetrics, &parallax_widgets::pickers::Frame<'_>) -> core::option::Option<parallax_widgets::pickers::Over>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::pointer(&self, &parallax_widgets::date_picker::elastic::DatePickerMetrics, &parallax_widgets::pickers::Frame<'_>, parallax_widgets::pickers::Ptr) -> alloc::vec::Vec<parallax_widgets::date_picker::elastic::DatePickerInput>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::released(self) -> Self
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::resize(&self, &parallax_widgets::date_picker::elastic::DatePickerMetrics, f32) -> core::option::Option<parallax_widgets::date_picker::elastic::DatePickerInput>
@@ -4737,6 +4757,7 @@ pub fn parallax_widgets::date_picker::elastic::DatePickerModel::rules(&parallax_
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::set_time(&mut self, f64)
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::set_tuning(&mut self, parallax_widgets::date_picker::elastic::DatePickerTuning)
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::size(&parallax_widgets::date_picker::elastic::DatePickerMetrics, f32) -> (f32, f32)
+pub fn parallax_widgets::date_picker::elastic::DatePickerModel::text_scaled(parallax_widgets::date_picker::elastic::DatePickerMetrics, f32) -> parallax_widgets::date_picker::elastic::DatePickerMetrics
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::time(&self) -> f64
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::tokens(&parallax_widgets::pickers::PickerTokens) -> (parallax_widgets::date_picker::elastic::DatePickerMetrics, parallax_widgets::date_picker::elastic::DatePickerTuning)
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::value_text(&self) -> alloc::string::String
@@ -5048,6 +5069,7 @@ pub fn parallax_widgets::dialog::elastic::DialogModel::moving(&self, f64) -> boo
 pub fn parallax_widgets::dialog::elastic::DialogModel::open(&self) -> bool
 pub fn parallax_widgets::dialog::elastic::DialogModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::dialog::elastic::DialogModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::dialog::elastic::DialogModel::settle(&mut self)
 pub fn parallax_widgets::dialog::elastic::DialogModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::dialog::elastic::DialogTokens
 pub parallax_widgets::dialog::elastic::DialogTokens::metrics: parallax_widgets::dialog::elastic::DialogMetrics
@@ -5290,9 +5312,11 @@ impl gpui::styled::Styled for parallax_widgets::expander::Expander
 pub fn parallax_widgets::expander::Expander::style(&mut self) -> &mut gpui::style::StyleRefinement
 #[non_exhaustive] pub struct parallax_widgets::expander::ExpanderMotion
 pub parallax_widgets::expander::ExpanderMotion::arrow: parallax_motion::motion::driver::Transition
+pub parallax_widgets::expander::ExpanderMotion::conceal: parallax_motion::motion::driver::Transition
 pub parallax_widgets::expander::ExpanderMotion::reveal: parallax_motion::motion::driver::Transition
 impl parallax_widgets::expander::ExpanderMotion
 pub fn parallax_widgets::expander::ExpanderMotion::arrow(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+pub fn parallax_widgets::expander::ExpanderMotion::conceal(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 pub fn parallax_widgets::expander::ExpanderMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
 pub fn parallax_widgets::expander::ExpanderMotion::reveal(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::expander::ExpanderMotion
@@ -5473,6 +5497,7 @@ pub fn parallax_widgets::feedback::Motion::apply(&mut self, parallax_widgets::sl
 pub fn parallax_widgets::feedback::Motion::moving(&self) -> bool
 pub fn parallax_widgets::feedback::Motion::set_time(&mut self, f64)
 pub fn parallax_widgets::feedback::Motion::time(&self) -> f64
+pub fn parallax_widgets::feedback::Motion::waiting(&self) -> bool
 impl parallax_widgets::feedback::Motion for parallax_widgets::badge::elastic::BadgeModel
 pub type parallax_widgets::badge::elastic::BadgeModel::Input = parallax_widgets::badge::elastic::BadgeInput
 pub fn parallax_widgets::badge::elastic::BadgeModel::advance_to(&mut self, f64)
@@ -5480,6 +5505,7 @@ pub fn parallax_widgets::badge::elastic::BadgeModel::apply(&mut self, parallax_w
 pub fn parallax_widgets::badge::elastic::BadgeModel::moving(&self) -> bool
 pub fn parallax_widgets::badge::elastic::BadgeModel::set_time(&mut self, f64)
 pub fn parallax_widgets::badge::elastic::BadgeModel::time(&self) -> f64
+pub fn parallax_widgets::badge::elastic::BadgeModel::waiting(&self) -> bool
 impl parallax_widgets::feedback::Motion for parallax_widgets::banner::elastic::BannerModel
 pub type parallax_widgets::banner::elastic::BannerModel::Input = parallax_widgets::banner::elastic::BannerInput
 pub fn parallax_widgets::banner::elastic::BannerModel::advance_to(&mut self, f64)
@@ -5487,6 +5513,7 @@ pub fn parallax_widgets::banner::elastic::BannerModel::apply(&mut self, parallax
 pub fn parallax_widgets::banner::elastic::BannerModel::moving(&self) -> bool
 pub fn parallax_widgets::banner::elastic::BannerModel::set_time(&mut self, f64)
 pub fn parallax_widgets::banner::elastic::BannerModel::time(&self) -> f64
+pub fn parallax_widgets::banner::elastic::BannerModel::waiting(&self) -> bool
 impl parallax_widgets::feedback::Motion for parallax_widgets::level_bar::elastic::LevelModel
 pub type parallax_widgets::level_bar::elastic::LevelModel::Input = parallax_widgets::level_bar::elastic::LevelInput
 pub fn parallax_widgets::level_bar::elastic::LevelModel::advance_to(&mut self, f64)
@@ -5494,6 +5521,7 @@ pub fn parallax_widgets::level_bar::elastic::LevelModel::apply(&mut self, parall
 pub fn parallax_widgets::level_bar::elastic::LevelModel::moving(&self) -> bool
 pub fn parallax_widgets::level_bar::elastic::LevelModel::set_time(&mut self, f64)
 pub fn parallax_widgets::level_bar::elastic::LevelModel::time(&self) -> f64
+pub fn parallax_widgets::level_bar::elastic::LevelModel::waiting(&self) -> bool
 impl parallax_widgets::feedback::Motion for parallax_widgets::progress::elastic::ProgressModel
 pub type parallax_widgets::progress::elastic::ProgressModel::Input = parallax_widgets::progress::elastic::ProgressInput
 pub fn parallax_widgets::progress::elastic::ProgressModel::advance_to(&mut self, f64)
@@ -5501,6 +5529,7 @@ pub fn parallax_widgets::progress::elastic::ProgressModel::apply(&mut self, para
 pub fn parallax_widgets::progress::elastic::ProgressModel::moving(&self) -> bool
 pub fn parallax_widgets::progress::elastic::ProgressModel::set_time(&mut self, f64)
 pub fn parallax_widgets::progress::elastic::ProgressModel::time(&self) -> f64
+pub fn parallax_widgets::progress::elastic::ProgressModel::waiting(&self) -> bool
 impl parallax_widgets::feedback::Motion for parallax_widgets::skeleton::elastic::SkeletonModel
 pub type parallax_widgets::skeleton::elastic::SkeletonModel::Input = parallax_widgets::skeleton::elastic::SkeletonInput
 pub fn parallax_widgets::skeleton::elastic::SkeletonModel::advance_to(&mut self, f64)
@@ -5508,6 +5537,7 @@ pub fn parallax_widgets::skeleton::elastic::SkeletonModel::apply(&mut self, para
 pub fn parallax_widgets::skeleton::elastic::SkeletonModel::moving(&self) -> bool
 pub fn parallax_widgets::skeleton::elastic::SkeletonModel::set_time(&mut self, f64)
 pub fn parallax_widgets::skeleton::elastic::SkeletonModel::time(&self) -> f64
+pub fn parallax_widgets::skeleton::elastic::SkeletonModel::waiting(&self) -> bool
 impl parallax_widgets::feedback::Motion for parallax_widgets::spinner::elastic::SpinnerModel
 pub type parallax_widgets::spinner::elastic::SpinnerModel::Input = parallax_widgets::spinner::elastic::SpinnerInput
 pub fn parallax_widgets::spinner::elastic::SpinnerModel::advance_to(&mut self, f64)
@@ -5515,6 +5545,7 @@ pub fn parallax_widgets::spinner::elastic::SpinnerModel::apply(&mut self, parall
 pub fn parallax_widgets::spinner::elastic::SpinnerModel::moving(&self) -> bool
 pub fn parallax_widgets::spinner::elastic::SpinnerModel::set_time(&mut self, f64)
 pub fn parallax_widgets::spinner::elastic::SpinnerModel::time(&self) -> f64
+pub fn parallax_widgets::spinner::elastic::SpinnerModel::waiting(&self) -> bool
 impl parallax_widgets::feedback::Motion for parallax_widgets::toast::elastic::ToastModel
 pub type parallax_widgets::toast::elastic::ToastModel::Input = parallax_widgets::toast::elastic::ToastInput
 pub fn parallax_widgets::toast::elastic::ToastModel::advance_to(&mut self, f64)
@@ -5522,6 +5553,7 @@ pub fn parallax_widgets::toast::elastic::ToastModel::apply(&mut self, parallax_w
 pub fn parallax_widgets::toast::elastic::ToastModel::moving(&self) -> bool
 pub fn parallax_widgets::toast::elastic::ToastModel::set_time(&mut self, f64)
 pub fn parallax_widgets::toast::elastic::ToastModel::time(&self) -> f64
+pub fn parallax_widgets::toast::elastic::ToastModel::waiting(&self) -> bool
 impl parallax_widgets::feedback::Motion for parallax_widgets::tooltip::elastic::TooltipModel
 pub type parallax_widgets::tooltip::elastic::TooltipModel::Input = parallax_widgets::tooltip::elastic::TooltipInput
 pub fn parallax_widgets::tooltip::elastic::TooltipModel::advance_to(&mut self, f64)
@@ -5529,6 +5561,7 @@ pub fn parallax_widgets::tooltip::elastic::TooltipModel::apply(&mut self, parall
 pub fn parallax_widgets::tooltip::elastic::TooltipModel::moving(&self) -> bool
 pub fn parallax_widgets::tooltip::elastic::TooltipModel::set_time(&mut self, f64)
 pub fn parallax_widgets::tooltip::elastic::TooltipModel::time(&self) -> f64
+pub fn parallax_widgets::tooltip::elastic::TooltipModel::waiting(&self) -> bool
 pub fn parallax_widgets::feedback::cap_box(f32, f32, f32) -> (f32, f32)
 pub fn parallax_widgets::feedback::cap_height(&gpui::window::Window, &gpui::app::App, f32) -> f32
 pub fn parallax_widgets::feedback::contrast(gpui::color::Hsla, gpui::color::Hsla) -> f32
@@ -5621,6 +5654,7 @@ pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::moving(&self, 
 pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::open(&self) -> bool
 pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::settle(&mut self)
 pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::floating_toolbar::elastic::ToolbarTokens
 pub parallax_widgets::floating_toolbar::elastic::ToolbarTokens::metrics: parallax_widgets::floating_toolbar::elastic::ToolbarMetrics
@@ -5871,6 +5905,7 @@ pub fn parallax_widgets::generic::Segmented::metrics(self, parallax_widgets::seg
 pub fn parallax_widgets::generic::Segmented::new(impl core::convert::Into<gpui::window::ElementId>, usize, impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<gpui_shared_string::SharedString>>) -> Self
 pub fn parallax_widgets::generic::Segmented::on_change(self, impl core::ops::function::Fn(&usize, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::generic::Segmented::tuning(self, parallax_widgets::segmented::elastic::SegmentedTuning) -> Self
+pub fn parallax_widgets::generic::Segmented::width(self, f32) -> Self
 impl gpui::element::IntoElement for parallax_widgets::generic::Segmented
 pub type parallax_widgets::generic::Segmented::Element = gpui::view::ViewElement<parallax_widgets::generic::Segmented>
 pub fn parallax_widgets::generic::Segmented::into_any_element(self) -> gpui::element::AnyElement
@@ -5899,12 +5934,14 @@ impl gpui::element::RenderOnce for parallax_widgets::generic::Select
 pub fn parallax_widgets::generic::Select::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
 pub struct parallax_widgets::generic::Slider
 impl parallax_widgets::generic::Slider
+pub fn parallax_widgets::generic::Slider::disabled(self, bool) -> Self
 pub fn parallax_widgets::generic::Slider::label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::generic::Slider::max_w(self, f32) -> Self
 pub fn parallax_widgets::generic::Slider::metrics(self, parallax_widgets::slider::elastic::ElasticMetrics) -> Self
 pub fn parallax_widgets::generic::Slider::new(impl core::convert::Into<gpui::window::ElementId>, f32) -> Self
 pub fn parallax_widgets::generic::Slider::on_change(self, impl core::ops::function::Fn(&f32, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::generic::Slider::range(self, f32, f32) -> Self
+pub fn parallax_widgets::generic::Slider::show_value(self, bool) -> Self
 pub fn parallax_widgets::generic::Slider::sizing(self, parallax_widgets::fluid::Width) -> Self
 pub fn parallax_widgets::generic::Slider::step(self, f32) -> Self
 pub fn parallax_widgets::generic::Slider::tier(self, parallax_widgets::surface::SurfaceTier) -> Self
@@ -5952,6 +5989,7 @@ pub fn parallax_widgets::generic::Switch::render(self, &mut gpui::window::Window
 pub struct parallax_widgets::generic::TabBar
 impl parallax_widgets::generic::TabBar
 pub fn parallax_widgets::generic::TabBar::disabled(self, bool) -> Self
+pub fn parallax_widgets::generic::TabBar::icons(self, impl core::iter::traits::collect::IntoIterator<Item = &'static str>) -> Self
 pub fn parallax_widgets::generic::TabBar::metrics(self, parallax_widgets::tab_bar::elastic::TabBarMetrics) -> Self
 pub fn parallax_widgets::generic::TabBar::new(impl core::convert::Into<gpui::window::ElementId>, usize, impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<gpui_shared_string::SharedString>>) -> Self
 pub fn parallax_widgets::generic::TabBar::on_change(self, impl core::ops::function::Fn(&usize, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
@@ -5970,6 +6008,7 @@ pub fn parallax_widgets::generic::Tabs::metrics(self, parallax_widgets::tabs::el
 pub fn parallax_widgets::generic::Tabs::new(impl core::convert::Into<gpui::window::ElementId>, usize, impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<gpui_shared_string::SharedString>>) -> Self
 pub fn parallax_widgets::generic::Tabs::on_change(self, impl core::ops::function::Fn(&usize, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::generic::Tabs::tuning(self, parallax_widgets::tabs::elastic::TabsTuning) -> Self
+pub fn parallax_widgets::generic::Tabs::width(self, f32) -> Self
 impl gpui::element::IntoElement for parallax_widgets::generic::Tabs
 pub type parallax_widgets::generic::Tabs::Element = gpui::view::ViewElement<parallax_widgets::generic::Tabs>
 pub fn parallax_widgets::generic::Tabs::into_any_element(self) -> gpui::element::AnyElement
@@ -6039,8 +6078,10 @@ pub fn parallax_widgets::glass::GlassGroup::style(&mut self) -> &mut gpui::style
 #[non_exhaustive] pub struct parallax_widgets::glass::GlassTokens
 pub parallax_widgets::glass::GlassTokens::edge_fade: f32
 pub parallax_widgets::glass::GlassTokens::glow: bool
+pub parallax_widgets::glass::GlassTokens::lens: core::option::Option<parallax_widgets::theme_tokens::Material>
 pub parallax_widgets::glass::GlassTokens::merge: gpui::geometry::Pixels
 pub parallax_widgets::glass::GlassTokens::morph: bool
+pub parallax_widgets::glass::GlassTokens::motion: core::option::Option<parallax_widgets::glass_motion::GlassMotion>
 pub parallax_widgets::glass::GlassTokens::sheet_full: core::option::Option<parallax_widgets::theme_tokens::Material>
 pub parallax_widgets::glass::GlassTokens::stretch: f32
 impl parallax_widgets::glass::GlassTokens
@@ -6053,6 +6094,52 @@ impl core::fmt::Debug for parallax_widgets::glass::GlassTokens
 pub fn parallax_widgets::glass::GlassTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::glass::GlassTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::glass::GlassTokens
+pub mod parallax_widgets::glass_ink
+#[non_exhaustive] pub struct parallax_widgets::glass_ink::Stained
+pub parallax_widgets::glass_ink::Stained::ink: gpui::color::Hsla
+pub parallax_widgets::glass_ink::Stained::material: gpui::material::BackdropMaterial
+impl core::clone::Clone for parallax_widgets::glass_ink::Stained
+pub fn parallax_widgets::glass_ink::Stained::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::glass_ink::Stained
+pub fn parallax_widgets::glass_ink::Stained::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::glass_ink::Stained
+pub fn parallax_widgets::glass_ink::Stained::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::glass_ink::Stained
+impl core::marker::StructuralPartialEq for parallax_widgets::glass_ink::Stained
+pub fn parallax_widgets::glass_ink::stained(gpui::material::BackdropMaterial) -> parallax_widgets::glass_ink::Stained
+pub mod parallax_widgets::glass_motion
+#[non_exhaustive] pub struct parallax_widgets::glass_motion::GlassMotion
+pub parallax_widgets::glass_motion::GlassMotion::bar: parallax_widgets::glass_motion::GlassSpring
+pub parallax_widgets::glass_motion::GlassMotion::close: parallax_widgets::glass_motion::GlassSpring
+pub parallax_widgets::glass_motion::GlassMotion::cross: parallax_widgets::glass_motion::GlassSpring
+pub parallax_widgets::glass_motion::GlassMotion::hover_across: parallax_widgets::glass_motion::GlassSpring
+pub parallax_widgets::glass_motion::GlassMotion::hover_up: parallax_widgets::glass_motion::GlassSpring
+pub parallax_widgets::glass_motion::GlassMotion::open: parallax_widgets::glass_motion::GlassSpring
+pub parallax_widgets::glass_motion::GlassMotion::press: parallax_widgets::glass_motion::GlassSpring
+pub parallax_widgets::glass_motion::GlassMotion::select: parallax_widgets::glass_motion::GlassSpring
+impl parallax_widgets::glass_motion::GlassMotion
+pub const parallax_widgets::glass_motion::GlassMotion::NEUTRAL: parallax_widgets::glass_motion::GlassMotion
+impl core::clone::Clone for parallax_widgets::glass_motion::GlassMotion
+pub fn parallax_widgets::glass_motion::GlassMotion::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::glass_motion::GlassMotion
+pub fn parallax_widgets::glass_motion::GlassMotion::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::glass_motion::GlassMotion
+pub fn parallax_widgets::glass_motion::GlassMotion::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::glass_motion::GlassMotion
+impl core::marker::StructuralPartialEq for parallax_widgets::glass_motion::GlassMotion
+pub struct parallax_widgets::glass_motion::GlassSpring
+pub parallax_widgets::glass_motion::GlassSpring::damping: f32
+pub parallax_widgets::glass_motion::GlassSpring::pace: f32
+impl core::clone::Clone for parallax_widgets::glass_motion::GlassSpring
+pub fn parallax_widgets::glass_motion::GlassSpring::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::glass_motion::GlassSpring
+pub fn parallax_widgets::glass_motion::GlassSpring::eq(&self, &Self) -> bool
+impl core::convert::From<parallax_widgets::glass_motion::GlassSpring> for parallax_motion::motion::driver::Transition
+pub fn parallax_motion::motion::driver::Transition::from(parallax_widgets::glass_motion::GlassSpring) -> Self
+impl core::fmt::Debug for parallax_widgets::glass_motion::GlassSpring
+pub fn parallax_widgets::glass_motion::GlassSpring::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::glass_motion::GlassSpring
+impl core::marker::StructuralPartialEq for parallax_widgets::glass_motion::GlassSpring
 pub mod parallax_widgets::i18n
 pub use parallax_widgets::i18n::rust_i18n
 pub enum parallax_widgets::i18n::DateStyle
@@ -6645,6 +6732,7 @@ pub fn parallax_widgets::level_bar::elastic::LevelModel::apply(&mut self, parall
 pub fn parallax_widgets::level_bar::elastic::LevelModel::moving(&self) -> bool
 pub fn parallax_widgets::level_bar::elastic::LevelModel::set_time(&mut self, f64)
 pub fn parallax_widgets::level_bar::elastic::LevelModel::time(&self) -> f64
+pub fn parallax_widgets::level_bar::elastic::LevelModel::waiting(&self) -> bool
 pub struct parallax_widgets::level_bar::elastic::LevelTuning
 pub parallax_widgets::level_bar::elastic::LevelTuning::glide: (f32, f32)
 pub parallax_widgets::level_bar::elastic::LevelTuning::tint: (f32, f32)
@@ -7022,6 +7110,7 @@ pub fn parallax_widgets::menu::elastic::MenuModel::moving(&self, f64) -> bool
 pub fn parallax_widgets::menu::elastic::MenuModel::open(&self) -> bool
 pub fn parallax_widgets::menu::elastic::MenuModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::menu::elastic::MenuModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::menu::elastic::MenuModel::settle(&mut self)
 pub fn parallax_widgets::menu::elastic::MenuModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::menu::elastic::MenuTokens
 pub parallax_widgets::menu::elastic::MenuTokens::metrics: parallax_widgets::menu::elastic::MenuMetrics
@@ -7356,6 +7445,7 @@ pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::moving(&self, 
 pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::open(&self) -> bool
 pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::settle(&mut self)
 pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::navigation_drawer::elastic::DrawerTokens
 pub parallax_widgets::navigation_drawer::elastic::DrawerTokens::metrics: parallax_widgets::navigation_drawer::elastic::DrawerMetrics
@@ -7857,6 +7947,7 @@ pub fn parallax_widgets::app_bar::elastic::AppBarModel::moving(&self, f64) -> bo
 pub fn parallax_widgets::app_bar::elastic::AppBarModel::open(&self) -> bool
 pub fn parallax_widgets::app_bar::elastic::AppBarModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::app_bar::elastic::AppBarModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::app_bar::elastic::AppBarModel::settle(&mut self)
 pub fn parallax_widgets::app_bar::elastic::AppBarModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::overlays::AppBarTokens
 pub parallax_widgets::overlays::AppBarTokens::metrics: parallax_widgets::app_bar::elastic::AppBarMetrics
@@ -7940,6 +8031,7 @@ pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::moving(&sel
 pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::open(&self) -> bool
 pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::settle(&mut self)
 pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::overlays::BottomAppBarTokens
 pub parallax_widgets::overlays::BottomAppBarTokens::metrics: parallax_widgets::bottom_app_bar::elastic::BottomAppBarMetrics
@@ -8042,6 +8134,7 @@ pub fn parallax_widgets::dialog::elastic::DialogModel::moving(&self, f64) -> boo
 pub fn parallax_widgets::dialog::elastic::DialogModel::open(&self) -> bool
 pub fn parallax_widgets::dialog::elastic::DialogModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::dialog::elastic::DialogModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::dialog::elastic::DialogModel::settle(&mut self)
 pub fn parallax_widgets::dialog::elastic::DialogModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::overlays::DialogTokens
 pub parallax_widgets::overlays::DialogTokens::metrics: parallax_widgets::dialog::elastic::DialogMetrics
@@ -8135,6 +8228,7 @@ pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::moving(&self, 
 pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::open(&self) -> bool
 pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::settle(&mut self)
 pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::overlays::DrawerTokens
 pub parallax_widgets::overlays::DrawerTokens::metrics: parallax_widgets::navigation_drawer::elastic::DrawerMetrics
@@ -8253,6 +8347,7 @@ pub fn parallax_widgets::menu::elastic::MenuModel::moving(&self, f64) -> bool
 pub fn parallax_widgets::menu::elastic::MenuModel::open(&self) -> bool
 pub fn parallax_widgets::menu::elastic::MenuModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::menu::elastic::MenuModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::menu::elastic::MenuModel::settle(&mut self)
 pub fn parallax_widgets::menu::elastic::MenuModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::overlays::MenuTokens
 pub parallax_widgets::overlays::MenuTokens::metrics: parallax_widgets::menu::elastic::MenuMetrics
@@ -8334,6 +8429,7 @@ pub fn parallax_widgets::overlays::OverlayModel::parts(&self, &parallax_widgets:
 pub fn parallax_widgets::overlays::OverlayModel::released(self) -> Self
 pub fn parallax_widgets::overlays::OverlayModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
 pub fn parallax_widgets::overlays::OverlayModel::scroll_range(&self) -> core::option::Option<f32>
+pub fn parallax_widgets::overlays::OverlayModel::settle(&mut self)
 impl parallax_widgets::overlays::OverlayModel
 pub fn parallax_widgets::overlays::OverlayModel::feel(&mut self) -> alloc::vec::Vec<(&'static str, &mut f32)>
 pub fn parallax_widgets::overlays::OverlayModel::set_metrics(&mut self, parallax_widgets::overlays::OverlayMetrics)
@@ -8454,6 +8550,7 @@ pub fn parallax_widgets::popover::elastic::PopoverModel::moving(&self, f64) -> b
 pub fn parallax_widgets::popover::elastic::PopoverModel::open(&self) -> bool
 pub fn parallax_widgets::popover::elastic::PopoverModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::popover::elastic::PopoverModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::popover::elastic::PopoverModel::settle(&mut self)
 pub fn parallax_widgets::popover::elastic::PopoverModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::overlays::PopoverTokens
 pub parallax_widgets::overlays::PopoverTokens::metrics: parallax_widgets::popover::elastic::PopoverMetrics
@@ -8591,6 +8688,7 @@ pub fn parallax_widgets::tab_bar::elastic::TabBarModel::moving(&self, f64) -> bo
 pub fn parallax_widgets::tab_bar::elastic::TabBarModel::open(&self) -> bool
 pub fn parallax_widgets::tab_bar::elastic::TabBarModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::tab_bar::elastic::TabBarModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::tab_bar::elastic::TabBarModel::settle(&mut self)
 pub fn parallax_widgets::tab_bar::elastic::TabBarModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::overlays::TabBarTokens
 pub parallax_widgets::overlays::TabBarTokens::metrics: parallax_widgets::tab_bar::elastic::TabBarMetrics
@@ -8677,6 +8775,7 @@ pub fn parallax_widgets::tabs::elastic::TabsModel::moving(&self, f64) -> bool
 pub fn parallax_widgets::tabs::elastic::TabsModel::open(&self) -> bool
 pub fn parallax_widgets::tabs::elastic::TabsModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::tabs::elastic::TabsModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::tabs::elastic::TabsModel::settle(&mut self)
 pub fn parallax_widgets::tabs::elastic::TabsModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::overlays::TabsTokens
 pub parallax_widgets::overlays::TabsTokens::metrics: parallax_widgets::tabs::elastic::TabsMetrics
@@ -8772,6 +8871,7 @@ pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::moving(&self, 
 pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::open(&self) -> bool
 pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::settle(&mut self)
 pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::overlays::ToolbarTokens
 pub parallax_widgets::overlays::ToolbarTokens::metrics: parallax_widgets::floating_toolbar::elastic::ToolbarMetrics
@@ -8849,6 +8949,7 @@ pub fn parallax_widgets::overlays::Motion::moving(&self, f64) -> bool
 pub fn parallax_widgets::overlays::Motion::open(&self) -> bool
 pub fn parallax_widgets::overlays::Motion::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::overlays::Motion::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::overlays::Motion::settle(&mut self)
 pub fn parallax_widgets::overlays::Motion::step(&mut self, f64, f32)
 impl parallax_widgets::overlays::Motion for parallax_widgets::app_bar::elastic::AppBarModel
 pub fn parallax_widgets::app_bar::elastic::AppBarModel::applies(&self, &parallax_widgets::slider::elastic::Rule, f64) -> bool
@@ -8858,6 +8959,7 @@ pub fn parallax_widgets::app_bar::elastic::AppBarModel::moving(&self, f64) -> bo
 pub fn parallax_widgets::app_bar::elastic::AppBarModel::open(&self) -> bool
 pub fn parallax_widgets::app_bar::elastic::AppBarModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::app_bar::elastic::AppBarModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::app_bar::elastic::AppBarModel::settle(&mut self)
 pub fn parallax_widgets::app_bar::elastic::AppBarModel::step(&mut self, f64, f32)
 impl parallax_widgets::overlays::Motion for parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel
 pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::applies(&self, &parallax_widgets::slider::elastic::Rule, f64) -> bool
@@ -8867,6 +8969,7 @@ pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::moving(&sel
 pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::open(&self) -> bool
 pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::settle(&mut self)
 pub fn parallax_widgets::bottom_app_bar::elastic::BottomAppBarModel::step(&mut self, f64, f32)
 impl parallax_widgets::overlays::Motion for parallax_widgets::dialog::elastic::DialogModel
 pub fn parallax_widgets::dialog::elastic::DialogModel::applies(&self, &parallax_widgets::slider::elastic::Rule, f64) -> bool
@@ -8876,6 +8979,7 @@ pub fn parallax_widgets::dialog::elastic::DialogModel::moving(&self, f64) -> boo
 pub fn parallax_widgets::dialog::elastic::DialogModel::open(&self) -> bool
 pub fn parallax_widgets::dialog::elastic::DialogModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::dialog::elastic::DialogModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::dialog::elastic::DialogModel::settle(&mut self)
 pub fn parallax_widgets::dialog::elastic::DialogModel::step(&mut self, f64, f32)
 impl parallax_widgets::overlays::Motion for parallax_widgets::floating_toolbar::elastic::ToolbarModel
 pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::applies(&self, &parallax_widgets::slider::elastic::Rule, f64) -> bool
@@ -8885,6 +8989,7 @@ pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::moving(&self, 
 pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::open(&self) -> bool
 pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::settle(&mut self)
 pub fn parallax_widgets::floating_toolbar::elastic::ToolbarModel::step(&mut self, f64, f32)
 impl parallax_widgets::overlays::Motion for parallax_widgets::menu::elastic::MenuModel
 pub fn parallax_widgets::menu::elastic::MenuModel::applies(&self, &parallax_widgets::slider::elastic::Rule, f64) -> bool
@@ -8894,6 +8999,7 @@ pub fn parallax_widgets::menu::elastic::MenuModel::moving(&self, f64) -> bool
 pub fn parallax_widgets::menu::elastic::MenuModel::open(&self) -> bool
 pub fn parallax_widgets::menu::elastic::MenuModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::menu::elastic::MenuModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::menu::elastic::MenuModel::settle(&mut self)
 pub fn parallax_widgets::menu::elastic::MenuModel::step(&mut self, f64, f32)
 impl parallax_widgets::overlays::Motion for parallax_widgets::navigation_drawer::elastic::DrawerModel
 pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::applies(&self, &parallax_widgets::slider::elastic::Rule, f64) -> bool
@@ -8903,6 +9009,7 @@ pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::moving(&self, 
 pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::open(&self) -> bool
 pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::settle(&mut self)
 pub fn parallax_widgets::navigation_drawer::elastic::DrawerModel::step(&mut self, f64, f32)
 impl parallax_widgets::overlays::Motion for parallax_widgets::popover::elastic::PopoverModel
 pub fn parallax_widgets::popover::elastic::PopoverModel::applies(&self, &parallax_widgets::slider::elastic::Rule, f64) -> bool
@@ -8912,6 +9019,7 @@ pub fn parallax_widgets::popover::elastic::PopoverModel::moving(&self, f64) -> b
 pub fn parallax_widgets::popover::elastic::PopoverModel::open(&self) -> bool
 pub fn parallax_widgets::popover::elastic::PopoverModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::popover::elastic::PopoverModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::popover::elastic::PopoverModel::settle(&mut self)
 pub fn parallax_widgets::popover::elastic::PopoverModel::step(&mut self, f64, f32)
 impl parallax_widgets::overlays::Motion for parallax_widgets::tab_bar::elastic::TabBarModel
 pub fn parallax_widgets::tab_bar::elastic::TabBarModel::applies(&self, &parallax_widgets::slider::elastic::Rule, f64) -> bool
@@ -8921,6 +9029,7 @@ pub fn parallax_widgets::tab_bar::elastic::TabBarModel::moving(&self, f64) -> bo
 pub fn parallax_widgets::tab_bar::elastic::TabBarModel::open(&self) -> bool
 pub fn parallax_widgets::tab_bar::elastic::TabBarModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::tab_bar::elastic::TabBarModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::tab_bar::elastic::TabBarModel::settle(&mut self)
 pub fn parallax_widgets::tab_bar::elastic::TabBarModel::step(&mut self, f64, f32)
 impl parallax_widgets::overlays::Motion for parallax_widgets::tabs::elastic::TabsModel
 pub fn parallax_widgets::tabs::elastic::TabsModel::applies(&self, &parallax_widgets::slider::elastic::Rule, f64) -> bool
@@ -8930,6 +9039,7 @@ pub fn parallax_widgets::tabs::elastic::TabsModel::moving(&self, f64) -> bool
 pub fn parallax_widgets::tabs::elastic::TabsModel::open(&self) -> bool
 pub fn parallax_widgets::tabs::elastic::TabsModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::tabs::elastic::TabsModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::tabs::elastic::TabsModel::settle(&mut self)
 pub fn parallax_widgets::tabs::elastic::TabsModel::step(&mut self, f64, f32)
 pub fn parallax_widgets::overlays::at_rest(&parallax_motion::touch_physics::SpringState, f32) -> bool
 pub fn parallax_widgets::overlays::banded(f32, f32) -> f32
@@ -8977,6 +9087,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::LabelP
 #[non_exhaustive] pub enum parallax_widgets::part_tokens::MenuOpen
 pub parallax_widgets::part_tokens::MenuOpen::FromAnchor
 pub parallax_widgets::part_tokens::MenuOpen::FromAnchor::start_scale: f32
+pub parallax_widgets::part_tokens::MenuOpen::FromTrigger
 pub parallax_widgets::part_tokens::MenuOpen::InPlace
 impl core::clone::Clone for parallax_widgets::part_tokens::MenuOpen
 pub fn parallax_widgets::part_tokens::MenuOpen::clone(&self) -> Self
@@ -9064,10 +9175,12 @@ impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::InkTok
 pub parallax_widgets::part_tokens::PartTokens::app_bar: parallax_widgets::app_bar::elastic::AppBarTokens
 pub parallax_widgets::part_tokens::PartTokens::arrow: parallax_widgets::part_tokens::ArrowTokens
 pub parallax_widgets::part_tokens::PartTokens::bottom_app_bar: parallax_widgets::bottom_app_bar::elastic::BottomAppBarTokens
+pub parallax_widgets::part_tokens::PartTokens::centre_ink: bool
 pub parallax_widgets::part_tokens::PartTokens::check: parallax_widgets::part_tokens::CheckDraw
 pub parallax_widgets::part_tokens::PartTokens::containers: parallax_widgets::containers::ContainersTokens
 pub parallax_widgets::part_tokens::PartTokens::dialog: parallax_widgets::dialog::elastic::DialogTokens
 pub parallax_widgets::part_tokens::PartTokens::drawer: parallax_widgets::navigation_drawer::elastic::DrawerTokens
+pub parallax_widgets::part_tokens::PartTokens::edges: bool
 pub parallax_widgets::part_tokens::PartTokens::elastic_badge: parallax_widgets::badge::elastic::ElasticBadgeTokens
 pub parallax_widgets::part_tokens::PartTokens::elastic_banner: parallax_widgets::banner::elastic::ElasticBannerTokens
 pub parallax_widgets::part_tokens::PartTokens::elastic_button: parallax_widgets::button::elastic::ElasticButtonTokens
@@ -9128,6 +9241,7 @@ impl core::marker::Copy for parallax_widgets::part_tokens::PillTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::PillTokens
 #[non_exhaustive] pub struct parallax_widgets::part_tokens::PressMorph
 pub parallax_widgets::part_tokens::PressMorph::radius: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::part_tokens::PressMorph::scale: core::option::Option<f32>
 impl core::clone::Clone for parallax_widgets::part_tokens::PressMorph
 pub fn parallax_widgets::part_tokens::PressMorph::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::part_tokens::PressMorph
@@ -9141,6 +9255,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::PressM
 #[non_exhaustive] pub struct parallax_widgets::part_tokens::RingTokens
 pub parallax_widgets::part_tokens::RingTokens::animate: bool
 pub parallax_widgets::part_tokens::RingTokens::offset: gpui::geometry::Pixels
+pub parallax_widgets::part_tokens::RingTokens::visible: bool
 pub parallax_widgets::part_tokens::RingTokens::width: core::option::Option<gpui::geometry::Pixels>
 impl core::clone::Clone for parallax_widgets::part_tokens::RingTokens
 pub fn parallax_widgets::part_tokens::RingTokens::clone(&self) -> Self
@@ -9213,6 +9328,7 @@ pub parallax_widgets::part_tokens::TrackTokens::indicator_thickness: core::optio
 pub parallax_widgets::part_tokens::TrackTokens::inner_thumb: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::part_tokens::TrackTokens::progress_gap: gpui::geometry::Pixels
 pub parallax_widgets::part_tokens::TrackTokens::stop_size: gpui::geometry::Pixels
+pub parallax_widgets::part_tokens::TrackTokens::thumb_grows: core::option::Option<(f32, f32)>
 pub parallax_widgets::part_tokens::TrackTokens::thumb_width: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::part_tokens::TrackTokens::value_label: bool
 impl core::clone::Clone for parallax_widgets::part_tokens::TrackTokens
@@ -9359,6 +9475,19 @@ pub fn parallax_widgets::pickers::Node::eq(&self, &Self) -> bool
 impl core::fmt::Debug for parallax_widgets::pickers::Node
 pub fn parallax_widgets::pickers::Node::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for parallax_widgets::pickers::Node
+pub struct parallax_widgets::pickers::Over
+pub parallax_widgets::pickers::Over::closed: (f32, f32)
+pub parallax_widgets::pickers::Over::open: bool
+pub parallax_widgets::pickers::Over::shown: f32
+pub parallax_widgets::pickers::Over::surface: &'static str
+impl core::clone::Clone for parallax_widgets::pickers::Over
+pub fn parallax_widgets::pickers::Over::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::pickers::Over
+pub fn parallax_widgets::pickers::Over::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::pickers::Over
+pub fn parallax_widgets::pickers::Over::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::pickers::Over
+impl core::marker::StructuralPartialEq for parallax_widgets::pickers::Over
 pub struct parallax_widgets::pickers::Picker<S: parallax_widgets::pickers::Subject>
 impl<S: parallax_widgets::pickers::Subject> parallax_widgets::pickers::Picker<S>
 pub fn parallax_widgets::pickers::Picker<S>::label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
@@ -9434,12 +9563,15 @@ pub fn parallax_widgets::pickers::Subject::a11y(&self, &Self::Metrics, f32) -> a
 pub fn parallax_widgets::pickers::Subject::advance_to(&mut self, f64)
 pub fn parallax_widgets::pickers::Subject::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::pickers::Subject::apply(&mut self, parallax_widgets::slider::elastic::Timed<Self::Input>)
+pub fn parallax_widgets::pickers::Subject::dismiss(&self) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::pickers::Subject::draws(&self, &Self::Metrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
 pub fn parallax_widgets::pickers::Subject::fit(&mut self, &Self::Metrics)
 pub fn parallax_widgets::pickers::Subject::focus(&self, bool) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::pickers::Subject::held(&self) -> bool
 pub fn parallax_widgets::pickers::Subject::key(&self, &str, bool) -> core::option::Option<Self::Input>
+pub fn parallax_widgets::pickers::Subject::marked(&self, &Self::Metrics) -> core::option::Option<(f32, f32)>
 pub fn parallax_widgets::pickers::Subject::moving(&self) -> bool
+pub fn parallax_widgets::pickers::Subject::over(&self, &Self::Metrics, &parallax_widgets::pickers::Frame<'_>) -> core::option::Option<parallax_widgets::pickers::Over>
 pub fn parallax_widgets::pickers::Subject::pointer(&self, &Self::Metrics, &parallax_widgets::pickers::Frame<'_>, parallax_widgets::pickers::Ptr) -> alloc::vec::Vec<Self::Input>
 pub fn parallax_widgets::pickers::Subject::released(self) -> Self
 pub fn parallax_widgets::pickers::Subject::resize(&self, &Self::Metrics, f32) -> core::option::Option<Self::Input>
@@ -9447,6 +9579,7 @@ pub fn parallax_widgets::pickers::Subject::rules(&Self::Metrics, &Self::Tuning) 
 pub fn parallax_widgets::pickers::Subject::set_time(&mut self, f64)
 pub fn parallax_widgets::pickers::Subject::set_tuning(&mut self, Self::Tuning)
 pub fn parallax_widgets::pickers::Subject::size(&Self::Metrics, f32) -> (f32, f32)
+pub fn parallax_widgets::pickers::Subject::text_scaled(Self::Metrics, f32) -> Self::Metrics
 pub fn parallax_widgets::pickers::Subject::time(&self) -> f64
 pub fn parallax_widgets::pickers::Subject::tokens(&parallax_widgets::pickers::PickerTokens) -> (Self::Metrics, Self::Tuning)
 pub fn parallax_widgets::pickers::Subject::value_text(&self) -> alloc::string::String
@@ -9460,12 +9593,15 @@ pub fn parallax_widgets::calendar::elastic::CalendarModel::a11y(&self, &parallax
 pub fn parallax_widgets::calendar::elastic::CalendarModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::calendar::elastic::CalendarModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::calendar::elastic::CalendarModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::calendar::elastic::CalendarInput>)
+pub fn parallax_widgets::calendar::elastic::CalendarModel::dismiss(&self) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::draws(&self, &parallax_widgets::calendar::elastic::CalendarMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::fit(&mut self, &Self::Metrics)
 pub fn parallax_widgets::calendar::elastic::CalendarModel::focus(&self, bool) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::held(&self) -> bool
 pub fn parallax_widgets::calendar::elastic::CalendarModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::calendar::elastic::CalendarInput>
+pub fn parallax_widgets::calendar::elastic::CalendarModel::marked(&self, &Self::Metrics) -> core::option::Option<(f32, f32)>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::moving(&self) -> bool
+pub fn parallax_widgets::calendar::elastic::CalendarModel::over(&self, &Self::Metrics, &parallax_widgets::pickers::Frame<'_>) -> core::option::Option<parallax_widgets::pickers::Over>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::pointer(&self, &parallax_widgets::calendar::elastic::CalendarMetrics, &parallax_widgets::pickers::Frame<'_>, parallax_widgets::pickers::Ptr) -> alloc::vec::Vec<parallax_widgets::calendar::elastic::CalendarInput>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::released(self) -> Self
 pub fn parallax_widgets::calendar::elastic::CalendarModel::resize(&self, &parallax_widgets::calendar::elastic::CalendarMetrics, f32) -> core::option::Option<parallax_widgets::calendar::elastic::CalendarInput>
@@ -9473,6 +9609,7 @@ pub fn parallax_widgets::calendar::elastic::CalendarModel::rules(&parallax_widge
 pub fn parallax_widgets::calendar::elastic::CalendarModel::set_time(&mut self, f64)
 pub fn parallax_widgets::calendar::elastic::CalendarModel::set_tuning(&mut self, parallax_widgets::calendar::elastic::CalendarTuning)
 pub fn parallax_widgets::calendar::elastic::CalendarModel::size(&parallax_widgets::calendar::elastic::CalendarMetrics, f32) -> (f32, f32)
+pub fn parallax_widgets::calendar::elastic::CalendarModel::text_scaled(parallax_widgets::calendar::elastic::CalendarMetrics, f32) -> parallax_widgets::calendar::elastic::CalendarMetrics
 pub fn parallax_widgets::calendar::elastic::CalendarModel::time(&self) -> f64
 pub fn parallax_widgets::calendar::elastic::CalendarModel::tokens(&parallax_widgets::pickers::PickerTokens) -> (parallax_widgets::calendar::elastic::CalendarMetrics, parallax_widgets::calendar::elastic::CalendarTuning)
 pub fn parallax_widgets::calendar::elastic::CalendarModel::value_text(&self) -> alloc::string::String
@@ -9486,12 +9623,15 @@ pub fn parallax_widgets::color_picker::elastic::ColourModel::a11y(&self, &Self::
 pub fn parallax_widgets::color_picker::elastic::ColourModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::color_picker::elastic::ColourModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::color_picker::elastic::ColourModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::color_picker::elastic::ColourInput>)
+pub fn parallax_widgets::color_picker::elastic::ColourModel::dismiss(&self) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::draws(&self, &parallax_widgets::color_picker::elastic::ColourMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::fit(&mut self, &parallax_widgets::color_picker::elastic::ColourMetrics)
 pub fn parallax_widgets::color_picker::elastic::ColourModel::focus(&self, bool) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::held(&self) -> bool
 pub fn parallax_widgets::color_picker::elastic::ColourModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::color_picker::elastic::ColourInput>
+pub fn parallax_widgets::color_picker::elastic::ColourModel::marked(&self, &Self::Metrics) -> core::option::Option<(f32, f32)>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::moving(&self) -> bool
+pub fn parallax_widgets::color_picker::elastic::ColourModel::over(&self, &Self::Metrics, &parallax_widgets::pickers::Frame<'_>) -> core::option::Option<parallax_widgets::pickers::Over>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::pointer(&self, &parallax_widgets::color_picker::elastic::ColourMetrics, &parallax_widgets::pickers::Frame<'_>, parallax_widgets::pickers::Ptr) -> alloc::vec::Vec<parallax_widgets::color_picker::elastic::ColourInput>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::released(self) -> Self
 pub fn parallax_widgets::color_picker::elastic::ColourModel::resize(&self, &parallax_widgets::color_picker::elastic::ColourMetrics, f32) -> core::option::Option<parallax_widgets::color_picker::elastic::ColourInput>
@@ -9499,6 +9639,7 @@ pub fn parallax_widgets::color_picker::elastic::ColourModel::rules(&parallax_wid
 pub fn parallax_widgets::color_picker::elastic::ColourModel::set_time(&mut self, f64)
 pub fn parallax_widgets::color_picker::elastic::ColourModel::set_tuning(&mut self, parallax_widgets::color_picker::elastic::ColourTuning)
 pub fn parallax_widgets::color_picker::elastic::ColourModel::size(&parallax_widgets::color_picker::elastic::ColourMetrics, f32) -> (f32, f32)
+pub fn parallax_widgets::color_picker::elastic::ColourModel::text_scaled(parallax_widgets::color_picker::elastic::ColourMetrics, f32) -> parallax_widgets::color_picker::elastic::ColourMetrics
 pub fn parallax_widgets::color_picker::elastic::ColourModel::time(&self) -> f64
 pub fn parallax_widgets::color_picker::elastic::ColourModel::tokens(&parallax_widgets::pickers::PickerTokens) -> (parallax_widgets::color_picker::elastic::ColourMetrics, parallax_widgets::color_picker::elastic::ColourTuning)
 pub fn parallax_widgets::color_picker::elastic::ColourModel::value_text(&self) -> alloc::string::String
@@ -9512,12 +9653,15 @@ pub fn parallax_widgets::date_picker::elastic::DatePickerModel::a11y(&self, &Sel
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::date_picker::elastic::DatePickerInput>)
+pub fn parallax_widgets::date_picker::elastic::DatePickerModel::dismiss(&self) -> core::option::Option<parallax_widgets::date_picker::elastic::DatePickerInput>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::draws(&self, &parallax_widgets::date_picker::elastic::DatePickerMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::fit(&mut self, &Self::Metrics)
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::focus(&self, bool) -> core::option::Option<parallax_widgets::date_picker::elastic::DatePickerInput>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::held(&self) -> bool
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::date_picker::elastic::DatePickerInput>
+pub fn parallax_widgets::date_picker::elastic::DatePickerModel::marked(&self, &parallax_widgets::date_picker::elastic::DatePickerMetrics) -> core::option::Option<(f32, f32)>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::moving(&self) -> bool
+pub fn parallax_widgets::date_picker::elastic::DatePickerModel::over(&self, &parallax_widgets::date_picker::elastic::DatePickerMetrics, &parallax_widgets::pickers::Frame<'_>) -> core::option::Option<parallax_widgets::pickers::Over>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::pointer(&self, &parallax_widgets::date_picker::elastic::DatePickerMetrics, &parallax_widgets::pickers::Frame<'_>, parallax_widgets::pickers::Ptr) -> alloc::vec::Vec<parallax_widgets::date_picker::elastic::DatePickerInput>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::released(self) -> Self
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::resize(&self, &parallax_widgets::date_picker::elastic::DatePickerMetrics, f32) -> core::option::Option<parallax_widgets::date_picker::elastic::DatePickerInput>
@@ -9525,6 +9669,7 @@ pub fn parallax_widgets::date_picker::elastic::DatePickerModel::rules(&parallax_
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::set_time(&mut self, f64)
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::set_tuning(&mut self, parallax_widgets::date_picker::elastic::DatePickerTuning)
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::size(&parallax_widgets::date_picker::elastic::DatePickerMetrics, f32) -> (f32, f32)
+pub fn parallax_widgets::date_picker::elastic::DatePickerModel::text_scaled(parallax_widgets::date_picker::elastic::DatePickerMetrics, f32) -> parallax_widgets::date_picker::elastic::DatePickerMetrics
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::time(&self) -> f64
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::tokens(&parallax_widgets::pickers::PickerTokens) -> (parallax_widgets::date_picker::elastic::DatePickerMetrics, parallax_widgets::date_picker::elastic::DatePickerTuning)
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::value_text(&self) -> alloc::string::String
@@ -9538,12 +9683,15 @@ pub fn parallax_widgets::time_dial::elastic::DialModel::a11y(&self, &Self::Metri
 pub fn parallax_widgets::time_dial::elastic::DialModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::time_dial::elastic::DialModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::time_dial::elastic::DialModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::time_dial::elastic::DialInput>)
+pub fn parallax_widgets::time_dial::elastic::DialModel::dismiss(&self) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::time_dial::elastic::DialModel::draws(&self, &parallax_widgets::time_dial::elastic::DialMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
 pub fn parallax_widgets::time_dial::elastic::DialModel::fit(&mut self, &Self::Metrics)
 pub fn parallax_widgets::time_dial::elastic::DialModel::focus(&self, bool) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::time_dial::elastic::DialModel::held(&self) -> bool
 pub fn parallax_widgets::time_dial::elastic::DialModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::time_dial::elastic::DialInput>
+pub fn parallax_widgets::time_dial::elastic::DialModel::marked(&self, &Self::Metrics) -> core::option::Option<(f32, f32)>
 pub fn parallax_widgets::time_dial::elastic::DialModel::moving(&self) -> bool
+pub fn parallax_widgets::time_dial::elastic::DialModel::over(&self, &Self::Metrics, &parallax_widgets::pickers::Frame<'_>) -> core::option::Option<parallax_widgets::pickers::Over>
 pub fn parallax_widgets::time_dial::elastic::DialModel::pointer(&self, &parallax_widgets::time_dial::elastic::DialMetrics, &parallax_widgets::pickers::Frame<'_>, parallax_widgets::pickers::Ptr) -> alloc::vec::Vec<parallax_widgets::time_dial::elastic::DialInput>
 pub fn parallax_widgets::time_dial::elastic::DialModel::released(self) -> Self
 pub fn parallax_widgets::time_dial::elastic::DialModel::resize(&self, &parallax_widgets::time_dial::elastic::DialMetrics, f32) -> core::option::Option<parallax_widgets::time_dial::elastic::DialInput>
@@ -9551,6 +9699,7 @@ pub fn parallax_widgets::time_dial::elastic::DialModel::rules(&parallax_widgets:
 pub fn parallax_widgets::time_dial::elastic::DialModel::set_time(&mut self, f64)
 pub fn parallax_widgets::time_dial::elastic::DialModel::set_tuning(&mut self, parallax_widgets::time_dial::elastic::DialTuning)
 pub fn parallax_widgets::time_dial::elastic::DialModel::size(&parallax_widgets::time_dial::elastic::DialMetrics, f32) -> (f32, f32)
+pub fn parallax_widgets::time_dial::elastic::DialModel::text_scaled(parallax_widgets::time_dial::elastic::DialMetrics, f32) -> parallax_widgets::time_dial::elastic::DialMetrics
 pub fn parallax_widgets::time_dial::elastic::DialModel::time(&self) -> f64
 pub fn parallax_widgets::time_dial::elastic::DialModel::tokens(&parallax_widgets::pickers::PickerTokens) -> (parallax_widgets::time_dial::elastic::DialMetrics, parallax_widgets::time_dial::elastic::DialTuning)
 pub fn parallax_widgets::time_dial::elastic::DialModel::value_text(&self) -> alloc::string::String
@@ -9564,12 +9713,15 @@ pub fn parallax_widgets::time_field::elastic::FieldModel::a11y(&self, &Self::Met
 pub fn parallax_widgets::time_field::elastic::FieldModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::time_field::elastic::FieldModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::time_field::elastic::FieldModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::time_field::elastic::FieldInput>)
+pub fn parallax_widgets::time_field::elastic::FieldModel::dismiss(&self) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::time_field::elastic::FieldModel::draws(&self, &parallax_widgets::time_field::elastic::FieldMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
 pub fn parallax_widgets::time_field::elastic::FieldModel::fit(&mut self, &Self::Metrics)
 pub fn parallax_widgets::time_field::elastic::FieldModel::focus(&self, bool) -> core::option::Option<parallax_widgets::time_field::elastic::FieldInput>
 pub fn parallax_widgets::time_field::elastic::FieldModel::held(&self) -> bool
 pub fn parallax_widgets::time_field::elastic::FieldModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::time_field::elastic::FieldInput>
+pub fn parallax_widgets::time_field::elastic::FieldModel::marked(&self, &Self::Metrics) -> core::option::Option<(f32, f32)>
 pub fn parallax_widgets::time_field::elastic::FieldModel::moving(&self) -> bool
+pub fn parallax_widgets::time_field::elastic::FieldModel::over(&self, &Self::Metrics, &parallax_widgets::pickers::Frame<'_>) -> core::option::Option<parallax_widgets::pickers::Over>
 pub fn parallax_widgets::time_field::elastic::FieldModel::pointer(&self, &parallax_widgets::time_field::elastic::FieldMetrics, &parallax_widgets::pickers::Frame<'_>, parallax_widgets::pickers::Ptr) -> alloc::vec::Vec<parallax_widgets::time_field::elastic::FieldInput>
 pub fn parallax_widgets::time_field::elastic::FieldModel::released(self) -> Self
 pub fn parallax_widgets::time_field::elastic::FieldModel::resize(&self, &parallax_widgets::time_field::elastic::FieldMetrics, f32) -> core::option::Option<parallax_widgets::time_field::elastic::FieldInput>
@@ -9577,6 +9729,7 @@ pub fn parallax_widgets::time_field::elastic::FieldModel::rules(&parallax_widget
 pub fn parallax_widgets::time_field::elastic::FieldModel::set_time(&mut self, f64)
 pub fn parallax_widgets::time_field::elastic::FieldModel::set_tuning(&mut self, parallax_widgets::time_field::elastic::FieldTuning)
 pub fn parallax_widgets::time_field::elastic::FieldModel::size(&parallax_widgets::time_field::elastic::FieldMetrics, f32) -> (f32, f32)
+pub fn parallax_widgets::time_field::elastic::FieldModel::text_scaled(parallax_widgets::time_field::elastic::FieldMetrics, f32) -> parallax_widgets::time_field::elastic::FieldMetrics
 pub fn parallax_widgets::time_field::elastic::FieldModel::time(&self) -> f64
 pub fn parallax_widgets::time_field::elastic::FieldModel::tokens(&parallax_widgets::pickers::PickerTokens) -> (parallax_widgets::time_field::elastic::FieldMetrics, parallax_widgets::time_field::elastic::FieldTuning)
 pub fn parallax_widgets::time_field::elastic::FieldModel::value_text(&self) -> alloc::string::String
@@ -9650,6 +9803,7 @@ pub fn parallax_widgets::popover::elastic::PopoverModel::moving(&self, f64) -> b
 pub fn parallax_widgets::popover::elastic::PopoverModel::open(&self) -> bool
 pub fn parallax_widgets::popover::elastic::PopoverModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::popover::elastic::PopoverModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::popover::elastic::PopoverModel::settle(&mut self)
 pub fn parallax_widgets::popover::elastic::PopoverModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::popover::elastic::PopoverTokens
 pub parallax_widgets::popover::elastic::PopoverTokens::metrics: parallax_widgets::popover::elastic::PopoverMetrics
@@ -9952,6 +10106,7 @@ pub fn parallax_widgets::progress::elastic::ProgressModel::apply(&mut self, para
 pub fn parallax_widgets::progress::elastic::ProgressModel::moving(&self) -> bool
 pub fn parallax_widgets::progress::elastic::ProgressModel::set_time(&mut self, f64)
 pub fn parallax_widgets::progress::elastic::ProgressModel::time(&self) -> f64
+pub fn parallax_widgets::progress::elastic::ProgressModel::waiting(&self) -> bool
 pub struct parallax_widgets::progress::elastic::ProgressTuning
 pub parallax_widgets::progress::elastic::ProgressTuning::glide: (f32, f32)
 impl parallax_widgets::progress::elastic::ProgressTuning
@@ -10683,6 +10838,7 @@ pub fn parallax_widgets::segmented::elastic::ElasticSegmented::metrics(self, par
 pub fn parallax_widgets::segmented::elastic::ElasticSegmented::new(&gpui::app::entity_map::Entity<parallax_widgets::segmented::elastic::SegmentedState>, alloc::vec::Vec<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::segmented::elastic::ElasticSegmented::on_parts(self, impl core::ops::function::Fn(&[parallax_widgets::slider::elastic::Part], &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::segmented::elastic::ElasticSegmented::tuning(self, parallax_widgets::segmented::elastic::SegmentedTuning) -> Self
+pub fn parallax_widgets::segmented::elastic::ElasticSegmented::width(self, f32) -> Self
 impl gpui::element::IntoElement for parallax_widgets::segmented::elastic::ElasticSegmented
 pub type parallax_widgets::segmented::elastic::ElasticSegmented::Element = gpui::view::ViewElement<parallax_widgets::segmented::elastic::ElasticSegmented>
 pub fn parallax_widgets::segmented::elastic::ElasticSegmented::into_any_element(self) -> gpui::element::AnyElement
@@ -11464,6 +11620,7 @@ pub fn parallax_widgets::skeleton::elastic::SkeletonModel::apply(&mut self, para
 pub fn parallax_widgets::skeleton::elastic::SkeletonModel::moving(&self) -> bool
 pub fn parallax_widgets::skeleton::elastic::SkeletonModel::set_time(&mut self, f64)
 pub fn parallax_widgets::skeleton::elastic::SkeletonModel::time(&self) -> f64
+pub fn parallax_widgets::skeleton::elastic::SkeletonModel::waiting(&self) -> bool
 pub struct parallax_widgets::skeleton::elastic::SkeletonTuning
 pub parallax_widgets::skeleton::elastic::SkeletonTuning::back: f64
 pub parallax_widgets::skeleton::elastic::SkeletonTuning::melt: f64
@@ -11723,11 +11880,13 @@ pub fn parallax_widgets::slider::elastic::ElasticModel::fmt(&self, &mut core::fm
 impl core::marker::StructuralPartialEq for parallax_widgets::slider::elastic::ElasticModel
 pub struct parallax_widgets::slider::elastic::ElasticSlider
 impl parallax_widgets::slider::elastic::ElasticSlider
+pub fn parallax_widgets::slider::elastic::ElasticSlider::disabled(self, bool) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::max_w(self, f32) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::metrics(self, parallax_widgets::slider::elastic::ElasticMetrics) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::new(&gpui::app::entity_map::Entity<parallax_widgets::slider::elastic::ElasticSliderState>) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::on_parts(self, impl core::ops::function::Fn(&[parallax_widgets::slider::elastic::Part], &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
+pub fn parallax_widgets::slider::elastic::ElasticSlider::show_value(self, bool) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::sizing(self, parallax_widgets::fluid::Width) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::tier(self, parallax_widgets::surface::SurfaceTier) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::tuning(self, parallax_widgets::slider::elastic::ElasticTuning) -> Self
@@ -12336,6 +12495,7 @@ pub fn parallax_widgets::spinner::elastic::SpinnerModel::apply(&mut self, parall
 pub fn parallax_widgets::spinner::elastic::SpinnerModel::moving(&self) -> bool
 pub fn parallax_widgets::spinner::elastic::SpinnerModel::set_time(&mut self, f64)
 pub fn parallax_widgets::spinner::elastic::SpinnerModel::time(&self) -> f64
+pub fn parallax_widgets::spinner::elastic::SpinnerModel::waiting(&self) -> bool
 pub struct parallax_widgets::spinner::elastic::SpinnerTuning
 pub parallax_widgets::spinner::elastic::SpinnerTuning::morph: (f32, f32)
 pub parallax_widgets::spinner::elastic::SpinnerTuning::tint: (f32, f32)
@@ -12737,8 +12897,10 @@ pub fn parallax_widgets::styled::RoleOverride::fmt(&self, &mut core::fmt::Format
 impl core::marker::Copy for parallax_widgets::styled::RoleOverride
 impl core::marker::StructuralPartialEq for parallax_widgets::styled::RoleOverride
 pub trait parallax_widgets::styled::StyledExt: gpui::styled::Styled + core::marker::Sized
+pub fn parallax_widgets::styled::StyledExt::corners(self, gpui::geometry::Pixels, gpui::material::CornerShape) -> Self
 pub fn parallax_widgets::styled::StyledExt::refine_style(self, &gpui::style::StyleRefinement) -> Self
 impl<E: gpui::styled::Styled> parallax_widgets::styled::StyledExt for E
+pub fn E::corners(self, gpui::geometry::Pixels, gpui::material::CornerShape) -> Self
 pub fn E::refine_style(self, &gpui::style::StyleRefinement) -> Self
 pub mod parallax_widgets::surface
 pub enum parallax_widgets::surface::SurfaceTier
@@ -13128,6 +13290,7 @@ pub fn parallax_widgets::tab_bar::elastic::TabBarModel::moving(&self, f64) -> bo
 pub fn parallax_widgets::tab_bar::elastic::TabBarModel::open(&self) -> bool
 pub fn parallax_widgets::tab_bar::elastic::TabBarModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::tab_bar::elastic::TabBarModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::tab_bar::elastic::TabBarModel::settle(&mut self)
 pub fn parallax_widgets::tab_bar::elastic::TabBarModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::tab_bar::elastic::TabBarTokens
 pub parallax_widgets::tab_bar::elastic::TabBarTokens::metrics: parallax_widgets::tab_bar::elastic::TabBarMetrics
@@ -13159,7 +13322,9 @@ impl core::marker::Copy for parallax_widgets::tab_bar::elastic::TabBarTuning
 impl core::marker::StructuralPartialEq for parallax_widgets::tab_bar::elastic::TabBarTuning
 #[non_exhaustive] pub enum parallax_widgets::tab_bar::TabBarLayout
 pub parallax_widgets::tab_bar::TabBarLayout::Bottom
+pub parallax_widgets::tab_bar::TabBarLayout::ByWidth
 pub parallax_widgets::tab_bar::TabBarLayout::Rail
+pub parallax_widgets::tab_bar::TabBarLayout::Side
 pub parallax_widgets::tab_bar::TabBarLayout::WideRail(parallax_widgets::expansion::Expansion)
 impl core::clone::Clone for parallax_widgets::tab_bar::TabBarLayout
 pub fn parallax_widgets::tab_bar::TabBarLayout::clone(&self) -> Self
@@ -13195,21 +13360,26 @@ pub fn parallax_widgets::tab_bar::TabBar::header(self, impl gpui::element::IntoE
 pub fn parallax_widgets::tab_bar::TabBar::hide_on_scroll(self, &gpui::elements::interactivity::ScrollHandle) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::item(self, parallax_widgets::tab_bar::TabBarItem) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::items(self, impl core::iter::traits::collect::IntoIterator<Item = parallax_widgets::tab_bar::TabBarItem>) -> Self
+pub fn parallax_widgets::tab_bar::TabBar::labels(self, bool) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::layout(self, parallax_widgets::tab_bar::TabBarLayout) -> Self
+pub fn parallax_widgets::tab_bar::TabBar::material(self, parallax_widgets::theme_tokens::Material) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::on_select(self, impl core::ops::function::Fn(usize, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
+pub fn parallax_widgets::tab_bar::TabBar::over<P: gpui::element::IntoElement>(self, impl core::ops::function::FnOnce(gpui::geometry::Edges<gpui::geometry::Pixels>, &mut gpui::window::Window, &mut gpui::app::App) -> P + 'static) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::rail(self, bool) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::safe_area(self, bool) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::scrolls_under(self, &gpui::elements::interactivity::ScrollHandle) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::selected(self, impl core::convert::Into<core::option::Option<usize>>) -> Self
+pub fn parallax_widgets::tab_bar::TabBar::shrink_on_scroll(self, &gpui::elements::interactivity::ScrollHandle) -> Self
+impl parallax_widgets::tab_bar::TabBar
+pub fn parallax_widgets::tab_bar::TabBar::bottom_room(&gpui::window::Window, &gpui::app::App) -> gpui::geometry::Pixels
 impl parallax_widgets::tab_bar::TabBar
 pub fn parallax_widgets::tab_bar::TabBar::motion(self, impl core::ops::function::Fn(parallax_widgets::tab_bar::TabBarMotion) -> parallax_widgets::tab_bar::TabBarMotion + 'static) -> Self
 impl parallax_widgets::tab_bar::TabBar
 pub fn parallax_widgets::tab_bar::TabBar::part(self, parallax_widgets::tab_bar::TabBarPart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::part_state(self, parallax_widgets::tab_bar::TabBarPart, parallax_widgets::state_style::State, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
 impl gpui::element::IntoElement for parallax_widgets::tab_bar::TabBar
-pub type parallax_widgets::tab_bar::TabBar::Element = gpui::view::ViewElement<parallax_widgets::tab_bar::TabBar>
-pub fn parallax_widgets::tab_bar::TabBar::into_any_element(self) -> gpui::element::AnyElement
+pub type parallax_widgets::tab_bar::TabBar::Element = parallax_widgets::tab_bar::floating::TabBarElement
 pub fn parallax_widgets::tab_bar::TabBar::into_element(self) -> Self::Element
 impl gpui::element::RenderOnce for parallax_widgets::tab_bar::TabBar
 pub fn parallax_widgets::tab_bar::TabBar::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
@@ -13223,15 +13393,21 @@ impl parallax_widgets::tab_bar::TabBarItem
 pub fn parallax_widgets::tab_bar::TabBarItem::badge(self, impl gpui::element::IntoElement) -> Self
 pub fn parallax_widgets::tab_bar::TabBarItem::badge_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::tab_bar::TabBarItem::disabled(self, bool) -> Self
+pub fn parallax_widgets::tab_bar::TabBarItem::dot(self) -> Self
 pub fn parallax_widgets::tab_bar::TabBarItem::icon(self, impl gpui::element::IntoElement) -> Self
 pub fn parallax_widgets::tab_bar::TabBarItem::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::tab_bar::TabBarItem::selected_icon(self, impl gpui::element::IntoElement) -> Self
 #[non_exhaustive] pub struct parallax_widgets::tab_bar::TabBarMotion
 pub parallax_widgets::tab_bar::TabBarMotion::indicator: parallax_motion::motion::driver::Transition
+pub parallax_widgets::tab_bar::TabBarMotion::mark: parallax_motion::motion::driver::Transition
 pub parallax_widgets::tab_bar::TabBarMotion::rail: parallax_motion::motion::driver::Transition
+pub parallax_widgets::tab_bar::TabBarMotion::shape: parallax_motion::motion::driver::Transition
 impl parallax_widgets::tab_bar::TabBarMotion
 pub fn parallax_widgets::tab_bar::TabBarMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
 pub fn parallax_widgets::tab_bar::TabBarMotion::indicator(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+pub fn parallax_widgets::tab_bar::TabBarMotion::mark(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 pub fn parallax_widgets::tab_bar::TabBarMotion::rail(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+pub fn parallax_widgets::tab_bar::TabBarMotion::shape(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 pub fn parallax_widgets::tab_bar::TabBarMotion::trailing(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::tab_bar::TabBarMotion
 pub fn parallax_widgets::tab_bar::TabBarMotion::clone(&self) -> Self
@@ -13302,6 +13478,7 @@ pub fn parallax_widgets::tabs::elastic::TabsModel::moving(&self, f64) -> bool
 pub fn parallax_widgets::tabs::elastic::TabsModel::open(&self) -> bool
 pub fn parallax_widgets::tabs::elastic::TabsModel::parts(&self, f64, &parallax_widgets::overlays::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::overlays::Piece>
 pub fn parallax_widgets::tabs::elastic::TabsModel::rules(&self) -> alloc::vec::Vec<parallax_widgets::slider::elastic::Rule>
+pub fn parallax_widgets::tabs::elastic::TabsModel::settle(&mut self)
 pub fn parallax_widgets::tabs::elastic::TabsModel::step(&mut self, f64, f32)
 pub struct parallax_widgets::tabs::elastic::TabsTokens
 pub parallax_widgets::tabs::elastic::TabsTokens::metrics: parallax_widgets::tabs::elastic::TabsMetrics
@@ -13954,6 +14131,7 @@ impl parallax_widgets::theme::Theme
 pub fn parallax_widgets::theme::Theme::clear_for_window(gpui::window::WindowId, &mut gpui::app::App)
 pub fn parallax_widgets::theme::Theme::neutral(parallax_widgets::theme::Appearance, &parallax_platform::behaviour::Behaviour) -> Self
 pub fn parallax_widgets::theme::Theme::neutral_sized(parallax_widgets::theme::Appearance, &parallax_platform::behaviour::Behaviour, &parallax_widgets::sizing::Sizing) -> Self
+pub fn parallax_widgets::theme::Theme::raised(&self, &[gpui::style::BoxShadow], gpui::color::Hsla) -> gpui::style::StyleRefinement
 pub fn parallax_widgets::theme::Theme::set(self, &mut gpui::app::App)
 pub fn parallax_widgets::theme::Theme::set_for_window(self, gpui::window::WindowId, &mut gpui::app::App)
 pub fn parallax_widgets::theme::Theme::sync_system_appearance(&mut gpui::window::Window, &mut gpui::app::App, impl core::ops::function::Fn(parallax_widgets::theme::Appearance) -> parallax_widgets::theme::Theme + 'static) -> gpui::subscription::Subscription
@@ -13964,6 +14142,10 @@ pub fn parallax_widgets::theme::Theme::colors_on(&self, parallax_widgets::surfac
 pub fn parallax_widgets::theme::Theme::ground(&self, parallax_widgets::surface::SurfaceTier) -> gpui::color::Hsla
 pub fn parallax_widgets::theme::Theme::material_on(&self, parallax_widgets::theme_tokens::Material, parallax_widgets::surface::SurfaceTier) -> parallax_widgets::theme_tokens::Material
 pub fn parallax_widgets::theme::Theme::resolve(&mut self)
+impl parallax_widgets::theme::Theme
+pub fn parallax_widgets::theme::Theme::sync_neutral(&mut gpui::window::Window, &mut gpui::app::App, parallax_platform::behaviour::Behaviour) -> gpui::subscription::Subscription
+pub fn parallax_widgets::theme::Theme::sync_window_and_contrast(&mut gpui::window::Window, &mut gpui::app::App, parallax_platform::behaviour::Behaviour, impl core::ops::function::Fn(parallax_widgets::theme::Appearance, parallax_widgets::sizing::Sizing) -> parallax_widgets::theme::Theme + 'static) -> gpui::subscription::Subscription
+pub fn parallax_widgets::theme::Theme::with_contrast(self, parallax_platform::system_colors::Contrast) -> Self
 impl core::clone::Clone for parallax_widgets::theme::Theme
 pub fn parallax_widgets::theme::Theme::clone(&self) -> Self
 impl gpui::global::Global for parallax_widgets::theme::Theme
@@ -14046,6 +14228,7 @@ pub parallax_widgets::theme_feedback::FeedbackTokens::status: parallax_widgets::
 pub parallax_widgets::theme_feedback::FeedbackTokens::toast: parallax_widgets::theme_feedback::ToastTokens
 impl parallax_widgets::theme_feedback::FeedbackTokens
 pub fn parallax_widgets::theme_feedback::FeedbackTokens::neutral(parallax_widgets::theme::Appearance, &parallax_widgets::theme_tokens::ColorTokens) -> Self
+pub fn parallax_widgets::theme_feedback::FeedbackTokens::sized(parallax_widgets::theme::Appearance, &parallax_widgets::theme_tokens::ColorTokens, &parallax_widgets::sizing::Sizing) -> Self
 impl core::clone::Clone for parallax_widgets::theme_feedback::FeedbackTokens
 pub fn parallax_widgets::theme_feedback::FeedbackTokens::clone(&self) -> Self
 #[non_exhaustive] pub struct parallax_widgets::theme_feedback::ProgressTokens
@@ -14121,6 +14304,7 @@ pub parallax_widgets::theme_feedback::ToastTokens::duration: core::time::Duratio
 pub parallax_widgets::theme_feedback::ToastTokens::gap: gpui::geometry::Pixels
 pub parallax_widgets::theme_feedback::ToastTokens::icon: gpui::geometry::Pixels
 pub parallax_widgets::theme_feedback::ToastTokens::max_visible: usize
+pub parallax_widgets::theme_feedback::ToastTokens::min_width: gpui::geometry::Pixels
 pub parallax_widgets::theme_feedback::ToastTokens::peek: gpui::geometry::Pixels
 pub parallax_widgets::theme_feedback::ToastTokens::scale_step: f32
 pub parallax_widgets::theme_feedback::ToastTokens::spacing: gpui::geometry::Pixels
@@ -14225,6 +14409,20 @@ impl core::fmt::Debug for parallax_widgets::theme_tokens::ControlSize
 pub fn parallax_widgets::theme_tokens::ControlSize::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_tokens::ControlSize
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::ControlSize
+#[non_exhaustive] pub enum parallax_widgets::theme_tokens::ItemMark
+pub parallax_widgets::theme_tokens::ItemMark::Filled
+pub parallax_widgets::theme_tokens::ItemMark::Filled::stroke: f32
+pub parallax_widgets::theme_tokens::ItemMark::Icon
+pub parallax_widgets::theme_tokens::ItemMark::Icon::stroke: f32
+pub parallax_widgets::theme_tokens::ItemMark::Pill
+impl core::clone::Clone for parallax_widgets::theme_tokens::ItemMark
+pub fn parallax_widgets::theme_tokens::ItemMark::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::theme_tokens::ItemMark
+pub fn parallax_widgets::theme_tokens::ItemMark::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::theme_tokens::ItemMark
+pub fn parallax_widgets::theme_tokens::ItemMark::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::theme_tokens::ItemMark
+impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::ItemMark
 #[non_exhaustive] pub enum parallax_widgets::theme_tokens::Material
 pub parallax_widgets::theme_tokens::Material::Backdrop(gpui::material::BackdropMaterial)
 pub parallax_widgets::theme_tokens::Material::Solid(gpui::color::Hsla)
@@ -14232,6 +14430,7 @@ impl parallax_widgets::theme_tokens::Material
 pub fn parallax_widgets::theme_tokens::Material::background(self) -> gpui::color::Hsla
 pub fn parallax_widgets::theme_tokens::Material::fill(self) -> gpui::color::Hsla
 pub const fn parallax_widgets::theme_tokens::Material::frosted(gpui::color::Hsla) -> Self
+pub const fn parallax_widgets::theme_tokens::Material::smoke(gpui::color::Hsla) -> Self
 impl core::clone::Clone for parallax_widgets::theme_tokens::Material
 pub fn parallax_widgets::theme_tokens::Material::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::theme_tokens::Material
@@ -14240,6 +14439,18 @@ impl core::fmt::Debug for parallax_widgets::theme_tokens::Material
 pub fn parallax_widgets::theme_tokens::Material::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_tokens::Material
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::Material
+#[non_exhaustive] pub enum parallax_widgets::theme_tokens::SideBarPlace
+pub parallax_widgets::theme_tokens::SideBarPlace::Middle
+pub parallax_widgets::theme_tokens::SideBarPlace::Top
+impl core::clone::Clone for parallax_widgets::theme_tokens::SideBarPlace
+pub fn parallax_widgets::theme_tokens::SideBarPlace::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::theme_tokens::SideBarPlace
+impl core::cmp::PartialEq for parallax_widgets::theme_tokens::SideBarPlace
+pub fn parallax_widgets::theme_tokens::SideBarPlace::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::theme_tokens::SideBarPlace
+pub fn parallax_widgets::theme_tokens::SideBarPlace::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::theme_tokens::SideBarPlace
+impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::SideBarPlace
 #[non_exhaustive] pub enum parallax_widgets::theme_tokens::TabBarShape
 pub parallax_widgets::theme_tokens::TabBarShape::Docked
 pub parallax_widgets::theme_tokens::TabBarShape::Floating
@@ -14263,6 +14474,7 @@ pub parallax_widgets::theme_tokens::ColorTokens::danger: gpui::color::Hsla
 pub parallax_widgets::theme_tokens::ColorTokens::danger_active: gpui::color::Hsla
 pub parallax_widgets::theme_tokens::ColorTokens::danger_foreground: gpui::color::Hsla
 pub parallax_widgets::theme_tokens::ColorTokens::danger_hover: gpui::color::Hsla
+pub parallax_widgets::theme_tokens::ColorTokens::disabled_foreground: gpui::color::Hsla
 pub parallax_widgets::theme_tokens::ColorTokens::foreground: gpui::color::Hsla
 pub parallax_widgets::theme_tokens::ColorTokens::input: gpui::color::Hsla
 pub parallax_widgets::theme_tokens::ColorTokens::muted: gpui::color::Hsla
@@ -14279,8 +14491,10 @@ pub parallax_widgets::theme_tokens::ColorTokens::secondary_foreground: gpui::col
 pub parallax_widgets::theme_tokens::ColorTokens::secondary_hover: gpui::color::Hsla
 pub parallax_widgets::theme_tokens::ColorTokens::selection: gpui::color::Hsla
 pub parallax_widgets::theme_tokens::ColorTokens::shadow: gpui::color::Hsla
+pub parallax_widgets::theme_tokens::ColorTokens::slider_track: gpui::color::Hsla
 pub parallax_widgets::theme_tokens::ColorTokens::surface: gpui::color::Hsla
 pub parallax_widgets::theme_tokens::ColorTokens::surface_foreground: gpui::color::Hsla
+pub parallax_widgets::theme_tokens::ColorTokens::thumb: gpui::color::Hsla
 impl parallax_widgets::theme_tokens::ColorTokens
 pub const parallax_widgets::theme_tokens::ColorTokens::NEUTRAL_DARK: parallax_widgets::theme_tokens::ColorTokens
 pub const parallax_widgets::theme_tokens::ColorTokens::NEUTRAL_LIGHT: parallax_widgets::theme_tokens::ColorTokens
@@ -14319,7 +14533,9 @@ impl core::marker::Copy for parallax_widgets::theme_tokens::DialogMetrics
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::DialogMetrics
 #[non_exhaustive] pub struct parallax_widgets::theme_tokens::MaterialTokens
 pub parallax_widgets::theme_tokens::MaterialTokens::bar: parallax_widgets::theme_tokens::Material
+pub parallax_widgets::theme_tokens::MaterialTokens::card: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::theme_tokens::MaterialTokens::control: parallax_widgets::theme_tokens::Material
+pub parallax_widgets::theme_tokens::MaterialTokens::field: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::theme_tokens::MaterialTokens::glass: parallax_widgets::glass::GlassTokens
 pub parallax_widgets::theme_tokens::MaterialTokens::menu: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::theme_tokens::MaterialTokens::popover: parallax_widgets::theme_tokens::Material
@@ -14327,6 +14543,7 @@ pub parallax_widgets::theme_tokens::MaterialTokens::scrim: parallax_widgets::the
 pub parallax_widgets::theme_tokens::MaterialTokens::sheet: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::theme_tokens::MaterialTokens::sidebar: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::theme_tokens::MaterialTokens::surface: parallax_widgets::theme_tokens::Material
+pub parallax_widgets::theme_tokens::MaterialTokens::tab_bar: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::theme_tokens::MaterialTokens::toast: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::theme_tokens::MaterialTokens::tooltip: parallax_widgets::theme_tokens::Material
 impl parallax_widgets::theme_tokens::MaterialTokens
@@ -14347,6 +14564,7 @@ pub parallax_widgets::theme_tokens::MotionTokens::close: parallax_motion::motion
 pub parallax_widgets::theme_tokens::MotionTokens::dial: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::dialog: core::option::Option<parallax_motion::motion::driver::Transition>
 pub parallax_widgets::theme_tokens::MotionTokens::fast_spatial: parallax_motion::motion::driver::Transition
+pub parallax_widgets::theme_tokens::MotionTokens::glide: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::hover: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::indicator: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::open: parallax_motion::motion::driver::Transition
@@ -14355,7 +14573,9 @@ pub parallax_widgets::theme_tokens::MotionTokens::refresh_dismiss: parallax_moti
 pub parallax_widgets::theme_tokens::MotionTokens::refresh_snap: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::scroll_to_top: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::sheet: parallax_motion::motion::driver::Transition
+pub parallax_widgets::theme_tokens::MotionTokens::sheet_close: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::swipe: parallax_motion::motion::driver::Transition
+pub parallax_widgets::theme_tokens::MotionTokens::tab_bar: core::option::Option<parallax_widgets::theme_tokens::TabBarTransitions>
 pub parallax_widgets::theme_tokens::MotionTokens::toggle: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::tooltip_grace_period: core::time::Duration
 pub parallax_widgets::theme_tokens::MotionTokens::tooltip_show_delay: core::time::Duration
@@ -14372,14 +14592,18 @@ pub parallax_widgets::theme_tokens::NavMetrics::center_title: bool
 pub parallax_widgets::theme_tokens::NavMetrics::icon_size: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::NavMetrics::item_indicator_height: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::NavMetrics::item_indicator_width: gpui::geometry::Pixels
+pub parallax_widgets::theme_tokens::NavMetrics::item_mark: parallax_widgets::theme_tokens::ItemMark
 pub parallax_widgets::theme_tokens::NavMetrics::large_title_height: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::NavMetrics::rail_width: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::NavMetrics::segmented_height: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::NavMetrics::segmented_inset: gpui::geometry::Pixels
+pub parallax_widgets::theme_tokens::NavMetrics::side_bar_place: parallax_widgets::theme_tokens::SideBarPlace
+pub parallax_widgets::theme_tokens::NavMetrics::tab_bar_corners: gpui::material::CornerShape
 pub parallax_widgets::theme_tokens::NavMetrics::tab_bar_height: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::NavMetrics::tab_bar_shape: parallax_widgets::theme_tokens::TabBarShape
 pub parallax_widgets::theme_tokens::NavMetrics::tab_height: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::NavMetrics::tab_indicator_thickness: gpui::geometry::Pixels
+pub parallax_widgets::theme_tokens::NavMetrics::title_inset: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::theme_tokens::NavMetrics::wide_rail_expanded_width: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::NavMetrics::wide_rail_width: gpui::geometry::Pixels
 impl parallax_widgets::theme_tokens::NavMetrics
@@ -14393,12 +14617,26 @@ pub fn parallax_widgets::theme_tokens::NavMetrics::fmt(&self, &mut core::fmt::Fo
 impl core::marker::Copy for parallax_widgets::theme_tokens::NavMetrics
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::NavMetrics
 #[non_exhaustive] pub struct parallax_widgets::theme_tokens::RadiusTokens
+pub parallax_widgets::theme_tokens::RadiusTokens::card: gpui::geometry::Pixels
+pub parallax_widgets::theme_tokens::RadiusTokens::dialog: gpui::geometry::Pixels
+pub parallax_widgets::theme_tokens::RadiusTokens::frame: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::theme_tokens::RadiusTokens::full: gpui::geometry::Pixels
+pub parallax_widgets::theme_tokens::RadiusTokens::group: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::theme_tokens::RadiusTokens::lg: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::RadiusTokens::md: gpui::geometry::Pixels
+pub parallax_widgets::theme_tokens::RadiusTokens::shape: gpui::material::CornerShape
+pub parallax_widgets::theme_tokens::RadiusTokens::sign: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::theme_tokens::RadiusTokens::sm: gpui::geometry::Pixels
+pub parallax_widgets::theme_tokens::RadiusTokens::tab: core::option::Option<gpui::geometry::Pixels>
 impl parallax_widgets::theme_tokens::RadiusTokens
+pub const parallax_widgets::theme_tokens::RadiusTokens::CIRCULAR: parallax_widgets::theme_tokens::RadiusTokens
 pub const parallax_widgets::theme_tokens::RadiusTokens::NEUTRAL: parallax_widgets::theme_tokens::RadiusTokens
+pub fn parallax_widgets::theme_tokens::RadiusTokens::at(self, &parallax_widgets::sizing::Sizing) -> Self
+pub fn parallax_widgets::theme_tokens::RadiusTokens::framed(&self) -> gpui::geometry::Pixels
+pub fn parallax_widgets::theme_tokens::RadiusTokens::sign_or(&self, gpui::geometry::Pixels) -> gpui::geometry::Pixels
+pub fn parallax_widgets::theme_tokens::RadiusTokens::sized(&parallax_widgets::sizing::Sizing) -> Self
+pub fn parallax_widgets::theme_tokens::RadiusTokens::softened(&self, gpui::geometry::Pixels) -> gpui::geometry::Pixels
+pub fn parallax_widgets::theme_tokens::RadiusTokens::within(&self, gpui::geometry::Pixels, gpui::geometry::Pixels) -> gpui::geometry::Pixels
 impl core::clone::Clone for parallax_widgets::theme_tokens::RadiusTokens
 pub fn parallax_widgets::theme_tokens::RadiusTokens::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::theme_tokens::RadiusTokens
@@ -14407,12 +14645,33 @@ impl core::fmt::Debug for parallax_widgets::theme_tokens::RadiusTokens
 pub fn parallax_widgets::theme_tokens::RadiusTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_tokens::RadiusTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::RadiusTokens
+#[non_exhaustive] pub struct parallax_widgets::theme_tokens::ShadowRecipe
+pub parallax_widgets::theme_tokens::ShadowRecipe::contact: gpui::color::Hsla
+pub parallax_widgets::theme_tokens::ShadowRecipe::contact_sigma: f32
+pub parallax_widgets::theme_tokens::ShadowRecipe::drop: f32
+pub parallax_widgets::theme_tokens::ShadowRecipe::ring: gpui::color::Hsla
+pub parallax_widgets::theme_tokens::ShadowRecipe::ring_width: gpui::geometry::Pixels
+pub parallax_widgets::theme_tokens::ShadowRecipe::spread: f32
+pub parallax_widgets::theme_tokens::ShadowRecipe::taper: gpui::color::Hsla
+pub parallax_widgets::theme_tokens::ShadowRecipe::taper_sigma: [f32; 3]
+impl parallax_widgets::theme_tokens::ShadowRecipe
+pub const fn parallax_widgets::theme_tokens::ShadowRecipe::neutral(parallax_widgets::theme::Appearance) -> Self
+impl core::clone::Clone for parallax_widgets::theme_tokens::ShadowRecipe
+pub fn parallax_widgets::theme_tokens::ShadowRecipe::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::theme_tokens::ShadowRecipe
+pub fn parallax_widgets::theme_tokens::ShadowRecipe::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::theme_tokens::ShadowRecipe
+pub fn parallax_widgets::theme_tokens::ShadowRecipe::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::theme_tokens::ShadowRecipe
+impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::ShadowRecipe
 #[non_exhaustive] pub struct parallax_widgets::theme_tokens::ShadowTokens
 pub parallax_widgets::theme_tokens::ShadowTokens::lg: alloc::vec::Vec<gpui::style::BoxShadow>
 pub parallax_widgets::theme_tokens::ShadowTokens::md: alloc::vec::Vec<gpui::style::BoxShadow>
+pub parallax_widgets::theme_tokens::ShadowTokens::outline: bool
 pub parallax_widgets::theme_tokens::ShadowTokens::sm: alloc::vec::Vec<gpui::style::BoxShadow>
 impl parallax_widgets::theme_tokens::ShadowTokens
 pub fn parallax_widgets::theme_tokens::ShadowTokens::elevations(gpui::color::Hsla) -> Self
+pub fn parallax_widgets::theme_tokens::ShadowTokens::from_recipe(&parallax_widgets::theme_tokens::ShadowRecipe) -> Self
 impl core::clone::Clone for parallax_widgets::theme_tokens::ShadowTokens
 pub fn parallax_widgets::theme_tokens::ShadowTokens::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::theme_tokens::ShadowTokens
@@ -14423,6 +14682,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::Shado
 #[non_exhaustive] pub struct parallax_widgets::theme_tokens::SizeTokens
 pub parallax_widgets::theme_tokens::SizeTokens::border_width: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::SizeTokens::controls: [parallax_widgets::theme_tokens::ControlMetrics; 3]
+pub parallax_widgets::theme_tokens::SizeTokens::dialog_padding: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::SizeTokens::dialogs: parallax_widgets::theme_tokens::DialogMetrics
 pub parallax_widgets::theme_tokens::SizeTokens::focus_ring_width: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::SizeTokens::list_max_height: gpui::geometry::Pixels
@@ -14433,6 +14693,8 @@ pub parallax_widgets::theme_tokens::SizeTokens::nav: parallax_widgets::theme_tok
 pub parallax_widgets::theme_tokens::SizeTokens::overlay_margin: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::SizeTokens::overlay_offset: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::SizeTokens::overlay_padding: gpui::geometry::Pixels
+pub parallax_widgets::theme_tokens::SizeTokens::popover_padding: gpui::geometry::Pixels
+pub parallax_widgets::theme_tokens::SizeTokens::toast_padding: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::SizeTokens::toggles: [parallax_widgets::theme_tokens::ToggleMetrics; 3]
 pub parallax_widgets::theme_tokens::SizeTokens::tooltip_max_width: gpui::geometry::Pixels
 impl parallax_widgets::theme_tokens::SizeTokens
@@ -14448,6 +14710,15 @@ impl core::fmt::Debug for parallax_widgets::theme_tokens::SizeTokens
 pub fn parallax_widgets::theme_tokens::SizeTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_tokens::SizeTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::SizeTokens
+#[non_exhaustive] pub struct parallax_widgets::theme_tokens::TabBarTransitions
+pub parallax_widgets::theme_tokens::TabBarTransitions::hover: parallax_motion::motion::driver::Transition
+pub parallax_widgets::theme_tokens::TabBarTransitions::indicator: parallax_motion::motion::driver::Transition
+pub parallax_widgets::theme_tokens::TabBarTransitions::mark: parallax_motion::motion::driver::Transition
+pub parallax_widgets::theme_tokens::TabBarTransitions::press: parallax_motion::motion::driver::Transition
+impl parallax_widgets::theme_tokens::TabBarTransitions
+pub fn parallax_widgets::theme_tokens::TabBarTransitions::neutral() -> Self
+impl core::clone::Clone for parallax_widgets::theme_tokens::TabBarTransitions
+pub fn parallax_widgets::theme_tokens::TabBarTransitions::clone(&self) -> Self
 #[non_exhaustive] pub struct parallax_widgets::theme_tokens::ToggleMetrics
 pub parallax_widgets::theme_tokens::ToggleMetrics::indicator: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::ToggleMetrics::mark: gpui::geometry::Pixels
@@ -14566,12 +14837,15 @@ pub fn parallax_widgets::time_dial::elastic::DialModel::a11y(&self, &Self::Metri
 pub fn parallax_widgets::time_dial::elastic::DialModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::time_dial::elastic::DialModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::time_dial::elastic::DialModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::time_dial::elastic::DialInput>)
+pub fn parallax_widgets::time_dial::elastic::DialModel::dismiss(&self) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::time_dial::elastic::DialModel::draws(&self, &parallax_widgets::time_dial::elastic::DialMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
 pub fn parallax_widgets::time_dial::elastic::DialModel::fit(&mut self, &Self::Metrics)
 pub fn parallax_widgets::time_dial::elastic::DialModel::focus(&self, bool) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::time_dial::elastic::DialModel::held(&self) -> bool
 pub fn parallax_widgets::time_dial::elastic::DialModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::time_dial::elastic::DialInput>
+pub fn parallax_widgets::time_dial::elastic::DialModel::marked(&self, &Self::Metrics) -> core::option::Option<(f32, f32)>
 pub fn parallax_widgets::time_dial::elastic::DialModel::moving(&self) -> bool
+pub fn parallax_widgets::time_dial::elastic::DialModel::over(&self, &Self::Metrics, &parallax_widgets::pickers::Frame<'_>) -> core::option::Option<parallax_widgets::pickers::Over>
 pub fn parallax_widgets::time_dial::elastic::DialModel::pointer(&self, &parallax_widgets::time_dial::elastic::DialMetrics, &parallax_widgets::pickers::Frame<'_>, parallax_widgets::pickers::Ptr) -> alloc::vec::Vec<parallax_widgets::time_dial::elastic::DialInput>
 pub fn parallax_widgets::time_dial::elastic::DialModel::released(self) -> Self
 pub fn parallax_widgets::time_dial::elastic::DialModel::resize(&self, &parallax_widgets::time_dial::elastic::DialMetrics, f32) -> core::option::Option<parallax_widgets::time_dial::elastic::DialInput>
@@ -14579,6 +14853,7 @@ pub fn parallax_widgets::time_dial::elastic::DialModel::rules(&parallax_widgets:
 pub fn parallax_widgets::time_dial::elastic::DialModel::set_time(&mut self, f64)
 pub fn parallax_widgets::time_dial::elastic::DialModel::set_tuning(&mut self, parallax_widgets::time_dial::elastic::DialTuning)
 pub fn parallax_widgets::time_dial::elastic::DialModel::size(&parallax_widgets::time_dial::elastic::DialMetrics, f32) -> (f32, f32)
+pub fn parallax_widgets::time_dial::elastic::DialModel::text_scaled(parallax_widgets::time_dial::elastic::DialMetrics, f32) -> parallax_widgets::time_dial::elastic::DialMetrics
 pub fn parallax_widgets::time_dial::elastic::DialModel::time(&self) -> f64
 pub fn parallax_widgets::time_dial::elastic::DialModel::tokens(&parallax_widgets::pickers::PickerTokens) -> (parallax_widgets::time_dial::elastic::DialMetrics, parallax_widgets::time_dial::elastic::DialTuning)
 pub fn parallax_widgets::time_dial::elastic::DialModel::value_text(&self) -> alloc::string::String
@@ -14789,12 +15064,15 @@ pub fn parallax_widgets::time_field::elastic::FieldModel::a11y(&self, &Self::Met
 pub fn parallax_widgets::time_field::elastic::FieldModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::time_field::elastic::FieldModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::time_field::elastic::FieldModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::time_field::elastic::FieldInput>)
+pub fn parallax_widgets::time_field::elastic::FieldModel::dismiss(&self) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::time_field::elastic::FieldModel::draws(&self, &parallax_widgets::time_field::elastic::FieldMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
 pub fn parallax_widgets::time_field::elastic::FieldModel::fit(&mut self, &Self::Metrics)
 pub fn parallax_widgets::time_field::elastic::FieldModel::focus(&self, bool) -> core::option::Option<parallax_widgets::time_field::elastic::FieldInput>
 pub fn parallax_widgets::time_field::elastic::FieldModel::held(&self) -> bool
 pub fn parallax_widgets::time_field::elastic::FieldModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::time_field::elastic::FieldInput>
+pub fn parallax_widgets::time_field::elastic::FieldModel::marked(&self, &Self::Metrics) -> core::option::Option<(f32, f32)>
 pub fn parallax_widgets::time_field::elastic::FieldModel::moving(&self) -> bool
+pub fn parallax_widgets::time_field::elastic::FieldModel::over(&self, &Self::Metrics, &parallax_widgets::pickers::Frame<'_>) -> core::option::Option<parallax_widgets::pickers::Over>
 pub fn parallax_widgets::time_field::elastic::FieldModel::pointer(&self, &parallax_widgets::time_field::elastic::FieldMetrics, &parallax_widgets::pickers::Frame<'_>, parallax_widgets::pickers::Ptr) -> alloc::vec::Vec<parallax_widgets::time_field::elastic::FieldInput>
 pub fn parallax_widgets::time_field::elastic::FieldModel::released(self) -> Self
 pub fn parallax_widgets::time_field::elastic::FieldModel::resize(&self, &parallax_widgets::time_field::elastic::FieldMetrics, f32) -> core::option::Option<parallax_widgets::time_field::elastic::FieldInput>
@@ -14802,6 +15080,7 @@ pub fn parallax_widgets::time_field::elastic::FieldModel::rules(&parallax_widget
 pub fn parallax_widgets::time_field::elastic::FieldModel::set_time(&mut self, f64)
 pub fn parallax_widgets::time_field::elastic::FieldModel::set_tuning(&mut self, parallax_widgets::time_field::elastic::FieldTuning)
 pub fn parallax_widgets::time_field::elastic::FieldModel::size(&parallax_widgets::time_field::elastic::FieldMetrics, f32) -> (f32, f32)
+pub fn parallax_widgets::time_field::elastic::FieldModel::text_scaled(parallax_widgets::time_field::elastic::FieldMetrics, f32) -> parallax_widgets::time_field::elastic::FieldMetrics
 pub fn parallax_widgets::time_field::elastic::FieldModel::time(&self) -> f64
 pub fn parallax_widgets::time_field::elastic::FieldModel::tokens(&parallax_widgets::pickers::PickerTokens) -> (parallax_widgets::time_field::elastic::FieldMetrics, parallax_widgets::time_field::elastic::FieldTuning)
 pub fn parallax_widgets::time_field::elastic::FieldModel::value_text(&self) -> alloc::string::String
@@ -15117,6 +15396,7 @@ pub parallax_widgets::toast::elastic::ToastMetrics::width: f32
 impl parallax_widgets::toast::elastic::ToastMetrics
 pub const parallax_widgets::toast::elastic::ToastMetrics::DESIGN: Self
 pub const fn parallax_widgets::toast::elastic::ToastMetrics::derive(parallax_widgets::toast::elastic::ToastBase) -> Self
+pub fn parallax_widgets::toast::elastic::ToastMetrics::hugging(self, f32) -> Self
 pub fn parallax_widgets::toast::elastic::ToastMetrics::slide(&self) -> f32
 impl core::clone::Clone for parallax_widgets::toast::elastic::ToastMetrics
 pub fn parallax_widgets::toast::elastic::ToastMetrics::clone(&self) -> Self
@@ -15157,6 +15437,7 @@ pub fn parallax_widgets::toast::elastic::ToastModel::apply(&mut self, parallax_w
 pub fn parallax_widgets::toast::elastic::ToastModel::moving(&self) -> bool
 pub fn parallax_widgets::toast::elastic::ToastModel::set_time(&mut self, f64)
 pub fn parallax_widgets::toast::elastic::ToastModel::time(&self) -> f64
+pub fn parallax_widgets::toast::elastic::ToastModel::waiting(&self) -> bool
 pub struct parallax_widgets::toast::elastic::ToastTuning
 pub parallax_widgets::toast::elastic::ToastTuning::enter: f64
 pub parallax_widgets::toast::elastic::ToastTuning::exit: f64
@@ -15484,6 +15765,7 @@ pub fn parallax_widgets::tooltip::elastic::TooltipModel::apply(&mut self, parall
 pub fn parallax_widgets::tooltip::elastic::TooltipModel::moving(&self) -> bool
 pub fn parallax_widgets::tooltip::elastic::TooltipModel::set_time(&mut self, f64)
 pub fn parallax_widgets::tooltip::elastic::TooltipModel::time(&self) -> f64
+pub fn parallax_widgets::tooltip::elastic::TooltipModel::waiting(&self) -> bool
 pub struct parallax_widgets::tooltip::elastic::TooltipTuning
 pub parallax_widgets::tooltip::elastic::TooltipTuning::delay: f64
 pub parallax_widgets::tooltip::elastic::TooltipTuning::enter: f64
@@ -15552,8 +15834,10 @@ pub fn parallax_widgets::tooltip::TooltipLayer::has_open_layers(&self, &gpui::ap
 pub fn parallax_widgets::tooltip::TooltipLayer::prepare(&mut self, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>)
 pub fn parallax_widgets::tooltip::TooltipLayer::style(&self, &mut gpui::elements::interactivity::Stateful<gpui::elements::div::Div>, &mut gpui::window::Window, &mut gpui::app::App)
 #[non_exhaustive] pub struct parallax_widgets::tooltip::TooltipMotion
+pub parallax_widgets::tooltip::TooltipMotion::close: parallax_motion::motion::driver::Transition
 pub parallax_widgets::tooltip::TooltipMotion::open: parallax_motion::motion::driver::Transition
 impl parallax_widgets::tooltip::TooltipMotion
+pub fn parallax_widgets::tooltip::TooltipMotion::close(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 pub fn parallax_widgets::tooltip::TooltipMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
 pub fn parallax_widgets::tooltip::TooltipMotion::open(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::tooltip::TooltipMotion
@@ -16639,6 +16923,20 @@ impl core::fmt::Debug for parallax_widgets::part_tokens::InkKind
 pub fn parallax_widgets::part_tokens::InkKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::part_tokens::InkKind
 impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::InkKind
+#[non_exhaustive] pub enum parallax_widgets::ItemMark
+pub parallax_widgets::ItemMark::Filled
+pub parallax_widgets::ItemMark::Filled::stroke: f32
+pub parallax_widgets::ItemMark::Icon
+pub parallax_widgets::ItemMark::Icon::stroke: f32
+pub parallax_widgets::ItemMark::Pill
+impl core::clone::Clone for parallax_widgets::theme_tokens::ItemMark
+pub fn parallax_widgets::theme_tokens::ItemMark::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::theme_tokens::ItemMark
+pub fn parallax_widgets::theme_tokens::ItemMark::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::theme_tokens::ItemMark
+pub fn parallax_widgets::theme_tokens::ItemMark::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::theme_tokens::ItemMark
+impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::ItemMark
 pub enum parallax_widgets::KeyboardBehavior
 pub parallax_widgets::KeyboardBehavior::Extend
 pub parallax_widgets::KeyboardBehavior::FillParent
@@ -16832,6 +17130,7 @@ impl parallax_widgets::theme_tokens::Material
 pub fn parallax_widgets::theme_tokens::Material::background(self) -> gpui::color::Hsla
 pub fn parallax_widgets::theme_tokens::Material::fill(self) -> gpui::color::Hsla
 pub const fn parallax_widgets::theme_tokens::Material::frosted(gpui::color::Hsla) -> Self
+pub const fn parallax_widgets::theme_tokens::Material::smoke(gpui::color::Hsla) -> Self
 impl core::clone::Clone for parallax_widgets::theme_tokens::Material
 pub fn parallax_widgets::theme_tokens::Material::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::theme_tokens::Material
@@ -16843,6 +17142,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::Mater
 #[non_exhaustive] pub enum parallax_widgets::MenuOpen
 pub parallax_widgets::MenuOpen::FromAnchor
 pub parallax_widgets::MenuOpen::FromAnchor::start_scale: f32
+pub parallax_widgets::MenuOpen::FromTrigger
 pub parallax_widgets::MenuOpen::InPlace
 impl core::clone::Clone for parallax_widgets::part_tokens::MenuOpen
 pub fn parallax_widgets::part_tokens::MenuOpen::clone(&self) -> Self
@@ -17116,6 +17416,18 @@ impl core::fmt::Debug for parallax_widgets::theme_lists::RefreshStyle
 pub fn parallax_widgets::theme_lists::RefreshStyle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_lists::RefreshStyle
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_lists::RefreshStyle
+#[non_exhaustive] pub enum parallax_widgets::RingPlace
+pub parallax_widgets::RingPlace::Inside
+pub parallax_widgets::RingPlace::Outside
+impl core::clone::Clone for parallax_widgets::RingPlace
+pub fn parallax_widgets::RingPlace::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::RingPlace
+impl core::cmp::PartialEq for parallax_widgets::RingPlace
+pub fn parallax_widgets::RingPlace::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::RingPlace
+pub fn parallax_widgets::RingPlace::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::RingPlace
+impl core::marker::StructuralPartialEq for parallax_widgets::RingPlace
 pub enum parallax_widgets::RoleOverride
 pub parallax_widgets::RoleOverride::Implicit
 pub parallax_widgets::RoleOverride::Presentational
@@ -17366,6 +17678,18 @@ impl core::fmt::Debug for parallax_widgets::navigation_shell::ShellNavigation
 pub fn parallax_widgets::navigation_shell::ShellNavigation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::navigation_shell::ShellNavigation
 impl core::marker::StructuralPartialEq for parallax_widgets::navigation_shell::ShellNavigation
+#[non_exhaustive] pub enum parallax_widgets::SideBarPlace
+pub parallax_widgets::SideBarPlace::Middle
+pub parallax_widgets::SideBarPlace::Top
+impl core::clone::Clone for parallax_widgets::theme_tokens::SideBarPlace
+pub fn parallax_widgets::theme_tokens::SideBarPlace::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::theme_tokens::SideBarPlace
+impl core::cmp::PartialEq for parallax_widgets::theme_tokens::SideBarPlace
+pub fn parallax_widgets::theme_tokens::SideBarPlace::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::theme_tokens::SideBarPlace
+pub fn parallax_widgets::theme_tokens::SideBarPlace::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::theme_tokens::SideBarPlace
+impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::SideBarPlace
 pub enum parallax_widgets::SizeClass
 pub parallax_widgets::SizeClass::Compact
 pub parallax_widgets::SizeClass::Expanded
@@ -17643,7 +17967,9 @@ impl core::marker::Copy for parallax_widgets::swipe::SwipeSide
 impl core::marker::StructuralPartialEq for parallax_widgets::swipe::SwipeSide
 #[non_exhaustive] pub enum parallax_widgets::TabBarLayout
 pub parallax_widgets::TabBarLayout::Bottom
+pub parallax_widgets::TabBarLayout::ByWidth
 pub parallax_widgets::TabBarLayout::Rail
+pub parallax_widgets::TabBarLayout::Side
 pub parallax_widgets::TabBarLayout::WideRail(parallax_widgets::expansion::Expansion)
 impl core::clone::Clone for parallax_widgets::tab_bar::TabBarLayout
 pub fn parallax_widgets::tab_bar::TabBarLayout::clone(&self) -> Self
@@ -18165,8 +18491,10 @@ pub fn parallax_widgets::badge::Badge<E>::render(self, &mut gpui::window::Window
 impl<E: gpui::elements::interactivity::StatefulInteractiveElement + gpui::element::IntoElement + 'static> gpui::styled::Styled for parallax_widgets::badge::Badge<E>
 pub fn parallax_widgets::badge::Badge<E>::style(&mut self) -> &mut gpui::style::StyleRefinement
 #[non_exhaustive] pub struct parallax_widgets::BadgeMotion
+pub parallax_widgets::BadgeMotion::count: parallax_motion::motion::driver::Transition
 pub parallax_widgets::BadgeMotion::show: parallax_motion::motion::driver::Transition
 impl parallax_widgets::badge::BadgeMotion
+pub fn parallax_widgets::badge::BadgeMotion::count(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 pub fn parallax_widgets::badge::BadgeMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
 pub fn parallax_widgets::badge::BadgeMotion::show(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::badge::BadgeMotion
@@ -18257,6 +18585,7 @@ pub fn parallax_widgets::bottom_app_bar::BottomAppBar::style(&mut self) -> &mut 
 pub struct parallax_widgets::Button
 impl parallax_widgets::button::Button
 pub fn parallax_widgets::button::Button::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::button::Button::arrow(self) -> Self
 pub fn parallax_widgets::button::Button::disabled(self, bool) -> Self
 pub fn parallax_widgets::button::Button::focusable(self, bool) -> Self
 pub fn parallax_widgets::button::Button::icon(self, impl gpui::element::IntoElement) -> Self
@@ -18266,6 +18595,7 @@ pub fn parallax_widgets::button::Button::loading(self, bool) -> Self
 pub fn parallax_widgets::button::Button::new(impl core::convert::Into<gpui::window::ElementId>) -> Self
 pub fn parallax_widgets::button::Button::on_click(self, impl core::ops::function::Fn(&gpui::interactive::ClickEvent, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::button::Button::on_hover(self, impl core::ops::function::Fn(&bool, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
+pub fn parallax_widgets::button::Button::over_text(self, bool) -> Self
 pub fn parallax_widgets::button::Button::role(self, impl core::convert::Into<parallax_widgets::styled::RoleOverride>) -> Self
 pub fn parallax_widgets::button::Button::selected(self, bool) -> Self
 pub fn parallax_widgets::button::Button::size(self, parallax_widgets::theme_tokens::ControlSize) -> Self
@@ -18664,6 +18994,7 @@ pub parallax_widgets::ColorTokens::danger: gpui::color::Hsla
 pub parallax_widgets::ColorTokens::danger_active: gpui::color::Hsla
 pub parallax_widgets::ColorTokens::danger_foreground: gpui::color::Hsla
 pub parallax_widgets::ColorTokens::danger_hover: gpui::color::Hsla
+pub parallax_widgets::ColorTokens::disabled_foreground: gpui::color::Hsla
 pub parallax_widgets::ColorTokens::foreground: gpui::color::Hsla
 pub parallax_widgets::ColorTokens::input: gpui::color::Hsla
 pub parallax_widgets::ColorTokens::muted: gpui::color::Hsla
@@ -18680,8 +19011,10 @@ pub parallax_widgets::ColorTokens::secondary_foreground: gpui::color::Hsla
 pub parallax_widgets::ColorTokens::secondary_hover: gpui::color::Hsla
 pub parallax_widgets::ColorTokens::selection: gpui::color::Hsla
 pub parallax_widgets::ColorTokens::shadow: gpui::color::Hsla
+pub parallax_widgets::ColorTokens::slider_track: gpui::color::Hsla
 pub parallax_widgets::ColorTokens::surface: gpui::color::Hsla
 pub parallax_widgets::ColorTokens::surface_foreground: gpui::color::Hsla
+pub parallax_widgets::ColorTokens::thumb: gpui::color::Hsla
 impl parallax_widgets::theme_tokens::ColorTokens
 pub const parallax_widgets::theme_tokens::ColorTokens::NEUTRAL_DARK: parallax_widgets::theme_tokens::ColorTokens
 pub const parallax_widgets::theme_tokens::ColorTokens::NEUTRAL_LIGHT: parallax_widgets::theme_tokens::ColorTokens
@@ -19129,6 +19462,7 @@ pub fn parallax_widgets::segmented::elastic::ElasticSegmented::metrics(self, par
 pub fn parallax_widgets::segmented::elastic::ElasticSegmented::new(&gpui::app::entity_map::Entity<parallax_widgets::segmented::elastic::SegmentedState>, alloc::vec::Vec<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::segmented::elastic::ElasticSegmented::on_parts(self, impl core::ops::function::Fn(&[parallax_widgets::slider::elastic::Part], &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::segmented::elastic::ElasticSegmented::tuning(self, parallax_widgets::segmented::elastic::SegmentedTuning) -> Self
+pub fn parallax_widgets::segmented::elastic::ElasticSegmented::width(self, f32) -> Self
 impl gpui::element::IntoElement for parallax_widgets::segmented::elastic::ElasticSegmented
 pub type parallax_widgets::segmented::elastic::ElasticSegmented::Element = gpui::view::ViewElement<parallax_widgets::segmented::elastic::ElasticSegmented>
 pub fn parallax_widgets::segmented::elastic::ElasticSegmented::into_any_element(self) -> gpui::element::AnyElement
@@ -19137,11 +19471,13 @@ impl gpui::element::RenderOnce for parallax_widgets::segmented::elastic::Elastic
 pub fn parallax_widgets::segmented::elastic::ElasticSegmented::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
 pub struct parallax_widgets::ElasticSlider
 impl parallax_widgets::slider::elastic::ElasticSlider
+pub fn parallax_widgets::slider::elastic::ElasticSlider::disabled(self, bool) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::max_w(self, f32) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::metrics(self, parallax_widgets::slider::elastic::ElasticMetrics) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::new(&gpui::app::entity_map::Entity<parallax_widgets::slider::elastic::ElasticSliderState>) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::on_parts(self, impl core::ops::function::Fn(&[parallax_widgets::slider::elastic::Part], &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
+pub fn parallax_widgets::slider::elastic::ElasticSlider::show_value(self, bool) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::sizing(self, parallax_widgets::fluid::Width) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::tier(self, parallax_widgets::surface::SurfaceTier) -> Self
 pub fn parallax_widgets::slider::elastic::ElasticSlider::tuning(self, parallax_widgets::slider::elastic::ElasticTuning) -> Self
@@ -19241,9 +19577,11 @@ impl gpui::styled::Styled for parallax_widgets::expander::Expander
 pub fn parallax_widgets::expander::Expander::style(&mut self) -> &mut gpui::style::StyleRefinement
 #[non_exhaustive] pub struct parallax_widgets::ExpanderMotion
 pub parallax_widgets::ExpanderMotion::arrow: parallax_motion::motion::driver::Transition
+pub parallax_widgets::ExpanderMotion::conceal: parallax_motion::motion::driver::Transition
 pub parallax_widgets::ExpanderMotion::reveal: parallax_motion::motion::driver::Transition
 impl parallax_widgets::expander::ExpanderMotion
 pub fn parallax_widgets::expander::ExpanderMotion::arrow(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+pub fn parallax_widgets::expander::ExpanderMotion::conceal(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 pub fn parallax_widgets::expander::ExpanderMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
 pub fn parallax_widgets::expander::ExpanderMotion::reveal(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::expander::ExpanderMotion
@@ -19266,6 +19604,7 @@ pub parallax_widgets::FeedbackTokens::status: parallax_widgets::theme_feedback::
 pub parallax_widgets::FeedbackTokens::toast: parallax_widgets::theme_feedback::ToastTokens
 impl parallax_widgets::theme_feedback::FeedbackTokens
 pub fn parallax_widgets::theme_feedback::FeedbackTokens::neutral(parallax_widgets::theme::Appearance, &parallax_widgets::theme_tokens::ColorTokens) -> Self
+pub fn parallax_widgets::theme_feedback::FeedbackTokens::sized(parallax_widgets::theme::Appearance, &parallax_widgets::theme_tokens::ColorTokens, &parallax_widgets::sizing::Sizing) -> Self
 impl core::clone::Clone for parallax_widgets::theme_feedback::FeedbackTokens
 pub fn parallax_widgets::theme_feedback::FeedbackTokens::clone(&self) -> Self
 #[non_exhaustive] pub struct parallax_widgets::FieldTokens
@@ -19397,11 +19736,45 @@ impl gpui::element::RenderOnce for parallax_widgets::glass::GlassGroup
 pub fn parallax_widgets::glass::GlassGroup::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
 impl gpui::styled::Styled for parallax_widgets::glass::GlassGroup
 pub fn parallax_widgets::glass::GlassGroup::style(&mut self) -> &mut gpui::style::StyleRefinement
+#[non_exhaustive] pub struct parallax_widgets::GlassMotion
+pub parallax_widgets::GlassMotion::bar: parallax_widgets::glass_motion::GlassSpring
+pub parallax_widgets::GlassMotion::close: parallax_widgets::glass_motion::GlassSpring
+pub parallax_widgets::GlassMotion::cross: parallax_widgets::glass_motion::GlassSpring
+pub parallax_widgets::GlassMotion::hover_across: parallax_widgets::glass_motion::GlassSpring
+pub parallax_widgets::GlassMotion::hover_up: parallax_widgets::glass_motion::GlassSpring
+pub parallax_widgets::GlassMotion::open: parallax_widgets::glass_motion::GlassSpring
+pub parallax_widgets::GlassMotion::press: parallax_widgets::glass_motion::GlassSpring
+pub parallax_widgets::GlassMotion::select: parallax_widgets::glass_motion::GlassSpring
+impl parallax_widgets::glass_motion::GlassMotion
+pub const parallax_widgets::glass_motion::GlassMotion::NEUTRAL: parallax_widgets::glass_motion::GlassMotion
+impl core::clone::Clone for parallax_widgets::glass_motion::GlassMotion
+pub fn parallax_widgets::glass_motion::GlassMotion::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::glass_motion::GlassMotion
+pub fn parallax_widgets::glass_motion::GlassMotion::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::glass_motion::GlassMotion
+pub fn parallax_widgets::glass_motion::GlassMotion::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::glass_motion::GlassMotion
+impl core::marker::StructuralPartialEq for parallax_widgets::glass_motion::GlassMotion
+pub struct parallax_widgets::GlassSpring
+pub parallax_widgets::GlassSpring::damping: f32
+pub parallax_widgets::GlassSpring::pace: f32
+impl core::clone::Clone for parallax_widgets::glass_motion::GlassSpring
+pub fn parallax_widgets::glass_motion::GlassSpring::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::glass_motion::GlassSpring
+pub fn parallax_widgets::glass_motion::GlassSpring::eq(&self, &Self) -> bool
+impl core::convert::From<parallax_widgets::glass_motion::GlassSpring> for parallax_motion::motion::driver::Transition
+pub fn parallax_motion::motion::driver::Transition::from(parallax_widgets::glass_motion::GlassSpring) -> Self
+impl core::fmt::Debug for parallax_widgets::glass_motion::GlassSpring
+pub fn parallax_widgets::glass_motion::GlassSpring::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::glass_motion::GlassSpring
+impl core::marker::StructuralPartialEq for parallax_widgets::glass_motion::GlassSpring
 #[non_exhaustive] pub struct parallax_widgets::GlassTokens
 pub parallax_widgets::GlassTokens::edge_fade: f32
 pub parallax_widgets::GlassTokens::glow: bool
+pub parallax_widgets::GlassTokens::lens: core::option::Option<parallax_widgets::theme_tokens::Material>
 pub parallax_widgets::GlassTokens::merge: gpui::geometry::Pixels
 pub parallax_widgets::GlassTokens::morph: bool
+pub parallax_widgets::GlassTokens::motion: core::option::Option<parallax_widgets::glass_motion::GlassMotion>
 pub parallax_widgets::GlassTokens::sheet_full: core::option::Option<parallax_widgets::theme_tokens::Material>
 pub parallax_widgets::GlassTokens::stretch: f32
 impl parallax_widgets::glass::GlassTokens
@@ -19655,7 +20028,9 @@ pub fn parallax_widgets::loadable::Loader<T, E>::state(&self) -> &parallax_widge
 pub fn parallax_widgets::loadable::Loader<T, E>::value(&self) -> core::option::Option<&T>
 #[non_exhaustive] pub struct parallax_widgets::MaterialTokens
 pub parallax_widgets::MaterialTokens::bar: parallax_widgets::theme_tokens::Material
+pub parallax_widgets::MaterialTokens::card: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::MaterialTokens::control: parallax_widgets::theme_tokens::Material
+pub parallax_widgets::MaterialTokens::field: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::MaterialTokens::glass: parallax_widgets::glass::GlassTokens
 pub parallax_widgets::MaterialTokens::menu: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::MaterialTokens::popover: parallax_widgets::theme_tokens::Material
@@ -19663,6 +20038,7 @@ pub parallax_widgets::MaterialTokens::scrim: parallax_widgets::theme_tokens::Mat
 pub parallax_widgets::MaterialTokens::sheet: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::MaterialTokens::sidebar: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::MaterialTokens::surface: parallax_widgets::theme_tokens::Material
+pub parallax_widgets::MaterialTokens::tab_bar: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::MaterialTokens::toast: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::MaterialTokens::tooltip: parallax_widgets::theme_tokens::Material
 impl parallax_widgets::theme_tokens::MaterialTokens
@@ -19766,6 +20142,7 @@ pub parallax_widgets::MotionTokens::close: parallax_motion::motion::driver::Tran
 pub parallax_widgets::MotionTokens::dial: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::dialog: core::option::Option<parallax_motion::motion::driver::Transition>
 pub parallax_widgets::MotionTokens::fast_spatial: parallax_motion::motion::driver::Transition
+pub parallax_widgets::MotionTokens::glide: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::hover: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::indicator: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::open: parallax_motion::motion::driver::Transition
@@ -19774,7 +20151,9 @@ pub parallax_widgets::MotionTokens::refresh_dismiss: parallax_motion::motion::dr
 pub parallax_widgets::MotionTokens::refresh_snap: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::scroll_to_top: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::sheet: parallax_motion::motion::driver::Transition
+pub parallax_widgets::MotionTokens::sheet_close: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::swipe: parallax_motion::motion::driver::Transition
+pub parallax_widgets::MotionTokens::tab_bar: core::option::Option<parallax_widgets::theme_tokens::TabBarTransitions>
 pub parallax_widgets::MotionTokens::toggle: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::tooltip_grace_period: core::time::Duration
 pub parallax_widgets::MotionTokens::tooltip_show_delay: core::time::Duration
@@ -19802,14 +20181,18 @@ pub parallax_widgets::NavMetrics::center_title: bool
 pub parallax_widgets::NavMetrics::icon_size: gpui::geometry::Pixels
 pub parallax_widgets::NavMetrics::item_indicator_height: gpui::geometry::Pixels
 pub parallax_widgets::NavMetrics::item_indicator_width: gpui::geometry::Pixels
+pub parallax_widgets::NavMetrics::item_mark: parallax_widgets::theme_tokens::ItemMark
 pub parallax_widgets::NavMetrics::large_title_height: gpui::geometry::Pixels
 pub parallax_widgets::NavMetrics::rail_width: gpui::geometry::Pixels
 pub parallax_widgets::NavMetrics::segmented_height: gpui::geometry::Pixels
 pub parallax_widgets::NavMetrics::segmented_inset: gpui::geometry::Pixels
+pub parallax_widgets::NavMetrics::side_bar_place: parallax_widgets::theme_tokens::SideBarPlace
+pub parallax_widgets::NavMetrics::tab_bar_corners: gpui::material::CornerShape
 pub parallax_widgets::NavMetrics::tab_bar_height: gpui::geometry::Pixels
 pub parallax_widgets::NavMetrics::tab_bar_shape: parallax_widgets::theme_tokens::TabBarShape
 pub parallax_widgets::NavMetrics::tab_height: gpui::geometry::Pixels
 pub parallax_widgets::NavMetrics::tab_indicator_thickness: gpui::geometry::Pixels
+pub parallax_widgets::NavMetrics::title_inset: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::NavMetrics::wide_rail_expanded_width: gpui::geometry::Pixels
 pub parallax_widgets::NavMetrics::wide_rail_width: gpui::geometry::Pixels
 impl parallax_widgets::theme_tokens::NavMetrics
@@ -19876,10 +20259,12 @@ pub fn parallax_widgets::navigation_shell::NavigationShell::render(self, &mut gp
 pub parallax_widgets::PartTokens::app_bar: parallax_widgets::app_bar::elastic::AppBarTokens
 pub parallax_widgets::PartTokens::arrow: parallax_widgets::part_tokens::ArrowTokens
 pub parallax_widgets::PartTokens::bottom_app_bar: parallax_widgets::bottom_app_bar::elastic::BottomAppBarTokens
+pub parallax_widgets::PartTokens::centre_ink: bool
 pub parallax_widgets::PartTokens::check: parallax_widgets::part_tokens::CheckDraw
 pub parallax_widgets::PartTokens::containers: parallax_widgets::containers::ContainersTokens
 pub parallax_widgets::PartTokens::dialog: parallax_widgets::dialog::elastic::DialogTokens
 pub parallax_widgets::PartTokens::drawer: parallax_widgets::navigation_drawer::elastic::DrawerTokens
+pub parallax_widgets::PartTokens::edges: bool
 pub parallax_widgets::PartTokens::elastic_badge: parallax_widgets::badge::elastic::ElasticBadgeTokens
 pub parallax_widgets::PartTokens::elastic_banner: parallax_widgets::banner::elastic::ElasticBannerTokens
 pub parallax_widgets::PartTokens::elastic_button: parallax_widgets::button::elastic::ElasticButtonTokens
@@ -20037,6 +20422,7 @@ impl gpui::element::ParentElement for parallax_widgets::positioner::Positioner
 pub fn parallax_widgets::positioner::Positioner::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = gpui::element::AnyElement>)
 #[non_exhaustive] pub struct parallax_widgets::PressMorph
 pub parallax_widgets::PressMorph::radius: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::PressMorph::scale: core::option::Option<f32>
 impl core::clone::Clone for parallax_widgets::part_tokens::PressMorph
 pub fn parallax_widgets::part_tokens::PressMorph::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::part_tokens::PressMorph
@@ -20165,12 +20551,26 @@ impl gpui::elements::interactivity::StatefulInteractiveElement for parallax_widg
 impl gpui::styled::Styled for parallax_widgets::radio::RadioGroup
 pub fn parallax_widgets::radio::RadioGroup::style(&mut self) -> &mut gpui::style::StyleRefinement
 #[non_exhaustive] pub struct parallax_widgets::RadiusTokens
+pub parallax_widgets::RadiusTokens::card: gpui::geometry::Pixels
+pub parallax_widgets::RadiusTokens::dialog: gpui::geometry::Pixels
+pub parallax_widgets::RadiusTokens::frame: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::RadiusTokens::full: gpui::geometry::Pixels
+pub parallax_widgets::RadiusTokens::group: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::RadiusTokens::lg: gpui::geometry::Pixels
 pub parallax_widgets::RadiusTokens::md: gpui::geometry::Pixels
+pub parallax_widgets::RadiusTokens::shape: gpui::material::CornerShape
+pub parallax_widgets::RadiusTokens::sign: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::RadiusTokens::sm: gpui::geometry::Pixels
+pub parallax_widgets::RadiusTokens::tab: core::option::Option<gpui::geometry::Pixels>
 impl parallax_widgets::theme_tokens::RadiusTokens
+pub const parallax_widgets::theme_tokens::RadiusTokens::CIRCULAR: parallax_widgets::theme_tokens::RadiusTokens
 pub const parallax_widgets::theme_tokens::RadiusTokens::NEUTRAL: parallax_widgets::theme_tokens::RadiusTokens
+pub fn parallax_widgets::theme_tokens::RadiusTokens::at(self, &parallax_widgets::sizing::Sizing) -> Self
+pub fn parallax_widgets::theme_tokens::RadiusTokens::framed(&self) -> gpui::geometry::Pixels
+pub fn parallax_widgets::theme_tokens::RadiusTokens::sign_or(&self, gpui::geometry::Pixels) -> gpui::geometry::Pixels
+pub fn parallax_widgets::theme_tokens::RadiusTokens::sized(&parallax_widgets::sizing::Sizing) -> Self
+pub fn parallax_widgets::theme_tokens::RadiusTokens::softened(&self, gpui::geometry::Pixels) -> gpui::geometry::Pixels
+pub fn parallax_widgets::theme_tokens::RadiusTokens::within(&self, gpui::geometry::Pixels, gpui::geometry::Pixels) -> gpui::geometry::Pixels
 impl core::clone::Clone for parallax_widgets::theme_tokens::RadiusTokens
 pub fn parallax_widgets::theme_tokens::RadiusTokens::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::theme_tokens::RadiusTokens
@@ -20226,6 +20626,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::RichTextTokens
 #[non_exhaustive] pub struct parallax_widgets::RingTokens
 pub parallax_widgets::RingTokens::animate: bool
 pub parallax_widgets::RingTokens::offset: gpui::geometry::Pixels
+pub parallax_widgets::RingTokens::visible: bool
 pub parallax_widgets::RingTokens::width: core::option::Option<gpui::geometry::Pixels>
 impl core::clone::Clone for parallax_widgets::part_tokens::RingTokens
 pub fn parallax_widgets::part_tokens::RingTokens::clone(&self) -> Self
@@ -20580,12 +20981,33 @@ pub fn parallax_widgets::select::SelectState::set_selected_value(&mut self, &str
 impl gpui::EventEmitter<parallax_widgets::select::SelectEvent> for parallax_widgets::select::SelectState
 impl gpui::window::focus::Focusable for parallax_widgets::select::SelectState
 pub fn parallax_widgets::select::SelectState::focus_handle(&self, &gpui::app::App) -> gpui::focus::FocusHandle
+#[non_exhaustive] pub struct parallax_widgets::ShadowRecipe
+pub parallax_widgets::ShadowRecipe::contact: gpui::color::Hsla
+pub parallax_widgets::ShadowRecipe::contact_sigma: f32
+pub parallax_widgets::ShadowRecipe::drop: f32
+pub parallax_widgets::ShadowRecipe::ring: gpui::color::Hsla
+pub parallax_widgets::ShadowRecipe::ring_width: gpui::geometry::Pixels
+pub parallax_widgets::ShadowRecipe::spread: f32
+pub parallax_widgets::ShadowRecipe::taper: gpui::color::Hsla
+pub parallax_widgets::ShadowRecipe::taper_sigma: [f32; 3]
+impl parallax_widgets::theme_tokens::ShadowRecipe
+pub const fn parallax_widgets::theme_tokens::ShadowRecipe::neutral(parallax_widgets::theme::Appearance) -> Self
+impl core::clone::Clone for parallax_widgets::theme_tokens::ShadowRecipe
+pub fn parallax_widgets::theme_tokens::ShadowRecipe::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::theme_tokens::ShadowRecipe
+pub fn parallax_widgets::theme_tokens::ShadowRecipe::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::theme_tokens::ShadowRecipe
+pub fn parallax_widgets::theme_tokens::ShadowRecipe::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::theme_tokens::ShadowRecipe
+impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::ShadowRecipe
 #[non_exhaustive] pub struct parallax_widgets::ShadowTokens
 pub parallax_widgets::ShadowTokens::lg: alloc::vec::Vec<gpui::style::BoxShadow>
 pub parallax_widgets::ShadowTokens::md: alloc::vec::Vec<gpui::style::BoxShadow>
+pub parallax_widgets::ShadowTokens::outline: bool
 pub parallax_widgets::ShadowTokens::sm: alloc::vec::Vec<gpui::style::BoxShadow>
 impl parallax_widgets::theme_tokens::ShadowTokens
 pub fn parallax_widgets::theme_tokens::ShadowTokens::elevations(gpui::color::Hsla) -> Self
+pub fn parallax_widgets::theme_tokens::ShadowTokens::from_recipe(&parallax_widgets::theme_tokens::ShadowRecipe) -> Self
 impl core::clone::Clone for parallax_widgets::theme_tokens::ShadowTokens
 pub fn parallax_widgets::theme_tokens::ShadowTokens::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::theme_tokens::ShadowTokens
@@ -20638,6 +21060,7 @@ pub fn parallax_widgets::adaptive::SizeClassLayout::style(&mut self) -> &mut gpu
 #[non_exhaustive] pub struct parallax_widgets::SizeTokens
 pub parallax_widgets::SizeTokens::border_width: gpui::geometry::Pixels
 pub parallax_widgets::SizeTokens::controls: [parallax_widgets::theme_tokens::ControlMetrics; 3]
+pub parallax_widgets::SizeTokens::dialog_padding: gpui::geometry::Pixels
 pub parallax_widgets::SizeTokens::dialogs: parallax_widgets::theme_tokens::DialogMetrics
 pub parallax_widgets::SizeTokens::focus_ring_width: gpui::geometry::Pixels
 pub parallax_widgets::SizeTokens::list_max_height: gpui::geometry::Pixels
@@ -20648,6 +21071,8 @@ pub parallax_widgets::SizeTokens::nav: parallax_widgets::theme_tokens::NavMetric
 pub parallax_widgets::SizeTokens::overlay_margin: gpui::geometry::Pixels
 pub parallax_widgets::SizeTokens::overlay_offset: gpui::geometry::Pixels
 pub parallax_widgets::SizeTokens::overlay_padding: gpui::geometry::Pixels
+pub parallax_widgets::SizeTokens::popover_padding: gpui::geometry::Pixels
+pub parallax_widgets::SizeTokens::toast_padding: gpui::geometry::Pixels
 pub parallax_widgets::SizeTokens::toggles: [parallax_widgets::theme_tokens::ToggleMetrics; 3]
 pub parallax_widgets::SizeTokens::tooltip_max_width: gpui::geometry::Pixels
 impl parallax_widgets::theme_tokens::SizeTokens
@@ -20981,6 +21406,17 @@ impl gpui::element::RenderOnce for parallax_widgets::Stack
 pub fn parallax_widgets::Stack::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
 impl gpui::styled::Styled for parallax_widgets::Stack
 pub fn parallax_widgets::Stack::style(&mut self) -> &mut gpui::style::StyleRefinement
+#[non_exhaustive] pub struct parallax_widgets::Stained
+pub parallax_widgets::Stained::ink: gpui::color::Hsla
+pub parallax_widgets::Stained::material: gpui::material::BackdropMaterial
+impl core::clone::Clone for parallax_widgets::glass_ink::Stained
+pub fn parallax_widgets::glass_ink::Stained::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::glass_ink::Stained
+pub fn parallax_widgets::glass_ink::Stained::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::glass_ink::Stained
+pub fn parallax_widgets::glass_ink::Stained::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::glass_ink::Stained
+impl core::marker::StructuralPartialEq for parallax_widgets::glass_ink::Stained
 #[non_exhaustive] pub struct parallax_widgets::StateLayer
 pub parallax_widgets::StateLayer::focus: f32
 pub parallax_widgets::StateLayer::hover: f32
@@ -21148,21 +21584,26 @@ pub fn parallax_widgets::tab_bar::TabBar::header(self, impl gpui::element::IntoE
 pub fn parallax_widgets::tab_bar::TabBar::hide_on_scroll(self, &gpui::elements::interactivity::ScrollHandle) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::item(self, parallax_widgets::tab_bar::TabBarItem) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::items(self, impl core::iter::traits::collect::IntoIterator<Item = parallax_widgets::tab_bar::TabBarItem>) -> Self
+pub fn parallax_widgets::tab_bar::TabBar::labels(self, bool) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::layout(self, parallax_widgets::tab_bar::TabBarLayout) -> Self
+pub fn parallax_widgets::tab_bar::TabBar::material(self, parallax_widgets::theme_tokens::Material) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::on_select(self, impl core::ops::function::Fn(usize, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
+pub fn parallax_widgets::tab_bar::TabBar::over<P: gpui::element::IntoElement>(self, impl core::ops::function::FnOnce(gpui::geometry::Edges<gpui::geometry::Pixels>, &mut gpui::window::Window, &mut gpui::app::App) -> P + 'static) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::rail(self, bool) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::safe_area(self, bool) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::scrolls_under(self, &gpui::elements::interactivity::ScrollHandle) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::selected(self, impl core::convert::Into<core::option::Option<usize>>) -> Self
+pub fn parallax_widgets::tab_bar::TabBar::shrink_on_scroll(self, &gpui::elements::interactivity::ScrollHandle) -> Self
+impl parallax_widgets::tab_bar::TabBar
+pub fn parallax_widgets::tab_bar::TabBar::bottom_room(&gpui::window::Window, &gpui::app::App) -> gpui::geometry::Pixels
 impl parallax_widgets::tab_bar::TabBar
 pub fn parallax_widgets::tab_bar::TabBar::motion(self, impl core::ops::function::Fn(parallax_widgets::tab_bar::TabBarMotion) -> parallax_widgets::tab_bar::TabBarMotion + 'static) -> Self
 impl parallax_widgets::tab_bar::TabBar
 pub fn parallax_widgets::tab_bar::TabBar::part(self, parallax_widgets::tab_bar::TabBarPart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
 pub fn parallax_widgets::tab_bar::TabBar::part_state(self, parallax_widgets::tab_bar::TabBarPart, parallax_widgets::state_style::State, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
 impl gpui::element::IntoElement for parallax_widgets::tab_bar::TabBar
-pub type parallax_widgets::tab_bar::TabBar::Element = gpui::view::ViewElement<parallax_widgets::tab_bar::TabBar>
-pub fn parallax_widgets::tab_bar::TabBar::into_any_element(self) -> gpui::element::AnyElement
+pub type parallax_widgets::tab_bar::TabBar::Element = parallax_widgets::tab_bar::floating::TabBarElement
 pub fn parallax_widgets::tab_bar::TabBar::into_element(self) -> Self::Element
 impl gpui::element::RenderOnce for parallax_widgets::tab_bar::TabBar
 pub fn parallax_widgets::tab_bar::TabBar::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
@@ -21176,18 +21617,33 @@ impl parallax_widgets::tab_bar::TabBarItem
 pub fn parallax_widgets::tab_bar::TabBarItem::badge(self, impl gpui::element::IntoElement) -> Self
 pub fn parallax_widgets::tab_bar::TabBarItem::badge_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::tab_bar::TabBarItem::disabled(self, bool) -> Self
+pub fn parallax_widgets::tab_bar::TabBarItem::dot(self) -> Self
 pub fn parallax_widgets::tab_bar::TabBarItem::icon(self, impl gpui::element::IntoElement) -> Self
 pub fn parallax_widgets::tab_bar::TabBarItem::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::tab_bar::TabBarItem::selected_icon(self, impl gpui::element::IntoElement) -> Self
 #[non_exhaustive] pub struct parallax_widgets::TabBarMotion
 pub parallax_widgets::TabBarMotion::indicator: parallax_motion::motion::driver::Transition
+pub parallax_widgets::TabBarMotion::mark: parallax_motion::motion::driver::Transition
 pub parallax_widgets::TabBarMotion::rail: parallax_motion::motion::driver::Transition
+pub parallax_widgets::TabBarMotion::shape: parallax_motion::motion::driver::Transition
 impl parallax_widgets::tab_bar::TabBarMotion
 pub fn parallax_widgets::tab_bar::TabBarMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
 pub fn parallax_widgets::tab_bar::TabBarMotion::indicator(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+pub fn parallax_widgets::tab_bar::TabBarMotion::mark(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 pub fn parallax_widgets::tab_bar::TabBarMotion::rail(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+pub fn parallax_widgets::tab_bar::TabBarMotion::shape(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 pub fn parallax_widgets::tab_bar::TabBarMotion::trailing(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::tab_bar::TabBarMotion
 pub fn parallax_widgets::tab_bar::TabBarMotion::clone(&self) -> Self
+#[non_exhaustive] pub struct parallax_widgets::TabBarTransitions
+pub parallax_widgets::TabBarTransitions::hover: parallax_motion::motion::driver::Transition
+pub parallax_widgets::TabBarTransitions::indicator: parallax_motion::motion::driver::Transition
+pub parallax_widgets::TabBarTransitions::mark: parallax_motion::motion::driver::Transition
+pub parallax_widgets::TabBarTransitions::press: parallax_motion::motion::driver::Transition
+impl parallax_widgets::theme_tokens::TabBarTransitions
+pub fn parallax_widgets::theme_tokens::TabBarTransitions::neutral() -> Self
+impl core::clone::Clone for parallax_widgets::theme_tokens::TabBarTransitions
+pub fn parallax_widgets::theme_tokens::TabBarTransitions::clone(&self) -> Self
 pub struct parallax_widgets::TabItem
 impl parallax_widgets::tabs::TabItem
 pub fn parallax_widgets::tabs::TabItem::content(self, impl gpui::element::IntoElement) -> Self
@@ -21333,6 +21789,7 @@ impl parallax_widgets::theme::Theme
 pub fn parallax_widgets::theme::Theme::clear_for_window(gpui::window::WindowId, &mut gpui::app::App)
 pub fn parallax_widgets::theme::Theme::neutral(parallax_widgets::theme::Appearance, &parallax_platform::behaviour::Behaviour) -> Self
 pub fn parallax_widgets::theme::Theme::neutral_sized(parallax_widgets::theme::Appearance, &parallax_platform::behaviour::Behaviour, &parallax_widgets::sizing::Sizing) -> Self
+pub fn parallax_widgets::theme::Theme::raised(&self, &[gpui::style::BoxShadow], gpui::color::Hsla) -> gpui::style::StyleRefinement
 pub fn parallax_widgets::theme::Theme::set(self, &mut gpui::app::App)
 pub fn parallax_widgets::theme::Theme::set_for_window(self, gpui::window::WindowId, &mut gpui::app::App)
 pub fn parallax_widgets::theme::Theme::sync_system_appearance(&mut gpui::window::Window, &mut gpui::app::App, impl core::ops::function::Fn(parallax_widgets::theme::Appearance) -> parallax_widgets::theme::Theme + 'static) -> gpui::subscription::Subscription
@@ -21343,6 +21800,10 @@ pub fn parallax_widgets::theme::Theme::colors_on(&self, parallax_widgets::surfac
 pub fn parallax_widgets::theme::Theme::ground(&self, parallax_widgets::surface::SurfaceTier) -> gpui::color::Hsla
 pub fn parallax_widgets::theme::Theme::material_on(&self, parallax_widgets::theme_tokens::Material, parallax_widgets::surface::SurfaceTier) -> parallax_widgets::theme_tokens::Material
 pub fn parallax_widgets::theme::Theme::resolve(&mut self)
+impl parallax_widgets::theme::Theme
+pub fn parallax_widgets::theme::Theme::sync_neutral(&mut gpui::window::Window, &mut gpui::app::App, parallax_platform::behaviour::Behaviour) -> gpui::subscription::Subscription
+pub fn parallax_widgets::theme::Theme::sync_window_and_contrast(&mut gpui::window::Window, &mut gpui::app::App, parallax_platform::behaviour::Behaviour, impl core::ops::function::Fn(parallax_widgets::theme::Appearance, parallax_widgets::sizing::Sizing) -> parallax_widgets::theme::Theme + 'static) -> gpui::subscription::Subscription
+pub fn parallax_widgets::theme::Theme::with_contrast(self, parallax_platform::system_colors::Contrast) -> Self
 impl core::clone::Clone for parallax_widgets::theme::Theme
 pub fn parallax_widgets::theme::Theme::clone(&self) -> Self
 impl gpui::global::Global for parallax_widgets::theme::Theme
@@ -21538,6 +21999,7 @@ pub parallax_widgets::ToastTokens::duration: core::time::Duration
 pub parallax_widgets::ToastTokens::gap: gpui::geometry::Pixels
 pub parallax_widgets::ToastTokens::icon: gpui::geometry::Pixels
 pub parallax_widgets::ToastTokens::max_visible: usize
+pub parallax_widgets::ToastTokens::min_width: gpui::geometry::Pixels
 pub parallax_widgets::ToastTokens::peek: gpui::geometry::Pixels
 pub parallax_widgets::ToastTokens::scale_step: f32
 pub parallax_widgets::ToastTokens::spacing: gpui::geometry::Pixels
@@ -21624,8 +22086,10 @@ pub fn parallax_widgets::tooltip::TooltipLayer::has_open_layers(&self, &gpui::ap
 pub fn parallax_widgets::tooltip::TooltipLayer::prepare(&mut self, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>)
 pub fn parallax_widgets::tooltip::TooltipLayer::style(&self, &mut gpui::elements::interactivity::Stateful<gpui::elements::div::Div>, &mut gpui::window::Window, &mut gpui::app::App)
 #[non_exhaustive] pub struct parallax_widgets::TooltipMotion
+pub parallax_widgets::TooltipMotion::close: parallax_motion::motion::driver::Transition
 pub parallax_widgets::TooltipMotion::open: parallax_motion::motion::driver::Transition
 impl parallax_widgets::tooltip::TooltipMotion
+pub fn parallax_widgets::tooltip::TooltipMotion::close(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 pub fn parallax_widgets::tooltip::TooltipMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
 pub fn parallax_widgets::tooltip::TooltipMotion::open(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::tooltip::TooltipMotion
@@ -21647,6 +22111,7 @@ pub parallax_widgets::TrackTokens::indicator_thickness: core::option::Option<gpu
 pub parallax_widgets::TrackTokens::inner_thumb: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::TrackTokens::progress_gap: gpui::geometry::Pixels
 pub parallax_widgets::TrackTokens::stop_size: gpui::geometry::Pixels
+pub parallax_widgets::TrackTokens::thumb_grows: core::option::Option<(f32, f32)>
 pub parallax_widgets::TrackTokens::thumb_width: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::TrackTokens::value_label: bool
 impl core::clone::Clone for parallax_widgets::part_tokens::TrackTokens
@@ -21664,6 +22129,7 @@ pub parallax_widgets::TypeStyle::line_height: f32
 pub parallax_widgets::TypeStyle::size: gpui::geometry::Pixels
 pub parallax_widgets::TypeStyle::weight: gpui::text_system::FontWeight
 impl parallax_widgets::TypeStyle
+pub fn parallax_widgets::TypeStyle::line(&self, f32) -> gpui::geometry::Pixels
 pub const fn parallax_widgets::TypeStyle::new(f32, gpui::text_system::FontWeight, f32) -> Self
 impl core::clone::Clone for parallax_widgets::TypeStyle
 pub fn parallax_widgets::TypeStyle::clone(&self) -> Self
@@ -21927,8 +22393,10 @@ pub fn parallax_widgets::button::Button::is_selected(&self) -> bool
 pub fn parallax_widgets::button::Button::open(self, bool) -> Self
 pub fn parallax_widgets::button::Button::selected(self, bool) -> Self
 pub trait parallax_widgets::StyledExt: gpui::styled::Styled + core::marker::Sized
+pub fn parallax_widgets::StyledExt::corners(self, gpui::geometry::Pixels, gpui::material::CornerShape) -> Self
 pub fn parallax_widgets::StyledExt::refine_style(self, &gpui::style::StyleRefinement) -> Self
 impl<E: gpui::styled::Styled> parallax_widgets::styled::StyledExt for E
+pub fn E::corners(self, gpui::geometry::Pixels, gpui::material::CornerShape) -> Self
 pub fn E::refine_style(self, &gpui::style::StyleRefinement) -> Self
 pub trait parallax_widgets::Typeset: gpui::styled::Styled + core::marker::Sized
 pub fn parallax_widgets::Typeset::typeset(self, parallax_widgets::TypeStyle, f32) -> Self
@@ -21936,12 +22404,15 @@ impl<E: gpui::styled::Styled> parallax_widgets::Typeset for E
 pub fn E::typeset(self, parallax_widgets::TypeStyle, f32) -> Self
 pub fn parallax_widgets::available_size(gpui::geometry::Bounds<gpui::geometry::Pixels>, parallax_widgets::geometry::Placement, gpui::geometry::Pixels, gpui::geometry::Size<gpui::geometry::Pixels>, gpui::geometry::Edges<gpui::geometry::Pixels>) -> gpui::geometry::Size<gpui::geometry::Pixels>
 pub fn parallax_widgets::contains(&parallax_widgets::select_list::SelectItem, &str) -> bool
+pub fn parallax_widgets::focus_ring<E: gpui::element::ParentElement + gpui::styled::Styled>(E, impl core::convert::Into<gpui::window::ElementId>, bool, parallax_widgets::RingPlace, &mut gpui::window::Window, &mut gpui::app::App) -> E
+pub fn parallax_widgets::focus_visible(&gpui::focus::FocusHandle, &gpui::window::Window) -> bool
 pub fn parallax_widgets::follow_active_item(&gpui::elements::interactivity::ScrollHandle, core::option::Option<usize>, core::option::Option<usize>)
 pub fn parallax_widgets::init(&mut gpui::app::App)
 pub fn parallax_widgets::logical_anchor(gpui::geometry::Anchor, parallax_widgets::layout_direction::LayoutDirection) -> gpui::geometry::Anchor
 pub fn parallax_widgets::max_size(gpui::geometry::Bounds<gpui::geometry::Pixels>, parallax_widgets::geometry::Placement, gpui::geometry::Pixels, gpui::geometry::Size<gpui::geometry::Pixels>, gpui::geometry::Edges<gpui::geometry::Pixels>) -> gpui::geometry::Size<gpui::geometry::Pixels>
 pub fn parallax_widgets::on_touch_pointer<S: 'static>(&mut gpui::window::Window, &gpui::app::entity_map::Entity<S>, gpui::interactive::TouchDragKind, fn(&mut S) -> &mut parallax_widgets::TouchHold, impl core::ops::function::Fn(&S, &gpui::interactive::TouchDragEvent, &gpui::window::Window) -> bool + 'static, impl core::ops::function::Fn(&mut S, parallax_widgets::TouchPointer, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, S>) + 'static)
 pub fn parallax_widgets::set_native_overlay_presenter(&mut gpui::app::App, impl core::ops::function::Fn(parallax_widgets::adaptive::NativeOverlay, parallax_widgets::adaptive::NativeOverlayAnswer, &mut gpui::window::Window, &mut gpui::app::App) + 'static)
+pub fn parallax_widgets::stained(gpui::material::BackdropMaterial) -> parallax_widgets::glass_ink::Stained
 pub fn parallax_widgets::starts_with(&parallax_widgets::select_list::SelectItem, &str) -> bool
 pub fn parallax_widgets::window_corner_radii(&gpui::window::Window, &gpui::app::App) -> gpui::geometry::Corners<gpui::geometry::Pixels>
 pub type parallax_widgets::Date = parallax_widgets::calendar::Picked<jiff::civil::date::Date>
