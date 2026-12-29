@@ -17,7 +17,8 @@ use parallax_motion::Transition;
 
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, ControlSize, Customize, MotionTokens,
-    State, StyleSheet, StyledExt as _, reveal::reveal, theme_text::Typeset as _,
+    State, StyleSheet, StyledExt as _, part_draw::inline_control, reveal::reveal,
+    theme_text::Typeset as _,
 };
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -163,6 +164,10 @@ impl RenderOnce for Banner {
         self.parts = cx.theme().styles.banner.then(&self.parts);
         let theme = cx.theme();
         let (colors, metrics) = (theme.colors, theme.size.control(ControlSize::Medium));
+        let (small, target) = (
+            theme.size.control(ControlSize::Small),
+            theme.size.min_touch_target,
+        );
         let title_role = theme.text.label;
         let scale = cx.text_scale_factor();
         let motion = BannerMotion::from_theme(&theme.motion);
@@ -188,6 +193,8 @@ impl RenderOnce for Banner {
                     button.on_click(move |event, window, cx| handler(event, window, cx))
                 })
         });
+        // The strip is as tall as the button that shows and its padding, and never too short for a finger.
+        let button = button.map(|button| inline_control(button, None, small.height));
         let strip = self
             .base
             .debug_selector(|| "banner-strip".into())
@@ -199,6 +206,7 @@ impl RenderOnce for Banner {
             .gap(metrics.gap)
             .px(metrics.padding_x)
             .py(metrics.gap)
+            .min_h(target)
             .bg(colors.accent)
             .text_color(colors.accent_foreground)
             .refine_style(&resolve(BannerPart::Strip))
