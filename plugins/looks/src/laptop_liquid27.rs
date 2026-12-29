@@ -170,6 +170,7 @@ fn colors(p: &Palette) -> ColorTokens {
     c.danger_active = rgba(p.danger_active);
     c.border = rgba(p.border);
     c.input = rgba(p.input);
+    c.slider_track = c.input;
     c.ring = rgba(p.ring);
     c.overlay = rgba(p.overlay);
     c.selection = rgba(p.selection);

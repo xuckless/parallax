@@ -1143,6 +1143,8 @@ impl RenderOnce for Slider {
         let label_radius = theme.radius.md;
         let tokens = theme.parts.track;
         let label_role = theme.text.control(ControlSize::Small);
+        // The value label's own padding and its distance from the thumb.
+        let gap = size.control(ControlSize::Medium).gap;
         let scale = cx.text_scale_factor();
         let motion = SliderMotion::from_theme(&theme.motion);
         let transition = match self.motion.take() {
@@ -1202,7 +1204,11 @@ impl RenderOnce for Slider {
         };
 
         let ink = ink(disabled, &colors);
-        let track_color = if disabled { colors.muted } else { colors.input };
+        let track_color = if disabled {
+            colors.muted
+        } else {
+            colors.slider_track
+        };
         // G7: with a gap the track box draws no fill of its own: its pieces do.
         let track_fill = match tokens.gap > Pixels::ZERO {
             true => gpui::transparent_black(),
@@ -1407,8 +1413,8 @@ impl RenderOnce for Slider {
                         div()
                             .id("slider-value-label")
                             .debug_selector(|| "slider-value-label".into())
-                            .px(px(8.))
-                            .py(px(4.))
+                            .px(gap)
+                            .py(gap / 2.)
                             .rounded(label_radius)
                             .bg(colors.foreground)
                             .text_color(colors.background)
@@ -1426,7 +1432,7 @@ impl RenderOnce for Slider {
                             .left_0()
                             .right_0()
                             .bottom(relative(1.))
-                            .mb(px(8.))
+                            .mb(gap)
                             .flex()
                             .justify_center()
                             .child(label),
@@ -1435,7 +1441,7 @@ impl RenderOnce for Slider {
                             .top_0()
                             .bottom_0()
                             .right(relative(1.))
-                            .mr(px(8.))
+                            .mr(gap)
                             .flex()
                             .items_center()
                             .child(label),

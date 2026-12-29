@@ -63,9 +63,12 @@ pub struct ColorTokens {
     pub danger_active: Hsla,
     /// Lines around controls and surfaces.
     pub border: Hsla,
-    /// A field's outline and the off track of a switch or slider: the only thing that shows where the control is, so
-    /// 3:1 on the page (WCAG 1.4.11).
+    /// A field's outline and the off track of a switch: the only thing that shows where the control is, so 3:1 on the
+    /// page (WCAG 1.4.11).
     pub input: Hsla,
+    /// The unfilled part of a slider's track: quieter than `input`, as the thumb and the filled part show where the
+    /// control is.
+    pub slider_track: Hsla,
     /// The focus ring.
     pub ring: Hsla,
     /// The scrim behind a modal overlay (dialog, sheet).
@@ -104,6 +107,7 @@ impl ColorTokens {
         danger_active: hsla(0., 0.842, 0.38, 1.),
         border: hsla(0., 0., 0.898, 1.),
         input: hsla(0., 0., 0.57, 1.),
+        slider_track: hsla(0., 0., 0.84, 1.),
         ring: hsla(0., 0., 0.55, 1.),
         overlay: hsla(0., 0., 0., 0.5),
         // gpui-base's rgb(0x55a0fc) at 0.3.
@@ -136,6 +140,7 @@ impl ColorTokens {
         danger_active: hsla(0., 0.906, 0.6, 1.),
         border: hsla(0., 0., 0.149, 1.),
         input: hsla(0., 0., 0.38, 1.),
+        slider_track: hsla(0., 0., 0.24, 1.),
         ring: hsla(0., 0., 0.451, 1.),
         overlay: hsla(0., 0., 0., 0.6),
         // gpui-base's rgb(0x1d4ed8) at 0.3.

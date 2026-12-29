@@ -151,6 +151,7 @@ fn solve_tier(colors: ColorTokens, surfaces: SurfaceTokens, tier: SurfaceTier) -
         accent: step(c.accent),
         border: step(c.border),
         input: step(c.input),
+        slider_track: step(c.slider_track),
         ..c
     }
 }
