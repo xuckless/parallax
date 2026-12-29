@@ -20,8 +20,7 @@ ContextMenu::new("row").accessibility_label("Row").on_open_change(|open, _, _| â
 ```
 
 A dropdown's rows take its trigger's control size (`Button::size`), a context menu's `Medium`; `.row_size(ControlSize)`
-picks another. A row is that size's height: a medium one 32 under a mouse and 44 at a finger's sizes
-(`layout.form.control_row`), at least `size.min_touch_target` while the last input is a touch.
+picks another. A medium row is 32 tall, 44 at a finger's sizes, and at least `size.min_touch_target` after a touch.
 
 Items are data given on every render. A chosen row closes the menu, gives focus back, then runs its handler or
 dispatches its action (to `action_context`, else where focus went). `.open(bool)` makes a menu controlled;

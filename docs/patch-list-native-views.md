@@ -1,7 +1,6 @@
 # Patch list: native views, input and focus (0180 on)
 
-What the native view patches of the 0.9 line change. Earlier patches: [patch-list.md](patch-list.md) and
-[patch-list-motion.md](patch-list-motion.md); how patches work: [upstream.md](upstream.md).
+Earlier patches: [patch-list.md](patch-list.md), [patch-list-motion.md](patch-list-motion.md). How they work: [upstream.md](upstream.md).
 
 | Patch | What it does |
 |---|---|
