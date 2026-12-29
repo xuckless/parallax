@@ -34,7 +34,7 @@ use parallax_motion::{Motion, Transition};
 use crate::{
     ActiveTheme as _, Customize, MotionTokens, Placement, Positioner, Root, RootPlugin, StyleSheet,
     StyledExt as _,
-    glass_motion::glass_transition,
+    glass_motion::popup_transitions,
     measure::measure,
     part_draw::{Anchored, AnchoredCell, grow_from_anchor},
     pointer::{hover_by_touch, press_by_touch},
@@ -61,8 +61,10 @@ pub enum TooltipPart {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct TooltipMotion {
-    /// The tooltip fading in (`theme.motion.open`). It goes at once: WAI-ARIA wants it gone when dismissed.
+    /// The tooltip fading in (`theme.motion.open`).
     pub open: Transition,
+    /// The tooltip fading out (`theme.motion.close`). It is gone for the pointer and for screen readers at once.
+    pub close: Transition,
 }
 
 impl TooltipMotion {
@@ -70,12 +72,19 @@ impl TooltipMotion {
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
             open: motion.open.clone(),
+            close: motion.close.clone(),
         }
     }
 
     /// The tooltip fading in.
     pub fn open(mut self, transition: impl Into<Transition>) -> Self {
         self.open = transition.into();
+        self
+    }
+
+    /// The tooltip fading out.
+    pub fn close(mut self, transition: impl Into<Transition>) -> Self {
+        self.close = transition.into();
         self
     }
 }
@@ -146,7 +155,9 @@ impl Phase {
 /// [`Tooltip`].
 pub struct TooltipLayer {
     phase: Phase,
-    /// The fade in, 0 to 1, restarted whenever a tooltip appears from nothing.
+    /// The tooltip that is fading out: still drawn, but hidden to everything else.
+    leaving: Option<TooltipRequest>,
+    /// How far it is there, 0 to 1.
     reveal: Motion<f32>,
     /// Where it landed against its trigger, which it grows out of.
     anchored: AnchoredCell,
@@ -173,7 +184,10 @@ impl TooltipLayer {
         });
         Self {
             phase: Phase::Idle,
-            reveal: Motion::new(0.).with_reduce_motion(cx.theme().motion.reduce_motion),
+            leaving: None,
+            reveal: Motion::new(0.)
+                .with_reduce_motion(cx.theme().motion.reduce_motion)
+                .keeping_speed(),
             anchored: AnchoredCell::default(),
             _escape: escape,
         }
@@ -246,8 +260,7 @@ impl TooltipLayer {
                     cx.background_executor().timer(linger).await;
                     _ = this.update(cx, |this, cx| {
                         if matches!(this.phase, Phase::Lingering { .. }) {
-                            this.phase = Phase::Idle;
-                            cx.notify();
+                            this.hide(cx);
                         }
                     });
                 });
@@ -262,12 +275,25 @@ impl TooltipLayer {
         cx.notify();
     }
 
-    /// Hides at once and forgets the recent tooltip (Escape, a press).
+    /// Hides it and forgets the recent tooltip (Escape, a press).
     pub fn dismiss(&mut self, cx: &mut Context<Self>) {
         if !matches!(self.phase, Phase::Idle) {
-            self.phase = Phase::Idle;
-            cx.notify();
+            self.hide(cx);
         }
+    }
+
+    /// Nothing is shown any more; what was fades out.
+    fn hide(&mut self, cx: &mut Context<Self>) {
+        let shown = self.phase.shown().cloned();
+        self.phase = Phase::Idle;
+        if let Some(request) = shown
+            && let Some(trigger) = request.trigger.upgrade()
+        {
+            let transition = trigger.read(cx).info.borrow().motion.close.clone();
+            self.reveal.to(0., transition);
+            self.leaving = Some(request);
+        }
+        cx.notify();
     }
 
     /// The pointer moved onto the shown tooltip (`true`) or off it (`false`): held, it stays whatever its trigger
@@ -298,7 +324,12 @@ impl TooltipLayer {
             return;
         };
         let transition = trigger.read(cx).info.borrow().motion.open.clone();
-        self.reveal.set(0.);
+        // The same trigger's own tooltip on its way out turns back from where it is.
+        let back = (self.leaving.take())
+            .is_some_and(|leaving| leaving.trigger_id() == request.trigger_id());
+        if !back {
+            self.reveal.set(0.);
+        }
         self.reveal.to(1., transition);
     }
 }
@@ -319,16 +350,18 @@ impl Render for TooltipLayer {
         {
             self.phase = Phase::Idle;
         }
-        let Some(trigger) = self
-            .phase
-            .shown()
+        let reveal = self.reveal.sample(window, cx);
+        let shown = self.phase.shown();
+        let open = shown.is_some();
+        let Some(trigger) = shown
+            .or(self.leaving.as_ref().filter(|_| reveal > 0.))
             .and_then(|request| request.trigger.upgrade())
         else {
+            self.leaving = None;
             return div().into_any_element();
         };
         let info = trigger.read(cx).info.clone();
         let info = info.borrow();
-        let reveal = self.reveal.sample(window, cx);
         let theme = cx.theme();
         let (colors, size) = (theme.colors, theme.size);
         let metrics = size.control(crate::ControlSize::Small);
@@ -357,11 +390,13 @@ impl Render for TooltipLayer {
                         div()
                             .id("tooltip")
                             .debug_selector(|| "tooltip".into())
-                            .role(Role::Tooltip)
-                            .when_some(info.accessibility_id.clone(), |this, id| {
-                                this.accessibility_id(id)
+                            .when(open, |this| {
+                                this.role(Role::Tooltip)
+                                    .when_some(info.accessibility_id.clone(), |this, id| {
+                                        this.accessibility_id(id)
+                                    })
+                                    .aria_label(info.text.clone())
                             })
-                            .aria_label(info.text.clone())
                             .opacity(reveal)
                             .material(surface)
                             .text_color(colors.surface_foreground)
@@ -379,11 +414,14 @@ impl Render for TooltipLayer {
                             .refine_style(
                                 &parts.resolve(TooltipPart::Surface, &[crate::State::Open]),
                             )
-                            .on_hover(move |hovered, window, cx| {
-                                if hover_by_touch(window) {
-                                    return;
-                                }
-                                _ = layer.update(cx, |layer, cx| layer.hold(*hovered, window, cx));
+                            .when(open, |this| {
+                                this.on_hover(move |hovered, window, cx| {
+                                    if hover_by_touch(window) {
+                                        return;
+                                    }
+                                    _ = layer
+                                        .update(cx, |layer, cx| layer.hold(*hovered, window, cx));
+                                })
                             })
                             .child(info.text.clone())
                             .into_any_element(),
@@ -582,10 +620,9 @@ impl RenderOnce for Tooltip {
             (state.focus.clone(), state.info.clone())
         };
         let mut motion = TooltipMotion::from_theme(&cx.theme().motion);
-        motion.open = glass_transition(
+        (motion.open, motion.close) = popup_transitions(
             cx.theme().material.tooltip,
-            |glass| glass.open,
-            motion.open,
+            (motion.open, motion.close),
             window,
             cx,
         );
