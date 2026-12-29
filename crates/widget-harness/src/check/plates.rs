@@ -5,22 +5,24 @@
 //! To add a widget: a function that builds it (its state through `window.use_keyed_state`) and a row in [`PLATES`].
 
 use parallax::gpui::{
-    AnyElement, App, Context, Entity, IntoElement, SharedString, Window, div, prelude::*, px,
+    AnyElement, App, Context, Entity, IntoElement, SharedString, Window, WindowAppearance, div,
+    prelude::*, px,
 };
 use parallax::widgets::jiff::civil::{Time, date};
 use parallax::widgets::text_field::{Editing, TextField};
 use parallax::widgets::{
-    AppBar, Avatar, AvatarGroup, AvatarSize, Badge, BadgeContent, Banner, BottomAppBar, Button,
-    ButtonGroup, ButtonGroupSelection, ButtonVariant, Calendar, CalendarState, Card, Carousel,
-    CarouselDots, CarouselState, Checkbox, CheckboxState, ColorPicker, ColorPickerState, Combobox,
-    ComboboxState, ContextMenu, DateField, DateFieldState, DatePicker, DatePickerState, Dialog,
-    Disclosure, DropdownMenu, Expander, FloatingToolbar, LevelBar, LevelMode, List, ListRow,
-    ListSection, ListStyle, MenuBuilder as _, MenuItem, Modals, NavigationDrawer,
-    NavigationDrawerItem, Placement, Popover, ProgressBar, Radio, RadioGroup, ScrollView,
-    SearchBar, SegmentItem, SegmentedControl, Select, SelectItem, SelectState, Skeleton,
-    SkeletonShape, Slider, SliderState, SpinButton, SpinButtonState, Spinner, SplitButton, Status,
-    Switch, TabBar, TabBarItem, TabItem, Tabs, TimeDial, TimeDialState, TimeField, TimeFieldState,
-    Toast, ToastTimeout, Toasts, Tooltip, VirtualList, VirtualListState, generic,
+    ActiveTheme as _, AppBar, Appearance, Avatar, AvatarGroup, AvatarSize, Badge, BadgeContent,
+    Banner, BottomAppBar, Button, ButtonGroup, ButtonGroupSelection, ButtonPart, ButtonVariant,
+    Calendar, CalendarState, Card, Carousel, CarouselDots, CarouselState, Checkbox, CheckboxState,
+    ColorPicker, ColorPickerState, Combobox, ComboboxState, ContextMenu, DateField, DateFieldState,
+    DatePicker, DatePickerState, Dialog, Disclosure, DropdownMenu, Expander, FloatingToolbar,
+    LevelBar, LevelMode, List, ListRow, ListSection, ListStyle, MenuBuilder as _, MenuItem, Modals,
+    NavigationDrawer, NavigationDrawerItem, Placement, Popover, ProgressBar, Radio, RadioGroup,
+    ScrollView, SearchBar, SegmentItem, SegmentedControl, Select, SelectItem, SelectState,
+    Skeleton, SkeletonShape, Slider, SliderState, SpinButton, SpinButtonState, Spinner,
+    SplitButton, Status, Switch, TabBar, TabBarItem, TabItem, Tabs, TimeDial, TimeDialState,
+    TimeField, TimeFieldState, Toast, ToastTimeout, Toasts, Tooltip, VirtualList, VirtualListState,
+    generic,
 };
 use parallax_charts::{BarChart, LineChart};
 use parallax_command_palette::{Command, CommandGroup, CommandItem, CommandState};
@@ -298,6 +300,25 @@ pub const PLATES: &[Plate] = &[
     Plate {
         id: "button-ghost/themed",
         make: Make::Build(|a, _, _| themed_button(a, ButtonVariant::Ghost)),
+        traits: &[Trait::Centred, Trait::Focusable, Trait::Loose],
+        states: PRESSABLE,
+        moves: BUTTON,
+        ..BASE
+    },
+    Plate {
+        id: "button-glass/themed",
+        make: Make::Build(|a, _, cx| {
+            let glass = super::glass::KINDS[1].1(match cx.theme().appearance {
+                Appearance::Light => WindowAppearance::Light,
+                Appearance::Dark => WindowAppearance::Dark,
+            });
+            Button::new("b")
+                .variant(ButtonVariant::Ghost)
+                .disabled(a.disabled)
+                .part(ButtonPart::Surface, move |s| s.backdrop(glass))
+                .child("Save")
+                .into_any_element()
+        }),
         traits: &[Trait::Centred, Trait::Focusable, Trait::Loose],
         states: PRESSABLE,
         moves: BUTTON,
@@ -1751,6 +1772,15 @@ pub const PLATES: &[Plate] = &[
     }),
     glass("glass-frosted-stained/material", |a, w, cx| {
         super::glass::make(4, a, w, cx)
+    }),
+    glass("glass-clear-busy/material", |a, w, cx| {
+        super::glass::make(5, a, w, cx)
+    }),
+    glass("glass-stained-busy/material", |a, w, cx| {
+        super::glass::make(6, a, w, cx)
+    }),
+    glass("glass-lens/material", |a, w, cx| {
+        super::glass::make(7, a, w, cx)
     }),
 ];
 

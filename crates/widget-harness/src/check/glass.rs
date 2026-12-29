@@ -2,9 +2,10 @@
 //! from, and over plain pages, where its edge must show or must not.
 
 use parallax::gpui::{
-    AnyElement, App, BackdropMaterial, IntoElement as _, Styled as _, Window, div, hsla, px,
+    AnyElement, App, BackdropMaterial, Hsla, IntoElement as _, Styled as _, Window,
+    WindowAppearance, div, hsla, px,
 };
-use parallax::widgets::{Material, MaterialExt as _};
+use parallax::widgets::{ActiveTheme as _, Appearance, Material, MaterialExt as _, stained};
 
 use super::pixels::{self, contrast, levels};
 use super::plates::{Ask, Plate};
@@ -27,43 +28,57 @@ pub enum Edge {
     Flat,
 }
 
-/// The kinds of glass: (plate, material, edge). When 0.11.2's own constructors land, they go here.
-pub const KINDS: &[(&str, fn() -> BackdropMaterial, Edge)] = &[
+/// The kinds of glass: (plate, its material on a page of this appearance, edge).
+pub const KINDS: &[(&str, fn(WindowAppearance) -> BackdropMaterial, Edge)] = &[
     // No finish of ours: a bend set by hand, that proves the bend's rules can pass. Not a pattern to copy.
     (
         "glass-probe/material",
-        || BackdropMaterial::clear().bezel(14.).depth(3.).ior(1.3),
+        |_| BackdropMaterial::clear().bezel(14.).depth(3.).ior(1.3),
         Edge::Refracts,
     ),
     (
         "glass-clear/material",
-        BackdropMaterial::clear,
+        BackdropMaterial::clear_glass,
         Edge::Refracts,
     ),
     (
         "glass-stained/material",
-        || {
-            BackdropMaterial::clear()
-                .stain(0.85)
-                .tint(hsla(0.58, 1., 0.5, 1.))
-        },
+        |page| stained(BackdropMaterial::stained_glass(page, BLUE)).material,
         Edge::Refracts,
     ),
     (
         "glass-frosted/material",
-        BackdropMaterial::glass,
+        BackdropMaterial::frosted_glass,
         Edge::Flat,
     ),
     (
         "glass-frosted-stained/material",
-        || {
-            BackdropMaterial::glass()
-                .stain(0.85)
-                .tint(hsla(0.58, 1., 0.5, 1.))
-        },
+        |page| stained(BackdropMaterial::frosted_stained_glass(page, BLUE)).material,
         Edge::Flat,
     ),
+    (
+        "glass-clear-busy/material",
+        |page| BackdropMaterial::clear_glass(page).busy(),
+        Edge::Refracts,
+    ),
+    (
+        "glass-stained-busy/material",
+        |page| {
+            stained(BackdropMaterial::stained_glass(page, BLUE))
+                .material
+                .busy()
+        },
+        Edge::Refracts,
+    ),
+    (
+        "glass-lens/material",
+        BackdropMaterial::lens,
+        Edge::Refracts,
+    ),
 ];
+
+/// What the stained panes are stained with.
+const BLUE: Hsla = hsla(0.587, 1., 0.5, 1.);
 
 fn pane(material: BackdropMaterial) -> AnyElement {
     div()
@@ -75,14 +90,22 @@ fn pane(material: BackdropMaterial) -> AnyElement {
 }
 
 /// `kind`'s pane; with `Ask::long` only its optics: no frost, colour, grain, rim or shadow.
-pub fn make(kind: usize, ask: Ask, _: &mut Window, _: &mut App) -> AnyElement {
-    let material = KINDS[kind].1();
+pub fn make(kind: usize, ask: Ask, _: &mut Window, cx: &mut App) -> AnyElement {
+    let material = KINDS[kind].1(match cx.theme().appearance {
+        Appearance::Light => WindowAppearance::Light,
+        Appearance::Dark => WindowAppearance::Dark,
+    });
     if ask.long {
         return pane(
             material
                 .frost(0.)
                 .milk(0.)
                 .stain(0.)
+                .density(0.)
+                .body(0.)
+                .cover(0.)
+                .shade(0.)
+                .line(0.)
                 .saturation(1.)
                 .luminosity(0.)
                 .grain(0.)
