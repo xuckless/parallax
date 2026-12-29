@@ -10,7 +10,7 @@
 //! keyboard focus), grows out of the anchor and keeps one size once open ([`TooltipModel`]).
 
 use gpui::{
-    AnyElement, App, Bounds, ContentMask, Entity, FocusHandle, InteractiveElement as _,
+    AnyElement, App, Bounds, ContentMask, Entity, FocusHandle, Hsla, InteractiveElement as _,
     IntoElement, ParentElement as _, Point, RenderOnce, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, canvas, div, px,
 };
@@ -690,7 +690,8 @@ pub fn tooltip_parts(model: &TooltipModel, frame: &Frame) -> Vec<Part> {
     let (w, h) = (even(fw * k), even(fh * k));
     let anchor = rect(ox, oy, a, a);
     let tip = tip_at(frame.placement, anchor, w, h, dev(m.gap * s));
-    let on = f32::from(u8::from(grow > 0.));
+    // It fades in over its first moment: something that arrives at full strength pops.
+    let on = (grow * 4.).min(1.);
     let (aw, ah) = (even(m.arrow_w * s * k), even(m.arrow_h * s * k));
     // The caret's box: on the anchor-facing edge, outside the tip, centred on the anchor's centre line.
     let (tx, ty, tr, tb) = (
@@ -732,6 +733,25 @@ pub fn tooltip_parts(model: &TooltipModel, frame: &Frame) -> Vec<Part> {
             opacity: model.detail.frac(t) * on,
         },
     ]
+}
+
+/// The square the tip is placed by, for an anchor of any shape: it shares the anchor's edge that faces the tip and that
+/// edge's middle. Its top left and its side.
+fn facing(anchor: &Bounds<gpui::Pixels>, placement: Placement) -> (Point<gpui::Pixels>, f32) {
+    let (at, size) = (anchor.origin, anchor.size);
+    let (origin, side) = match placement {
+        Placement::Top => (at, size.width),
+        Placement::Bottom => (
+            gpui::point(at.x, at.y + size.height - size.width),
+            size.width,
+        ),
+        Placement::Left => (at, size.height),
+        Placement::Right => (
+            gpui::point(at.x + size.width - size.height, at.y),
+            size.height,
+        ),
+    };
+    (origin, f32::from(side))
 }
 
 /// The caret's triangle for `bounds` (device px), apex toward the anchor.
@@ -900,8 +920,13 @@ impl RenderOnce for ElasticTooltip {
                                 placed.update(cx, |v, _| *v = p);
                             }
                             let placement = *placed.read(cx);
+                            let (origin, side) = facing(&bounds, placement);
+                            let metrics = TooltipMetrics {
+                                anchor: side,
+                                ..metrics
+                            };
                             let frame = Frame {
-                                origin: bounds.origin,
+                                origin,
                                 text_width,
                                 lines: lines.len(),
                                 cap: crate::feedback::cap_height(window, cx, metrics.base.font),
@@ -917,7 +942,11 @@ impl RenderOnce for ElasticTooltip {
                                     .find(|p| p.name == name && p.opacity > 0.)
                                     .map(|p| (p.bounds, p.opacity))
                             };
-                            if let Some((tip, _)) = get("tip") {
+                            if let Some((tip, on)) = get("tip") {
+                                let fill = Hsla {
+                                    a: fill.a * on,
+                                    ..fill
+                                };
                                 fill_part(window, &tip, s, dev(metrics.radius * s), fill);
                                 if let Some((a, _)) = get("arrow") {
                                     let [p0, p1, p2] = arrow_points(placement, &a)
