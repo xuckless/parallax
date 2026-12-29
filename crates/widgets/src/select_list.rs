@@ -28,6 +28,7 @@ use parallax_motion::{Motion, Transition};
 
 use crate::adaptive::{OverlayPresentation, OverlaySurface, present_native_choice};
 use crate::dialog::DialogId;
+use crate::hit_reach::reach;
 use crate::part_draw::{AnchoredCell, grow_from_anchor, record_anchor, selection_pill};
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState,
@@ -731,6 +732,23 @@ pub(crate) fn trigger_box(
         .refine_style(&look.styles.resolve(SelectPart::Trigger, states))
 }
 
+/// How far the hit area of a [`trigger_box`] reaches above and below it.
+pub(crate) fn trigger_reach(
+    look: &ListLook,
+    states: &[State],
+    window: &Window,
+    cx: &App,
+) -> Pixels {
+    let (size, text) = (cx.theme().size, cx.theme().text.control(look.size));
+    reach(
+        size.min_touch_target,
+        size.control(look.size).height,
+        text.line(cx.text_scale_factor()) + size.border_width * 2.,
+        &look.styles.resolve(SelectPart::Trigger, states),
+        window,
+    )
+}
+
 /// The states a trigger is in (each flag names its state).
 pub(crate) fn trigger_states(flags: [(bool, State); 4]) -> Vec<State> {
     flags
@@ -787,8 +805,8 @@ pub(crate) fn trailing(
     }
 }
 
-/// The trigger's hit box around `visual` and the anchored list it opens: at least the touch-target minimum tall
-/// (Button's rule); a press toggles the list and focuses `focus_handle`. While shown, the themed listbox: a
+/// The trigger's hit box, `reach` taller than `visual` at both ends ([`trigger_reach`]), and the anchored list it opens;
+/// a press toggles the list and focuses `focus_handle`. While shown, the themed listbox: a
 /// `ListBox` node with one `ListBoxOption` per option (position and set size, selected while active, the active
 /// descendant of the focused listbox), group headers, a loading row, every row at least the touch-target minimum
 /// tall; only the rows in view are built (`uniform_list`), and the list scrolls (by wheel or finger) past its max
@@ -798,6 +816,7 @@ pub(crate) fn anchored_list<S: ListOwner>(
     visual: gpui::Div,
     look: ListLook,
     focus_handle: &FocusHandle,
+    reach: Pixels,
     window: &mut Window,
     cx: &mut App,
 ) -> Popup {
@@ -821,7 +840,9 @@ pub(crate) fn anchored_list<S: ListOwner>(
         .relative()
         .flex()
         .items_center()
-        .min_h(size.min_touch_target)
+        .when(reach > Pixels::ZERO, |this| {
+            this.min_h(size.min_touch_target)
+        })
         .when(!look.disabled, |this| {
             let (state, focus_handle, opens_on) =
                 (state.clone(), focus_handle.clone(), look.opens_on);
@@ -856,7 +877,8 @@ pub(crate) fn anchored_list<S: ListOwner>(
     let anchored = read.surface().anchored.clone();
     let popup = Popup::new("popup", trigger)
         .anchor(Anchor::TopLeft)
-        .offset(size.overlay_offset)
+        // From the drawn box, not from the room round it.
+        .offset(size.overlay_offset - reach)
         .on_position(record_anchor(&anchored, None));
     // A list in a sheet or a native menu leaves the trigger bare.
     if !read.surface().is_shown() || read.surface().shown != ListShown::Popover {

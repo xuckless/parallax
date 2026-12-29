@@ -47,6 +47,7 @@ use parallax_platform::behaviour::{ComposingUndo, MaxLengthEnforcement, current_
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::animate::Tracked;
+use crate::hit_reach::hit_reach;
 use crate::part_draw::{RingPlace, focus_ring};
 use crate::part_style::{Pointer, PointerStyle, apply_part, bare};
 use crate::part_tokens::LabelPlacement;
@@ -1758,11 +1759,7 @@ impl Render for TextField {
                     .child(text)
                     .refine_style(&parts.resolve(part, &states))
                     .text_size(px(f32::from(look.helper_text_size) * scale));
-                // The hit area under the drawn field is part of the gap.
-                div()
-                    .pt((look.helper_gap - overhang).max(px(0.)))
-                    .child(text)
-                    .into_any_element()
+                div().pt(look.helper_gap).child(text).into_any_element()
             },
             window,
             cx,
@@ -1771,7 +1768,11 @@ impl Render for TextField {
             .w_full()
             .flex()
             .flex_col()
-            .child(field)
+            .child(hit_reach(
+                ElementId::Name(format!("{}-hit", self.id).into()),
+                overhang,
+                field,
+            ))
             .children(helper)
             .refine_style(&self.style)
     }
