@@ -497,6 +497,12 @@ impl Slider {
         self
     }
 
+    /// Disabled: no pointer or keys, the theme's disabled colours.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.edits.push(Box::new(move |e| e.disabled(disabled)));
+        self
+    }
+
     /// The value above the track with no label either.
     pub fn show_value(mut self, show: bool) -> Self {
         self.edits.push(Box::new(move |e| e.show_value(show)));
