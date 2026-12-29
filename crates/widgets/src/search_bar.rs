@@ -10,15 +10,16 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Entity, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Subscription, Window, canvas, div, prelude::FluentBuilder as _, px, transparent_black,
+    AnyElement, App, CornerShape, Entity, Focusable as _, InteractiveElement as _, IntoElement,
+    MouseButton, ParentElement as _, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Window, canvas, div,
+    prelude::FluentBuilder as _, px, transparent_black,
 };
 
 use crate::hit_reach::{hit_reach, reach};
 use crate::{
     ActiveTheme as _, ControlSize, State, StyleSheet, StyledExt as _,
-    part_draw::stroke_polyline,
+    part_draw::{RingPlace, focus_ring, stroke_polyline},
     text_field::{TextField, TextFieldEvent, TextFieldPart},
 };
 
@@ -183,8 +184,11 @@ impl RenderOnce for SearchBar {
             })
             .then(&parts.forward(SearchBarPart::Input, TextFieldPart::Field));
         let label = self.accessibility_label;
+        // The ring goes round the bar. The OS looks (circular corners) keep it round the words.
+        let rings = shape != CornerShape::Circular;
         self.field.update(cx, |field, _| {
             field.set_host_parts(host);
+            field.set_host_ring(rings);
             field.set_a11y_override(Some(Rc::new(move |node| {
                 node.role(Role::SearchInput)
                     .when_some(label.clone(), |node, label| node.aria_label(label))
@@ -282,6 +286,15 @@ impl RenderOnce for SearchBar {
                 )
             })
             .refine_style(&self.style);
+        let focused = self.field.read(cx).focus_handle(cx).is_focused(window);
+        let pill = focus_ring(
+            pill,
+            SharedString::from(format!("{}-ring", self.id)),
+            focused && rings,
+            RingPlace::Outside,
+            window,
+            cx,
+        );
         // The hit area: at least a finger's, the drawn pill in the middle of it. A press beside the words focuses the
         // field (Flutter's bar tap). It takes the place and width the app gave the bar; the pill fills it.
         let field = self.field;

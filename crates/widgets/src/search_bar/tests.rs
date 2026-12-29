@@ -4,7 +4,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use a11y_table::Tree;
 use gpui::{
-    AppContext as _, Context, Focusable as _, Modifiers, Render, TestAppContext, VisualTestContext,
+    AppContext as _, Context, Modifiers, Render, TestAppContext, VisualTestContext,
     accesskit::Role as AxRole,
 };
 

@@ -4,9 +4,10 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    AbsoluteLength, AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, Div, ElementId,
-    FocusHandle, Hsla, InteractiveElement as _, IntoElement, ParentElement, PathBuilder, Pixels,
-    Point, StyleRefinement, Styled, Window, canvas, div, point, px, quad, transparent_black,
+    AbsoluteLength, AnyElement, App, BorderStyle, Bounds, BoxShadow, CornerShape, Corners, Div,
+    ElementId, FocusHandle, Hsla, InteractiveElement as _, IntoElement, ParentElement, PathBuilder,
+    Pixels, Point, StyleRefinement, Styled, Window, canvas, div, point, px, quad,
+    transparent_black,
 };
 use parallax_motion::{Motion, chain::Look};
 
@@ -164,11 +165,20 @@ pub fn focus_ring<E: ParentElement + Styled>(
     let style = element.style();
     let length = |length: Option<AbsoluteLength>| length.map_or(px(0.), |l| l.to_pixels(rem));
     let (radii, shape) = (style.corner_radii.clone(), style.corner_shape);
+    // Parallel to the element's own: `RadiusTokens::within`, outwards.
+    let further = match shape {
+        Some(CornerShape::Continuous) => reach * 1.2,
+        _ => reach,
+    };
+    let round = |corner| match length(corner) {
+        square if square <= px(0.) => reach,
+        radius => (radius + further).max(px(0.)),
+    };
     let radii = Corners {
-        top_left: length(radii.top_left) + reach,
-        top_right: length(radii.top_right) + reach,
-        bottom_right: length(radii.bottom_right) + reach,
-        bottom_left: length(radii.bottom_left) + reach,
+        top_left: round(radii.top_left),
+        top_right: round(radii.top_right),
+        bottom_right: round(radii.bottom_right),
+        bottom_left: round(radii.bottom_left),
     };
     // A child's box is inside the border: the ring starts from the element's outer edge.
     let border = style.border_widths.clone();
