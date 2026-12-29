@@ -326,11 +326,11 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
         .map(|(_, p)| p)
         .unwrap_or(&PALETTES[0].1);
     let c = colors(p);
-    let mut t = Theme::neutral_sized(
+    let mut t = crate::derived::start(Theme::neutral_sized(
         appearance,
         behaviour,
         &parallax::widgets::Sizing::design(behaviour),
-    );
+    ));
     t.colors = c;
     t.text = TextTokens::with_ramp(FONT, &FONT_FALLBACKS, TYPE_RAMP);
     t.size = sizes(behaviour.min_touch_target);
@@ -341,7 +341,7 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     t.radius.lg = px(MENU_RADIUS);
     t.shadow = ShadowTokens::elevations(c.shadow);
     t.material = materials(p, &c);
-    t.feedback = FeedbackTokens::neutral(appearance, &c);
+    t.feedback = crate::derived::feedback(FeedbackTokens::neutral(appearance, &c));
     // A bar is 8 high (measured); the spinner turns spokes (12 on the OS: needs a spoke count) once a second.
     t.feedback.progress.height = px(8.);
     t.feedback.spinner.look = SpinnerLook::Spokes;
@@ -363,7 +363,6 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     // 195 ms and overshoots by about 2.7 % (a spring: response 0.4 s, damping 0.75); a segmented control's selection
     // jumps. macos_ui's 1 s tooltip wait; menus fade.
     t.motion.toggle = Spring::from_response(Duration::from_millis(400), 0.75).into();
-    t.motion.tab_bar = None;
     t.motion.indicator = Timing::new(Duration::from_millis(1), Curves::LINEAR).into();
     t.motion.tooltip_show_delay = Duration::from_secs(1);
     // The focus ring: 3 px outside the border, animated in (parity G21).

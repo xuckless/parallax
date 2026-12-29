@@ -213,11 +213,11 @@ fn build(
     let window = p.window_bg.hsla();
     let fg = p.window_fg.hsla();
     let white = rgb(0xffffff).into();
-    let mut t = Theme::neutral_sized(
+    let mut t = crate::derived::start(Theme::neutral_sized(
         appearance,
         behaviour,
         &parallax::widgets::Sizing::design(behaviour),
-    );
+    ));
     // Measured (buttons with `:hover` and `:active` forced): a button is the foreground at 10% over the window, 15%
     // hovered, 30% pressed (e6e6e7 / dcdcdd / bebec0 light, 39393c / 434346 / 646467 dark); the accent fill takes 10%
     // white hovered (4a91e7) and 20% black pressed (2a6ab7).
@@ -390,7 +390,6 @@ fn parts(t: &mut Theme) {
     p.ring.offset = px(-2.);
     p.ring.animate = true;
     p.arrow.size = px(12.);
-    p.menu_open = MenuOpen::InPlace;
 }
 
 /// Motion from the sources (the recordings in docs/looks-donux.md agree within a frame or two): CSS transitions
@@ -407,7 +406,6 @@ fn motion(mut m: MotionTokens) -> MotionTokens {
     m.dialog = Some(Spring::from_ratio_stiffness(0.62, 500.).into());
     m.hover = timed(200, Curves::EASE_OUT_QUAD).into();
     m.toggle = timed(100, Curves::EASE_OUT_CUBIC).into();
-    m.tab_bar = None;
     m.indicator = timed(200, Curves::EASE_OUT_QUAD).into();
     m.bar = timed(250, Curves::EASE_OUT_CUBIC).into();
     m.sheet = Spring::from_ratio_stiffness(0.8, 400.).into();

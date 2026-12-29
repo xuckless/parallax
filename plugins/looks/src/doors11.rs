@@ -149,11 +149,11 @@ fn build(
         Some(_) => argb(p.solid_background_fill_base),
         None => argb(p.text_on_accent_fill_primary),
     };
-    let mut theme = Theme::neutral_sized(
+    let mut theme = crate::derived::start(Theme::neutral_sized(
         appearance,
         behaviour,
         &parallax::widgets::Sizing::design(behaviour),
-    );
+    ));
     theme.colors = colors(appearance, &p, &accent, on_danger);
     set_text(&mut theme);
     set_sizes(&mut theme);
@@ -164,7 +164,6 @@ fn build(
     theme.motion.open = fast_out_slow_in(FAST);
     theme.motion.close = Timing::new(FASTER, Cubic::new(0., 0., 1., 1.)).into();
     theme.motion.sheet_close = theme.motion.close.clone();
-    theme.motion.tab_bar = None;
     theme.motion.indicator = fast_out_slow_in(NORMAL);
     theme.motion.bar = fast_out_slow_in(FAST);
     theme.shadow = parallax::widgets::ShadowTokens::elevations(theme.colors.shadow);
@@ -399,7 +398,7 @@ fn materials(
 }
 
 fn feedback(appearance: Appearance, p: &Palette, colors: &ColorTokens) -> FeedbackTokens {
-    let mut f = FeedbackTokens::neutral(appearance, colors);
+    let mut f = crate::derived::feedback(FeedbackTokens::neutral(appearance, colors));
     // `InfoBar` severity: the `SystemFillColor*Background` fills under the primary text colour.
     for (status, fill) in [
         (&mut f.status.success, p.system_fill_success_background),

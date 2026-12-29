@@ -4,13 +4,61 @@
 //! button's steppers are buttons, rounded by the look's button sheet. A look calls [`rows`] after building its sheet,
 //! then overrides what it knows (Donux). To add a widget: a line here.
 
+use std::time::Duration;
+
 use parallax::gpui::{Pixels, Styled, px};
+use parallax::motion::{Curves, Spring, Timing};
 use parallax::widgets::text_field::TextFieldPart;
 use parallax::widgets::{
-    CardPart, CarouselPart, ColorTokens, ControlSize, ExpanderPart, FieldPart, ItemMark,
-    NavMetrics, NavigationDrawerPart, SearchBarPart, SplitButtonPart, StyleSheet, TabBarShape,
-    Theme, ThemeStyles,
+    CardPart, CarouselPart, CheckDraw, ColorTokens, ControlSize, ExpanderPart, FeedbackTokens,
+    FieldPart, ItemMark, MenuOpen, NavMetrics, NavigationDrawerPart, PressMorph, SearchBarPart,
+    SplitButtonPart, StyleSheet, TabBarShape, Theme, ThemeStyles,
 };
+
+/// The neutral `theme` a look starts from, moving as it did when the looks were made: the neutral theme has since got
+/// motion of its own (docs/widgets-theme.md); the looks are frozen. A look's own rows go over it.
+pub(crate) fn start(mut theme: Theme) -> Theme {
+    let timed = |ms, curve| Timing::new(Duration::from_millis(ms), curve);
+    let calm = |ms| Spring {
+        overshoot_clamping: true,
+        ..Spring::with_duration(Duration::from_millis(ms), 1.)
+    };
+    let m = &mut theme.motion;
+    m.open = timed(150, Curves::EASE_OUT).into();
+    m.close = timed(120, Curves::EASE_OUT).into();
+    m.sheet = calm(300).into();
+    m.sheet_close = m.close.clone();
+    m.hover = timed(100, Curves::EASE).into();
+    m.toggle = timed(150, Curves::EASE_OUT).into();
+    m.glide = calm(150).into();
+    m.fast_spatial = timed(150, Curves::EASE_OUT).into();
+    m.indicator = timed(250, Curves::EASE_OUT).into();
+    m.tab_bar = None;
+    m.swipe = Spring::SNAPPY.into();
+    m.refresh_snap = timed(150, Curves::EASE_OUT).into();
+    m.refresh_dismiss = timed(120, Curves::EASE_OUT).into();
+    theme.feedback = feedback(theme.feedback);
+    let p = &mut theme.parts;
+    p.press_morph = PressMorph::default();
+    p.check = CheckDraw::default();
+    p.menu_open = MenuOpen::FromAnchor {
+        start_scale: 1. / std::f32::consts::GOLDEN_RATIO,
+    };
+    p.track.thumb_grows = None;
+    theme
+}
+
+/// The neutral `tokens`, moving as they did when the looks were made ([`start`]).
+pub(crate) fn feedback(mut tokens: FeedbackTokens) -> FeedbackTokens {
+    let timed = |ms, curve| Timing::new(Duration::from_millis(ms), curve);
+    let m = &mut tokens.motion;
+    m.toast_enter = timed(400, Curves::EASE_OUT).into();
+    m.toast_exit = timed(320, Curves::EASE_IN).into();
+    m.toast_reflow = Spring::with_duration(Duration::from_millis(400), 1.).into();
+    m.toast_settle = Spring::SNAPPY.into();
+    m.progress = timed(250, Curves::EASE_OUT).into();
+    tokens
+}
 
 /// `theme` with the sizes the looks were drawn at, under their own rows: a field as tall as the touch target, a search
 /// bar and a drawer's rows the large control's. The neutral theme has since drawn them smaller; the looks are frozen.

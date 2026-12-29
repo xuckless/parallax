@@ -216,11 +216,11 @@ fn materials(a: Appearance, c: &ColorTokens) -> MaterialTokens {
 }
 
 pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
-    let mut theme = Theme::neutral_sized(
+    let mut theme = crate::derived::start(Theme::neutral_sized(
         appearance,
         behaviour,
         &parallax::widgets::Sizing::design(behaviour),
-    );
+    ));
     let c = colors(appearance);
     let p = palette(appearance);
     theme.colors = c;
@@ -324,7 +324,6 @@ fn motion(mut m: parallax::widgets::MotionTokens) -> parallax::widgets::MotionTo
     .into();
     m.toggle = Spring::from_response(Duration::from_millis(250), 1.).into();
     m.sheet_close = m.close.clone();
-    m.tab_bar = None;
     m.indicator = Spring::from_response(Duration::from_millis(350), 0.86).into();
     // Glass toasts and alerts arrive by the owner's `arrive` (G19, in the widgets); menus and popovers morph (G15).
     m
