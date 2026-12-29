@@ -62,12 +62,13 @@ use crate::{
     glass::{Arrival, arrive_material, detent_material},
     glass_motion::glass_transition,
     measure::measure,
+    part_draw::{inline_control, inline_reach},
     pointer::press_by_touch,
     positioner::frame_insets,
     scaffold::window_corner_radii,
     surface::{Child, SurfaceTier},
     theme_text::Typeset as _,
-    theme_tokens::MaterialExt as _,
+    theme_tokens::{MaterialExt as _, SizeTokens},
 };
 
 const CONTEXT: &str = "Dialog";
@@ -630,7 +631,10 @@ struct Measured {
 }
 
 /// Records its (relative) parent's height with `set`, for the next frame's detents.
-fn measure_height(measured: &Rc<Cell<Measured>>, set: fn(&mut Measured, Pixels)) -> AnyElement {
+fn measure_height(
+    measured: &Rc<Cell<Measured>>,
+    set: impl Fn(&mut Measured, Pixels) + 'static,
+) -> AnyElement {
     let measured = measured.clone();
     measure(move |bounds, _, _| {
         let mut sizes = measured.get();
@@ -2031,21 +2035,35 @@ impl LayerView {
                     })
             });
 
+        let padding = size.dialog_padding;
+        // A grabber sits a gap under the edge and the title a gap under it, whatever the padding; the header's measure
+        // carries the difference to the sheet's own height.
+        let top = match grabber {
+            true => body_metrics.gap * 2. + grabber_height(&size),
+            false => padding,
+        };
+        let lead = top - padding;
         let handle = grabber.then(|| {
             drag_handle(
                 modals,
                 id,
                 (detent, snaps.len()),
+                pad.top,
                 dialog.accessibility_id.clone(),
                 &style(DialogPart::Grabber),
                 cx,
             )
         });
         let close_icon_size = cx.theme().size.control(ControlSize::Small).icon_size;
+        // The mark on the title's first line, its visible edge on the content's.
+        let mark = match dialog.close_icon {
+            Some(_) => close_icon_size,
+            None => close_icon_size * CROSS_SPAN,
+        };
         let close = close_button.then(|| {
             let close_with = close_with.clone();
             // A press here is the button's, not the start of a mouse drag on the header.
-            div()
+            let button = div()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .refine_style(&style(DialogPart::CloseButton))
                 .child(
@@ -2067,7 +2085,8 @@ impl LayerView {
                                 .into_any_element()
                         }))
                         .on_click(move |_, window, cx| close_with(CloseReason::Cancel, window, cx)),
-                )
+                );
+            inline_control(button, Some(mark), title_role.line(scale))
         });
         let title = dialog.header.or_else(|| {
             dialog.title.clone().map(|title| {
@@ -2083,7 +2102,7 @@ impl LayerView {
                 .flex()
                 .flex_row()
                 .items_start()
-                .gap(body_metrics.gap)
+                .gap(inline_reach(size.min_touch_target, mark).max(body_metrics.gap))
                 .child(div().flex_1().children(title))
                 .children(close)
         });
@@ -2093,7 +2112,6 @@ impl LayerView {
             .flex()
             .flex_col()
             .gap(body_metrics.gap)
-            .children(handle)
             .children((mouse_dragging && draggable).then(|| mouse_follow(modals, id)))
             .children(title_row)
             .when_some(dialog.description.clone(), |this, text| {
@@ -2106,8 +2124,8 @@ impl LayerView {
             })
             .refine_style(&style(DialogPart::Header))
             .opacity(content_opacity)
-            .child(measure_height(&measured, |sizes, height| {
-                sizes.header = height
+            .child(measure_height(&measured, move |sizes, height| {
+                sizes.header = height + lead
             }));
         // The body scrolls between the fixed header and footer (component's `flex_1 overflow_hidden` +
         // `overflow_y_scrollbar`). In a draggable sheet it does not overscroll at its top: the sheet takes that drag.
@@ -2189,24 +2207,30 @@ impl LayerView {
                     .into_any_element(),
             );
         }
-        // Footer buttons wrap onto more rows when they do not fit (Flutter's `OverflowBar` in `AlertDialog`).
+        // Footer buttons wrap onto more rows when they do not fit (Flutter's `OverflowBar` in `AlertDialog`). What a
+        // finger can hit above and below a button lies over the padding and the gap, so the buttons that show are as far
+        // from the bottom as from the side.
+        let overhang = inline_reach(size.min_touch_target, body_metrics.height);
         let footer = (!dialog.footer.is_empty()).then(|| {
             div()
                 .relative()
                 .flex()
                 .flex_row()
                 .flex_wrap()
+                .items_center()
                 .justify_end()
-                .gap(body_metrics.gap)
+                .gap_x(body_metrics.gap)
+                .gap_y((body_metrics.gap - overhang * 2.).max(px(0.)))
+                .min_h(body_metrics.height + overhang * 2.)
+                .my(-overhang)
                 .children(dialog.footer)
                 .refine_style(&style(DialogPart::Footer))
                 .opacity(content_opacity)
-                .child(measure_height(&measured, |sizes, height| {
-                    sizes.footer = height
+                .child(measure_height(&measured, move |sizes, height| {
+                    sizes.footer = height - overhang * 2.
                 }))
         });
 
-        let padding = size.dialog_padding;
         let metrics = size.dialogs;
         let surface = div()
             .id(("dialog", id))
@@ -2255,7 +2279,8 @@ impl LayerView {
                 Some(Placement::Left | Placement::Right) => this
                     .h_full()
                     .w(dialog.size.unwrap_or(metrics.sheet_size.into()))
-                    .max_w(host_size.width),
+                    // A strip of the page stays beside it, wide enough to press.
+                    .max_w(host_size.width - size.min_touch_target),
             })
             .material(surface)
             .text_color(colors.surface_foreground)
@@ -2268,7 +2293,7 @@ impl LayerView {
                 (Some(_), true) | (None, _) => this.border(border_width).rounded(radius.dialog),
             })
             .shadow(shadow)
-            .pt(padding + pad.top)
+            .pt(top + pad.top)
             .pr(padding + pad.right)
             .pb(padding + if detached { px(0.) } else { pad.bottom })
             .pl(padding + pad.left)
@@ -2334,6 +2359,8 @@ impl LayerView {
                     sheet_input(&modals, id, input, now, window, cx);
                 })
             })
+            // Under the header, so the title row's own controls take their presses first.
+            .children(handle)
             .child(header)
             .child(body)
             .children(footer)
@@ -2462,7 +2489,17 @@ fn sheet_move(
     }
 }
 
-/// A bottom sheet's grabber: its hit area is the theme's touch-target minimum. A finger drags the whole sheet
+/// The close mark's width as a share of its icon's box: the "x" of the icon set runs from 5 to 19 of 24, its stroke
+/// included.
+const CROSS_SPAN: f32 = 14. / 24.;
+
+/// The grabber's bar: two focus rings thick.
+fn grabber_height(size: &SizeTokens) -> Pixels {
+    size.focus_ring_width * 2.
+}
+
+/// A bottom sheet's grabber: its hit area is the theme's touch-target minimum, from the sheet's edge `inset` down over
+/// the padding and the title's row, so it takes no room of its own. A finger drags the whole sheet
 /// ([`sheet_touch_listener`]); a mouse drags it by this grabber and the header, and while it does it is followed
 /// anywhere in the window; released, the sheet settles by [`sheet_settle`]. Screen readers hear it as UIKit's
 /// adjustable grabber: Increment and Decrement move between detents.
@@ -2470,6 +2507,7 @@ fn drag_handle(
     modals: &Entity<Modals>,
     id: usize,
     (detent, detents): (usize, usize),
+    inset: Pixels,
     dialog_id: Option<SharedString>,
     style: &StyleRefinement,
     cx: &mut App,
@@ -2494,15 +2532,18 @@ fn drag_handle(
         .aria_min_numeric_value(0.)
         .aria_max_numeric_value(detents.saturating_sub(1) as f64)
         .aria_numeric_value_step(1.)
+        .absolute()
+        .top(inset)
+        .left_0()
         .flex()
-        .items_center()
         .justify_center()
         .w_full()
         .h(size.min_touch_target)
+        .pt(size.control(ControlSize::Medium).gap)
         .child(
             div()
                 .w(bar.height)
-                .h(size.focus_ring_width * 2.)
+                .h(grabber_height(&size))
                 .rounded(radius.full)
                 // 3:1 on the sheet: the only sign that it can be dragged.
                 .bg(colors.muted_foreground),

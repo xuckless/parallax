@@ -14,6 +14,28 @@ use crate::part_tokens::{MenuOpen, RingTokens};
 use crate::popup::OnPosition;
 use crate::{ActiveTheme as _, Placement, ResolvedPosition, StyledExt as _, Theme};
 
+/// A small control in a row of words: it takes `width` (its own by default) by `height` of the row and is centred on that
+/// box, so what it shows sits on the line. The rest of its hit area lies over the room around it and is as large as ever.
+pub(crate) fn inline_control(
+    control: impl IntoElement,
+    width: Option<Pixels>,
+    height: Pixels,
+) -> Div {
+    let place = div().flex().flex_none().items_center().justify_center();
+    match width {
+        Some(width) => place.w(width),
+        None => place,
+    }
+    .h(height)
+    .child(div().flex_none().child(control))
+}
+
+/// How far the hit area of a control `shown` px long reaches past each end: what another control beside it keeps off it, so
+/// neither covers the other's, and what may lie over the padding round it.
+pub(crate) fn inline_reach(hit: Pixels, shown: Pixels) -> Pixels {
+    ((hit - shown) / 2.).max(Pixels::ZERO)
+}
+
 /// Where a focus ring goes round its element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
