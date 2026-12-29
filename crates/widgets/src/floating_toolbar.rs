@@ -235,7 +235,9 @@ impl RenderOnce for FloatingToolbar {
             SharedString::from(format!("{}-state", self.id)),
             cx,
             |_, _| ToolbarState {
-                progress: Motion::new(target).with_reduce_motion(reduce_motion),
+                progress: Motion::new(target)
+                    .with_reduce_motion(reduce_motion)
+                    .keeping_speed(),
                 target,
                 extent: Pixels::ZERO,
             },

@@ -479,9 +479,12 @@ impl RenderOnce for Scrollbar {
             drag: None,
             // An always-visible bar is there from the first frame; the others appear on a scroll.
             opacity: Motion::new(f32::from(u8::from(mode == ScrollbarMode::Always)))
-                .with_reduce_motion(reduce_motion),
+                .with_reduce_motion(reduce_motion)
+                .keeping_speed(),
             shown: mode == ScrollbarMode::Always,
-            width: Motion::new(f32::from(lists.scrollbar_thumb)).with_reduce_motion(reduce_motion),
+            width: Motion::new(f32::from(lists.scrollbar_thumb))
+                .with_reduce_motion(reduce_motion)
+                .keeping_speed(),
             expanded: false,
             geometry: [None, None],
             _idle: None,

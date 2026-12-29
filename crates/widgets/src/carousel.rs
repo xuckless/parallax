@@ -196,7 +196,7 @@ impl CarouselState {
         Self {
             page: 0,
             count: 0,
-            position: Motion::new(0.).with_reduce_motion(reduce),
+            position: Motion::new(0.).with_reduce_motion(reduce).keeping_speed(),
             drag: Drag::Idle,
             width: None,
             focus: cx.focus_handle(),

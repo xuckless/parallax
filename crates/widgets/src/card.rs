@@ -278,7 +278,9 @@ impl RenderOnce for Card {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| CardState {
             focus: cx.focus_handle().tab_stop(true),
             hovered: false,
-            fill: Motion::new(rest).with_reduce_motion(reduce_motion),
+            fill: Motion::new(rest)
+                .with_reduce_motion(reduce_motion)
+                .keeping_speed(),
             target: rest,
         });
         let hovered = activity == Activity::Pressable && state.read(cx).hovered;

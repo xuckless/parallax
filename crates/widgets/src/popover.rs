@@ -134,7 +134,8 @@ impl PopoverState {
             // and the nested-popover checks would not see it.
             deferred_context: default_open.then(|| GlobalState::register_deferred_popover(cx)),
             reveal: Motion::new(if default_open { 1. } else { 0. })
-                .with_reduce_motion(reduce_motion),
+                .with_reduce_motion(reduce_motion)
+                .keeping_speed(),
             motion: PopoverMotion::from_theme(&cx.theme().motion),
             anchored: AnchoredCell::default(),
         }

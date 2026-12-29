@@ -394,7 +394,9 @@ impl RenderOnce for AppBar {
                         last: offset,
                         collapsed: px(0.),
                     },
-                    tint: Motion::new(tint).with_reduce_motion(reduce_motion),
+                    tint: Motion::new(tint)
+                        .with_reduce_motion(reduce_motion)
+                        .keeping_speed(),
                     tint_target: tint,
                     under: Motion::new(
                         if layout(bar_height, large_height, px(0.), offset).scrolled_under {
@@ -403,8 +405,11 @@ impl RenderOnce for AppBar {
                             0.
                         },
                     )
-                    .with_reduce_motion(reduce_motion),
-                    title: Motion::new(title).with_reduce_motion(reduce_motion),
+                    .with_reduce_motion(reduce_motion)
+                    .keeping_speed(),
+                    title: Motion::new(title)
+                        .with_reduce_motion(reduce_motion)
+                        .keeping_speed(),
                     title_target: title,
                 }
             },

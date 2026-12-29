@@ -520,8 +520,12 @@ impl ListSurface {
     pub fn new(cx: &App) -> Self {
         Self {
             popup: ListPopup::Closed,
-            reveal: Motion::new(0.).with_reduce_motion(cx.theme().motion.reduce_motion),
-            highlight: Motion::new(1.).with_reduce_motion(cx.theme().motion.reduce_motion),
+            reveal: Motion::new(0.)
+                .with_reduce_motion(cx.theme().motion.reduce_motion)
+                .keeping_speed(),
+            highlight: Motion::new(1.)
+                .with_reduce_motion(cx.theme().motion.reduce_motion)
+                .keeping_speed(),
             motion: None,
             deferred: None,
             scroll: UniformListScrollHandle::new(),

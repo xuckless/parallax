@@ -531,7 +531,9 @@ impl RenderOnce for ZoomView {
             .try_global::<crate::Theme>()
             .map_or(ReduceMotion::System, |theme| theme.motion.reduce_motion);
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| ZoomState {
-            view: Motion::new(Zoom::REST).with_reduce_motion(reduce),
+            view: Motion::new(Zoom::REST)
+                .with_reduce_motion(reduce)
+                .keeping_speed(),
             gesture: Gesture::Idle,
             viewport: None,
             content: None,

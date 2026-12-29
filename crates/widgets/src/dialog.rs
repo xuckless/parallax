@@ -60,7 +60,7 @@ use crate::{
     StyledExt as _,
     actions::{Cancel, Confirm},
     glass::{Arrival, arrive_material, detent_material},
-    glass_motion::glass_transition,
+    glass_motion::popup_transitions,
     measure::measure,
     part_draw::{close_mark, close_mark_width, inline_control, inline_reach},
     pointer::press_by_touch,
@@ -222,15 +222,25 @@ pub enum DialogPart {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct DialogMotion {
-    /// Appearing: a dialog's fade, a sheet's slide (`theme.motion.dialog`, else `open`).
+    /// Appearing: a dialog's fade (`theme.motion.dialog`, else `open`), a sheet's slide (`dialog`, else `sheet`).
     pub enter: Transition,
-    /// Leaving (`theme.motion.dialog`, else `close`).
+    /// Leaving (`theme.motion.dialog`, else `close`, a sheet's `sheet_close`).
     pub exit: Transition,
     /// A bottom sheet settling at a detent after a drag, a snap or the keyboard (`theme.motion.sheet`).
     pub snap: Transition,
 }
 
 impl DialogMotion {
+    /// The theme's transitions for a sheet: it has further to go than a dialog.
+    fn sheet(motion: &MotionTokens) -> Self {
+        let own = |shared: &Transition| motion.dialog.as_ref().unwrap_or(shared).clone();
+        Self {
+            enter: own(&motion.sheet),
+            exit: own(&motion.sheet_close),
+            snap: motion.sheet.clone(),
+        }
+    }
+
     /// The theme's transitions.
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
@@ -807,7 +817,9 @@ impl Modals {
                 previous_focus,
                 build,
                 stage: Stage::Opening,
-                reveal: Motion::new(0.).with_reduce_motion(reduce_motion),
+                reveal: Motion::new(0.)
+                    .with_reduce_motion(reduce_motion)
+                    .keeping_speed(),
                 target: None,
                 detent: None,
                 reported: None,
@@ -1700,17 +1712,20 @@ impl Render for Modals {
                 .into_iter()
                 .map(|child| child.build(inner, window, cx))
                 .collect();
-            let mut theme_motion = DialogMotion::from_theme(&cx.theme().motion);
-            // A sheet slides along its edge and never passes it; a dialog is free to.
-            if dialog.presentation == Presentation::Center {
-                let (enter, exit) = (theme_motion.enter, theme_motion.exit);
-                let surface = cx.theme().material.surface;
-                theme_motion = DialogMotion {
-                    enter: glass_transition(surface, |glass| glass.cross, enter, window, cx),
-                    exit: glass_transition(surface, |glass| glass.close, exit, window, cx),
-                    ..theme_motion
-                };
-            }
+            let theme_motion = match dialog.presentation {
+                Presentation::Center => {
+                    let shared = DialogMotion::from_theme(&cx.theme().motion);
+                    let transitions = (shared.enter, shared.exit);
+                    let surface = cx.theme().material.surface;
+                    let (enter, exit) = popup_transitions(surface, transitions, window, cx);
+                    DialogMotion {
+                        enter,
+                        exit,
+                        ..shared
+                    }
+                }
+                _ => DialogMotion::sheet(&cx.theme().motion),
+            };
             let motion = match dialog.motion.take() {
                 Some(customize) => customize(theme_motion),
                 None => theme_motion,

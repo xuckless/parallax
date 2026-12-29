@@ -575,7 +575,9 @@ impl RenderOnce for Button {
             focus_handle: cx.focus_handle(),
             hovered: false,
             pressed: false,
-            background: Motion::new(rest).with_reduce_motion(reduce_motion),
+            background: Motion::new(rest)
+                .with_reduce_motion(reduce_motion)
+                .keeping_speed(),
             target: rest,
         });
         let focus_handle = self

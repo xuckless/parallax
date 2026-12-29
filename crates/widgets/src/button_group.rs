@@ -462,9 +462,11 @@ impl RenderOnce for ButtonGroup {
             },
         );
         let widths = state.update(cx, |state, cx| {
-            state
-                .growth
-                .resize_with(count, || Motion::new(0.).with_reduce_motion(reduce_motion));
+            state.growth.resize_with(count, || {
+                Motion::new(0.)
+                    .with_reduce_motion(reduce_motion)
+                    .keeping_speed()
+            });
             // A held item that stopped being pressable (disabled, removed) never sees its mouse up: release it here.
             if matches!(state.press, Press::Held(ix) if pressable.get(ix) != Some(&true)) {
                 state.feed(PressInput::Up, &motion.press);

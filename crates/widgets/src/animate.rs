@@ -102,7 +102,9 @@ pub(crate) struct Tracked<T: MotionValue> {
 impl<T: MotionValue + PartialEq + Copy> Tracked<T> {
     pub(crate) fn at(value: T, reduce: ReduceMotion) -> Self {
         Self {
-            motion: Motion::new(value).with_reduce_motion(reduce),
+            motion: Motion::new(value)
+                .with_reduce_motion(reduce)
+                .keeping_speed(),
             target: value,
         }
     }

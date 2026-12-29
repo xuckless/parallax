@@ -195,7 +195,9 @@ pub(crate) struct ThumbMotion {
 impl ThumbMotion {
     pub(crate) fn new(at: f32, reduce_motion: ReduceMotion) -> Self {
         Self {
-            motion: Motion::new(at).with_reduce_motion(reduce_motion),
+            motion: Motion::new(at)
+                .with_reduce_motion(reduce_motion)
+                .keeping_speed(),
             target: at,
         }
     }

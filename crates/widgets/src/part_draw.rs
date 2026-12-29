@@ -146,7 +146,7 @@ pub fn focus_ring<E: ParentElement + Styled>(
             let transition = theme.motion.hover.clone();
             let reduce = theme.motion.reduce_motion;
             let state = window.use_keyed_state(id.into(), cx, move |_, _| {
-                Motion::new(0f32).with_reduce_motion(reduce)
+                Motion::new(0f32).with_reduce_motion(reduce).keeping_speed()
             });
             state.update(cx, |motion, cx| {
                 motion.to(1., transition);

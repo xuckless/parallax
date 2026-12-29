@@ -167,7 +167,11 @@ pub(crate) struct Refresher {
 
 impl Refresher {
     pub(crate) fn new(motion: &MotionTokens) -> Self {
-        let motion = |value| Motion::new(value).with_reduce_motion(motion.reduce_motion);
+        let motion = |value| {
+            Motion::new(value)
+                .with_reduce_motion(motion.reduce_motion)
+                .keeping_speed()
+        };
         Self {
             state: RefreshState::Idle,
             pan: Pan::Off,
@@ -694,7 +698,9 @@ impl RenderOnce for ScrollView {
             handle: ScrollHandle::new(),
             focus: cx.focus_handle().tab_stop(true),
             refresher: cx.new(|_| Refresher::new(&tokens)),
-            to_top: Motion::new(0.).with_reduce_motion(tokens.reduce_motion),
+            to_top: Motion::new(0.)
+                .with_reduce_motion(tokens.reduce_motion)
+                .keeping_speed(),
         });
         let (handle, focus, refresher) = {
             let state = state.read(cx);

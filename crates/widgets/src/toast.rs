@@ -700,7 +700,7 @@ impl Toasts {
         let mut motion = ToastMotion::from_theme(&theme.feedback.motion);
         if toast.status == Status::Neutral {
             let surface = theme.material.toast;
-            motion.enter = glass_transition(surface, |glass| glass.cross, motion.enter, window, cx);
+            motion.enter = glass_transition(surface, |glass| glass.open, motion.enter, window, cx);
         }
         if let Some(all) = &self.config.motion {
             motion = all(motion);
@@ -734,7 +734,9 @@ impl Toasts {
                 presence: Tracked::at(0., reduce),
                 top: None,
                 inset: Tracked::at(px(0.), reduce),
-                swipe: Motion::new(Point::default()).with_reduce_motion(reduce),
+                swipe: Motion::new(Point::default())
+                    .with_reduce_motion(reduce)
+                    .keeping_speed(),
                 drag: Drag::Idle,
                 width: None,
                 measured: Rc::default(),
