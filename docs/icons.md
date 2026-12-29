@@ -45,10 +45,7 @@ drawing, size and position, so a repaint builds again only the icons that moved 
   M L H V C S Q T A Z; strokes on the 24 grid).
 - `set.with_grid(15.)` puts the set's own drawings on a 15 x 15 grid (default 24), before `with` and `with_svg`: they are
   scaled from it and the stroke is in its units; built-ins stay on 24 (`IconSet::grid_of(name)` says which).
-- `set.with_svg("logo", svg_text)` reads a 24 x 24 SVG (the set's grid): `<path d>`, `<circle>`, `<ellipse>`, `<rect>`, `<line>`,
-  `<polyline>`, `<polygon>`. A different `viewBox` is refused. Comments, `<?…?>`, CDATA and `<!DOCTYPE>` are skipped
-  whole (a commented-out shape is not drawn); a `<rect>` radius follows SVG's rule (one given serves both, each
-  capped at half its side, negative refused); an odd `points` count is an error.
+- `set.with_svg("logo", svg_text)` reads an SVG as Figma, Illustrator or Inkscape export it in one colour: [what it takes](icon-svg.md).
 
 ## The generated table: updating Lucide
 
@@ -68,30 +65,11 @@ and the CHANGELOG. [`fetch`](../scripts/lucide-fetch.sh) takes release tags only
 
 ## Morph
 
-`icon(if open { "x" } else { "menu" }).morphs("menu-icon")`: an icon with an id glides to its new drawing when it is given
-another name, or another [`chosen`](#filled) amount, than last time. It turns back at any moment, wants no frames at rest and
-lands at once under reduced motion. How it moves: `.transition(..)` on the icon, then the global `IconMotion`, then a spring
-of 300 ms without a bounce. `Icon::morph(a, b, t)` is one frame, for a value of your own.
-
-**Any two drawings of the set do**, the app's own included ([`IconMorph`](../crates/icons/src/between.rs)):
-
-- Strokes go to the strokes that cost the least way: a line stays a line, a circle round, and shapes that move as they are
-  win over shapes that change.
-- A stroke with no partner is cut from the stroke it lies on (a bell's outline in two), or grows out of the nearest point of
-  another; going, it folds back in.
-- One drawing in two directions (arrows, chevrons) turns as a whole.
-- Past a cost (`TANGLE`, found by eye) nothing in between can be read: the two cross-fade, smaller where they are gone
-  (`IconMorph::fades`). A bin to a cross does, a cart to a tick.
-
-**By hand:** a row in [`MORPHS`](../crates/icons/src/morph.rs) wins over the rule: both icons on one skeleton (the same commands
-in the same order), each end drawn exactly as the icon is.
-
-A match is kept (128 at most, by the drawings' content). To look at pairs:
-`widget-harness --icon-morphs sheet.png` (or `film.mp4`, or `cost` for numbers).
+An icon given another name glides to it: `icon(name).morphs("id")`, for any two drawings. [How](icon-morph.md).
 
 Harness page: `cargo run -p widget-harness -- --icons` (every icon with its name, a name search, size, stroke,
 colour, keylines, morph scrubber). Credits: [NOTICE](../NOTICE).
 
 ---
-*Last updated: 2026-12-10 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

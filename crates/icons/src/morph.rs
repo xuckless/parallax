@@ -120,6 +120,16 @@ pub const MORPHS: &[MorphPair] = &[
     },
 ];
 
+fn parse(d: &[&str]) -> Option<Paths> {
+    d.iter().map(|s| parse_path(s).ok()).collect()
+}
+
+/// Whether `drawing` is the built-in icon `name`: an app's set may give the name to another.
+pub(crate) fn is_icon(name: &str, drawing: &[Vec<Seg>]) -> bool {
+    let own = crate::lookup(name).and_then(|data| parse(data.paths));
+    own.is_some_and(|own| *own == *drawing)
+}
+
 impl MorphPair {
     /// The drawing at `t`, from `a` (0) to `b` (1).
     pub fn at(&self, t: f32) -> Result<Paths, Error> {
@@ -133,20 +143,9 @@ impl MorphPair {
 
     /// Its two drawings, from `a` to `b`, if these are the drawings of its icons (an app's set may give a name to another).
     pub(crate) fn of_drawings(&self, a: &[Vec<Seg>], b: &[Vec<Seg>]) -> Option<[Paths; 2]> {
-        let parse = |d: &[&str]| {
-            d.iter()
-                .map(|s| parse_path(s))
-                .collect::<Result<Paths, _>>()
-                .ok()
-        };
-        let is = |name: &str, drawing: &[Vec<Seg>]| {
-            crate::lookup(name)
-                .and_then(|data| parse(data.paths))
-                .is_some_and(|own| *own == *drawing)
-        };
         let ends = match (
-            is(self.a, a) && is(self.b, b),
-            is(self.b, a) && is(self.a, b),
+            is_icon(self.a, a) && is_icon(self.b, b),
+            is_icon(self.b, a) && is_icon(self.a, b),
         ) {
             (true, _) => [parse(self.from)?, parse(self.to)?],
             (_, true) => [parse(self.to)?, parse(self.from)?],

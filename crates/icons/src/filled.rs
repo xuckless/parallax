@@ -7,9 +7,12 @@
 
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
+use gpui::FillRule;
+
 use crate::{
     path::{Seg, arc_sweep, parse_path, subpaths},
     set::Paths,
+    svg::{Look, Mark, Marks},
 };
 
 /// What an icon's filled form is when the rule does not give the right one.
@@ -133,6 +136,8 @@ pub(crate) struct Filled {
     pub(crate) fill: Vec<Vec<Point>>,
     /// What is stroked: the outlines, and the lines outside them.
     pub(crate) lines: Paths,
+    /// Both as one drawing, to go into another's.
+    pub(crate) whole: (Paths, Marks),
 }
 
 thread_local! {
@@ -238,9 +243,27 @@ fn derive(paths: &[Vec<Seg>], least: f32) -> Option<Filled> {
             false => ribbon(points, GAP),
         });
     }
+    let polygon = |points: &Vec<Point>| {
+        let mut segs: Vec<Seg> = points.iter().map(|p| Seg::Line(*p)).collect();
+        if let Some(first) = segs.first_mut() {
+            *first = Seg::Move(points[0]);
+        }
+        segs.push(Seg::Close);
+        segs
+    };
+    let filled = fill.iter().flat_map(polygon).collect();
+    let marks = lines.iter().map(|_| Mark::Line(Look::default()));
+    let marks = std::iter::once(Mark::Fill(FillRule::EvenOdd)).chain(marks);
+    let whole = (
+        std::iter::once(filled)
+            .chain(lines.iter().cloned())
+            .collect(),
+        marks.collect(),
+    );
     Some(Filled {
         fill,
         lines: lines.into(),
+        whole,
     })
 }
 
@@ -259,7 +282,7 @@ fn extent(points: &[Point]) -> (Point, Point) {
         })
 }
 
-fn area(points: &[Point]) -> f32 {
+pub(crate) fn area(points: &[Point]) -> f32 {
     edges(points)
         .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
         .sum::<f32>()
@@ -273,7 +296,7 @@ fn edges(points: &[Point]) -> impl Iterator<Item = (Point, Point)> + '_ {
 }
 
 /// Whether all of `points` are inside the polygon `around`, or at most `past` outside its edge.
-fn within(points: &[Point], around: &[Point], past: f32) -> bool {
+pub(crate) fn within(points: &[Point], around: &[Point], past: f32) -> bool {
     points.iter().all(|p| {
         let inside = edges(around)
             .filter(|(a, b)| {

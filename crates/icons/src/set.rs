@@ -1,5 +1,5 @@
 //! The set of icons a theme holds: the built-in table by default, any name overridable or added with path strings or
-//! a 24 x 24 SVG file's elements.
+//! an SVG file (svg.rs).
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -12,6 +12,7 @@ use crate::{
     Error, ICONS,
     path::{Seg, parse_path},
     style::GRID,
+    svg::Marks,
 };
 
 /// Parsed drawings: one segment list per stroked path.
@@ -23,12 +24,20 @@ pub type Paths = Arc<[Vec<Seg>]>;
 pub struct IconSet {
     /// The app's drawings ([`IconSet::with`], [`IconSet::with_svg`]): they win over a built-in of the same name.
     /// Copied only when a clone that shares it adds one.
-    icons: Arc<BTreeMap<SharedString, Paths>>,
+    icons: Arc<BTreeMap<SharedString, Own>>,
     /// One slot per [`ICONS`] row, parsed on first use and kept for every clone of this set; `None` for
     /// [`IconSet::empty`]. Parsing on use keeps a theme build from parsing the 2,500 built-ins up front.
     builtin: Option<Arc<[Builtin]>>,
     /// The square grid the app's drawings are on, in units ([`IconSet::with_grid`]); the built-ins stay on [`GRID`].
     grid: f32,
+}
+
+/// One of the app's drawings.
+#[derive(Clone, Debug)]
+struct Own {
+    paths: Paths,
+    /// How each path is painted, where that is not as lines in the icon's style.
+    marks: Option<Marks>,
 }
 
 /// A built-in row: its name, and its drawing once something has asked for it (`None` inside: it does not parse).
@@ -104,20 +113,29 @@ impl IconSet {
 
     /// This set with `name` drawn by `paths` (SVG path strings on the set's grid, 24 by default): replaces the built-in or adds a new name.
     pub fn with(mut self, name: impl Into<SharedString>, paths: &[&str]) -> Result<Self, Error> {
-        Arc::make_mut(&mut self.icons).insert(name.into(), parse_all(paths)?);
+        let paths = parse_all(paths)?;
+        Arc::make_mut(&mut self.icons).insert(name.into(), Own { paths, marks: None });
         Ok(self)
     }
 
-    /// This set with `name` drawn by the shapes of a 24 x 24 SVG file's text ([`parse_svg`]).
+    /// This set with `name` drawn by an SVG file's text, as Figma, Illustrator or Inkscape export it: any `viewBox` (its longer
+    /// side fills the grid), groups with transforms, `<use>`, CSS classes, fills by either rule and strokes, in one colour,
+    /// which the icon's own replaces.
+    ///
+    /// Lines that all look alike take the icon's stroke, cap and join, so they have one weight with the icons beside them
+    /// (so does a file that names no paint at all); a drawing with fills or several kinds of line keeps its own. What an icon
+    /// cannot hold is an error that names it: a second colour ([`Error::Colours`]), a gradient, opacity, a mask, words, a
+    /// picture ([`Error::Unsupported`]).
     pub fn with_svg(mut self, name: impl Into<SharedString>, svg: &str) -> Result<Self, Error> {
-        Arc::make_mut(&mut self.icons).insert(name.into(), parse_svg_on_grid(svg, self.grid)?);
+        let (paths, marks) = crate::svg::read(svg, self.grid)?;
+        Arc::make_mut(&mut self.icons).insert(name.into(), Own { paths, marks });
         Ok(self)
     }
 
     /// The drawing named `name`: the app's own, else the built-in (parsed the first time it is asked for).
     pub fn get(&self, name: &str) -> Option<&Paths> {
-        if let Some(paths) = self.icons.get(name) {
-            return Some(paths);
+        if let Some(own) = self.icons.get(name) {
+            return Some(&own.paths);
         }
         let builtin = self.builtin.as_ref()?;
         let i = ICONS.binary_search_by(|row| row.name.cmp(name)).ok()?;
@@ -131,6 +149,11 @@ impl IconSet {
                     .ok()
             })
             .as_ref()
+    }
+
+    /// How each path of `name` is painted; `None` for lines in the icon's style.
+    pub(crate) fn marks_of(&self, name: &str) -> Option<&Marks> {
+        self.icons.get(name)?.marks.as_ref()
     }
 
     /// Every name, sorted.
@@ -150,7 +173,7 @@ impl IconSet {
 /// The attribute `key` of an element's attribute text: walks the `name=value` pairs in order, so a key's text inside
 /// another attribute's quoted value never matches. Values are double or single quoted; an unquoted value (not XML,
 /// but editors write it) ends at whitespace.
-fn attr<'a>(attrs: &'a str, key: &str) -> Option<&'a str> {
+pub(crate) fn attr<'a>(attrs: &'a str, key: &str) -> Option<&'a str> {
     let mut rest = attrs;
     loop {
         let (names, after) = rest.split_once('=')?;
@@ -170,7 +193,7 @@ fn attr<'a>(attrs: &'a str, key: &str) -> Option<&'a str> {
 }
 
 /// The path data of one shape element, written as the equal path string (`rect` with `rx`/`ry` uses arcs).
-fn shape_to_d(element: &'static str, attrs: &str) -> Result<String, Error> {
+pub(crate) fn shape_to_d(element: &'static str, attrs: &str) -> Result<String, Error> {
     // A number attribute: missing is `None`, written but not a number is an error.
     let given = |name: &'static str| -> Result<Option<f32>, Error> {
         attr(attrs, name)
@@ -285,7 +308,7 @@ fn shape_to_d(element: &'static str, attrs: &str) -> Result<String, Error> {
 }
 
 /// Shape elements an icon file may hold; to support another, add its name here and an arm in [`shape_to_d`].
-const SHAPES: &[&str] = &[
+pub(crate) const SHAPES: &[&str] = &[
     "path", "circle", "ellipse", "rect", "line", "polyline", "polygon",
 ];
 
@@ -317,39 +340,9 @@ pub fn svg_paths(svg: &str) -> Result<Vec<String>, Error> {
 /// [`svg_paths`] for an SVG on a `grid` x `grid` grid.
 pub fn svg_paths_on_grid(svg: &str, grid: f32) -> Result<Vec<String>, Error> {
     let mut paths = Vec::new();
-    let mut rest = svg;
-    while let Some(open) = rest.find('<') {
-        rest = &rest[open + 1..];
-        if let Some((_, close)) = SKIPPED.iter().find(|(start, _)| rest.starts_with(start)) {
-            rest = rest.find(close).map_or("", |at| &rest[at + close.len()..]);
-            continue;
-        }
-        // The tag ends at the first `>` outside a quoted value.
-        let mut quote = None;
-        let end = rest
-            .char_indices()
-            .find(|&(_, c)| match (quote, c) {
-                (None, '>') => true,
-                (None, '"' | '\'') => {
-                    quote = Some(c);
-                    false
-                }
-                (Some(open), c) => {
-                    if c == open {
-                        quote = None;
-                    }
-                    false
-                }
-                (None, _) => false,
-            })
-            .map_or(rest.len(), |(at, _)| at);
-        let tag = &rest[..end];
-        let name = tag
-            .split(|c: char| c.is_ascii_whitespace() || c == '/')
-            .next()
-            .unwrap_or("");
+    for (name, attrs) in tags(svg) {
         if name == "svg" {
-            if let Some(view_box) = attr(tag, "viewBox") {
+            if let Some(view_box) = attr(attrs, "viewBox") {
                 let norm = view_box.replace(',', " ");
                 let norm = norm.split_whitespace().collect::<Vec<_>>().join(" ");
                 if norm != format!("0 0 {grid} {grid}") {
@@ -357,14 +350,53 @@ pub fn svg_paths_on_grid(svg: &str, grid: f32) -> Result<Vec<String>, Error> {
                 }
             }
         } else if let Some(&element) = SHAPES.iter().find(|s| **s == name) {
-            paths.push(shape_to_d(element, &tag[name.len()..])?);
+            paths.push(shape_to_d(element, attrs)?);
         }
-        rest = &rest[end..];
     }
     if paths.is_empty() {
         return Err(Error::Empty);
     }
     Ok(paths)
+}
+
+/// Every opening tag of `svg`, in order: its name and its attributes' text.
+pub(crate) fn tags(svg: &str) -> impl Iterator<Item = (&str, &str)> {
+    let mut rest = svg;
+    std::iter::from_fn(move || {
+        loop {
+            rest = &rest[rest.find('<')? + 1..];
+            if let Some((_, close)) = SKIPPED.iter().find(|(start, _)| rest.starts_with(start)) {
+                rest = rest.find(close).map_or("", |at| &rest[at + close.len()..]);
+                continue;
+            }
+            // The tag ends at the first `>` outside a quoted value.
+            let mut quote = None;
+            let end = rest
+                .char_indices()
+                .find(|&(_, c)| match (quote, c) {
+                    (None, '>') => true,
+                    (None, '"' | '\'') => {
+                        quote = Some(c);
+                        false
+                    }
+                    (Some(open), c) => {
+                        if c == open {
+                            quote = None;
+                        }
+                        false
+                    }
+                    (None, _) => false,
+                })
+                .map_or(rest.len(), |(at, _)| at);
+            let tag = &rest[..end];
+            rest = &rest[end..];
+            let name = tag
+                .split(|c: char| c.is_ascii_whitespace() || c == '/')
+                .next()
+                .unwrap_or("");
+            return Some((name, &tag[name.len()..]));
+        }
+    })
 }
 
 #[cfg(test)]

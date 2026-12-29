@@ -42,7 +42,9 @@ For app developers, start here:
 | [widgets.md](widgets.md) | `parallax-widgets` overview: its modules and the shared one-rule modules, start-up (`init`, `Theme::set`, `Root`), how a widget reads the theme, how to add a widget |
 | [widget-check.md](widget-check.md) | `widget-harness --check`: judges a widget's looks and motion offscreen; its commands, rules, and the instructions for an agent that fixes a widget |
 | [widget-harness.md](widget-harness.md) | The dev widget harness: blueprint canvas, rulers, loupe, part bounds, the motion timeline and alignment report, owner notes |
-| [icons.md](icons.md) | Icons: the whole Lucide set as path data, its generator and how to update Lucide, IconStyle, overriding and adding icons, morph pairs |
+| [icons.md](icons.md) | Icons: the whole Lucide set as path data, its generator and how to update Lucide, IconStyle, overriding and adding icons |
+| [icon-svg.md](icon-svg.md) | An app's own icon from an SVG file: what `IconSet::with_svg` reads, whose stroke it takes, what is an error |
+| [icon-morph.md](icon-morph.md) | An icon that glides to another: `Icon::morphs`, how any two drawings are matched, pairs drawn by hand, the cross-fade, what a frame costs |
 | [command-palette.md](command-palette.md) | `parallax-command-palette`: the command palette on `TextField` and the kit base list |
 | [data-table.md](data-table.md) | `parallax-data-table`: the virtualized data table, `Theme::table`, row menus |
 | [code-editor.md](code-editor.md) | `parallax-code-editor`: the code editor's engine (rope buffer, wrapping, folding, selections, undo, search, completions), highlighting, `Theme::code`, what is left out |

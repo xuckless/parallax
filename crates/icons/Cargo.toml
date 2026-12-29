@@ -19,3 +19,5 @@ gpui.workspace = true
 log = "0.4"
 parallax-motion.workspace = true
 thiserror.workspace = true
+# The SVG reader GPUI itself draws with (svg.rs): keep it at GPUI's version, so an app holds it once.
+usvg = { version = "0.51", default-features = false }
