@@ -599,7 +599,21 @@ impl RenderOnce for Scrollbar {
             ))
         });
         let interactive = opacity > 0.01;
+        // What the bar was drawn from is the last layout's. Only when this frame's is another (a resize, longer content),
+        // one more frame.
+        let drawn = (viewport, content, offset);
+        let laid_out = handle.clone();
         div()
+            .on_children_prepainted(move |_, window, _| {
+                let now = (
+                    laid_out.viewport_bounds(),
+                    laid_out.content_size(),
+                    laid_out.offset(),
+                );
+                if now != drawn {
+                    window.on_next_frame(|window, _| window.refresh());
+                }
+            })
             .id(self.id)
             .absolute()
             .top_0()

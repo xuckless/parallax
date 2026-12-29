@@ -23,7 +23,7 @@ use parallax_motion::{Motion, ReduceMotion, Transition};
 use crate::{
     ActiveTheme as _, ControlSize, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
-    indicator::Indicator,
+    indicator::{Indicator, recheck},
     ink::pressable,
     part_draw::{RingPlace, focus_ring, focus_visible, key_visible},
     part_style::{apply_part, focus_and_press},
@@ -504,6 +504,7 @@ impl RenderOnce for Tabs {
         };
 
         let list = div()
+            .on_children_prepainted(recheck(&row, selected))
             .id("list")
             .accessibility_id(SharedString::from(format!("{}-list", self.id)))
             .role(Role::TabList)
