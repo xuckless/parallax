@@ -594,8 +594,8 @@ pub fn judge(run: &Run, plate: &Plate, look: Look) -> Vec<Finding> {
                 };
                 let inside = edge > 1 && edge < n && !loops && !run.held && !track.outline;
                 // What slides in from beside its place came from under an edge.
-                let rest = if edge == span.start { last } else { first };
-                let slides = rest.is_some_and(|r| {
+                // Where it goes in between counts too: one that came and went ends where it began.
+                let slides = track.values[span.clone()].iter().flatten().any(|r| {
                     // One that grows moves its corner too: that is not sliding.
                     (0..2).any(|c| {
                         (r[c] - v[c]).abs() > r[c + 2] * 0.5 && (r[c + 2] - v[c + 2]).abs() < 3.

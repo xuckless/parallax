@@ -13,9 +13,15 @@ pub fn at(image: &RgbaImage, x: i32, y: i32) -> Option<Colour> {
     Some([p[0], p[1], p[2]].map(f32::from))
 }
 
-/// The page's own colour: the corner nothing reaches.
+/// The page's own colour: the corner nothing reaches. The first one, unless a surface along the left edge has it: then
+/// the two on the right agree against it.
 pub fn page(image: &RgbaImage) -> Colour {
-    at(image, 1, 1).unwrap_or([255.; 3])
+    let (right, bottom) = (image.width() as i32 - 2, image.height() as i32 - 2);
+    let corner = |x, y| at(image, x, y);
+    match (corner(1, 1), corner(right, 1), corner(right, bottom)) {
+        (Some(first), Some(top), Some(low)) if top == low && top != first => top,
+        (first, _, _) => first.unwrap_or([255.; 3]),
+    }
 }
 
 /// How many of 255 levels two colours are apart, in their furthest channel.
