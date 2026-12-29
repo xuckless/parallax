@@ -326,7 +326,7 @@ impl RenderOnce for ElasticCombobox {
                 |m| m.moving(),
             );
             let now = s.clock.now(cx);
-            s.list.metrics = metrics;
+            s.list.fit(metrics);
             s.list.tuning = tuning;
             if s.list.target != target {
                 let timed = Timed {
@@ -346,11 +346,7 @@ impl RenderOnce for ElasticCombobox {
             .metrics
             .at_text_scale(cx)
             .for_label(!label.is_empty());
-        let total = fm.height
-            + match fm.reserve_helper {
-                true => fm.helper_gap + fm.helper_row,
-                false => 0.,
-            };
+        let total = fm.height + fm.helper_room(fm.reserve_helper, 0.);
         let full = total + metrics.gap + 2. * metrics.inset + metrics.max_rows * metrics.row_h;
         let key_state = state.clone();
         // The field's own keys take the arrows before any key listener hears them (docs/widgets-select.md): in a

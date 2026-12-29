@@ -17,7 +17,7 @@ cx.subscribe(&email, |_, field, event: &TextFieldEvent, cx| { /* Change, Submit,
 | Builder / setter | What it does |
 |---|---|
 | `label`, `placeholder`, `description` | accessible name; dimmed text while empty (AccessKit `placeholder`); helper text under the field (`description`) |
-| `invalid(msg)` / `set_invalid(Option)`, `required` | danger outline, the message in the helper's place (fades in), AccessKit `invalid`; `required` |
+| `invalid(msg)` / `set_invalid(Option)`, `required` | danger outline, the message in the helper's place (fades in; its room opens and closes with it), AccessKit `invalid`; `required` |
 | `configuration` / `set_configuration`, `set_secure` | keyboard, autofill, IME action; `secure` draws it masked (a reveal button flips it) and makes it one line (`multi_line` waits until it is plain again, as Flutter allows no multi-line obscured field) |
 | `editing` / `set_editing` | `Editable`, `ReadOnly` (focus, select, copy) or `Disabled` (no focus or input) |
 | `multi_line(min, max, submit)` | wraps; grows from `min` to `max` rows (`None`: no bound), then scrolls; its first line sits where a one-line field's text does; Enter breaks the line, the `submit` chord submits |

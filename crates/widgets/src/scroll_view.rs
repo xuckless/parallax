@@ -784,7 +784,7 @@ impl RenderOnce for ScrollView {
                             &self.parts,
                             ScrollViewPart::Root,
                             this,
-                            &focus_and_press(None),
+                            &focus_and_press(None, None),
                             None,
                         )
                     })

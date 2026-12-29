@@ -224,7 +224,7 @@ impl RenderOnce for ElasticSelectList {
                 |m, t| m.advance_to(t),
                 |m| m.moving(),
             );
-            s.model.metrics = metrics;
+            s.model.fit(metrics);
             s.model.tuning = tuning;
         });
         let fm = cx.theme().parts.elastic_field.metrics.at_text_scale(cx);

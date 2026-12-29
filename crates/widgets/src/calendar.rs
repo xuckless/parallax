@@ -16,7 +16,7 @@ use gpui::{
     AnyElement, App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Refineable as _, Render, RenderOnce,
     Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px, transparent_black,
+    prelude::FluentBuilder as _, px, relative, transparent_black,
 };
 use jiff::{
     civil::{self, Weekday},
@@ -1013,6 +1013,15 @@ impl DayTone {
             DayTone::Plain => (transparent_black(), c.foreground),
         }
     }
+
+    /// Tone → the fill of the day the arrow keys are on, a step off the tone's own; a chosen day keeps its own.
+    fn keyed(self, c: &ColorTokens) -> Hsla {
+        match self {
+            DayTone::Active => c.primary,
+            DayTone::InRange | DayTone::Today => c.secondary_active,
+            DayTone::Muted | DayTone::Plain => c.accent,
+        }
+    }
 }
 
 type Labeler = Rc<dyn Fn(CalendarItemKind, i32) -> SharedString>;
@@ -1526,7 +1535,7 @@ impl RenderOnce for Calendar {
                         .enumerate()
                     {
                         let mut week_row = row(direction).id(week_index).role(Role::Row);
-                        for date in week {
+                        for (column, date) in week.into_iter().enumerate() {
                             let disabled = calendar.read(cx).is_disabled(&date);
                             let item = CalendarItemState {
                                 active: calendar.read(cx).date().is_active(&date),
@@ -1536,6 +1545,14 @@ impl RenderOnce for Calendar {
                             };
                             let is_cursor = date == cursor && date.month() as u32 == month;
                             let (bg, fg) = item.tone().colors(&colors);
+                            let keyed = is_cursor
+                                && focused
+                                && window.last_input_was_keyboard()
+                                && !cx.theme().parts.ring.visible;
+                            let bg = match keyed {
+                                true => item.tone().keyed(&colors),
+                                false => bg,
+                            };
                             let entity = self.state.clone();
                             let cell = DayCell {
                                 date,
@@ -1606,8 +1623,40 @@ impl RenderOnce for Calendar {
                                 window,
                                 cx,
                             );
+                            // A range is one band behind its days: from the middle of its first day to the middle of
+                            // its last, rounded where a week ends.
+                            let ranged = |day: Result<civil::Date, _>| {
+                                day.is_ok_and(|day| calendar.read(cx).date().is_in_range(&day))
+                            };
+                            let (before, after) = match cell.in_range {
+                                true => (ranged(date.yesterday()), ranged(date.tomorrow())),
+                                false => (false, false),
+                            };
+                            let band = (before || after).then(|| {
+                                let fill = parts
+                                    .resolve(CalendarPart::RangeDay, &[])
+                                    .background
+                                    .unwrap_or_else(|| colors.accent.into());
+                                let (joins, ends) = match direction.is_rtl() {
+                                    true => ((after, before), (column == 6, column == 0)),
+                                    false => ((before, after), (column == 0, column == 6)),
+                                };
+                                let edge = |joined: bool| relative(if joined { 0. } else { 0.5 });
+                                div()
+                                    .debug_selector(|| format!("calendar-band-{date}"))
+                                    .absolute()
+                                    .top((size.min_touch_target - metrics.height).max(px(0.)) / 2.)
+                                    .h(metrics.height)
+                                    .left(edge(joins.0))
+                                    .right(edge(joins.1))
+                                    .when(ends.0, |this| this.rounded_l(radius.md))
+                                    .when(ends.1, |this| this.rounded_r(radius.md))
+                                    .bg(fill)
+                            });
                             week_row = week_row.child(
                                 div()
+                                    .relative()
+                                    .children(band)
                                     .id(ElementId::Name(format!("calendar-{date}").into()))
                                     .debug_selector(|| format!("calendar-day-{date}"))
                                     .when_some(
@@ -1693,8 +1742,8 @@ impl RenderOnce for Calendar {
                             .flex_1()
                             // The calendar is one tab stop: the arrow keys move its cursor, the active descendant.
                             .tab_stop(false)
-                            .when(value == cursor, |this| {
-                                this.when(focused, |this| this.aria_active_descendant().show_ring())
+                            .when(value == cursor && focused, |this| {
+                                this.aria_active_descendant().keyboard_item(true)
                             })
                             .selected(current)
                             .disabled(!enabled)

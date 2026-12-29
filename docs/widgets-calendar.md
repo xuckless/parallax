@@ -50,7 +50,7 @@ day is the active descendant while the calendar has focus (only then, so a focus
 Every look is the theme's: a day's column is `size.min_touch_target` wide where there is room and the seven share
 the width of a tighter container (Flutter's day grid, tile = width / 7), so a month fits a 320 px card; a row is at
 least `size.min_touch_target` tall, a day's box `size.controls[Medium]` (the `Day` part resizes it);
-tones by priority (`DayTone::colors`): picked end `primary`, in range `accent`, outside or disabled
+tones by priority (`DayTone::colors`): picked end `primary`, in range `accent` (one band from the middle of the first day to the middle of the last, rounded where a week ends), outside or disabled
 `muted_foreground`, today `secondary`. [The styling contract](widgets-styling.md):
 
 | Part | States set | Notes |

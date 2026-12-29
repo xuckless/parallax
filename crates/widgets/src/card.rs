@@ -309,23 +309,26 @@ impl RenderOnce for Card {
             }
             (Activity::Pressable, false) | (Activity::Static | Activity::Disabled, _) => Vec::new(),
         };
-        let slot = |content: Option<AnyElement>, part: CardPart, padded: bool| {
-            content.map(|content| {
-                div()
-                    .when(padded, |this| this.px(padding).pt(padding))
-                    .child(content)
-                    .refine_style(&resolve(part))
-            })
-        };
-        let header = slot(self.header, CardPart::Header, true);
-        let media = slot(self.media, CardPart::Media, false);
-        let footer = slot(self.footer, CardPart::Footer, true).map(|footer| footer.pb(padding));
-        let content = (!children.is_empty()).then(|| {
+        // One padding round the card's edge and between its parts: each part pads above itself, the last below too.
+        let (body, foot) = (!children.is_empty(), self.footer.is_some());
+        let slot = |content: Vec<AnyElement>, part: CardPart, last: bool| {
             div()
-                .p(padding)
-                .children(children)
-                .refine_style(&resolve(CardPart::Content))
-        });
+                .px(padding)
+                .pt(padding)
+                .when(last, |this| this.pb(padding))
+                .children(content)
+                .refine_style(&resolve(part))
+        };
+        let media = self
+            .media
+            .map(|media| div().child(media).refine_style(&resolve(CardPart::Media)));
+        let header = self
+            .header
+            .map(|header| slot(vec![header], CardPart::Header, !body && !foot));
+        let content = body.then(|| slot(children, CardPart::Content, !foot));
+        let footer = self
+            .footer
+            .map(|footer| slot(vec![footer], CardPart::Footer, true));
         let role = match activity {
             Activity::Pressable => Role::Button,
             Activity::Static | Activity::Disabled => Role::Group,
@@ -339,7 +342,10 @@ impl RenderOnce for Card {
             .rounded(radius.card)
             .material(material)
             .bg(fill)
-            .refine_style(&edge)
+            // A disabled card lies flat on the page.
+            .when(activity != Activity::Disabled, |this| {
+                this.refine_style(&edge)
+            })
             .role(role)
             .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
             .when_some(self.label, |this, label| this.aria_label(label))

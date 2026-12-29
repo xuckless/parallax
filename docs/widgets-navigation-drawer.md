@@ -15,7 +15,7 @@ NavigationDrawer::new("mail").accessibility_label("Mail").selected(selected)
 ```
 
 The drawer is a column of destinations (icon, label, badge text at the end), section headlines and dividers. The
-selected destination is tinted and filled with a pill (`ItemIndicator`). A click, tap, Enter or Space on a
+selected destination is tinted and filled across its whole row (`ItemIndicator`, the large control's corners). A click, tap, Enter or Space on a
 destination calls `on_select` with its index, the selected one's too; a disabled destination is inert and skipped.
 
 ## A modal drawer

@@ -1994,6 +1994,7 @@ where
 
         let col_width = col_group.width;
         let col_padding = col_group.column.paddings;
+        let cell_padding = col_padding.unwrap_or_else(|| self.options.size.table_cell_padding(cx));
 
         div()
             .w(col_width)
@@ -2002,6 +2003,10 @@ where
             .overflow_hidden()
             .whitespace_nowrap()
             .table_cell_size(self.options.size, cx)
+            // A line fills the row's height inside the cell's padding, so a cell of plain text centres in it.
+            .line_height(
+                self.options.size.table_row_height(cx) - cell_padding.top - cell_padding.bottom,
+            )
             // Text alignment is inherited, so this aligns the header name and
             // the delegate's cell text without changing how cells lay out.
             // `Left`/`Right` read as start/end, so they swap right to left.
@@ -2384,20 +2389,20 @@ where
                             }
                         }))
                 })
-                .p(px(2.))
+                .p(cx.theme().size.border_width * 2.)
                 .rounded(cx.theme().radius.sm / 2.)
                 .map(|this| match is_on {
                     true => this,
                     false => this.opacity(0.5),
                 })
-                .hover(|this| this.bg(cx.theme().colors.secondary).opacity(7.))
+                .hover(|this| this.bg(cx.theme().colors.secondary).opacity(1.))
                 .active(|this| this.bg(cx.theme().colors.secondary_active).opacity(1.))
                 .on_click(cx.listener(move |table, event: &ClickEvent, window, cx| {
                     table.perform_sort(col_ix, event.modifiers().shift, window, cx);
                 }))
                 .child(
                     Icon::new(icon)
-                        .size(px(12.))
+                        .size(cx.theme().text.caption.size)
                         .color(cx.theme().colors.secondary_foreground),
                 )
                 .when_some(priority, |this, priority| {
@@ -2490,7 +2495,7 @@ where
                                         .absolute()
                                         .top_0()
                                         .bottom_0()
-                                        .w(px(2.))
+                                        .w(cx.theme().size.focus_ring_width)
                                         .map(|d| if right_side { d.right_0() } else { d.left_0() })
                                         .bg(cx.theme().table.drag_border),
                                 )

@@ -12,7 +12,10 @@ use gpui::{
     StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
 };
 
-use crate::{ActiveTheme as _, ControlSize, State, StyleSheet, StyledExt as _};
+use crate::{
+    ActiveTheme as _, ControlSize, State, StyleSheet, StyledExt as _,
+    theme_tokens::MaterialExt as _,
+};
 
 /// A bottom app bar's pieces, for [`BottomAppBar::part`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,7 +124,7 @@ impl RenderOnce for BottomAppBar {
             .when_some(self.label, |this, label| this.aria_label(label))
             .w_full()
             .pb(bottom)
-            .bg(theme.material.bar.background())
+            .material(theme.material.bar)
             .when_some(root.background.clone(), |this, background| {
                 this.bg(background)
             })

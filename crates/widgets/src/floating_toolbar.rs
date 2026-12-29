@@ -17,26 +17,40 @@ use gpui::{
     Along as _, AnyElement, App, Axis, FlexDirection, InteractiveElement as _, IntoElement,
     KeyDownEvent, ParentElement as _, Pixels, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Window, accesskit, div,
-    prelude::FluentBuilder as _, px,
+    prelude::FluentBuilder as _,
 };
 use parallax_motion::{Motion, Transition};
 
 use crate::{
-    ActiveTheme as _, Button, Customize, Expansion, LayoutDirection, MotionTokens, Selectable as _,
-    StyleSheet, StyledExt as _,
+    ActiveTheme as _, Button, ControlSize, Customize, Expansion, LayoutDirection, MotionTokens,
+    Selectable as _, SizeTokens, StyleSheet, StyledExt as _,
     measure::measure,
     roving::{self, Arrows, Slot},
     theme_tokens::MaterialExt as _,
 };
 
-/// The toolbar's size across its axis (`FloatingToolbarTokens.HorizontalContainerHeight`, `VerticalContainerWidth`).
-const THICKNESS: Pixels = px(64.);
-/// Padding inside the pill (`ContainerLeadingSpace`, `ContainerTrailingSpace`).
-const PADDING: Pixels = px(8.);
-/// Between the toolbar and the FAB (`FloatingToolbarFabTokens.BetweenSpace`).
-const FAB_GAP: Pixels = px(8.);
-/// The FAB's side expanded and collapsed (`FabSizeRange`: the baseline FAB to the medium one).
-const FAB_SIZE: (f32, f32) = (56., 80.);
+/// The toolbar's sizes, from the medium control it holds.
+struct Metrics {
+    /// Inside the pill round the buttons (`ContainerLeadingSpace`), and between it and the FAB (`BetweenSpace`): the
+    /// control's gap (Compose's 8).
+    padding: Pixels,
+    /// Across the axis: a button and the padding on both sides (Compose's 64).
+    thickness: Pixels,
+    /// The FAB's side expanded and collapsed: a button and one padding, or four (`FabSizeRange`'s 56 and 80).
+    fab: (Pixels, Pixels),
+}
+
+impl Metrics {
+    fn of(size: &SizeTokens) -> Self {
+        let control = size.control(ControlSize::Medium);
+        let (button, padding) = (control.height.max(size.min_touch_target), control.gap);
+        Self {
+            padding,
+            thickness: button + padding * 2.,
+            fab: (button + padding, button + padding * 4.),
+        }
+    }
+}
 
 /// A floating toolbar's pieces, for [`FloatingToolbar::part`] and [`FloatingToolbar::part_state`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -209,6 +223,7 @@ impl RenderOnce for FloatingToolbar {
             None => Expansion::Expanded,
         };
         let target = expansion.progress();
+        let metrics = Metrics::of(&cx.theme().size);
 
         let state = window.use_keyed_state(
             SharedString::from(format!("{}-state", self.id)),
@@ -248,6 +263,7 @@ impl RenderOnce for FloatingToolbar {
             button
                 .track_focus(&handles[ix])
                 .tab_stop(shown && stop == Some(ix))
+                .keyboard_item(false)
         });
 
         // The buttons at their full extent, measured for the collapse; the pill around them clips them as it shrinks.
@@ -269,7 +285,7 @@ impl RenderOnce for FloatingToolbar {
             .items_center()
             // No gap: Compose's content row is `Arrangement.Center`, buttons touching (`ContainerBetweenSpace` is
             // unused; measured 160 = 8 + 3 x 48 + 8 on the API 35 emulator).
-            .p(PADDING)
+            .p(metrics.padding)
             .map(|mut this| {
                 this.style().flex_direction = Some(direction);
                 this
@@ -299,10 +315,10 @@ impl RenderOnce for FloatingToolbar {
             .material(bar)
             .shadow(shadow)
             .map(|this| match (axis, clipped) {
-                (Axis::Horizontal, true) => this.h(THICKNESS).w(extent * progress),
-                (Axis::Horizontal, false) => this.min_h(THICKNESS),
-                (Axis::Vertical, true) => this.w(THICKNESS).h(extent * progress),
-                (Axis::Vertical, false) => this.min_w(THICKNESS),
+                (Axis::Horizontal, true) => this.h(metrics.thickness).w(extent * progress),
+                (Axis::Horizontal, false) => this.min_h(metrics.thickness),
+                (Axis::Vertical, true) => this.w(metrics.thickness).h(extent * progress),
+                (Axis::Vertical, false) => this.min_w(metrics.thickness),
             })
             .when(progress <= 0., |this| this.invisible())
             .on_key_down(key_handler)
@@ -310,8 +326,8 @@ impl RenderOnce for FloatingToolbar {
             .refine_style(&parts.resolve(FloatingToolbarPart::Content, &[]));
 
         let fab = self.fab.map(|fab| {
-            let (small, large) = FAB_SIZE;
-            let side = px(large + (small - large) * progress);
+            let (small, large) = metrics.fab;
+            let side = large + (small - large) * progress;
             div()
                 .debug_selector(|| "floating-toolbar-fab".into())
                 .flex()
@@ -326,7 +342,7 @@ impl RenderOnce for FloatingToolbar {
             .flex()
             .items_center()
             // The gap folds with the toolbar, so a collapsed one rests exactly at the FAB.
-            .gap(FAB_GAP * progress)
+            .gap(metrics.padding * progress)
             .map(|mut this| {
                 this.style().flex_direction = Some(direction);
                 this

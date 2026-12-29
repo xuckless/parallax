@@ -308,6 +308,7 @@ fn sizes(min_touch_target: parallax::gpui::Pixels) -> SizeTokens {
     // measure: a unified toolbar's height; titles are centred. A segmented control is 24 high and its selected
     // segment fills it edge to edge.
     s.nav.app_bar_height = px(52.);
+    s.nav.title_inset = None;
     s.nav.center_title = true;
     s.nav.segmented_height = px(24.);
     s.nav.segmented_inset = px(0.);

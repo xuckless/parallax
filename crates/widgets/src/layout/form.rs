@@ -25,6 +25,7 @@ use gpui::{
 use super::{HStack, VStack};
 use crate::ActiveTheme as _;
 use crate::adaptive::{AvailableWidth, SizeClass, SizeClassLayout};
+use crate::reveal::reveal_message;
 use crate::space::Space;
 use crate::surface::SurfaceTier;
 use crate::typography::Text;
@@ -275,6 +276,7 @@ impl Form {
         let theme = cx.theme();
         let t = self.tokens.unwrap_or(theme.layout.form);
         let (danger, body) = (theme.colors.danger, theme.text.body);
+        let open = theme.motion.open.clone();
         let scale = window.scale_factor();
         let text_size = body.size * cx.text_scale_factor();
         let placement = placement(available.size_class);
@@ -287,6 +289,7 @@ impl Form {
         }
         font.weight = body.weight;
         let inline = Space::Inline.px(window, cx);
+        let part_gap = t.part_gap.px(window, cx);
         let width_of = |text: SharedString, window: &mut Window| {
             let run = TextRun {
                 len: text.len(),
@@ -330,18 +333,26 @@ impl Form {
             // React Spectrum's HelpText: the error, while there is one, in place of the help line.
             let message = row.error.clone().or(row.help.clone());
             let help_id = SharedString::from(format!("{form_name}-help-{ix}"));
-            let help = message.clone().map(|text| {
-                div()
-                    .id(("form-help", ix))
-                    .role(Role::Label)
-                    .accessibility_id(help_id.clone())
-                    .aria_value(text.clone())
-                    .child(
-                        Text::caption(text)
-                            .tier(tier)
-                            .when(row.error.is_some(), |this| this.text_color(danger)),
-                    )
-            });
+            let help = reveal_message(
+                ("form-help-room", ix),
+                message.clone().map(|text| (text, row.error.is_some())),
+                open.clone(),
+                |(text, error)| {
+                    let line = div()
+                        .id(("form-help", ix))
+                        .role(Role::Label)
+                        .accessibility_id(help_id.clone())
+                        .aria_value(text.clone())
+                        .child(
+                            Text::caption(text)
+                                .tier(tier)
+                                .when(error, |this| this.text_color(danger)),
+                        );
+                    div().pt(part_gap).child(line).into_any_element()
+                },
+                window,
+                cx,
+            );
             let labelled = !row.label.is_empty();
             let label_id = SharedString::from(format!("{form_name}-label-{ix}"));
             let label = labelled.then(|| {
@@ -388,7 +399,9 @@ impl Form {
                     .items_start()
                     .child(div().flex_none().w(label_w).pt(label_top).children(label))
                     .child(
-                        VStack::new(t.part_gap)
+                        div()
+                            .flex()
+                            .flex_col()
                             .flex_1()
                             .min_w_0()
                             .child(control)
@@ -397,8 +410,14 @@ impl Form {
                     .into_any_element(),
                 Placement::Above => VStack::new(t.part_gap)
                     .children(label)
-                    .child(control)
-                    .children(help)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .w_full()
+                            .child(control)
+                            .children(help),
+                    )
                     .into_any_element(),
             }
         });

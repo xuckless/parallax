@@ -16,7 +16,7 @@ use crate::test_support::{init_with_theme, redraw_with_sheet};
 
 /// `_handleTapUp` / `_handlePanUpdate` at `offset` from the centre of Flutter's M3 dial (256 wide).
 fn pick(offset: (f64, f64), round: bool, selected: Time, mode: DialMode, cycle: HourCycle) -> Time {
-    let (theta, radius) = theta_for_pan(offset, 256., round, selected, mode, cycle);
+    let (theta, radius) = theta_for_pan(offset, 256., round, selected, mode, cycle, 1.);
     time_for_theta(theta, round, radius, selected, mode, cycle)
 }
 
@@ -25,7 +25,7 @@ fn pick(offset: (f64, f64), round: bool, selected: Time, mode: DialMode, cycle: 
 #[test]
 fn a_narrow_dial_classifies_its_inner_ring_as_it_paints() {
     let side = 100.;
-    let (_, inner, _) = radii(side, 0.);
+    let (_, inner, _) = radii(side, 0., 1.);
     let (_, radius) = theta_for_pan(
         (inner, 0.),
         side,
@@ -33,6 +33,7 @@ fn a_narrow_dial_classifies_its_inner_ring_as_it_paints() {
         time(9, 0, 0, 0),
         DialMode::Hour,
         HourCycle::H23,
+        1.,
     );
     assert_eq!(radius, 0., "a tap on the painted inner ring");
 }
@@ -536,17 +537,17 @@ fn the_hand_turns_on_the_themes_dial() {
 #[test]
 fn the_face_paints_as_flutters() {
     let rows = [
-        ("outer handle", 256., 1., (100., 72., 100.)),
-        ("inner handle", 256., 0., (100., 72., 72.)),
+        ("outer handle", 256., 1., (100., 62., 100.)),
+        ("inner handle", 256., 0., (100., 62., 62.)),
         (
             "a small dial keeps the minimum radius",
             100.,
             1.,
-            (50., 22., 50.),
+            (50., 12., 50.),
         ),
     ];
     for (name, side, radius, expected) in rows {
-        assert_eq!(radii(side, radius), expected, "{name}");
+        assert_eq!(radii(side, radius, 1.), expected, "{name}");
     }
     let minute = |m: f64| PI / 2. - m / 60. * TWO_PI;
     let dots = [

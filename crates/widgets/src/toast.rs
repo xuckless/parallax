@@ -1529,7 +1529,7 @@ fn render_toast(
                 ToastPart::Surface,
                 this,
                 &layout.states,
-                &focus_and_press(None),
+                &focus_and_press(None, None),
                 None,
             )
         });

@@ -305,7 +305,7 @@ fn a_wide_rail_widens_and_puts_labels_beside_icons(cx: &mut TestAppContext) {
         assert_eq!(header_bounds.is_some(), header, "{name}: header");
         if let Some(header_bounds) = header_bounds {
             let first = Tree::last(cx).bounds("bar-item-0");
-            assert!(first.top() >= header_bounds.bottom() + HEADER_GAP, "{name}");
+            assert!(first.top() >= header_bounds.bottom() + px(40.), "{name}");
         }
     }
 }

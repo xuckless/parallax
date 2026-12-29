@@ -269,6 +269,7 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     // measured: a 62 capsule as wide as its items, 21 above the screen's bottom, each item 79 wide and 4 inside it
     // (so the selected item's pill is 54 high); the segmented control is 32 with a 2 inset.
     theme.size.nav.app_bar_height = px(44.);
+    theme.size.nav.title_inset = None;
     theme.size.nav.large_title_height = px(52.);
     theme.size.nav.center_title = true;
     theme.size.nav.tab_bar_height = px(62.);
