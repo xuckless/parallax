@@ -18,13 +18,16 @@
 use std::rc::Rc;
 
 use gpui::{
-    Along, AnyElement, App, AppContext as _, Axis, Bounds, Context, Div, Entity, FocusHandle,
-    InteractiveElement, Interactivity, IntoElement, KeyDownEvent, ParentElement, Pixels, Render,
-    RenderOnce, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement,
-    StyleRefinement, Styled, Window, accesskit, div, prelude::FluentBuilder as _, px,
+    Along, AnyElement, App, AppContext as _, Axis, Bounds, Context, Div, Entity, FocusHandle, Hsla,
+    InteractiveElement, Interactivity, IntoElement, KeyDownEvent, MouseButton, ParentElement,
+    Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, accesskit, div, point,
+    prelude::FluentBuilder as _, px,
 };
+use parallax_icons::{Icon, IconOverride};
 use parallax_motion::{
-    Motion, Transition,
+    Lerp as _, Motion, Transition,
+    chain::Look,
     navigator::{FocusScope, Navigator, Route, may_move_focus},
     span::{self, Span},
 };
@@ -37,13 +40,14 @@ use crate::{
     glass_motion::{draws_glass, glass_transition, in_flight, press_growth},
     ink::pressable,
     measure::measure,
-    part_draw::{RingPlace, focus_ring, focus_visible, key_fill},
+    part_draw::{RingPlace, focus_ring, focus_visible, key_fill, key_visible},
     part_style::{Pointer, apply_part, focus_and_press},
+    pointer::hover_by_touch,
     roving::{self, Arrows, Slot},
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
     tabs::Activation,
     theme_text::Typeset as _,
-    theme_tokens::{MaterialExt as _, TabBarShape},
+    theme_tokens::{ItemMark, MaterialExt as _, TabBarShape},
     toggle_control::ThumbMotion,
 };
 
@@ -256,6 +260,9 @@ pub struct TabBarMotion {
     /// bar's two-edge stretch.
     pub indicator: Transition,
     trailing: Trailing,
+    /// The chosen item's icon thickening and its ink crossing over, and the last one's going back
+    /// (`theme.motion.glide`; [`ItemMark::Icon`]).
+    pub mark: Transition,
     /// A wide rail's width between collapsed and expanded (`theme.motion.indicator`; Compose's default spatial
     /// spring).
     pub rail: Transition,
@@ -267,6 +274,7 @@ impl TabBarMotion {
         Self {
             indicator: motion.indicator.clone(),
             trailing: Trailing::Derived,
+            mark: motion.glide.clone(),
             rail: motion.indicator.clone(),
         }
     }
@@ -274,6 +282,12 @@ impl TabBarMotion {
     /// A wide rail's collapse and expansion.
     pub fn rail(mut self, transition: impl Into<Transition>) -> Self {
         self.rail = transition.into();
+        self
+    }
+
+    /// The chosen item's icon thickening and its ink crossing over.
+    pub fn mark(mut self, transition: impl Into<Transition>) -> Self {
+        self.mark = transition.into();
         self
     }
 
@@ -314,6 +328,7 @@ fn destination_states(selected: bool, disabled: bool) -> Vec<State> {
 pub struct TabBarItem {
     label: SharedString,
     icon: Option<AnyElement>,
+    selected_icon: Option<AnyElement>,
     badge: Option<AnyElement>,
     badge_label: Option<SharedString>,
     disabled: bool,
@@ -325,15 +340,24 @@ impl TabBarItem {
         Self {
             label: label.into(),
             icon: None,
+            selected_icon: None,
             badge: None,
             badge_label: None,
             disabled: false,
         }
     }
 
-    /// The item's icon.
+    /// The item's icon. One of the theme's set (`icon("house")`) takes the bar's icon size and, on the chosen item, a
+    /// thicker stroke ([`ItemMark::Icon`]), unless it sets its own.
     pub fn icon(mut self, icon: impl IntoElement) -> Self {
         self.icon = Some(icon.into_any_element());
+        self
+    }
+
+    /// The icon while the item is the chosen one: for pictures of your own, which cannot thicken by themselves. The two
+    /// fade into each other in one place, so draw them the same size.
+    pub fn selected_icon(mut self, icon: impl IntoElement) -> Self {
+        self.selected_icon = Some(icon.into_any_element());
         self
     }
 
@@ -363,6 +387,27 @@ enum Pill {
     Placed(Span),
 }
 
+/// What the pointer does to an item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Touch {
+    None,
+    Hovered(usize),
+    Pressed(usize),
+}
+
+/// One item's motions, each 0 to 1.
+struct ItemMotion {
+    /// It is the chosen one: icon stroke and ink.
+    chosen: ThumbMotion,
+    /// The pointer is on it: ink.
+    hot: ThumbMotion,
+    /// It is held down: the icon presses in.
+    held: ThumbMotion,
+}
+
+/// How far a held item's icon presses in.
+const HELD_SCALE: f32 = 0.97;
+
 /// Per-bar state kept across frames: the pill, the selection it slid for, the items' and the bar's measured bounds
 /// (window space, from the last frame), the hide-on-scroll link, and how far content is under a bottom bar (0 to 1,
 /// what G17's blur fade follows).
@@ -371,6 +416,8 @@ struct TabBarState {
     /// How far the pill is up as a lens: while it slides.
     lift: ThumbMotion,
     shown: Option<usize>,
+    items: Vec<ItemMotion>,
+    touch: Touch,
     /// Each item's pill anchor: its icon box (stacked) or the whole item (beside).
     anchors: Vec<Option<Bounds<Pixels>>>,
     bar: Option<Bounds<Pixels>>,
@@ -384,7 +431,8 @@ struct TabBarState {
 
 /// A bottom tab bar, or with [`TabBar::rail`] a navigation rail at the start edge for wide windows.
 ///
-/// - Items show an icon, a label and an optional badge; the selected one is tinted and has a pill behind its icon.
+/// - Items show an icon, a label and an optional badge; the selected one has a thicker icon and the full
+///   ink, or in a theme with [`ItemMark::Pill`] a pill behind its icon.
 /// - A click, tap, Enter or Space on an item calls [`TabBar::on_select`], also on the selected item (re-selecting:
 ///   [`TabStacks::select`] pops that tab to its root, as iOS and React Navigation do).
 /// - Keyboard: a tab list, one Tab stop; Left and Right (Up and Down on a rail), Home and End move; with
@@ -627,10 +675,18 @@ impl RenderOnce for TabBar {
             ),
             TabBarLayout::Bottom | TabBarLayout::Rail => (0., ItemLayout::Stacked),
         };
+        // The chosen item told by its icon: the stroke's factor. Otherwise by a pill, as a wide rail's rows are.
+        let thicker = match (nav.item_mark, item_layout) {
+            (ItemMark::Icon { stroke }, ItemLayout::Stacked) => Some(stroke),
+            (ItemMark::Icon { .. }, ItemLayout::Beside) | (ItemMark::Pill, _) => None,
+        };
         // (icon box width, its height, the label's text role) per item layout.
-        let (icon_width, icon_height, label_role) = match item_layout {
-            ItemLayout::Stacked => (nav.item_indicator_width, nav.item_indicator_height, caption),
-            ItemLayout::Beside => (nav.icon_size, nav.icon_size, wide_label),
+        let (icon_width, icon_height, label_role) = match (item_layout, thicker) {
+            (ItemLayout::Stacked, None) => {
+                (nav.item_indicator_width, nav.item_indicator_height, caption)
+            }
+            (ItemLayout::Stacked, Some(_)) => (nav.icon_size, nav.icon_size, caption),
+            (ItemLayout::Beside, _) => (nav.icon_size, nav.icon_size, wide_label),
         };
         let floating = match (rail, nav.tab_bar_shape) {
             (
@@ -655,6 +711,8 @@ impl RenderOnce for TabBar {
                 pill: Pill::Unplaced,
                 lift: ThumbMotion::new(0., reduce_motion),
                 shown: self.selected,
+                items: Vec::new(),
+                touch: Touch::None,
                 anchors: Vec::new(),
                 bar: None,
                 link: ScrollLink {
@@ -682,7 +740,11 @@ impl RenderOnce for TabBar {
         };
         let extent = match (rail, floating) {
             (true, _) => rail_width + start_inset,
-            (false, None) => nav.tab_bar_height + safe.bottom,
+            // Letters the OS text scale enlarges grow the bar.
+            (false, None) => {
+                let grown = caption.size * caption.line_height * (scale - 1.);
+                nav.tab_bar_height + grown.max(Pixels::ZERO) + safe.bottom
+            }
             // A floating bar keeps its own margin from the screen's edge, inside the home indicator's area.
             (false, Some((margin, ..))) => nav.tab_bar_height + margin,
         };
@@ -697,6 +759,7 @@ impl RenderOnce for TabBar {
             // the bar's padding box, which is what the bar's measure reports).
             let selected_in_bar = self
                 .selected
+                .filter(|_| thicker.is_none())
                 .and_then(|ix| state.anchors.get(ix).copied().flatten())
                 .zip(state.bar)
                 .map(|(anchor, bar)| Bounds::new(anchor.origin - bar.origin, anchor.size));
@@ -764,6 +827,36 @@ impl RenderOnce for TabBar {
         });
 
         let on_select = self.on_select;
+        let icon_stroke = cx.theme().parts.icons.style.stroke;
+        let hover = cx.theme().motion.hover.clone();
+        // (chosen, pointed at, held) of each item, 0 to 1.
+        let looks: Vec<(f32, f32, f32)> = state.update(cx, |state, cx| {
+            let reduce = reduce_motion;
+            let touch = state.touch;
+            state.items.truncate(count);
+            (0..count)
+                .map(|ix| {
+                    let on = |on: bool| f32::from(u8::from(on));
+                    let chosen = on(self.selected == Some(ix));
+                    let held = on(touch == Touch::Pressed(ix));
+                    let hot = held.max(on(touch == Touch::Hovered(ix)));
+                    if state.items.len() == ix {
+                        state.items.push(ItemMotion {
+                            chosen: ThumbMotion::new(chosen, reduce),
+                            hot: ThumbMotion::new(hot, reduce),
+                            held: ThumbMotion::new(held, reduce),
+                        });
+                    }
+                    let item = &mut state.items[ix];
+                    (
+                        item.chosen
+                            .sample(chosen, Some(motion.mark.clone()), window, cx),
+                        item.hot.sample(hot, Some(hover.clone()), window, cx),
+                        item.held.sample(held, Some(hover.clone()), window, cx),
+                    )
+                })
+                .collect()
+        });
 
         let items: Vec<AnyElement> = self
             .items
@@ -772,7 +865,46 @@ impl RenderOnce for TabBar {
             .map(|(ix, item)| {
                 let selected = self.selected == Some(ix);
                 let badge = item.badge;
-                let icon = item.icon;
+                let (chosen, hot, held) = looks[ix];
+                let shown = key_visible(&handles[ix], window, cx);
+                let dress = |icon: Option<AnyElement>, stroke: f32| {
+                    let mut icon = icon?;
+                    if let (ItemMark::Icon { .. }, Some(own)) =
+                        (nav.item_mark, icon.downcast_mut::<Icon>())
+                    {
+                        own.or(IconOverride {
+                            size: Some(nav.icon_size),
+                            stroke: Some(icon_stroke * stroke),
+                            ..IconOverride::default()
+                        });
+                    }
+                    Some(icon)
+                };
+                let stroke = f32::lerp(1., thicker.unwrap_or(1.), chosen);
+                let icon = match item.selected_icon {
+                    None => dress(item.icon, stroke),
+                    // Two pictures in one place, one fading into the other.
+                    Some(selected_icon) => {
+                        let layer = |icon: Option<AnyElement>, opacity: f32| {
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .opacity(opacity)
+                                .children(icon)
+                        };
+                        Some(
+                            div()
+                                .relative()
+                                .size(nav.icon_size)
+                                .child(layer(dress(item.icon, 1.), 1. - chosen))
+                                .child(layer(dress(Some(selected_icon), 1.), chosen))
+                                .into_any_element(),
+                        )
+                    }
+                };
                 let item_label = item.label.clone();
                 Destination {
                     id: format!("{}-item-{ix}", self.id).into(),
@@ -785,10 +917,17 @@ impl RenderOnce for TabBar {
                     handle: handles[ix].clone(),
                     tab_stop: stop == Some(ix),
                     on_select: on_select.clone(),
-                    corner: radius.md,
+                    // A wide rail's row is a pill, and so is the fill on it.
+                    corner: match item_layout {
+                        ItemLayout::Stacked => radius.md,
+                        ItemLayout::Beside => radius.full,
+                    },
                     parts,
                     part: TabBarPart::Item,
-                    press: (!item.disabled).then(|| StyleRefinement::default().bg(colors.accent)),
+                    press: (!item.disabled).then(|| match thicker {
+                        Some(_) => StyleRefinement::default(),
+                        None => StyleRefinement::default().bg(colors.accent),
+                    }),
                     hover: None,
                 }
                 .render(window, cx, |row, states| {
@@ -838,6 +977,27 @@ impl RenderOnce for TabBar {
                             .child(badge)
                             .refine_style(&parts.resolve(TabBarPart::Badge, states))
                     });
+                    // The item the keyboard is on: a soft fill round its icon, with even room on all sides.
+                    let fill = (shown && thicker.is_some()).then(|| {
+                        let (w, h) = (nav.item_indicator_width, nav.item_indicator_height);
+                        div()
+                            .debug_selector(|| "tab-bar-key-fill".into())
+                            .absolute()
+                            .left((icon_width - w) / 2.)
+                            .top((icon_height - h) / 2.)
+                            .w(w)
+                            .h(h)
+                            .rounded(radius.full)
+                            .bg(colors.accent)
+                    });
+                    let icon = icon.map(|icon| match held > 0. {
+                        true => Look::Scale {
+                            scale: f32::lerp(1., HELD_SCALE, held),
+                            alignment: point(0.5, 0.5),
+                        }
+                        .wrap(icon),
+                        false => icon,
+                    });
                     let icon = div()
                         .relative()
                         .flex()
@@ -846,6 +1006,7 @@ impl RenderOnce for TabBar {
                         .justify_center()
                         .w(icon_width)
                         .h(icon_height)
+                        .children(fill)
                         .children(icon_anchor)
                         .child(
                             div()
@@ -862,33 +1023,75 @@ impl RenderOnce for TabBar {
                         .typeset(label_role, scale)
                         .child(item_label)
                         .refine_style(&parts.resolve(TabBarPart::Label, states));
-                    row.flex()
-                        .items_center()
-                        .map(|this| match item_layout {
-                            ItemLayout::Stacked => {
-                                this.flex_col().justify_center().gap(size.overlay_offset)
-                            }
-                            ItemLayout::Beside => this
-                                .justify_start()
-                                .gap(wide.gap)
-                                .h(wide.item)
-                                .px(wide.padding),
-                        })
-                        .map(|this| match (rail, floating) {
-                            (true, _) => this,
-                            (false, None) => this.flex_1().flex_basis(Pixels::ZERO),
-                            // As wide as the look measured, narrower (to the touch minimum below) when more items
-                            // than fit share the screen.
-                            (false, Some((_, item_width, _))) => {
-                                this.flex_shrink(1.).w(item_width).h_full()
-                            }
-                        })
-                        .min_w(size.min_touch_target)
-                        .min_h(size.min_touch_target)
-                        .py(size.overlay_offset)
-                        .children(item_anchor)
-                        .child(icon)
-                        .child(label)
+                    row.when(thicker.is_some() && !item.disabled, |this| {
+                        let ink = f32::max(chosen, hot);
+                        let over = state.clone();
+                        let (down, up, out) = (state.clone(), state.clone(), state.clone());
+                        let to = move |state: &Entity<TabBarState>, touch: Touch, cx: &mut App| {
+                            state.update(cx, |state, cx| {
+                                if state.touch != touch {
+                                    state.touch = touch;
+                                    cx.notify();
+                                }
+                            });
+                        };
+                        this.text_color(Hsla::lerp(colors.muted_foreground, colors.foreground, ink))
+                            .on_hover(move |hovered, window, cx| match hovered {
+                                true if !hover_by_touch(window) => {
+                                    to(&over, Touch::Hovered(ix), cx)
+                                }
+                                false if over.read(cx).touch == Touch::Hovered(ix) => {
+                                    to(&over, Touch::None, cx)
+                                }
+                                true | false => {}
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                                to(&down, Touch::Pressed(ix), cx)
+                            })
+                            .on_mouse_up(MouseButton::Left, move |_, window, cx| {
+                                let touch = match hover_by_touch(window) {
+                                    true => Touch::None,
+                                    false => Touch::Hovered(ix),
+                                };
+                                to(&up, touch, cx)
+                            })
+                            .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
+                                if out.read(cx).touch == Touch::Pressed(ix) {
+                                    to(&out, Touch::None, cx)
+                                }
+                            })
+                    })
+                    .flex()
+                    .items_center()
+                    .map(|this| match item_layout {
+                        ItemLayout::Stacked => {
+                            this.flex_col().justify_center().gap(size.overlay_offset)
+                        }
+                        ItemLayout::Beside => this
+                            .justify_start()
+                            .gap(wide.gap)
+                            .h(wide.item)
+                            .px(wide.padding),
+                    })
+                    .map(|this| match (rail, floating) {
+                        (true, _) => this,
+                        (false, None) => this.flex_1().flex_basis(Pixels::ZERO),
+                        // As wide as the look measured, narrower (to the touch minimum below) when more items
+                        // than fit share the screen.
+                        (false, Some((_, item_width, _))) => {
+                            this.flex_shrink(1.).w(item_width).h_full()
+                        }
+                    })
+                    .min_w(size.min_touch_target)
+                    .min_h(size.min_touch_target)
+                    // A docked bar centres the item, which needs no padding of its own.
+                    .py(match (thicker, rail) {
+                        (Some(_), false) => Pixels::ZERO,
+                        (Some(_), true) | (None, _) => size.overlay_offset,
+                    })
+                    .children(item_anchor)
+                    .child(icon)
+                    .child(label)
                 })
             })
             .collect();
@@ -979,13 +1182,16 @@ impl RenderOnce for TabBar {
                 // A bottom bar: a row inside the bottom and side safe areas.
                 (false, None) => this
                     .when(rtl, |this| this.flex_row_reverse())
-                    .items_start()
                     .w_full()
                     .h(extent)
-                    .pb(safe.bottom)
                     .pl(safe.left)
                     .pr(safe.right)
-                    .pt(size.overlay_offset)
+                    .map(|this| match thicker {
+                        // An item is as tall as the bar, its icon and label in the middle: the top line's room is
+                        // kept at the bottom too.
+                        Some(_) => this.items_stretch().pb(safe.bottom + size.border_width),
+                        None => this.items_start().pb(safe.bottom).pt(size.overlay_offset),
+                    })
                     .border_t(size.border_width),
             })
             // The bar's measure, then the one pill, slid between items by its two edges.

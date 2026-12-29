@@ -259,6 +259,21 @@ pub enum TabBarShape {
     },
 }
 
+/// How a bottom tab bar and a narrow rail show which item is chosen. An expanded wide rail always marks the whole row.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum ItemMark {
+    /// Its icon's lines are `stroke` times as thick, and icon and label take the full ink. Nothing stands behind it.
+    /// Only icons of the theme's set thicken by themselves; for a picture of your own see
+    /// [`TabBarItem::selected_icon`](crate::TabBarItem::selected_icon).
+    Icon {
+        /// The chosen icon's stroke over the others'.
+        stroke: f32,
+    },
+    /// One pill behind its icon (`item_indicator_width` by `item_indicator_height`), which slides to the next item.
+    Pill,
+}
+
 /// The sizes of the navigation chrome (app_bar.rs, tab_bar.rs, tabs.rs, segmented.rs). Heights are the visible bar,
 /// without the safe area the bar adds below or above it; each item's hit area is still at least `min_touch_target`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -287,9 +302,12 @@ pub struct NavMetrics {
     pub wide_rail_expanded_width: Pixels,
     /// A tab bar item's icon box (Material's 24 px icons; its label is `theme.text.caption`).
     pub icon_size: Pixels,
-    /// The pill behind a selected tab bar item's icon (Material 3's 64 × 32 active indicator).
+    /// How the chosen item of a bottom bar or a narrow rail is shown.
+    pub item_mark: ItemMark,
+    /// The fill round a tab bar item's icon: the chosen item's pill with [`ItemMark::Pill`] (Material 3's 64 × 32
+    /// active indicator), the item's the keyboard is on without.
     pub item_indicator_width: Pixels,
-    /// The selected item's pill height.
+    /// That fill's height.
     pub item_indicator_height: Pixels,
     /// A tab bar item's badge: its height and least width (Material 3's 16 px large badge).
     pub badge_size: Pixels,
@@ -316,6 +334,7 @@ impl NavMetrics {
         wide_rail_width: px(96.),
         wide_rail_expanded_width: px(220.),
         icon_size: px(24.),
+        item_mark: ItemMark::Icon { stroke: 1.375 },
         item_indicator_width: px(64.),
         item_indicator_height: px(32.),
         badge_size: px(16.),
@@ -371,6 +390,11 @@ impl SizeTokens {
         let k = (medium * sizing.fit).min(px(sizing.target)) / medium;
         let even = |size: Pixels| px(crate::slider::elastic::even(size.as_f32() * k));
         let nav = design.nav;
+        // A tab bar is its icon over its label's line (4/3 of a caption), two units apart, with a unit more room above
+        // and below than the fill round the icon takes.
+        let u = crate::slider::elastic::ElasticBase::DEFAULT.u;
+        let around = |steps: f32| crate::sizing::step(steps, u, sizing.target);
+        let tab_icon = sizing.share(nav.icon_size);
         SizeTokens {
             controls: design.controls.map(|c| ControlMetrics {
                 height: even(c.height),
@@ -396,12 +420,14 @@ impl SizeTokens {
                 app_bar_height: sizing.share(nav.app_bar_height),
                 large_title_height: sizing.share(nav.large_title_height),
                 title_inset: nav.title_inset.map(|inset| sizing.share(inset)),
-                tab_bar_height: sizing.share(nav.tab_bar_height),
+                tab_bar_height: tab_icon
+                    + px(2. * u + (sizing.small * 4. / 3.).round() + 2. * around(4.)),
                 rail_width: sizing.share(nav.rail_width),
                 wide_rail_width: sizing.share(nav.wide_rail_width),
-                icon_size: sizing.share(nav.icon_size),
-                item_indicator_width: sizing.share(nav.item_indicator_width),
-                item_indicator_height: sizing.share(nav.item_indicator_height),
+                icon_size: tab_icon,
+                // Even room on all sides.
+                item_indicator_width: tab_icon + px(2. * around(3.)),
+                item_indicator_height: tab_icon + px(2. * around(3.)),
                 tab_height: sizing.share(nav.tab_height),
                 segmented_height: even(nav.segmented_height),
                 ..nav

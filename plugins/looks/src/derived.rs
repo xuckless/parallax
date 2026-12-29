@@ -7,7 +7,7 @@
 use parallax::gpui::{Pixels, Styled};
 use parallax::widgets::text_field::TextFieldPart;
 use parallax::widgets::{
-    CarouselPart, ColorTokens, ControlSize, FieldPart, SearchBarPart, SplitButtonPart,
+    CarouselPart, ColorTokens, ControlSize, FieldPart, ItemMark, SearchBarPart, SplitButtonPart,
     StyleSheet, Theme, ThemeStyles,
 };
 
@@ -38,6 +38,8 @@ pub(crate) fn kept(mut theme: Theme) -> Theme {
                 .rounded(corner)
         })
         .then(&styles.search_bar);
+    // The chosen tab's mark was a pill.
+    theme.size.nav.item_mark = ItemMark::Pill;
     theme
 }
 
