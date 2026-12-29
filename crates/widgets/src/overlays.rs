@@ -2800,12 +2800,9 @@ impl RenderOnce for ElasticOverlay {
                         },
                     );
                 }
-                // A press outside closes a surface that hangs or floats, whatever the press does there.
-                let closes = match kind {
-                    OverlayKind::Popover | OverlayKind::Menu => true,
-                    OverlayKind::FloatingToolbar => up,
-                    _ => false,
-                };
+                // A press outside closes a surface that hangs, whatever the press does there. A toolbar stays: people press
+                // the text they format.
+                let closes = hangs;
                 let outside = paint_state.clone();
                 let over_out = over.clone();
                 window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
