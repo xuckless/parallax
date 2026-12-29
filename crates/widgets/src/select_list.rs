@@ -23,6 +23,7 @@ use gpui::{
     prelude::FluentBuilder as _, relative, uniform_list,
 };
 
+use parallax_icons::icon;
 use parallax_motion::{Motion, Transition};
 
 use crate::adaptive::{OverlayPresentation, OverlaySurface, present_native_choice};
@@ -84,11 +85,11 @@ pub(crate) fn init(cx: &mut App) {
 /// APG: Page Up and Page Down jump ten options.
 pub(crate) const PAGE_SIZE: usize = 10;
 
-/// The glyphs the list draws: the trigger's caret, the clear button and the chosen row's check (gpui-kit's
-/// `IconName::ChevronDown`, `Close` and `Check`).
-const CARET: &str = "▾";
-const CLEAR: &str = "✕";
-const CHECK: &str = "✓";
+/// The marks the list draws, by their names in the icon set: the trigger's caret, the clear button and the chosen row's
+/// check (gpui-kit's `IconName::ChevronDown`, `Close` and `Check`).
+const CARET: &str = "chevron-down";
+const CLEAR: &str = "x";
+const CHECK: &str = "check";
 
 /// One option: the value it stands for, what it reads as, and how it is drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -738,6 +739,7 @@ pub(crate) fn trailing(
     let styles = &look.styles;
     let theme = cx.theme();
     let (touch, muted) = (theme.size.min_touch_target, theme.colors.muted_foreground);
+    let side = theme.size.control(look.size).icon_size;
     let slot = div()
         .flex()
         .flex_shrink_0()
@@ -760,11 +762,11 @@ pub(crate) fn trailing(
                 cx.stop_propagation();
                 clear(window, cx);
             })
-            .child(CLEAR)
+            .child(icon(CLEAR).size(side))
             .refine_style(&styles.resolve(SelectPart::Clear, &[]))
             .into_any_element(),
         None => slot
-            .child(CARET)
+            .child(icon(CARET).size(side))
             .refine_style(&styles.resolve(SelectPart::Caret, &[]))
             .into_any_element(),
     }
@@ -1093,7 +1095,7 @@ fn list_body<S: ListOwner>(
                                 this.child(
                                     div()
                                         .flex_shrink_0()
-                                        .child(CHECK)
+                                        .child(icon(CHECK).size(metrics.icon_size))
                                         .refine_style(&styles.resolve(SelectPart::Check, &states)),
                                 )
                             })

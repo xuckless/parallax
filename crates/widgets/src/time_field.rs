@@ -24,14 +24,16 @@ use gpui::{
     InteractiveElement as _, IntoElement, KeyBinding, KeyboardType, MouseButton,
     ParentElement as _, Pixels, Point, Render, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, TextInputAction,
-    TextInputConfiguration, UTF16Selection, Window, canvas, div, prelude::FluentBuilder as _, px,
+    TextInputConfiguration, UTF16Selection, Window, canvas, div, prelude::FluentBuilder as _,
 };
 use jiff::civil::{self, Time};
 
-use crate::part_draw::{RingPlace, focus_ring, triangle};
+use parallax_icons::icon;
+
+use crate::part_draw::{RingPlace, STACKED_MARK, focus_ring};
 use crate::part_style::{Pointer, PointerStyle, apply_part, bare};
 use crate::{
-    ActiveTheme as _, ControlSize, Placement, State, StateStyle, StyleSheet, StyledExt as _,
+    ActiveTheme as _, ControlSize, State, StateStyle, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _, theme_text::Typeset as _,
 };
 
@@ -1383,7 +1385,7 @@ pub(crate) fn render_segments(
     // own spin button actions cover the keyboard and screen readers, which these two buttons repeat by name.
     if !disabled && stepper {
         let style = look.parts.resolve(FieldPart::Stepper, &[]);
-        let button = |delta: i32, toward: Placement, name: SegmentLabel| {
+        let button = |delta: i32, mark: &'static str, name: SegmentLabel| {
             let (click, steps, focus) = (segments.clone(), segments.clone(), focus_handle.clone());
             let segment = editor.segment;
             let name_id = id.clone();
@@ -1397,7 +1399,11 @@ pub(crate) fn render_segments(
                 .justify_center()
                 .flex_1()
                 .w_full()
-                .child(triangle(toward, 0., colors.muted_foreground).size(px(8.)))
+                .child(
+                    icon(mark)
+                        .size(metrics.icon_size * STACKED_MARK)
+                        .color(colors.muted_foreground),
+                )
                 // The press stops here (no new selection, no jump to the first segment), and the click steps.
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     cx.stop_propagation();
@@ -1423,9 +1429,9 @@ pub(crate) fn render_segments(
                 .flex_col()
                 .ml(size.border_width * 4.)
                 .h_full()
-                .w(px(16.))
-                .child(button(1, Placement::Top, SegmentLabel::Increment))
-                .child(button(-1, Placement::Bottom, SegmentLabel::Decrement))
+                .w(metrics.icon_size)
+                .child(button(1, "chevron-up", SegmentLabel::Increment))
+                .child(button(-1, "chevron-down", SegmentLabel::Decrement))
                 .refine_style(&style),
         );
     }

@@ -48,6 +48,7 @@ use gpui::{
     accesskit::HasPopup, accesskit::Toggled, actions, canvas, deferred, div, point,
     prelude::FluentBuilder as _, px,
 };
+use parallax_icons::icon;
 use parallax_motion::{Motion, Transition};
 
 use crate::adaptive::{
@@ -1724,22 +1725,30 @@ fn render_level(
         let in_set = numbers.get(index).copied().flatten();
         let expanded =
             matches!(item.kind, ItemKind::Submenu(_)).then(|| is_highlighted && !deepest && open);
-        let indicator = match item.kind.checked() {
-            Some(true) if matches!(item.kind, ItemKind::Radio(_)) => "•",
-            Some(true) => "✓",
-            Some(false) | None => "",
-        };
-        let arrow = match (&item.kind, rtl) {
-            (ItemKind::Submenu(_), false) => "›",
-            (ItemKind::Submenu(_), true) => "‹",
-            _ => "",
-        };
         let (foreground, background) = row_colors(
             &colors,
             item.disabled || !choosable_kind,
             item.danger,
             is_highlighted && choosable,
         );
+        // The marks, a line of text's size: a tick or a radio's dot, a submenu's chevron.
+        let mark = body.size * scale;
+        let indicator = match item.kind.checked() {
+            Some(true) if matches!(item.kind, ItemKind::Radio(_)) => Some(
+                div()
+                    .size(mark / 2.)
+                    .m(mark / 4.)
+                    .rounded(radius.full)
+                    .bg(foreground)
+                    .into_any_element(),
+            ),
+            Some(true) => Some(icon("check").size(mark).into_any_element()),
+            Some(false) | None => None,
+        };
+        let arrow = matches!(item.kind, ItemKind::Submenu(_)).then_some(match rtl {
+            false => "chevron-right",
+            true => "chevron-left",
+        });
         // The row's states, for part-state styles. Extend with a row per state.
         // (the highlighted row is `Selected`, an open submenu's row `Open`)
         let states: Vec<State> = [
@@ -1821,9 +1830,9 @@ fn render_level(
             .when(choosable_kind, |this| {
                 this.child(
                     div()
-                        .w(body.size)
+                        .w(mark)
                         .refine_style(&style(MenuPart::Check))
-                        .child(indicator),
+                        .children(indicator),
                 )
             })
             .children(leading)
@@ -1846,11 +1855,11 @@ fn render_level(
                         .child(keys),
                 )
             })
-            .when(!arrow.is_empty(), |this| {
+            .when_some(arrow, |this, name| {
                 this.child(
                     div()
                         .refine_style(&style(MenuPart::SubmenuIndicator))
-                        .child(arrow),
+                        .child(icon(name).size(mark)),
                 )
             })
             .refine_style(&style(row_part))

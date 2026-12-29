@@ -178,23 +178,19 @@ pub(crate) fn stroke_polyline(
     }
 }
 
+/// How large a chevron is when two share a control's height (stacked steppers), over the control's own icon.
+pub(crate) const STACKED_MARK: f32 = 0.75;
+
 /// A solid triangle filling its box, its tip toward `toward` (the popover arrow points at the anchor, the scrollbar's
-/// start arrow up or left), turned about the box's centre by `turn` half turns (an expander's arrow turns from down to
-/// up as it opens; 0 for a still arrow).
-pub(crate) fn triangle(toward: Placement, turn: f32, color: Hsla) -> impl IntoElement + Styled {
+/// start arrow up or left).
+pub(crate) fn triangle(toward: Placement, color: Hsla) -> impl IntoElement + Styled {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let centre = bounds.center();
-            let (sin, cos) = (turn * std::f32::consts::PI).sin_cos();
             let at = |x: f32, y: f32| {
-                let (dx, dy) = (
-                    bounds.size.width * (x - 0.5),
-                    bounds.size.height * (y - 0.5),
-                );
                 point(
-                    centre.x + dx * cos - dy * sin,
-                    centre.y + dx * sin + dy * cos,
+                    bounds.left() + bounds.size.width * x,
+                    bounds.top() + bounds.size.height * y,
                 )
             };
             let [tip, a, b] = match toward {
@@ -344,7 +340,7 @@ pub(crate) fn arrow_element(
             .absolute()
             .w(width)
             .h(height)
-            .child(triangle(place.toward, 0., color).size_full())
+            .child(triangle(place.toward, color).size_full())
     };
     match place.toward {
         Placement::Top => glyph(wide, size).top(-size).left(place.along - size),

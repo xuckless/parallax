@@ -8,6 +8,8 @@
 //! A split button: a main action joined with a dropdown arrow that opens a menu of related actions. See
 //! docs/widgets-spin-split.md.
 
+use parallax_icons::icon;
+
 use crate::i18n::{Text, text};
 use std::rc::Rc;
 
@@ -20,8 +22,7 @@ use gpui::{
 
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, ControlSize, DropdownMenu,
-    LayoutDirection, MenuBuilder, MenuOptions, Placement, State, StyleSheet, StyledExt as _,
-    part_draw::triangle,
+    LayoutDirection, MenuBuilder, MenuOptions, State, StyleSheet, StyledExt as _,
 };
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -213,11 +214,7 @@ impl RenderOnce for SplitButton {
             .min_w(px(0.))
             .accessibility_label(self.dropdown_label)
             .parts(joined(arrow_edge, SplitButtonPart::Arrow))
-            .child(
-                triangle(Placement::Bottom, 0., foreground)
-                    .w(px(8.))
-                    .h(px(5.)),
-            );
+            .icon(icon("chevron-down").size(size.control(self.size).icon_size));
         let separator = div()
             .debug_selector(|| "split-button-separator".into())
             .w(size.border_width.max(px(1.)))

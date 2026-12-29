@@ -39,7 +39,7 @@ options arrive while the field has focus.
 
 The full tables are the doc comments on `Select` and `Combobox`. Only keys and code scroll the active option into
 view; hover moves it without scrolling. A click or tap on the trigger toggles, on an option chooses, outside closes;
-a finger's tap on a combobox's field opens its list (Flutter), a mouse click places the caret. The ▾ and the ✕ of a
+a finger's tap on a combobox's field opens its list (Flutter), a mouse click places the caret. The caret and the clear button of a
 `cleanable` widget are at least `size.min_touch_target` wide and tall; rows are at least that tall. A drag scrolls.
 
 ## Size and placement
@@ -66,7 +66,7 @@ node keeps its field's id), `<id>-listbox`, `<id>-option-<n>`, `<id>-clear`.
 ## Look, parts, states and motion
 
 Theme defaults are as gpui-kit's look (`input`/`danger` outline, the focus ring outside it, `material.surface`, `accent` active row,
-`muted` chosen row with a ✓). The contract is in [widgets-styling.md](widgets-styling.md): `.w(…)` etc. style the
+`muted` chosen row with a check). The contract is in [widgets-styling.md](widgets-styling.md): `.w(…)` etc. style the
 outer box; `.part(SelectPart::…, |s| …)` and `.part_state(part, State::…, |s| …)` (the shared `State`) layer over the
 theme; `.motion(|m| …)` overrides `SelectMotion`. One `Option` style row height sets every row (a uniform list).
 

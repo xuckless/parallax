@@ -22,6 +22,7 @@ use jiff::{
     civil::{self, Weekday},
     fmt::strtime::BrokenDownTime,
 };
+use parallax_icons::icon;
 use parallax_motion::{Motion, Transition};
 
 use crate::i18n;
@@ -1117,11 +1118,11 @@ fn default_label(kind: CalendarItemKind, value: i32) -> SharedString {
     }
 }
 
-/// The previous and next chevrons, by direction: in right to left the previous month sits on the right.
+/// The previous and next icons, by direction: in right to left the previous month sits on the right.
 fn chevrons(direction: LayoutDirection) -> (&'static str, &'static str) {
     match direction {
-        LayoutDirection::Ltr => ("‹", "›"),
-        LayoutDirection::Rtl => ("›", "‹"),
+        LayoutDirection::Ltr => ("chevron-left", "chevron-right"),
+        LayoutDirection::Rtl => ("chevron-right", "chevron-left"),
     }
 }
 
@@ -1378,7 +1379,7 @@ impl RenderOnce for Calendar {
                 .size(ControlSize::Small)
                 .accessibility_label(label(kind, 0))
                 .disabled(disabled)
-                .child(glyph)
+                .icon(icon(glyph).size(size.control(ControlSize::Small).icon_size))
                 .on_click(move |_, _, cx| {
                     entity.update(cx, |s, cx| {
                         _ = match (s.view(), kind) {
