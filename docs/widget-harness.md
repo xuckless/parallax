@@ -4,7 +4,8 @@ Dev-only desktop app ([crates/widget-harness](../crates/widget-harness)) where t
 by eye: the widget on a blueprint canvas, measuring tools, a motion timeline and notes. Linux desktop for now.
 
 Run: `cargo run -p widget-harness` (flags: `--report` runs every scripted motion's alignment report and prints it,
-`--script NAME --frame F` opens a replay at a frame, `--shot` sends a note at start).
+`--script NAME --frame F` opens a replay at a frame, `--shot` sends a note at start). Without a window, `--check` judges
+any widget, themed or generic, by numbers and pictures: [widget check](widget-check.md).
 
 - **Clock.** The elastic slider ([elastic.rs](../crates/widgets/src/slider/elastic.rs)) is a pure model advanced in
   fixed 0.25 ms steps to a clock time; the harness records its inputs and replays them at any time, so it can scrub
@@ -34,5 +35,5 @@ Run: `cargo run -p widget-harness` (flags: `--report` runs every scripted motion
   rules still check it.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

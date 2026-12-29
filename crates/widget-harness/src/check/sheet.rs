@@ -144,6 +144,11 @@ pub fn zoom(image: &RgbaImage, x: f32, y: f32, boost: bool) -> RgbaImage {
     })
 }
 
+/// Stands for a cut that is one flat colour: struck through.
+pub fn nothing() -> RgbaImage {
+    RgbaImage::from_fn(256, 256, |x, y| if (x + y) % 32 < 2 { INK } else { PAPER })
+}
+
 /// The part of the pictures anything is in, over the whole motion.
 fn used(run: &Run) -> Rect {
     let Some(first) = run.pictures.first() else {

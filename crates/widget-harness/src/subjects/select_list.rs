@@ -144,9 +144,9 @@ impl Subject for ListSubject {
         derived.extend(el::list_contrast_rows(&live, &d.field.base));
         (set, derived)
     }
-    fn script(&self, name: &str, _live: &ListModel) -> (ListModel, Path<ListIn>) {
+    fn script(&self, name: &str, live: &ListModel) -> (ListModel, Path<ListIn>) {
         let (start, path) = path(name);
-        (ListModel::new(ListMetrics::DESIGN, start, 0.), path)
+        (ListModel::new(live.metrics, start, 0.), path)
     }
     fn value(&self, cx: &App) -> String {
         let s = self.state.read(cx);

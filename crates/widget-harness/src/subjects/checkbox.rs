@@ -106,7 +106,12 @@ const SPEC: Spec<CheckModel> = Spec {
     rows: &ROWS,
     graphed: ("box", "mark"),
     value: |m| format!("{:?}", m.value).to_lowercase(),
-    checks: |parts: &[Part]| centred(parts, &[("mark", "box"), ("label", "box")]),
+    checks: |parts: &[Part]| {
+        let mut out = centred(parts, &[("mark", "box"), ("label", "box")]);
+        // The label stands beside the box: only its height is the box's.
+        out.retain(|t| !(t.starts_with("label") && t.ends_with("(x)")));
+        out
+    },
     variants: &[],
     variant: |_, m| m.clone(),
 };
