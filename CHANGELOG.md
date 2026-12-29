@@ -31,7 +31,11 @@ What people see:
   `theme.parts.check.draw_in = false`, `theme.parts.track.thumb_grows = None`; every time is in `theme.motion`.
 - **Colours**: muted text, danger, warning, field edges and a switch that is off reach their contrast in the light theme; a slider's and
   a level bar's empty part have a colour of their own. Each is a field of `theme.colors`.
-- **Corners** come from the control's height, a surface's from its padding. Each is a field of `theme.radius`.
+- **Corners** are squircles: buttons with words, fields and lists, softer still on menus, cards, dialogs and frames. What holds one sign
+  and no words (an icon button, a calendar day, plus and minus) is a circle. One field per role in `theme.radius`. Back:
+  `theme.radius = RadiusTokens::CIRCULAR.at(&Sizing::of(&row))`; only the circles: `theme.radius.sign = None`.
+- **Signs in the middle**: initials, counts, calendar days, a check box's tick and a split button's arrow are centred by their ink, not
+  by their line. Back: `theme.parts.centre_ink = false`.
 - **Icons that change glide**: play and pause, the password eye, a sort mark, maximize and restore. Back: a global `IconMotion` whose transition takes no time.
 - **Generic widgets** share one family of quiet fills, one disabled look and the button's letters, follow the system's text size and
   reduced motion, and are as wide as their words. Popovers, menus, dialogs, drawers, toolbars and date pickers open over the page and
@@ -57,6 +61,8 @@ In code:
 - **Icons**: `Icon::morphs(id)` glides between any two drawings, `Icon::morph` and `IconMorph` draw one between two, `Icon::chosen` is the
   filled form. `IconSet::with_svg` reads what Figma, Illustrator and Inkscape export; what an icon cannot hold is an error that names
   it. `IconSet::with_filled_svg` for sets that mean a file without paint as filled.
+- **Corners**: `RadiusTokens` has `shape`, `sign`, `tab`, `frame`, `group`, the set `CIRCULAR`, `at`, `within`, `framed`, `sign_or` and
+  `softened`; `StyledExt::corners(radius, shape)` gives your own box the theme's.
 - **The OS's settings**: `Theme::sync_neutral`; `Theme::sync_window_and_contrast` for a theme of your own; `Theme::with_contrast`;
   `theme.parts.edges`.
 - `Motion::keeping_speed`: a motion sent back goes on at the speed it has, then turns.
@@ -65,6 +71,8 @@ In code:
 ### Fixed
 
 - A tab's line, a segmented control's thumb and a scrollbar follow a resize, a longer label or another text size at once.
+- A segmented control's track grows with larger text, as its thumb does. The focus ring runs parallel to the corners it goes round, and
+  a search bar's goes round the bar.
 - Generic widgets are Tab stops. Overlays turned back keep their speed and cut no word; a drawer's destinations after the fifth no
   longer stay faded.
 - A menu can be used from its first frame, and popups land on whole device pixels.
