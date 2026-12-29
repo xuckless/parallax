@@ -5931,6 +5931,7 @@ dependencies = [
  "serde_json",
  "slotmap",
  "thiserror 2.0.21",
+ "unicode-segmentation",
  "uuid",
 ]
 
@@ -12823,7 +12824,7 @@ dependencies = [
  "env_logger",
  "log",
  "parallax",
- "parallax-code-editor",
+ "parallax-desktop-app-lifecycle",
  "parallax-looks",
  "parallax-style",
 ]
