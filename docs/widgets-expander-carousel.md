@@ -30,7 +30,7 @@ stores what `on_change` reports and renders it back. Screen readers: the header 
 
 | Parts | States it sets | Motion |
 |---|---|---|
-| `Header` (forwarded to the button's `Surface`), `Title`, `Subtitle`, `Arrow` (its text colour paints the arrow), `Content` | `Open` (expanded), `Disabled` (off) | `ExpanderMotion { reveal, arrow }` (`theme.motion.open`, `toggle`) |
+| `Header` (forwarded to the button's `Surface`), `Title`, `Subtitle`, `Arrow` (its text colour paints the arrow), `Content` | `Open` (expanded), `Disabled` (off) | `ExpanderMotion { reveal, conceal, arrow }` (`theme.motion.open`, `close`, `toggle`; `.reveal(…)` sets both ways) |
 
 ## Carousel
 
@@ -51,7 +51,7 @@ parallax-motion's least-squares tracker gives the velocity and Flutter's `PageSc
 than `toleranceFor`'s velocity: half a page its way, then round); the pages spring there on `motion.snap`. Keys (the
 carousel is a tab stop): Left and Right a page (mirrored in right to left), Home and End the ends;
 `CarouselState::scroll_to` from code (before the first render the page is kept, then clamped to the pages there are,
-which reports `PageChanged`). The dots grow and brighten with how near the position is to their page.
+which reports `PageChanged`). The dots grow, and go from `colors.input` to `colors.foreground`, with how near the position is to their page.
 
 Screen readers: a group named by `accessibility_label`; each page a group "Page N of M". At rest a page out of view
 is not built (Flutter's PageView, `cacheExtent` 0): no content nodes and no tab stops, so focus never lands off screen; the dots are decorative. Deferred: the scroll wheel, vertical carousels, long swipes.
