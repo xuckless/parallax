@@ -40,6 +40,7 @@ For app developers, start here:
 | [run-without-a-window.md](run-without-a-window.md) | The app's setup apart from its window: `run_with_window_when_shown`, `android_main!`, Android's `ParallaxStartWithoutWindow`, iOS's launch before a scene (patch 0223) |
 | [facade.md](facade.md) | The one crate apps and plugins depend on: `parallax::gpui`, the short module names, the prelude, `test-support`, GPUI's macros through the facade (patch 0123), the dependency check |
 | [widgets.md](widgets.md) | `parallax-widgets` overview: its modules and the shared one-rule modules, start-up (`init`, `Theme::set`, `Root`), how a widget reads the theme, how to add a widget |
+| [widget-check.md](widget-check.md) | `widget-harness --check`: judges a widget's looks and motion offscreen; its commands, rules, and the instructions for an agent that fixes a widget |
 | [widget-harness.md](widget-harness.md) | The dev widget harness: blueprint canvas, rulers, loupe, part bounds, the motion timeline and alignment report, owner notes |
 | [icons.md](icons.md) | Icons: the whole Lucide set as path data, its generator and how to update Lucide, IconStyle, overriding and adding icons, morph pairs |
 | [command-palette.md](command-palette.md) | `parallax-command-palette`: the command palette on `TextField` and the kit base list |
