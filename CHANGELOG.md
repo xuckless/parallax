@@ -19,11 +19,27 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - Command palette and data table: rows a press reaches are at least a touch target tall, and the palette's search icon stands off the words.
 - Dock panels: the tab strip is 32 (48) tall, a long title ends in an ellipsis, and the close button has equal room on both sides.
   `DockAreaRenderer` has `closed_dock_extent_in`, for a skin whose closed strip follows the theme.
+- Generic popover, menu, dialog, drawer, floating toolbar and date picker open over the page; closed, they take only their trigger's or
+  field's room. None is taller than the window less its margins: in a low window the content scrolls inside. A press outside no
+  longer closes the toolbar.
+- Generic menu is as wide as its widest row (`MenuMetrics::panel_w` is now the control's height by default), and a generic badge as wide as
+  its count (`BadgeMetrics::cells` is now the least number of cells, 1). App bars, tab bar, drawer, colour picker and carousel dots are
+  smaller.
+- Generic widgets share one family of quiet fills and one disabled look. A field, which has no outline, has a darker fill that is seen on
+  the page, as the themed date picker's button.
+- Close and clear marks in dock panels and the code editor are as small as a toast's, and the dock's other icons with them.
 - Bar chart: the value axis ends at the first round step past the data, so it can have fewer ticks than `value_tick_count`.
 - The OS looks keep their own sizes for text, date and time fields, search bars, drawers, cards, expanders and list rows.
 
+### Added
+
+- `disabled` on the generic slider.
+
 ### Fixed
 
+- Generic overlays keep their speed when turned back and never cut a word while they close. A drawer's destinations after the fifth no
+  longer stay faded.
+- Generic scroll view: with reduced motion a wheel's turn lands at once.
 - A window that dropped to the Solid material tier under load gets its glass and custom materials back once frames are fast again. It
   stayed flat until it was closed (fork patch 0269).
 
