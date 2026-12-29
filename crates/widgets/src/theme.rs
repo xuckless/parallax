@@ -10,7 +10,10 @@
 //! Theme as data: one [`Theme`] value of tokens in a GPUI global the app sets, read by every widget. See
 //! docs/widgets-theme.md.
 
-use gpui::{App, AppContext as _, Global, Subscription, Window, WindowAppearance};
+use gpui::{
+    App, AppContext as _, BoxShadow, Global, Hsla, StyleRefinement, Styled as _, Subscription,
+    Window, WindowAppearance,
+};
 use parallax_platform::behaviour::Behaviour;
 
 use crate::{
@@ -27,7 +30,8 @@ use crate::{
     theme_styles::ThemeStyles,
     theme_text::TextTokens,
     theme_tokens::{
-        ColorTokens, MaterialTokens, MotionTokens, RadiusTokens, ShadowTokens, SizeTokens,
+        ColorTokens, MaterialTokens, MotionTokens, RadiusTokens, ShadowRecipe, ShadowTokens,
+        SizeTokens,
     },
 };
 
@@ -142,7 +146,7 @@ impl Theme {
             space,
             layout,
             surfaces,
-            shadow: ShadowTokens::elevations(colors.shadow),
+            shadow: ShadowTokens::from_recipe(&ShadowRecipe::neutral(appearance)),
             motion: MotionTokens::neutral(),
             material: MaterialTokens::frosted(&colors),
             lists: ListTokens::sized(behaviour.target, sizing),
@@ -158,6 +162,23 @@ impl Theme {
             parts: PartTokens::sized(sizing),
             styles: ThemeStyles::default(),
             resolved: crate::surface::ResolvedTiers::of(colors, surfaces),
+        }
+    }
+
+    /// A raised surface's edge: the shadow `elevation` (one of `self.shadow`'s), and a border in `border` unless the
+    /// shadows draw the outline themselves ([`ShadowTokens::outline`]). Every raised widget draws this, so an app's or a
+    /// plugin's own popup matches them:
+    ///
+    /// ```ignore
+    /// let theme = cx.theme();
+    /// let edge = theme.raised(&theme.shadow.md, theme.colors.border);
+    /// div().material(theme.material.popover).rounded(theme.radius.lg).refine_style(&edge)
+    /// ```
+    pub fn raised(&self, elevation: &[BoxShadow], border: Hsla) -> StyleRefinement {
+        let edge = StyleRefinement::default().shadow(elevation.to_vec());
+        match self.shadow.outline {
+            true => edge,
+            false => edge.border(self.size.border_width).border_color(border),
         }
     }
 

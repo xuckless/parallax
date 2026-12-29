@@ -79,7 +79,8 @@ pub struct MenuPreviewTokens {
     pub radius: f32,
     /// The lifted preview's shadow: black at this alpha, 0.25 (Flutter's `_endBoxShadow`, `0x40000000`).
     pub shadow_alpha: f32,
-    /// Its blur radius: 10 (`_endBoxShadow`).
+    /// Its blur, the Gaussian's sigma: 6.27, Flutter's blur radius 10 (`_endBoxShadow`) by its own
+    /// `convertRadiusToSigma` (radius × 0.57735 + 0.5).
     pub shadow_blur: f32,
     /// Its spread: 0.5 (`_endBoxShadow`).
     pub shadow_spread: f32,
@@ -114,7 +115,7 @@ impl MenuPreviewTokens {
             min_lift: 1.02,
             radius: 12.,
             shadow_alpha: 0.25,
-            shadow_blur: 10.,
+            shadow_blur: 10. * 0.577_35 + 0.5,
             shadow_spread: 0.5,
             blur: 5.,
             dim: rgba(0x0404_0F66).into(),

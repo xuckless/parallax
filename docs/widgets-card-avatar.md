@@ -4,7 +4,7 @@ Two display widgets of the [lists](widgets-lists.md) batch; styling contract: [w
 
 ## Card
 
-[`Card`](../crates/widgets/src/card.rs): a surface (`colors.surface`, a border, `shadow.sm`, `radius.lg`, padding
+[`Card`](../crates/widgets/src/card.rs): a surface (`colors.surface`, `shadow.sm`, whose ring is its edge, `radius.lg`, padding
 `lists.card_padding`) with `header`, `media` (edge to edge, clipped to the corners), content (children) and `footer`
 slots, after Flutter's `Card`. Without a click it is a named group whose children are read and reached one by one;
 with `on_click` the whole card is one button (Tab, Enter, Space, pointer, tap, a screen reader's Click), so a

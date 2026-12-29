@@ -1671,7 +1671,10 @@ fn render_level(
         ))
         .then(&menu.parts);
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-    let (surface, shadow) = (theme.material.menu, theme.shadow.md.clone());
+    let (surface, edge) = (
+        theme.material.menu,
+        theme.raised(&theme.shadow.md, theme.colors.border),
+    );
     // G15: a look that morphs grows a trigger's top menu out of the trigger as the reveal runs (`bounds` and the
     // trigger's are as last laid out; a menu opened at a point has no trigger to grow from).
     let trigger = menu.trigger.get();
@@ -1971,10 +1974,8 @@ fn render_level(
         .material(surface)
         .text_color(colors.surface_foreground)
         .typeset(body, scale)
-        .border(size.border_width)
-        .border_color(colors.border)
         .rounded(radius.lg)
-        .shadow(shadow)
+        .refine_style(&edge)
         .occlude()
         // The theme's look, then the theme sheet, the menu's own `Styled` calls and the Surface part's style.
         .refine_style(&parts.resolve(MenuPart::Surface, &[]))

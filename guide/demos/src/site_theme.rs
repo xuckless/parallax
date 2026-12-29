@@ -76,6 +76,8 @@ pub fn site(mut theme: Theme) -> Theme {
     // The page draws every frame, button and control square (`border-radius: 0`); circles stay circles.
     (theme.radius.sm, theme.radius.md, theme.radius.lg) = (px(0.), px(0.), px(0.));
     (theme.shadow.sm, theme.shadow.md, theme.shadow.lg) = (echo(2.), echo(4.), echo(6.));
+    // The echo is no outline: raised surfaces keep the page's frame.
+    theme.shadow.outline = false;
     theme.material = MaterialTokens::frosted(&colors);
     theme.feedback = FeedbackTokens::neutral(theme.appearance, &colors);
     // Information is the page's solid white with black ink (`.px-solid`), not the neutral look's blue; success,

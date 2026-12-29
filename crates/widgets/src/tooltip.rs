@@ -328,7 +328,10 @@ impl Render for TooltipLayer {
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
         let metrics = size.control(crate::ControlSize::Small);
         let (text, scale) = (theme.text.label_small, cx.text_scale_factor());
-        let (surface, shadow) = (theme.material.tooltip, theme.shadow.sm.clone());
+        let (surface, edge) = (
+            theme.material.tooltip,
+            theme.raised(&theme.shadow.sm, theme.colors.border),
+        );
         let parts = theme.styles.tooltip.then(&info.parts);
         let layer = cx.weak_entity();
         deferred(
@@ -353,10 +356,8 @@ impl Render for TooltipLayer {
                             .material(surface)
                             .text_color(colors.surface_foreground)
                             .typeset(text, scale)
-                            .border(size.border_width)
-                            .border_color(colors.border)
                             .rounded(radius.md)
-                            .shadow(shadow)
+                            .refine_style(&edge)
                             .px(metrics.padding_x)
                             .py(metrics.gap)
                             // Long text wraps instead of running off the window.

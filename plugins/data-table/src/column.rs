@@ -5,7 +5,7 @@ use parallax::gpui::{
     SharedString, Styled as _, TextAlign, Window, div, prelude::FluentBuilder, px,
 };
 
-use crate::kit_glue::ActiveTheme as _;
+use crate::kit_glue::{ActiveTheme as _, StyledExt as _};
 
 /// Represents a column in a table, used for initializing table columns.
 #[derive(Debug, Clone)]
@@ -300,15 +300,15 @@ pub enum ColumnSort {
 
 impl Render for DragColumn {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let edge = theme.raised(&theme.shadow.md, theme.colors.border);
         div()
             .px_4()
             .py_1()
             .bg(cx.theme().table.head)
             .text_color(cx.theme().colors.muted_foreground)
             .opacity(0.9)
-            .border_1()
-            .border_color(cx.theme().colors.border)
-            .shadow_md()
+            .refine_style(&edge)
             .w(self.width)
             .min_w(px(100.))
             .max_w(px(450.))

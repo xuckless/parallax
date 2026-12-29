@@ -13,7 +13,7 @@ use std::time::Duration;
 use gpui::{BackdropMaterial, BoxShadow, Hsla, Pixels, Styled, hsla, point, px, transparent_black};
 use parallax_motion::{Curves, ReduceMotion, Spring, Timing, Transition};
 
-use crate::{glass::GlassTokens, text_field::CursorBlink};
+use crate::{Appearance, glass::GlassTokens, text_field::CursorBlink};
 
 /// Colour roles. Widgets name a role, never a colour; a preset fills every role.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -483,15 +483,94 @@ pub struct ShadowTokens {
     pub md: Vec<BoxShadow>,
     /// Above everything: dialogs, toasts.
     pub lg: Vec<BoxShadow>,
+    /// Whether each elevation draws its surface's outline itself (a [`ShadowRecipe`]'s ring). Then a raised surface
+    /// takes no border ([`Theme::raised`](crate::Theme::raised)): two edges beside each other read as a smudge.
+    pub outline: bool,
 }
 
 impl ShadowTokens {
-    /// gpui-base's three elevations in `color`.
+    /// gpui-base's three elevations in `color`, over a surface with a border: what the OS looks draw.
     pub fn elevations(color: Hsla) -> Self {
         Self {
             sm: vec![box_shadow(0., 1., 2., 0., color)],
             md: vec![box_shadow(0., 4., 8., -2., color)],
             lg: vec![box_shadow(0., 12., 24., -4., color)],
+            outline: false,
+        }
+    }
+
+    /// The three elevations of `recipe`: a ring round the surface, a contact shadow under the floating ones and a
+    /// taper whose length is the height.
+    pub fn from_recipe(recipe: &ShadowRecipe) -> Self {
+        let ring = BoxShadow::new(px(0.), px(0.), recipe.ring).spread_radius(recipe.ring_width);
+        let soft = |sigma: f32, color| {
+            box_shadow(0., recipe.drop * sigma, sigma, recipe.spread * sigma, color)
+        };
+        let [sm, md, lg] = recipe.taper_sigma;
+        // Painted in this order, so the ring lies over the soft layers.
+        let floating = |sigma| {
+            vec![
+                soft(sigma, recipe.taper),
+                soft(recipe.contact_sigma, recipe.contact),
+                ring.clone(),
+            ]
+        };
+        Self {
+            sm: vec![soft(sm, recipe.taper), ring.clone()],
+            md: floating(md),
+            lg: floating(lg),
+            outline: true,
+        }
+    }
+}
+
+/// What the neutral look's shadows are made of ([`ShadowTokens::from_recipe`]). Height only lengthens the taper: the
+/// ring and the darkness at the surface's edge are the same at every elevation. Sigmas are the Gaussian's (GPUI's
+/// `blur_radius`), half of a CSS blur.
+///
+/// ```ignore
+/// let mut recipe = ShadowRecipe::neutral(Appearance::Light);
+/// recipe.taper_sigma = [1.5, 6., 12.];
+/// theme.shadow = ShadowTokens::from_recipe(&recipe);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct ShadowRecipe {
+    /// The ring round the surface: its edge.
+    pub ring: Hsla,
+    /// How wide the ring is; at least one device pixel, whatever the scale.
+    pub ring_width: Pixels,
+    /// The tight shadow where a floating surface (`md`, `lg`) nearly touches the page.
+    pub contact: Hsla,
+    /// The contact shadow's blur.
+    pub contact_sigma: f32,
+    /// The soft shadow that fades out below.
+    pub taper: Hsla,
+    /// The taper's blur at `sm`, `md` and `lg`.
+    pub taper_sigma: [f32; 3],
+    /// How far a soft layer drops, in sigmas.
+    pub drop: f32,
+    /// How far a soft layer spreads past the surface, in sigmas: negative, so it stays under it.
+    pub spread: f32,
+}
+
+impl ShadowRecipe {
+    /// The neutral look's recipe. In dark the ring is light: a black shadow hardly shows on a near-black page, so the
+    /// ring alone parts the surface from it (1.45 : 1 against the page).
+    pub const fn neutral(appearance: Appearance) -> Self {
+        let (ring, contact, taper) = match appearance {
+            Appearance::Light => (hsla(0., 0., 0., 0.07), 0.06, 0.12),
+            Appearance::Dark => (hsla(0., 0., 1., 0.16), 0.25, 0.5),
+        };
+        Self {
+            ring,
+            ring_width: px(0.5),
+            contact: hsla(0., 0., 0., contact),
+            contact_sigma: 1.,
+            taper: hsla(0., 0., 0., taper),
+            taper_sigma: [1.5, 4., 8.],
+            drop: 0.75,
+            spread: -0.25,
         }
     }
 }

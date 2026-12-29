@@ -588,9 +588,9 @@ impl RenderOnce for Popover {
         // The surface paints the tier above its trigger's; its text and lines resolve against it.
         let inner = self.tier.up();
         let (colors, size, radius) = (theme.colors_on(inner), theme.size, theme.radius);
-        let (surface, shadow) = (
+        let (surface, edge) = (
             theme.material_on(theme.material.popover, self.tier),
-            theme.shadow.md.clone(),
+            theme.raised(&theme.shadow.md, colors.border),
         );
         let (arrow, menu_open) = (theme.parts.arrow.size, theme.parts.menu_open);
         let anchored = state.read(cx).anchored.clone();
@@ -647,10 +647,8 @@ impl RenderOnce for Popover {
             .when(self.appearance, |this| {
                 this.material(surface)
                     .text_color(colors.surface_foreground)
-                    .border(size.border_width)
-                    .border_color(colors.border)
                     .rounded(radius.lg)
-                    .shadow(shadow)
+                    .refine_style(&edge)
                     .p(size.overlay_padding)
             })
             .refine_style(&self.parts.resolve(

@@ -237,10 +237,10 @@ impl RenderOnce for Card {
             .collect();
         let theme = cx.theme();
         // The card's own surface is the tier above the one it sits on; everything on it resolves against that.
-        let (colors, size, radius) = (theme.colors_on(inner), theme.size, theme.radius);
+        let (colors, radius) = (theme.colors_on(inner), theme.radius);
         let ring = ring_style(theme, false);
         let padding = theme.lists.card_padding;
-        let shadow = theme.shadow.sm.clone();
+        let edge = theme.raised(&theme.shadow.sm, colors.border);
         let reduce_motion = theme.motion.reduce_motion;
         let motion = CardMotion::from_theme(&theme.motion);
         let motion = match self.motion {
@@ -312,9 +312,7 @@ impl RenderOnce for Card {
             .overflow_hidden()
             .rounded(radius.lg)
             .bg(fill)
-            .border(size.border_width)
-            .border_color(colors.border)
-            .shadow(shadow)
+            .refine_style(&edge)
             .role(role)
             .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
             .when_some(self.label, |this, label| this.aria_label(label))

@@ -1844,6 +1844,10 @@ impl LayerView {
         };
         let surface = theme.material_on(surface, dialog.tier);
         let (scrim, shadow) = (theme.material.scrim, theme.shadow.lg.clone());
+        let border_width = match theme.shadow.outline {
+            true => px(0.),
+            false => theme.size.border_width,
+        };
         let sheet_full = theme
             .material
             .glass
@@ -2241,11 +2245,10 @@ impl LayerView {
             .typeset(body_role, scale)
             .border_color(colors.border)
             .map(|this| match (&sheet, detached) {
-                (Some(row), false) => (row.outer)(
-                    (row.inner)(this, size.border_width, radius.lg),
-                    area.corners,
-                ),
-                (Some(_), true) | (None, _) => this.border(size.border_width).rounded(radius.lg),
+                (Some(row), false) => {
+                    (row.outer)((row.inner)(this, border_width, radius.lg), area.corners)
+                }
+                (Some(_), true) | (None, _) => this.border(border_width).rounded(radius.lg),
             })
             .shadow(shadow)
             .pt(padding + pad.top)

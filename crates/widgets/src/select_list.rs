@@ -917,7 +917,10 @@ fn list_body<S: ListOwner>(
     let scroll_to = state.update(cx, |state, _| state.surface_mut().scroll_to.take());
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-    let (menu_material, shadow) = (theme.material.menu, theme.shadow.md.clone());
+    let (menu_material, edge) = (
+        theme.material.menu,
+        theme.raised(&theme.shadow.md, colors.border),
+    );
     let metrics = size.control(look.size);
     let (label, small, scale) = (
         theme.text.control(look.size),
@@ -1178,10 +1181,8 @@ fn list_body<S: ListOwner>(
                 .when(width > Pixels::ZERO, |this| this.w(width))
                 .material(menu_material)
                 .text_color(colors.surface_foreground)
-                .border(size.border_width)
-                .border_color(colors.border)
                 .rounded(radius.lg)
-                .shadow(shadow)
+                .refine_style(&edge)
                 .p(size.border_width)
                 .refine_style(&look.styles.resolve(
                     SelectPart::Surface,

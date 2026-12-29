@@ -43,7 +43,7 @@ haptic (`GestureTuning::long_press_haptic`: heavy impact on iOS, as Flutter's me
 ## Tokens
 
 `MenuPreviewTokens` (`theme.parts.menu_preview`, a menu's own with `.preview_tokens`): every default is a measured
-Flutter value, named in its field's doc. `lift` 1.15, `min_lift` 1.02, `radius` 12, shadow black 0.25 / blur 10 /
+Flutter value, named in its field's doc. `lift` 1.15, `min_lift` 1.02, `radius` 12, shadow black 0.25 / sigma 6.27 (its blur 10) /
 spread 0.5, `blur` 5, `dim` `#04040F` at 40 %, `edge` and `gap` 20. `open` is a spring of Flutter's 335 ms whose
 damping 0.61 matches `easeOutBack`'s 8.7 % overshoot; `close` is critically damped and 20 % faster (exits faster, no
 bounce). One `Motion` (`MenuState::lift`) drives the scale (past 1 while it overshoots) and, clamped, the blur, dim,
