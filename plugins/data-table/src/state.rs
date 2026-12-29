@@ -5,7 +5,7 @@ use std::{ops::Range, time::Duration};
 
 use crate::kit_glue::{
     ActiveTheme, ElementExt, Icon, IconName, PopupMenu, ScrollBounce, ScrollableMask, Scrollbar,
-    StyleSized as _, StyledExt, VirtualListScrollHandle, h_flex, v_flex,
+    Size, StyleSized as _, StyledExt, VirtualListScrollHandle, h_flex, v_flex,
 };
 use parallax::widgets::actions::{
     Cancel, SelectDown, SelectFirst, SelectLast, SelectNextColumn, SelectPageDown, SelectPageUp,
@@ -692,7 +692,7 @@ where
         if self.frozen_rows == 0 {
             return 0;
         }
-        let row_height = self.options.size.table_row_height(cx);
+        let row_height = self.row_height(cx);
         let body_height = (height - self.header_band_height(cx)).max(px(0.));
         let capacity = (body_height / row_height).floor() as usize;
         let available = if rows_count > capacity {
@@ -1155,11 +1155,23 @@ where
         }
     }
 
+    /// A body row's height: the theme's, and enough for a finger where a press selects the row or a cell. A height the
+    /// app set stays as it is.
+    fn row_height(&self, cx: &App) -> Pixels {
+        let height = self.options.size.table_row_height(cx);
+        match self.options.size {
+            Size::Medium | Size::Large if self.row_selectable || self.cell_selectable => {
+                height.max(cx.theme().size.min_touch_target)
+            }
+            _ => height,
+        }
+    }
+
     /// One header row. An unset header height matches the body rows.
     fn header_row_height(&self, cx: &App) -> Pixels {
         self.options
             .header_row_height
-            .unwrap_or(self.options.size.table_row_height(cx))
+            .unwrap_or(self.row_height(cx))
     }
 
     /// Every header row, including column-group rows. An empty layout still
@@ -1169,7 +1181,7 @@ where
     }
 
     fn page_item_count(&self, cx: &App) -> usize {
-        let row_height = self.options.size.table_row_height(cx);
+        let row_height = self.row_height(cx);
         let body_height = self.bounds.size.height - self.header_band_height(cx);
         let scrollable_height =
             (body_height - row_height * self.frozen_row_count(cx) as f32).max(px(0.));
@@ -2004,9 +2016,7 @@ where
             .whitespace_nowrap()
             .table_cell_size(self.options.size, cx)
             // A line fills the row's height inside the cell's padding, so a cell of plain text centres in it.
-            .line_height(
-                self.options.size.table_row_height(cx) - cell_padding.top - cell_padding.bottom,
-            )
+            .line_height(self.row_height(cx) - cell_padding.top - cell_padding.bottom)
             // Text alignment is inherited, so this aligns the header name and
             // the delegate's cell text without changing how cells lay out.
             // `Left`/`Right` read as start/end, so they swap right to left.
@@ -3067,7 +3077,7 @@ where
         // `selected_row()` is `None` outside row mode, so a selected cell or
         // column never highlights its row.
         let is_selected = self.selected_row() == Some(row_ix);
-        let row_height = self.options.size.table_row_height(cx);
+        let row_height = self.row_height(cx);
 
         if row_ix < rows_count {
             let is_last_row = row_ix + 1 == rows_count;
@@ -3400,7 +3410,7 @@ where
         let rows_count = self.delegate.rows_count(cx);
         let loading = self.delegate.loading(cx);
 
-        let row_height = self.options.size.table_row_height(cx);
+        let row_height = self.row_height(cx);
         let total_height = self
             .vertical_scroll_handle
             .0

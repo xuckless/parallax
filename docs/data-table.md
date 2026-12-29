@@ -11,7 +11,8 @@ start-up with the widgets' `init`.
   row and cell, the stripe, the hover, the drag line), derived from the colour roles.
 - **`kit_glue`** (`plugins/data-table/src/kit_glue.rs`) is everything the ported files take from GPUI Kit's other crates.
   `Size` maps to a control size, and the row height and cell padding of each are `TableTokens::row_height` / `cell_padding`,
-  derived from the control metrics (so from the density); the scrollbar track width is the list tokens'.
+  derived from the control metrics (so from the density); a row a press selects is at least the touch target tall unless the
+  size is small or the app's own; the scrollbar track width is the list tokens'.
 - **Row menus**: the delegate's `context_menu(row_ix, PopupMenu, ..)` adds `MenuItem`s; each row is wrapped in a `ContextMenu`
   (right click or long press) when it adds any.
 - **Strings**: the sort button's label is `Text::SortBy` and `Text::SortPriority`.
