@@ -1,8 +1,9 @@
 // Ported from longbridge/gpui-kit crates/base/src/input/editor/search.rs @ e226cb2. Copyright 2024 - 2026 Longbridge. Apache-2.0, see
-// third_party/gpui-kit/LICENSE. Changed: names, theme and scrolling read through `kit_glue` (docs/code-editor.md); tests left out.
+// third_party/gpui-kit/LICENSE. Changed: names, theme and scrolling read through `kit_glue` (docs/code-editor.md); tests left out; a search in any case folds as Unicode does, not ASCII alone.
 use crate::input::InputModeKind;
 use aho_corasick::AhoCorasick;
 use parallax::gpui::{Context, Window};
+use regex::{Regex, RegexBuilder};
 use ropey::Rope;
 use std::{ops::Range, rc::Rc};
 
@@ -15,6 +16,9 @@ use super::{
 pub struct SearchMatcher {
     text: Rope,
     pub query: Option<AhoCorasick>,
+    /// The query in any case, by Unicode's simple case folding, which `regex` does on the text as it is: the offsets are
+    /// the text's own, also where a letter's other case has another length (`k` and the Kelvin sign).
+    any_case: Option<Regex>,
     matched_ranges: Rc<Vec<Range<usize>>>,
     current_match_ix: usize,
     replacing: bool,
@@ -370,6 +374,7 @@ impl SearchMatcher {
         Self {
             text: "".into(),
             query: None,
+            any_case: None,
             matched_ranges: Rc::new(Vec::new()),
             current_match_ix: 0,
             replacing: false,
@@ -388,6 +393,15 @@ impl SearchMatcher {
     }
 
     pub fn update_query(&mut self, query: &str, case_insensitive: bool) {
+        // A query too long to compile this way is found in any ASCII case.
+        self.any_case = (case_insensitive && !query.is_empty())
+            .then(|| {
+                RegexBuilder::new(&regex::escape(query))
+                    .case_insensitive(true)
+                    .build()
+                    .ok()
+            })
+            .flatten();
         self.query = (!query.is_empty()).then(|| {
             AhoCorasick::builder()
                 .ascii_case_insensitive(case_insensitive)
@@ -488,25 +502,21 @@ impl SearchMatcher {
         let mut ranges = Vec::new();
         if let Some(query) = &self.query {
             let text = self.text.to_string();
-            if self.whole_word {
-                // Filter overlapping matches before enforcing non-overlap, so an
-                // earlier match that fails the boundary check cannot consume a
-                // later match that passes it.
-                let mut previous_end = 0;
-                for found in query.find_overlapping_iter(text.as_bytes()) {
-                    let range = found.range();
-                    if range.start < previous_end || !has_whole_word_boundaries(&text, &range) {
-                        continue;
-                    }
-                    previous_end = range.end;
-                    ranges.push(range);
+            let find = |at: usize| match &self.any_case {
+                Some(any_case) => any_case.find_at(&text, at).map(|found| found.range()),
+                None => query
+                    .find(aho_corasick::Input::new(&text).range(at..))
+                    .map(|found| found.range()),
+            };
+            let mut at = 0;
+            while let Some(range) = find(at) {
+                // A match that fails the boundary check does not consume a later one that overlaps it and passes.
+                if self.whole_word && !has_whole_word_boundaries(&text, &range) {
+                    at = text.ceil_char_boundary(range.start + 1);
+                    continue;
                 }
-            } else {
-                ranges.extend(
-                    query
-                        .stream_find_iter(text.as_bytes())
-                        .map(|result| result.expect("input search match").range()),
-                );
+                at = range.end;
+                ranges.push(range);
             }
         }
         self.matched_ranges = Rc::new(ranges);
