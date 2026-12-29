@@ -24,9 +24,9 @@ cx.subscribe(&volume, |_, _, event: &SliderEvent, _| …)   // Start, Change, Re
 ## Input
 
 Keys (focused thumb): arrows a step (Left/Right mirrored in RTL on a horizontal slider), Page Up/Down ten steps,
-Home/End the ends; a modifier makes a key pass (`KEYS` table). Pointer: a press jumps the nearer thumb, a drag moves
+Home/End the ends; a modifier makes a key pass (`KEYS` table). Pointer: a press takes the nearer thumb there, a drag moves
 it; on a range's coincident thumbs nothing moves until the drag's direction picks one (Flutter's
-`_defaultRangeThumbSelector`, `select_thumb`). Touch: a tap jumps; a finger drag competes for the touch and moves the
+`_defaultRangeThumbSelector`, `select_thumb`). Touch: a tap does the same; a finger drag competes for the touch and moves the
 thumb past the platform's slop ([behaviour.md](behaviour.md)). `SliderEvent::Start` comes when a pointer or finger
 picks up a thumb, before its first `Change`; `Release` when it lets go and after every key or screen reader step.
 
@@ -41,11 +41,13 @@ leaves the Tab order; `track_focus(&handle)` lets the app focus the end thumb.
 
 | Parts (`SliderPart`) | States set (`State`) | Motion (`SliderMotion`) | Slot |
 |---|---|---|---|
-| `Track`, `Range` (the fill), `Thumb` | `Hovered` (GPUI's: the thumb, or the slider for track and range), `Pressed` (a held thumb), `FocusVisible` (keyboard), `Disabled` | `thumb` (slide after a key, click or step; default `motion.toggle`) | `thumb_slot(\|thumb, value\| …)` inside each thumb |
+| `Track`, `Range` (the fill), `Thumb` | `Hovered` (GPUI's: the thumb, or the slider for track and range), `Pressed` (a held thumb), `FocusVisible` (keyboard), `Disabled` | `thumb` (the glide after a press, key, step or `set_value`; default `motion.glide`) | `thumb_slot(\|thumb, value\| …)` inside each thumb |
 
 `.part(SliderPart::Thumb, |s| …)`, `.part_state(SliderPart::Range, State::Pressed, |s| …)`, `.motion(|m| m.thumb(…))`.
 `reverse(true)` fills from the thumb to the maximum. A theme's focus ring (off in the neutral look) shows for
 keyboard focus only (`Window::last_input_was_keyboard`, GPUI's focus-visible rule). Reduced motion lands the thumbs at once.
+The value changes at once and so do its events; only the drawn thumb and fill glide there, as an offset that shrinks to
+nothing (`SliderState::jumped`). A drag moves the real place under it, so it is followed from its first move.
 
 ## Parity
 
