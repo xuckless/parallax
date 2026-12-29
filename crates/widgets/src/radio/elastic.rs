@@ -561,7 +561,7 @@ impl RenderOnce for ElasticRadioGroup {
         });
         let root = div()
             .id(("elastic-radio", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(Role::RadioGroup)
             .aria_disabled(disabled)
             .relative();

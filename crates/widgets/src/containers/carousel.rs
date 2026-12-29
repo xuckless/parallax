@@ -574,7 +574,7 @@ impl RenderOnce for ElasticCarousel {
         let hook = self.on_parts;
         div()
             .id(("elastic-carousel", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!dis))
             .role(Role::Group)
             .aria_label(self.label)
             .aria_disabled(dis)

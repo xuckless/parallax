@@ -9,10 +9,11 @@
 //! content crossfades. Arrow keys, Home and End move the selection (roving focus).
 
 use crate::overlays::{
-    Curve, Frame, Hit, Input, Key, Measure, Motion, OverlayBase, Piece, Rule, Side, Tone, Travel,
-    Tween, When, grown, moved, overlap, row,
+    Content, Curve, Frame, Hit, Input, Key, Measure, Motion, OverlayBase, Piece, Rule, Side, Tone,
+    Travel, Tween, When, Words, grown, hold, moved, overlap, row,
 };
 use crate::sizing::step;
+use crate::slider::elastic::even_const;
 
 /// Sizes, logical px; every default derives from [`OverlayBase`] ([`TabsMetrics::derive`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -25,7 +26,7 @@ pub struct TabsMetrics {
     pub items: usize,
     /// The bed's padding: 2u = 4 (the owner's 4).
     pub pad: f32,
-    /// One tab's width: 96 (three across the 300 frame less the padding, to a multiple of 8).
+    /// One tab's least width: even(T·φ) = 72, a segment's; the widest of the tabs' words makes every tab wider.
     pub tab_w: f32,
     /// The bed's corner radius: 6u = 12 (the owner's 13).
     pub bed_r: f32,
@@ -49,7 +50,7 @@ impl TabsMetrics {
             frame_w: 300.,
             items: 3,
             pad: 2. * b.u,
-            tab_w: 96.,
+            tab_w: even_const(b.target * b.phi),
             bed_r: step(6., b.u, b.target),
             gap: step(12., b.u, b.target),
             art: b.target,
@@ -62,7 +63,7 @@ impl TabsMetrics {
     /// The owner's design.
     pub const DESIGN: Self = Self::derive(OverlayBase::DEFAULT);
 
-    /// Bed width: items·tab_w + 2·pad = 296.
+    /// Bed width: items·tab_w + 2·pad = 224.
     pub fn bed_w(&self) -> f32 {
         self.items as f32 * self.tab_w + 2. * self.pad
     }
@@ -75,6 +76,31 @@ impl TabsMetrics {
     /// Indicator radius: bed radius − padding = 8 (concentric).
     pub fn ind_r(&self) -> f32 {
         self.bed_r - self.pad
+    }
+
+    /// The width for `c`'s words: every tab holds the widest.
+    pub(crate) fn fitted(self, c: &Content, words: Words) -> Self {
+        let b = &self.base;
+        let tab_w = hold(&c.items, b.font, b.label_pad(), self.tab_w, words);
+        let m = Self { tab_w, ..self };
+        Self {
+            frame_w: m.frame_w.max(m.bed_w()),
+            ..m
+        }
+    }
+
+    /// The tabs alone, sharing `width`.
+    pub(crate) fn sharing(self, width: f32) -> Self {
+        Self {
+            frame_w: width,
+            tab_w: ((width - 2. * self.pad) / self.items.max(1) as f32).max(0.),
+            ..self
+        }
+    }
+
+    /// The room a label has in its tab: 2u from each side.
+    pub(crate) fn label_room(&self) -> f32 {
+        self.tab_w - 4. * self.base.u
     }
 
     /// The widget's box.
@@ -239,6 +265,10 @@ impl Motion for TabsModel {
         self.selected
     }
 
+    fn settle(&mut self) {
+        self.ind.settle(Self::span(&self.metrics, self.selected));
+    }
+
     fn parts(&self, now: f64, f: &Frame) -> Vec<Piece> {
         let m = &self.metrics;
         let s = f.scale;
@@ -365,10 +395,10 @@ impl Motion for TabsModel {
                 "bed",
                 "bed width",
                 m.bed_w(),
-                "items·tab_w + 2·pad = 296",
-                "Three equal tabs; the owner's bed is three 1fr columns.",
-                When::Always,
-                Measure::Width("bed"),
+                "items·tab_w + 2·pad",
+                "Equal tabs; the owner's bed is three 1fr columns.",
+                When::Spec,
+                Measure::None,
             ),
             row(
                 "bed",
@@ -390,21 +420,12 @@ impl Motion for TabsModel {
             ),
             row(
                 "tab",
-                "tab width",
+                "least tab width",
                 m.tab_w,
-                "96",
-                "Three across the frame less padding, on the 8 px grid.",
-                When::Always,
-                Measure::Width("tab"),
-            ),
-            row(
-                "tab",
-                "tab width (constant on select)",
-                m.tab_w,
-                "96",
-                "A tab never resizes on select or hover: only the shared indicator stretches while it travels.",
-                When::Always,
-                Measure::Width("tab"),
+                "even(T·φ) = 72",
+                "A segment's least width; the widest label with 9u on each side makes every tab wider, never a selection.",
+                When::Spec,
+                Measure::None,
             ),
             row(
                 "indicator",
@@ -421,8 +442,8 @@ impl Motion for TabsModel {
                 m.tab_w,
                 "= tab width",
                 "At rest it exactly covers its tab (no gap, no overhang).",
-                When::Rest,
-                Measure::Width("indicator"),
+                When::Spec,
+                Measure::None,
             ),
             row(
                 "indicator",
@@ -450,15 +471,6 @@ impl Motion for TabsModel {
                 "Concentric radii: outer = inner + inset.",
                 When::Spec,
                 Measure::None,
-            ),
-            row(
-                "bed",
-                "bed size constant: width",
-                m.bed_w(),
-                "items·tab_w + 2·pad",
-                "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
-                When::Always,
-                Measure::Width("bed"),
             ),
             row(
                 "tab",

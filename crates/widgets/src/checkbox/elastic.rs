@@ -562,7 +562,7 @@ impl RenderOnce for ElasticCheckbox {
         let key_state = state.clone();
         let root = div()
             .id(("elastic-checkbox", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(Role::CheckBox)
             .aria_label(label.clone())
             .aria_toggled(match value {

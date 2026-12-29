@@ -32,8 +32,8 @@ use crate::combobox::elastic::{ElasticCombobox, ElasticComboboxState};
 use crate::combobox::{ComboboxEvent, ComboboxState};
 use crate::date_picker::elastic::{DatePickerMetrics, DatePickerModel, DatePickerTuning};
 use crate::overlays::{
-    Body, Content, ElasticOverlay, Input as OverlayInput, MenuMetrics, MenuModel, MenuTuning,
-    OverlayEvent, OverlayKind, OverlayModel, OverlayState, TabBarMetrics, TabBarModel,
+    Body, Content, ElasticOverlay, IconSpec, Input as OverlayInput, MenuMetrics, MenuModel,
+    MenuTuning, OverlayEvent, OverlayKind, OverlayModel, OverlayState, TabBarMetrics, TabBarModel,
     TabBarTuning, TabsMetrics, TabsModel, TabsTuning,
 };
 use crate::pickers::{Changed as PickerChanged, Picker, PickerState};
@@ -490,10 +490,16 @@ impl Slider {
         self
     }
 
-    /// The label above the track; empty for none.
+    /// The label above the track, with the value beside it; empty for none.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         let label = label.into();
         self.edits.push(Box::new(move |e| e.label(label)));
+        self
+    }
+
+    /// The value above the track with no label either.
+    pub fn show_value(mut self, show: bool) -> Self {
+        self.edits.push(Box::new(move |e| e.show_value(show)));
         self
     }
 
@@ -932,6 +938,12 @@ impl Segmented {
     /// Called with the chosen index when the user chooses. Without it, a choice springs back.
     pub fn on_change(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = handler(f);
+        self
+    }
+
+    /// The control's width, logical px, shared out among the segments. Without it, each is as wide as the widest label.
+    pub fn width(mut self, width: f32) -> Self {
+        self.edits.push(Box::new(move |e| e.width(width)));
         self
     }
 
@@ -1589,14 +1601,14 @@ fn choosing(
 }
 
 /// The generic tabs, controlled: show tab `chosen` of `labels` (at most 8), report the person's choice. Renders the
-/// elastic tabs ([`ElasticOverlay`]): the indicator travels and stretches between tabs and each tab's panel (its art
-/// swatch and its `copy` line) swaps in. The labels are read when it is first shown.
+/// elastic tabs ([`ElasticOverlay`]): the indicator travels and stretches between equal tabs, each wide enough for the
+/// widest label. Put the chosen tab's content under them. The labels are read when it is first shown.
 #[derive(IntoElement)]
 pub struct Tabs {
     id: ElementId,
     chosen: usize,
     labels: Vec<SharedString>,
-    copy: Vec<SharedString>,
+    width: Option<f32>,
     metrics: Option<TabsMetrics>,
     tuning: Option<TabsTuning>,
     disabled: bool,
@@ -1618,7 +1630,7 @@ impl Tabs {
                 .map(Into::into)
                 .take(OVERLAY_ITEMS)
                 .collect(),
-            copy: Vec::new(),
+            width: None,
             metrics: None,
             tuning: None,
             disabled: false,
@@ -1632,9 +1644,20 @@ impl Tabs {
         self
     }
 
-    /// One line under each tab's art, in tab order.
-    pub fn copy(mut self, copy: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
-        self.copy = copy.into_iter().map(Into::into).collect();
+    /// The width, logical px, that the tabs share; without it they are as wide as their labels need. A label with too
+    /// little room ends in an ellipsis.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    /// Draws nothing: a tab's content is the app's, under the tabs.
+    #[doc(hidden)]
+    #[deprecated(
+        since = "0.11.2",
+        note = "draw the chosen tab's content under the tabs"
+    )]
+    pub fn copy(self, _copy: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
         self
     }
 
@@ -1660,18 +1683,9 @@ impl Tabs {
 impl RenderOnce for Tabs {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let n = self.labels.len().max(1);
-        // The theme's, with as many tabs as labels; each tab as wide as `frame_w` less the padding allows, to a
-        // multiple of 8 (TabsMetrics::tab_w's rule: 96 for three in 300), unless the app sized them.
-        let metrics = self.metrics.unwrap_or_else(|| {
-            let m = cx.theme().parts.tabs.metrics;
-            TabsMetrics {
-                tab_w: ((m.frame_w - 2. * m.pad) / n as f32 / 8.).floor() * 8.,
-                ..m
-            }
-        });
         let metrics = TabsMetrics {
             items: n,
-            ..metrics
+            ..self.metrics.unwrap_or(cx.theme().parts.tabs.metrics)
         };
         let labels = self.labels;
         let state = bind(
@@ -1690,11 +1704,11 @@ impl RenderOnce for Tabs {
             window,
             cx,
         );
-        state.update(cx, |s, _| {
-            s.disabled = self.disabled;
-            s.content.lines = self.copy;
-        });
-        let overlay = ElasticOverlay::new(&state).metrics(metrics).without_hint();
+        state.update(cx, |s, _| s.disabled = self.disabled);
+        let overlay = ElasticOverlay::new(&state)
+            .metrics(metrics)
+            .bare()
+            .width(self.width);
         match self.tuning {
             Some(tuning) => overlay.tuning(tuning),
             None => overlay,
@@ -1703,13 +1717,14 @@ impl RenderOnce for Tabs {
 }
 
 /// The generic tab bar, controlled: shows destination `chosen` of `labels` (at most 8), reports the person's
-/// choice. Renders the elastic tab bar ([`ElasticOverlay`]): a capsule indicator travels between columns. The labels
-/// are read when it is first shown.
+/// choice. Renders the elastic tab bar ([`ElasticOverlay`]): it fills its column, the destinations share the width,
+/// and a capsule indicator travels between them. The labels are read when it is first shown.
 #[derive(IntoElement)]
 pub struct TabBar {
     id: ElementId,
     chosen: usize,
     labels: Vec<SharedString>,
+    icons: Vec<IconSpec>,
     metrics: Option<TabBarMetrics>,
     tuning: Option<TabBarTuning>,
     disabled: bool,
@@ -1731,6 +1746,7 @@ impl TabBar {
                 .map(Into::into)
                 .take(OVERLAY_ITEMS)
                 .collect(),
+            icons: Vec::new(),
             metrics: None,
             tuning: None,
             disabled: false,
@@ -1741,6 +1757,13 @@ impl TabBar {
     /// Called with the chosen index when the person chooses. Without it, a choice springs back.
     pub fn on_change(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = handler(f);
+        self
+    }
+
+    /// An icon over each label, in order, by its name in the theme's icon set; without them the bar shows the labels
+    /// alone.
+    pub fn icons(mut self, names: impl IntoIterator<Item = &'static str>) -> Self {
+        self.icons = names.into_iter().map(IconSpec::Name).collect();
         self
     }
 
@@ -1766,7 +1789,7 @@ impl TabBar {
 impl RenderOnce for TabBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let n = self.labels.len().max(1);
-        // The bar is `items` columns wide (TabBarMetrics::bar_w), so it grows with the labels.
+        // The bar has a column for every label.
         let metrics = TabBarMetrics {
             items: n,
             ..self.metrics.unwrap_or(cx.theme().parts.tab_bar.metrics)
@@ -1784,7 +1807,10 @@ impl RenderOnce for TabBar {
             cx,
         );
         state.update(cx, |s, _| s.disabled = self.disabled);
-        let overlay = ElasticOverlay::new(&state).metrics(metrics).without_hint();
+        let overlay = ElasticOverlay::new(&state)
+            .metrics(metrics)
+            .bare()
+            .icons(self.icons);
         match self.tuning {
             Some(tuning) => overlay.tuning(tuning),
             None => overlay,
@@ -1793,8 +1819,8 @@ impl RenderOnce for TabBar {
 }
 
 /// The generic menu, controlled: a trigger showing row `chosen` of `labels` (at most 8) that opens the rows; reports
-/// the person's choice. Renders the elastic menu ([`ElasticOverlay`]): the surface grows from the trigger, one
-/// highlight travels; by [`Menu::presentation`] the rows open in place, in a sheet or as the OS menu. The labels
+/// the person's choice. Renders the elastic menu ([`ElasticOverlay`]): it takes its trigger's room, the surface grows
+/// from the trigger over the page and one highlight travels; by [`Menu::presentation`] the rows open so, in a sheet or as the OS menu. The labels
 /// and title are read when it is first shown.
 #[derive(IntoElement)]
 pub struct Menu {
@@ -1885,7 +1911,12 @@ impl RenderOnce for Menu {
             self.on_change,
             move |chosen: &usize, _, cx| {
                 let row = (*chosen).min(n - 1);
-                choosing(Body::Menu(MenuModel::closed_on(row)), labels, title, cx)
+                choosing(
+                    Body::Menu(MenuModel::sized(metrics, row)),
+                    labels,
+                    title,
+                    cx,
+                )
             },
             window,
             cx,
@@ -1895,7 +1926,7 @@ impl RenderOnce for Menu {
             .metrics(metrics)
             .label(self.title)
             .presentation(self.presentation)
-            .without_hint();
+            .bare();
         match self.tuning {
             Some(tuning) => overlay.tuning(tuning),
             None => overlay,

@@ -90,7 +90,6 @@ const SPEC: Spec<SplitModel> = Spec {
     ],
     element: |state, tuning, hook| {
         ElasticSplitButton::new(state, LABEL)
-            .width(300.)
             .tuning(tuning)
             .on_parts(hook)
             .into_any_element()
@@ -98,17 +97,22 @@ const SPEC: Spec<SplitModel> = Spec {
     parts: |m: &SplitModel, origin: Point<Pixels>, window: &Window, cx: &App| {
         let metrics = cx.theme().parts.elastic_split_button.metrics;
         let font = elastic_font(window, cx);
-        sp::split_parts(
-            m,
-            &sp::Frame {
-                origin,
-                width: 300.,
-                scale: window.scale_factor(),
-                label_width: super::text_width(window, &font, LABEL, metrics.group.font),
-                ring: false,
-                metrics,
-            },
-        )
+        let frame = |width: f32| sp::Frame {
+            origin,
+            width,
+            scale: window.scale_factor(),
+            label_width: super::text_width(window, &font, LABEL, metrics.group.font),
+            ring: false,
+            metrics,
+        };
+        // The element hugs its two buttons: from the main one's left edge to the menu one's right.
+        let edge = |parts: &[Part], name: &str| {
+            (parts.iter().find(|p| p.name == name))
+                .map_or((0., 0.), |p| (p.bounds.left(), p.bounds.right()))
+        };
+        let loose = sp::split_parts(m, &frame(0.));
+        let hug = edge(&loose, "menu").1 - edge(&loose, "main").0;
+        sp::split_parts(m, &frame(hug / window.scale_factor()))
     },
     rules: |cx, tuning| {
         let m = cx.theme().parts.elastic_split_button.metrics;

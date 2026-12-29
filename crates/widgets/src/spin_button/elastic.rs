@@ -17,7 +17,7 @@ use gpui::{
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
-use crate::button_group::elastic::{GroupMetrics, GroupTuning, matches_button};
+use crate::button_group::elastic::{BASE, GroupMetrics, GroupTuning, matches_button};
 use crate::choice_kit::{
     ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_corners, paint_icon, paint_ring,
     paint_text, rows, shape, wire,
@@ -61,8 +61,8 @@ impl SpinMetrics {
         }
     }
 
-    /// The owner's design, derived from [`ChoiceBase::DEFAULT`].
-    pub const DESIGN: Self = Self::derive(ChoiceBase::DEFAULT);
+    /// The owner's design, derived from [`ChoiceBase::DEFAULT`] with the button's letters.
+    pub const DESIGN: Self = Self::derive(BASE);
 
     /// The control's width: two steppers, the field and two gaps.
     pub fn total(&self) -> f32 {
@@ -552,7 +552,7 @@ impl RenderOnce for ElasticSpinButton {
         };
         div()
             .id(("elastic-spin-button", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(Role::SpinButton)
             .aria_label(label)
             .aria_numeric_value(f64::from(model.value))

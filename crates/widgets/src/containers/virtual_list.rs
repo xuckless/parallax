@@ -221,7 +221,7 @@ impl RenderOnce for ElasticVirtualList {
         let hook = self.on_parts;
         div()
             .id(("elastic-virtual-list", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!dis))
             .role(Role::List)
             .aria_label(self.label)
             .aria_disabled(dis)

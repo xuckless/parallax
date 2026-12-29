@@ -1211,7 +1211,7 @@ impl RenderOnce for ElasticSwitch {
         let ring_focus = focus.clone();
         let root = div()
             .id(("elastic-switch", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(Role::Switch)
             .aria_label(label.clone())
             .aria_toggled(if on { Toggled::True } else { Toggled::False })

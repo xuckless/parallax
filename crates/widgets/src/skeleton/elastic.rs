@@ -18,6 +18,7 @@ use crate::feedback::{
     EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, contrast, dev,
     even, even_const, fill_part, frame_of, keep_moving, mix, rect, rule, tol_half, union,
 };
+use crate::sizing::step;
 use crate::text_scale::AtTextScale as _;
 
 /// The base numbers.
@@ -54,7 +55,7 @@ impl Default for SkeletonBase {
 pub struct SkeletonMetrics {
     /// The base numbers.
     pub base: SkeletonBase,
-    /// The avatar's diameter: even(T) = 44.
+    /// The avatar's diameter: the avatar's own, 20u = 40.
     pub avatar: f32,
     /// A text line's height: the font size, 14.
     pub line_h: f32,
@@ -71,7 +72,7 @@ impl SkeletonMetrics {
     pub const fn derive(b: SkeletonBase) -> Self {
         Self {
             base: b,
-            avatar: even_const(b.grid.target),
+            avatar: step(20., b.grid.u, b.grid.target),
             line_h: b.font,
             pitch: even_const(b.font * b.grid.line),
             gap: (b.grid.target - even_const(b.font * b.grid.line)) / 2.,
@@ -154,7 +155,7 @@ pub fn geometry(m: &SkeletonMetrics, t: &SkeletonTuning) -> Vec<Rule> {
             "avatar",
             "avatar",
             m.avatar,
-            "even(T) = 44",
+            "d = 20u, the avatar's",
             "The size of a list row's leading image: the touch-target square. A real circle (not a squircle, Avoid #16).",
             When::Always,
             Measure::Width("avatar"),

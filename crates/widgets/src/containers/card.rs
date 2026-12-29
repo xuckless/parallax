@@ -511,6 +511,10 @@ impl RenderOnce for ElasticCard {
                 move |_, b, s| card_parts(b, s, &m),
             ));
         // Only a pressable card takes focus.
-        if pressable { d.track_focus(&focus) } else { d }
+        if pressable {
+            d.track_focus(&focus.clone().tab_stop(!dis))
+        } else {
+            d
+        }
     }
 }
