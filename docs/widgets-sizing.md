@@ -46,7 +46,10 @@ On a compact window (under 600) a toast and a bottom sheet take the width there 
 words, from `feedback.toast.min_width` to `width`. A side sheet leaves a touch target of the page beside it.
 
 A control's hit area may be larger than what shows of it. In a dialog, sheet, toast and banner the rest lies over the
-padding, so the visible distances are equal and a finger loses nothing.
+padding, so the visible distances are equal and a finger loses nothing. Round a themed field (text, search, select,
+combobox, date, time, spin button) it lies over the gaps above and below, so a form at a finger's sizes is spaced by what
+it shows; where two fields' hit areas would meet, each ends half way, so a tap goes to the nearer one
+([hit_reach.rs](../crates/widgets/src/hit_reach.rs)).
 
 ## The OS text size
 

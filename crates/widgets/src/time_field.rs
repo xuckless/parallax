@@ -30,6 +30,7 @@ use jiff::civil::{self, Time};
 
 use parallax_icons::icon;
 
+use crate::hit_reach::{hit_reach, reach};
 use crate::part_draw::{RingPlace, STACKED_MARK, focus_ring};
 use crate::part_style::{Pointer, PointerStyle, apply_part, bare};
 use crate::{
@@ -1269,6 +1270,13 @@ pub(crate) fn render_segments(
                 None,
             )
         });
+    let reach = reach(
+        size.min_touch_target,
+        metrics.height,
+        label_role.line(scale) + size.border_width * 2.,
+        &look.parts.resolve(FieldPart::Field, &field_states),
+        window,
+    );
     let mut visible = focus_ring(
         visible,
         (id.clone(), "ring"),
@@ -1452,8 +1460,8 @@ pub(crate) fn render_segments(
         );
     }
 
-    div()
-        .id(id)
+    let area = div()
+        .id(id.clone())
         .when_some(look.accessibility_id.clone(), |this, id| {
             this.accessibility_id(id)
         })
@@ -1484,8 +1492,13 @@ pub(crate) fn render_segments(
                 })
         })
         .child(visible)
+        .a11y_disabled(disabled);
+    div()
+        .flex()
+        .flex_col()
+        .justify_center()
+        .child(hit_reach((id, "hit"), reach, area))
         .refine_style(&look.style)
-        .a11y_disabled(disabled)
         .into_any_element()
 }
 
