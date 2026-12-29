@@ -32,7 +32,7 @@ use crate::hit_reach::reach;
 use crate::part_draw::{AnchoredCell, grow_from_anchor, record_anchor, selection_pill};
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState,
-    LayoutDirection, Modals, MotionTokens, Popup, RadiusTokens, State, StyleSheet, StyledExt as _,
+    LayoutDirection, Modals, MotionTokens, Popup, State, StyleSheet, StyledExt as _,
     actions::{Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp},
     ink::pressable,
     part_style::{Pointer, PointerStyle, apply_part, bare},
@@ -701,7 +701,7 @@ pub(crate) fn trigger_box(
         // A minimum, so letters the OS text scale enlarges grow the box.
         .min_h(metrics.height)
         .px(metrics.padding_x)
-        .rounded(radius.md)
+        .corners(radius.md, radius.shape)
         .border(size.border_width)
         .border_color(match invalid {
             true => colors.danger,
@@ -1094,7 +1094,7 @@ fn list_body<S: ListOwner>(
                                 None => this.aria_active_descendant(),
                                 Some(field) => this.aria_active_descendant_for(field),
                             })
-                            .rounded(RadiusTokens::inside(radius.lg, inset))
+                            .corners(radius.within(radius.lg, inset), radius.shape)
                             // Row look by state: disabled, active, plain. The chosen row wears its tick, as a menu's:
                             // a fill of its own would read as a second active row.
                             .map(|this| match (item.disabled, is_active) {
@@ -1191,7 +1191,7 @@ fn list_body<S: ListOwner>(
                 .when(width > Pixels::ZERO, |this| this.w(width))
                 .material(menu_material)
                 .text_color(colors.surface_foreground)
-                .rounded(radius.lg)
+                .corners(radius.lg, radius.shape)
                 .refine_style(&edge)
                 .p(inset)
                 .refine_style(&look.styles.resolve(
