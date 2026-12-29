@@ -3,6 +3,9 @@ pub mod parallax_icons
 pub parallax_icons::Error::Attr
 pub parallax_icons::Error::Attr::attr: &'static str
 pub parallax_icons::Error::Attr::element: &'static str
+pub parallax_icons::Error::Colours
+pub parallax_icons::Error::Colours::first: alloc::string::String
+pub parallax_icons::Error::Colours::second: alloc::string::String
 pub parallax_icons::Error::Empty
 pub parallax_icons::Error::NotGrid(alloc::string::String)
 pub parallax_icons::Error::Path
@@ -10,6 +13,10 @@ pub parallax_icons::Error::Path::at: usize
 pub parallax_icons::Error::Path::what: &'static str
 pub parallax_icons::Error::Skeleton
 pub parallax_icons::Error::Skeleton::index: usize
+pub parallax_icons::Error::Svg(alloc::string::String)
+pub parallax_icons::Error::Unsupported
+pub parallax_icons::Error::Unsupported::instead: &'static str
+pub parallax_icons::Error::Unsupported::what: alloc::string::String
 impl core::cmp::PartialEq for parallax_icons::Error
 pub fn parallax_icons::Error::eq(&self, &Self) -> bool
 impl core::error::Error for parallax_icons::Error
@@ -61,19 +68,27 @@ impl core::marker::StructuralPartialEq for parallax_icons::ArcSeg
 pub struct parallax_icons::Icon
 impl parallax_icons::Icon
 pub fn parallax_icons::Icon::cap(self, lyon_path::LineCap) -> Self
+pub fn parallax_icons::Icon::chosen(self, f32, f32) -> Self
 pub fn parallax_icons::Icon::color(self, impl core::convert::Into<gpui::color::Hsla>) -> Self
 pub fn parallax_icons::Icon::join(self, lyon_path::LineJoin) -> Self
 pub fn parallax_icons::Icon::morph(&str, &str, f32) -> Self
+pub fn parallax_icons::Icon::morphs(self, impl core::convert::Into<gpui::window::ElementId>) -> Self
+pub fn parallax_icons::Icon::or(&mut self, parallax_icons::IconOverride)
 pub fn parallax_icons::Icon::paths(alloc::rcs::arc::Arc<[alloc::vec::Vec<parallax_icons::Seg>]>) -> Self
 pub fn parallax_icons::Icon::size(self, impl core::convert::Into<gpui::geometry::Pixels>) -> Self
 pub fn parallax_icons::Icon::stroke(self, f32) -> Self
 pub fn parallax_icons::Icon::style(self, parallax_icons::IconOverride) -> Self
+pub fn parallax_icons::Icon::transition(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_icons::Icon
 pub fn parallax_icons::Icon::clone(&self) -> Self
-impl gpui::element::IntoElement for parallax_icons::Icon
-pub type parallax_icons::Icon::Element = gpui::view::ViewElement<parallax_icons::Icon>
-pub fn parallax_icons::Icon::into_any_element(self) -> gpui::element::AnyElement
-pub fn parallax_icons::Icon::into_element(self) -> Self::Element
+impl gpui::element::Element for parallax_icons::Icon
+pub type parallax_icons::Icon::PrepaintState = ()
+pub type parallax_icons::Icon::RequestLayoutState = (parallax_icons::IconStyle, gpui::color::Hsla)
+pub fn parallax_icons::Icon::id(&self) -> core::option::Option<gpui::window::ElementId>
+pub fn parallax_icons::Icon::paint(&mut self, core::option::Option<&gpui::element::GlobalElementId>, core::option::Option<&gpui::inspector::InspectorElementId>, gpui::geometry::Bounds<gpui::geometry::Pixels>, &mut (parallax_icons::IconStyle, gpui::color::Hsla), &mut (), &mut gpui::window::Window, &mut gpui::app::App)
+pub fn parallax_icons::Icon::prepaint(&mut self, core::option::Option<&gpui::element::GlobalElementId>, core::option::Option<&gpui::inspector::InspectorElementId>, gpui::geometry::Bounds<gpui::geometry::Pixels>, &mut (parallax_icons::IconStyle, gpui::color::Hsla), &mut gpui::window::Window, &mut gpui::app::App)
+pub fn parallax_icons::Icon::request_layout(&mut self, core::option::Option<&gpui::element::GlobalElementId>, core::option::Option<&gpui::inspector::InspectorElementId>, &mut gpui::window::Window, &mut gpui::app::App) -> (gpui::taffy::LayoutId, (parallax_icons::IconStyle, gpui::color::Hsla))
+pub fn parallax_icons::Icon::source_location(&self) -> core::option::Option<&'static core::panic::location::Location<'static>>
 impl gpui::element::RenderOnce for parallax_icons::Icon
 pub fn parallax_icons::Icon::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
 pub struct parallax_icons::IconData
@@ -88,6 +103,21 @@ impl core::fmt::Debug for parallax_icons::IconData
 pub fn parallax_icons::IconData::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_icons::IconData
 impl core::marker::StructuralPartialEq for parallax_icons::IconData
+pub struct parallax_icons::IconMorph(_)
+impl parallax_icons::IconMorph
+pub fn parallax_icons::IconMorph::at(&self, f32) -> alloc::rcs::arc::Arc<[alloc::vec::Vec<parallax_icons::Seg>]>
+pub fn parallax_icons::IconMorph::between(&[alloc::vec::Vec<parallax_icons::Seg>], &[alloc::vec::Vec<parallax_icons::Seg>]) -> Self
+pub fn parallax_icons::IconMorph::fades(&self) -> bool
+impl core::clone::Clone for parallax_icons::IconMorph
+pub fn parallax_icons::IconMorph::clone(&self) -> Self
+impl core::fmt::Debug for parallax_icons::IconMorph
+pub fn parallax_icons::IconMorph::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct parallax_icons::IconMotion(pub parallax_motion::motion::driver::Transition)
+impl core::clone::Clone for parallax_icons::IconMotion
+pub fn parallax_icons::IconMotion::clone(&self) -> Self
+impl core::default::Default for parallax_icons::IconMotion
+pub fn parallax_icons::IconMotion::default() -> Self
+impl gpui::global::Global for parallax_icons::IconMotion
 pub struct parallax_icons::IconOverride
 pub parallax_icons::IconOverride::cap: core::option::Option<lyon_path::LineCap>
 pub parallax_icons::IconOverride::color: core::option::Option<parallax_icons::IconColor>
@@ -127,6 +157,7 @@ pub fn parallax_icons::IconSet::grid(&self) -> f32
 pub fn parallax_icons::IconSet::grid_of(&self, &str) -> f32
 pub fn parallax_icons::IconSet::names(&self) -> impl core::iter::traits::iterator::Iterator<Item = &gpui_shared_string::SharedString>
 pub fn parallax_icons::IconSet::with(self, impl core::convert::Into<gpui_shared_string::SharedString>, &[&str]) -> core::result::Result<Self, parallax_icons::Error>
+pub fn parallax_icons::IconSet::with_filled_svg(self, impl core::convert::Into<gpui_shared_string::SharedString>, &str) -> core::result::Result<Self, parallax_icons::Error>
 pub fn parallax_icons::IconSet::with_grid(self, f32) -> Self
 pub fn parallax_icons::IconSet::with_svg(self, impl core::convert::Into<gpui_shared_string::SharedString>, &str) -> core::result::Result<Self, parallax_icons::Error>
 impl core::clone::Clone for parallax_icons::IconSet

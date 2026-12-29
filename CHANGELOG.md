@@ -46,6 +46,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `Icon::morphs(id)`: an icon given another name glides to it, for any two drawings, an app's own included; `Icon::transition` and
   the global `IconMotion` say how. It can turn back halfway and lands at once under reduced motion. Two too unlike cross-fade.
   `Icon::morph` takes any two names of the theme's set, and `IconMorph` any two drawings.
+- `IconSet::with_filled_svg`: a file that names no paint is filled, as the icons of Material, Font Awesome and Simple Icons mean it.
 - `IconSet::with_svg` reads SVG as Figma, Illustrator and Inkscape export it: any `viewBox`, transforms, fills by either rule,
   strokes of their own width, cap and join. What an icon cannot hold is an error that names it (`Error::Unsupported`,
   `Error::Colours`, `Error::Svg`).

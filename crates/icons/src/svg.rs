@@ -18,6 +18,8 @@ use crate::{
 pub(crate) enum Mark {
     Line(Look),
     Fill(FillRule),
+    /// A line, in the icon's style, along the outline of what the drawing fills: the two go to another drawing as one.
+    Rim,
 }
 
 /// How a line looks; where it does not say, as the icon's [`IconStyle`](crate::IconStyle) does.
@@ -59,8 +61,9 @@ fn unsupported(what: impl Into<String>, instead: &'static str) -> Error {
     }
 }
 
-/// The drawing in `svg` on a `grid` x `grid` grid: its longer side fills the grid, the shorter is centred.
-pub(crate) fn read(svg: &str, grid: f32) -> Result<(Paths, Option<Marks>), Error> {
+/// The drawing in `svg` on a `grid` x `grid` grid: its longer side fills the grid, the shorter is centred. `filled`: a file
+/// that names no paint is filled, as SVG has it, not lines.
+pub(crate) fn read(svg: &str, grid: f32, filled: bool) -> Result<(Paths, Option<Marks>), Error> {
     // usvg skips what it cannot read; here that is an error.
     let mut root = "";
     for (name, attrs) in tags(svg) {
@@ -82,8 +85,8 @@ pub(crate) fn read(svg: &str, grid: f32) -> Result<(Paths, Option<Marks>), Error
         ),
     };
     let mut options = usvg::Options::default();
-    // A file that names no paint at all is lines, as Lucide's paths are; SVG itself would fill it black.
-    if !svg.contains("fill") && !svg.contains("stroke") {
+    // A file that names no paint at all is lines, as Lucide's paths are, unless the caller wants SVG's own black fill.
+    if !filled && !svg.contains("fill") && !svg.contains("stroke") {
         options.style_sheet = Some("svg { fill: none; stroke: #000 }".into());
     }
     let tree = usvg::Tree::from_str(&namespaced, &options, &usvg::Resolvers::default())

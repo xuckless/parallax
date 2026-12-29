@@ -140,8 +140,10 @@ struct Stroke {
 enum StrokeKind {
     Line(Look),
     /// The edge of a filled part, or of a hole in one: walked one way round, so that both keep their sides.
+    /// `inked`: the drawing's lines run along it too ([`Mark::Rim`]).
     Edge {
         hole: bool,
+        inked: bool,
     },
 }
 
@@ -187,10 +189,12 @@ impl Stroke {
                 .filter_map(|segs| Self::read(segs))
                 .collect()
         };
+        let inked = marks.is_some_and(|marks| marks.contains(&Mark::Rim));
         let mut out = Vec::new();
         for (ix, path) in paths.iter().enumerate() {
             match marks.and_then(|marks| marks.get(ix)) {
-                Some(Mark::Fill(rule)) => out.extend(edges(strokes(path), *rule)),
+                Some(Mark::Fill(rule)) => out.extend(edges(strokes(path), *rule, inked)),
+                Some(Mark::Rim) => {}
                 Some(Mark::Line(look)) => {
                     let kind = StrokeKind::Line(*look);
                     out.extend(
@@ -287,22 +291,7 @@ impl Stroke {
     }
 
     fn cubics_over(&self, span: Span) -> Vec<Cubic> {
-        let mut out = Vec::new();
-        for round in 0..2 {
-            let mut start = round as f32;
-            for (cubic, end) in self.cubics.iter().zip(&self.ends) {
-                let end = round as f32 + end;
-                let (from, to) = (span.from.max(start), span.to.min(end));
-                if to - from > 1e-5 {
-                    let t = |place: f32| parameter(cubic, (place - start) / (end - start));
-                    // A joint is a joint: no cut a hair beside it.
-                    let from = if from - start < 1e-5 { 0. } else { t(from) };
-                    let to = if end - to < 1e-5 { 1. } else { t(to) };
-                    out.push(cut(cubic, from, to));
-                }
-                start = end;
-            }
-        }
+        let mut out = between_places(&self.cubics, &self.ends, span.from, span.to);
         if out.is_empty() {
             out.push([self.at(span.from); 4]);
         }
@@ -355,9 +344,44 @@ impl Stroke {
     }
 }
 
+/// The part from one place to another of `cubics`, each ending at its place in `ends`.
+fn between_places(cubics: &[Cubic], ends: &[f32], from: f32, to: f32) -> Vec<Cubic> {
+    let mut out = Vec::new();
+    for round in 0..2 {
+        let mut start = round as f32;
+        for (cubic, end) in cubics.iter().zip(ends) {
+            let end = round as f32 + end;
+            let (from, to) = (from.max(start), to.min(end));
+            if to - from > 1e-5 {
+                let t = |place: f32| parameter(cubic, (place - start) / (end - start));
+                // A joint is a joint: no cut a hair beside it.
+                let from = if from - start < 1e-5 { 0. } else { t(from) };
+                let to = if end - to < 1e-5 { 1. } else { t(to) };
+                out.push(cut(cubic, from, to));
+            }
+            start = end;
+        }
+    }
+    out
+}
+
+/// Curves that go on from each other, as a path.
+fn path_of(cubics: &[Cubic]) -> Vec<Seg> {
+    let first = cubics.first().map(|c| Seg::Move(c[0]));
+    let rest = cubics
+        .iter()
+        .map(|[_, a, b, p]| Seg::Cubic([a[0], a[1], b[0], b[1], p[0], p[1]]));
+    first.into_iter().chain(rest).collect()
+}
+
+/// How far past the outline a filled icon's gap may reach, its round end too, and be a hole in it.
+const UNDER: f32 = 2.;
+
 /// The edges of a path filled by `rule`, outlines walked one way round and holes the other; those that part nothing are left
 /// out.
-fn edges(contours: Vec<Stroke>, rule: FillRule) -> Vec<Stroke> {
+fn edges(contours: Vec<Stroke>, rule: FillRule, inked: bool) -> Vec<Stroke> {
+    // A gap may reach out under the line along its outline.
+    let past = if inked { UNDER } else { 0. };
     let way = |stroke: &Stroke| if area(&stroke.dense) < 0. { -1 } else { 1 };
     let seen = |winding: i32| match rule {
         FillRule::EvenOdd => winding % 2 != 0,
@@ -367,10 +391,9 @@ fn edges(contours: Vec<Stroke>, rule: FillRule) -> Vec<Stroke> {
         .iter()
         .enumerate()
         .map(|(ix, stroke)| {
-            let round = contours
-                .iter()
-                .enumerate()
-                .filter(|(other, around)| *other != ix && within(&stroke.dense, &around.dense, 0.));
+            let round = contours.iter().enumerate().filter(|(other, around)| {
+                *other != ix && within(&stroke.dense, &around.dense, past)
+            });
             let outside: i32 = round.map(|(_, around)| way(around)).sum();
             let (out, inside) = (seen(outside), seen(outside + way(stroke)));
             (out != inside).then_some(out)
@@ -389,7 +412,10 @@ fn edges(contours: Vec<Stroke>, rule: FillRule) -> Vec<Stroke> {
             cubics.iter_mut().for_each(|cubic| cubic.reverse());
         }
         Some(Stroke {
-            kind: StrokeKind::Edge { hole },
+            kind: StrokeKind::Edge {
+                hole,
+                inked: inked && !hole,
+            },
             ..Stroke::new(cubics, true)
         })
     };
@@ -681,8 +707,7 @@ const STILL: Turn = Turn {
 
 impl Track {
     /// The way from `a` to `b`, both cut open and walked alike.
-    fn new(a: &Stroke, b: &Stroke, closed: bool, turn: Turn) -> Self {
-        let knots = knots(a, b);
+    fn new(a: &Stroke, b: &Stroke, knots: &[(f32, f32)], closed: bool, turn: Turn) -> Self {
         let across = |place: f32, back: bool| {
             let pick = |k: &(f32, f32)| if back { (k.1, k.0) } else { *k };
             let ix = knots
@@ -826,12 +851,484 @@ fn knots(a: &Stroke, b: &Stroke) -> Vec<(f32, f32)> {
     knots
 }
 
+/// What a corner with no partner costs, for each quarter turn it bends, in square units; and a bend that differs by one.
+const SMOOTHED: f32 = 10.;
+const BENT: f32 = 6.;
+
+/// The way of one closed edge to another, corner to corner and evenly between them: of all the ways to pair their corners in
+/// order, the one of least cost. With fewer than two pairs it is even all the way round, from `nearest` on `a` and `b`.
+fn corner_track(a: &Stroke, b: &Stroke, nearest: (f32, f32)) -> Track {
+    let quarter = PI / 2.;
+    let read = |stroke: &Stroke| -> Vec<(f32, f32, Point)> {
+        let middle = middle_of(std::slice::from_ref(stroke));
+        let mut corners: Vec<(f32, f32)> = Vec::new();
+        for (place, bend) in stroke.corners() {
+            match corners.last_mut() {
+                // A round corner in two curves is one.
+                Some(last) if (place - last.0) * stroke.length < 2. && last.1 * bend > 0. => {
+                    *last = ((last.0 + place) / 2., last.1 + bend);
+                }
+                _ => corners.push((place, bend)),
+            }
+        }
+        let corner = |(place, bend): (f32, f32)| {
+            let p = stroke.at(place);
+            (place, bend / quarter, [p[0] - middle[0], p[1] - middle[1]])
+        };
+        corners.into_iter().map(corner).collect()
+    };
+    let (ours, theirs) = (read(a), read(b));
+    let (n, m) = (ours.len(), theirs.len());
+    let pair = |i: usize, j: usize| {
+        let (a, b) = (&ours[i % n], &theirs[j % m]);
+        match a.1 * b.1 > 0. {
+            true => square(a.2, b.2) + BENT * (a.1 - b.1).powi(2),
+            false => f32::MAX,
+        }
+    };
+    let alone = |corner: &(f32, f32, Point)| SMOOTHED * corner.1.abs();
+    let mut best: (f32, Vec<(usize, usize)>) = (f32::MAX, Vec::new());
+    for (i0, j0) in (0..n).flat_map(|i| (0..m).map(move |j| (i, j))) {
+        let first = pair(i0, j0);
+        if first >= best.0 {
+            continue;
+        }
+        // cost[i][j]: the least for the corners from i and j on, counted from the first pair.
+        let mut cost = vec![vec![0f32; m + 1]; n + 1];
+        for i in (1..=n).rev() {
+            for j in (1..=m).rev() {
+                let skip_a = (i < n).then(|| cost[i + 1][j] + alone(&ours[(i0 + i) % n]));
+                let skip_b = (j < m).then(|| cost[i][j + 1] + alone(&theirs[(j0 + j) % m]));
+                let both = (i < n && j < m).then(|| cost[i + 1][j + 1] + pair(i0 + i, j0 + j));
+                let ways = [skip_a, skip_b, both].into_iter().flatten();
+                let least = ways.fold(f32::MAX, f32::min);
+                cost[i][j] = if i == n && j == m { 0. } else { least };
+            }
+        }
+        if first + cost[1][1] >= best.0 {
+            continue;
+        }
+        let mut pairs = vec![(i0, j0)];
+        let (mut i, mut j) = (1, 1);
+        while i < n && j < m {
+            let here = cost[i][j];
+            if here == cost[i + 1][j + 1] + pair(i0 + i, j0 + j) {
+                pairs.push(((i0 + i) % n, (j0 + j) % m));
+                (i, j) = (i + 1, j + 1);
+            } else if here == cost[i + 1][j] + alone(&ours[(i0 + i) % n]) {
+                i += 1;
+            } else {
+                j += 1;
+            }
+        }
+        best = (first + cost[1][1], pairs);
+    }
+    // One pair says nothing of the rest: it could turn the whole by half.
+    let pairs = if best.1.len() < 2 { &[][..] } else { &best.1 };
+    let (x, y) = pairs
+        .first()
+        .map_or(nearest, |(i, j)| (ours[*i].0, theirs[*j].0));
+    let from = |start: f32, place: f32| (place - start).rem_euclid(1.);
+    let mut knots = vec![(0., 0.)];
+    let rest = pairs.iter().skip(1);
+    knots.extend(rest.map(|(i, j)| (from(x, ours[*i].0), from(y, theirs[*j].0))));
+    knots.push((1., 1.));
+    let round = |stroke: &Stroke, start: f32| {
+        stroke.part(Span {
+            from: start,
+            to: start + 1.,
+            back: false,
+        })
+    };
+    Track::new(&round(a, x), &round(b, y), &knots, true, STILL)
+}
+
 /// A track and what it is of each drawing.
 #[derive(Clone, Debug)]
 struct Moving {
     track: Track,
     from: StrokeKind,
     to: StrokeKind,
+}
+
+/// A drawing and the same one crossed out: the slash is drawn from its upper end, and each part the other lacks goes as
+/// the tip passes, from where it is reached first outwards.
+#[derive(Clone, Debug)]
+struct Crossed {
+    slash: Stroke,
+    /// The strokes of the whole drawing, and those of the crossed one where it has more.
+    lines: Vec<Cut>,
+    /// How far the tip has gone when all has changed: the slash's length, or more for a part far beside it.
+    way: f32,
+}
+
+/// A line that loses its gaps, or, if it is of the crossed drawing alone, comes in them.
+#[derive(Clone, Debug)]
+struct Cut {
+    /// Its curves, joined at each gap's ends too; and where they lie when crossed out.
+    from: Vec<Cubic>,
+    to: Vec<Cubic>,
+    ends: Vec<f32>,
+    length: f32,
+    closed: bool,
+    look: Look,
+    gaps: Vec<Vec<Passed>>,
+    comes: bool,
+}
+
+/// A place in a gap, and how far the tip has gone when it changes.
+#[derive(Clone, Copy, Debug)]
+struct Passed {
+    place: f32,
+    at: f32,
+}
+
+/// How far a line of the crossed drawing may lie from the whole one's and be the same line.
+const BESIDE: f32 = 1.;
+/// The length below which the slash is thinner than its width.
+const DOT: f32 = 2.;
+/// How much faster than the tip a gap opens, each way.
+const OPENING: f32 = 2.;
+/// No gap and no piece is shorter, in units.
+const CRUMB: f32 = 0.75;
+/// The least length of a slash; and of one through the whole drawing, which may have gaps, and this part of the drawing's
+/// length that is new besides. (A short one with either is an arrow, a cross, a percent sign.)
+const SLASH: f32 = 6.;
+const THROUGH: f32 = 20.;
+const OWN: f32 = 0.2;
+/// How much of the whole drawing the crossed one keeps at least.
+const KEPT: f32 = 0.4;
+
+impl Crossed {
+    /// How `whole` is crossed out into `crossed`; None unless that is the same drawing with one slash.
+    fn out(whole: &[Stroke], crossed: &[Stroke]) -> Option<Self> {
+        let look = |stroke: &Stroke| match stroke.kind {
+            StrokeKind::Line(look) => Some(look),
+            StrokeKind::Edge { .. } => None,
+        };
+        let is_slash = |stroke: &Stroke| {
+            let (a, b) = (stroke.at(0.), stroke.at(1.));
+            let (x, y) = ((b[0] - a[0]).abs(), (b[1] - a[1]).abs());
+            let straight = stroke.length < 1.001 * apart(a, b);
+            straight && stroke.length >= SLASH && x.min(y) > 0.4 * x.max(y)
+        };
+        let new = |stroke: &Stroke| !gaps(stroke, whole).is_empty();
+        let mut slashes = crossed
+            .iter()
+            .enumerate()
+            .filter(|(_, stroke)| is_slash(stroke) && new(stroke));
+        let (Some((ix, slash)), None) = (slashes.next(), slashes.next()) else {
+            return None;
+        };
+        if whole.iter().chain(crossed).any(|s| look(s).is_none()) {
+            return None;
+        }
+        let rest: Vec<Stroke> = [&crossed[..ix], &crossed[ix + 1..]].concat();
+        let (from, to) = (slash.at(0.), slash.at(1.));
+        let back = (to[1], to[0]) < (from[1], from[0]);
+        let slash = Stroke {
+            kind: slash.kind,
+            ..slash.part(Span { back, ..WHOLE })
+        };
+        let start = slash.at(0.);
+        let along = {
+            let end = slash.at(1.);
+            [
+                (end[0] - start[0]) / slash.length,
+                (end[1] - start[1]) / slash.length,
+            ]
+        };
+        let passed = |p: Point| {
+            let p = [p[0] - start[0], p[1] - start[1]];
+            let across = (along[0] * p[1] - along[1] * p[0]).abs();
+            (along[0] * p[0] + along[1] * p[1]).max(0.) + across
+        };
+        let missing = |strokes: &[Stroke], other: &[Stroke]| -> Vec<Vec<(f32, f32)>> {
+            strokes.iter().map(|stroke| gaps(stroke, other)).collect()
+        };
+        let long = |strokes: &[Stroke]| strokes.iter().map(|s| s.length).sum::<f32>();
+        let lost = |strokes: &[Stroke], gaps: &[Vec<(f32, f32)>]| -> f32 {
+            let size = |(stroke, gaps): (&Stroke, &Vec<(f32, f32)>)| {
+                stroke.length * gaps.iter().map(|gap| gap.1 - gap.0).sum::<f32>()
+            };
+            strokes.iter().zip(gaps).map(size).sum()
+        };
+        let (going, coming) = (missing(whole, &rest), missing(&rest, whole));
+        let (gone, new) = (lost(whole, &going), lost(&rest, &coming));
+        let changed = match slash.length < THROUGH {
+            true => gone + new > 0.,
+            false => gone > (1. - KEPT) * long(whole) || new > OWN * long(whole),
+        };
+        if changed {
+            return None;
+        }
+        let cut = |stroke: &Stroke, gaps: &[(f32, f32)], other: &[Stroke], comes: bool| {
+            Cut::new(
+                stroke,
+                look(stroke).unwrap_or_default(),
+                gaps,
+                other,
+                comes,
+                passed,
+            )
+        };
+        let going = whole.iter().zip(&going);
+        let coming = rest
+            .iter()
+            .zip(&coming)
+            .filter(|(_, gaps)| !gaps.is_empty());
+        let lines: Vec<Cut> = going
+            .map(|(stroke, gaps)| cut(stroke, gaps, &rest, false))
+            .chain(coming.map(|(stroke, gaps)| cut(stroke, gaps, &[], true)))
+            .collect();
+        let last = lines.iter().flat_map(|line| line.gaps.iter().flatten());
+        let way = last.map(|passed| passed.at).fold(slash.length, f32::max);
+        Some(Self { slash, lines, way })
+    }
+
+    fn at(&self, t: f32, stroke: f32) -> Vec<(Vec<Seg>, Look)> {
+        let t = t.clamp(0., 1.);
+        let tip = t * self.way;
+        let mut out = Vec::new();
+        for line in &self.lines {
+            line.at(t, tip, &mut out);
+        }
+        let part = (tip / self.slash.length).min(1.);
+        if let StrokeKind::Line(mut look) = self.slash.kind
+            && part > 0.
+        {
+            // It comes from nothing: a line this short is a dot as large as its width.
+            let thin = part * self.slash.length / DOT;
+            if thin < 1. {
+                look.width = Some(look.width.unwrap_or(stroke) * thin);
+            }
+            let drawn = self.slash.cubics_over(Span { to: part, ..WHOLE });
+            out.push((path_of(&drawn), look));
+        }
+        out
+    }
+}
+
+impl Cut {
+    fn new(
+        stroke: &Stroke,
+        look: Look,
+        gaps: &[(f32, f32)],
+        other: &[Stroke],
+        comes: bool,
+        passed: impl Fn(Point) -> f32,
+    ) -> Self {
+        let mut ends = stroke.ends.clone();
+        for place in gaps.iter().flat_map(|gap| [gap.0, gap.1]) {
+            let place = if place > 1. { place - 1. } else { place };
+            if place > 1e-4 && ends.iter().all(|end| (end - place).abs() > 1e-4) {
+                ends.push(place);
+            }
+        }
+        ends.sort_by(f32::total_cmp);
+        let joints: Vec<f32> = std::iter::once(0.).chain(ends.iter().copied()).collect();
+        let inside = |place: f32| {
+            gaps.iter().any(|gap| {
+                let within = |place: f32| gap.0 + 1e-3 < place && place < gap.1 - 1e-3;
+                within(place) || within(place + 1.)
+            })
+        };
+        let moved = |place: f32| {
+            let p = stroke.measure(place);
+            let there = (!inside(place)).then(|| lies_on(p, heading(stroke, place), other));
+            let there = there.flatten().unwrap_or(p);
+            [there[0] - p[0], there[1] - p[1]]
+        };
+        let (mut from, mut to) = (Vec::new(), Vec::new());
+        for joint in joints.windows(2) {
+            let parts = stroke.cubics_over(Span {
+                from: joint[0],
+                to: joint[1],
+                back: false,
+            });
+            let cubic = parts.first().copied().unwrap_or([stroke.at(joint[0]); 4]);
+            let (start, end) = (moved(joint[0]), moved(joint[1]));
+            let by = [start, start, end, end];
+            from.push(cubic);
+            to.push(std::array::from_fn(|ix| {
+                [cubic[ix][0] + by[ix][0], cubic[ix][1] + by[ix][1]]
+            }));
+        }
+        // Each gap opens from where the tip reaches it first, along the line: no crumb is left behind in it.
+        let gap = |(from, to): &(f32, f32)| {
+            let steps = 0..=SAMPLES;
+            let places = steps.map(|step| from + (to - from) * step as f32 / SAMPLES as f32);
+            let places: Vec<f32> = places.collect();
+            let reached = places
+                .iter()
+                .map(|place| (passed(stroke.at(*place)), *place))
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            let (tip, start) = reached.unwrap_or_default();
+            let opens = |place: f32| Passed {
+                place,
+                at: tip + (place - start).abs() * stroke.length / OPENING,
+            };
+            places.into_iter().map(opens).collect()
+        };
+        Self {
+            from,
+            to,
+            ends,
+            length: stroke.length,
+            closed: stroke.closed,
+            look,
+            gaps: gaps.iter().map(gap).collect(),
+            comes,
+        }
+    }
+
+    /// Its pieces when the tip has gone as far as `tip`.
+    fn at(&self, t: f32, tip: f32, out: &mut Vec<(Vec<Seg>, Look)>) {
+        let mut open: Vec<(f32, f32)> = Vec::new();
+        for two in self.gaps.iter().flat_map(|gap| gap.windows(2)) {
+            let (a, b) = (two[0], two[1]);
+            if a.at.min(b.at) >= tip {
+                continue;
+            }
+            let part = ((tip - a.at) / (b.at - a.at)).clamp(0., 1.);
+            let middle = a.place + (b.place - a.place) * part;
+            let (from, to) = match (a.at < tip, b.at < tip) {
+                (true, true) => (a.place, b.place),
+                (true, false) => (a.place, middle),
+                _ => (middle, b.place),
+            };
+            match open.last_mut() {
+                Some(last) if from - last.1 < 1e-5 => last.1 = to,
+                _ => open.push((from, to)),
+            }
+        }
+        let mix_all = || -> Vec<Cubic> {
+            let both = self.from.iter().zip(&self.to);
+            both.map(|(a, b)| std::array::from_fn(|ix| mix(a[ix], b[ix], t)))
+                .collect()
+        };
+        let runs: Vec<(f32, f32)> = match (open.first(), open.last()) {
+            _ if self.comes => open,
+            (Some(first), Some(last)) => {
+                let between = open.windows(2).map(|two| (two[0].1, two[1].0));
+                match self.closed {
+                    true => between.chain([(last.1, first.0 + 1.)]).collect(),
+                    false => {
+                        let (start, end) = ((0., first.0), (last.1, 1.));
+                        std::iter::once(start).chain(between).chain([end]).collect()
+                    }
+                }
+            }
+            _ => {
+                let mut path = path_of(&mix_all());
+                if self.closed {
+                    path.push(Seg::Close);
+                }
+                return out.push((path, self.look));
+            }
+        };
+        let cubics = mix_all();
+        for (from, to) in runs {
+            // The last of a piece would be a dot under its round ends.
+            if (to - from) * self.length > SAME {
+                let piece = between_places(&cubics, &self.ends, from, to);
+                out.push((path_of(&piece), self.look));
+            }
+        }
+    }
+}
+
+/// The way `stroke` runs at `place`.
+fn heading(stroke: &Stroke, place: f32) -> Point {
+    let step = 0.1 / stroke.length.max(0.1);
+    let (a, b) = (stroke.at(place - step), stroke.at(place + step));
+    [b[0] - a[0], b[1] - a[1]]
+}
+
+/// The nearest point to `p` on a line that runs along `heading` there; None if there is none beside it.
+fn lies_on(p: Point, heading: Point, strokes: &[Stroke]) -> Option<Point> {
+    let mut best: Option<(f32, Point)> = None;
+    for stroke in strokes {
+        let mut near = (f32::MAX, p, false);
+        for (ix, two) in stroke.dense.windows(2).enumerate() {
+            let way = [two[1][0] - two[0][0], two[1][1] - two[0][1]];
+            let long = (way[0] * way[0] + way[1] * way[1]).max(1e-12);
+            let part = ((p[0] - two[0][0]) * way[0] + (p[1] - two[0][1]) * way[1]) / long;
+            let on = mix(two[0], two[1], part.clamp(0., 1.));
+            let off = square(p, on);
+            if off < near.0 {
+                let past = !stroke.closed
+                    && ((ix == 0 && part < 0.) || (ix + 1 == DENSE && part > 1.))
+                    && (part - part.clamp(0., 1.)).abs() * long.sqrt() > SAME;
+                let across = (way[0] * heading[1] - way[1] * heading[0]).abs();
+                let along = (way[0] * heading[0] + way[1] * heading[1]).abs();
+                near = (off, on, !past && across <= 1.2 * along + 1e-6);
+            }
+        }
+        if near.2 && near.0 < BESIDE * BESIDE && best.is_none_or(|best| near.0 < best.0) {
+            best = Some((near.0, near.1));
+        }
+    }
+    best.map(|best| best.1)
+}
+
+/// The parts of `stroke` that no line of `others` lies on, as places; one of a closed stroke may go past 1.
+fn gaps(stroke: &Stroke, others: &[Stroke]) -> Vec<(f32, f32)> {
+    let lies = |place: f32| lies_on(stroke.at(place), heading(stroke, place), others).is_some();
+    let steps = (2. * stroke.length).ceil().max(8.) as usize;
+    let at = |step: usize| step as f32 / steps as f32;
+    let there: Vec<bool> = (0..=steps).map(|step| lies(at(step))).collect();
+    if there.iter().all(|there| !there) {
+        return vec![(0., 1.)];
+    }
+    // Where it changes, to a hair.
+    let edge = |step: usize| {
+        let (mut from, mut to) = (at(step), at(step + 1));
+        for _ in 0..8 {
+            let middle = (from + to) / 2.;
+            if lies(middle) == there[step] {
+                from = middle;
+            } else {
+                to = middle;
+            }
+        }
+        (from + to) / 2.
+    };
+    let mut out: Vec<(f32, f32)> = Vec::new();
+    let mut from = (!there[0]).then_some(0.);
+    for step in 0..steps {
+        if there[step] != there[step + 1] {
+            let place = edge(step);
+            match from.take() {
+                Some(from) => out.push((from, place)),
+                None => from = Some(place),
+            }
+        }
+    }
+    if let Some(from) = from {
+        out.push((from, 1.));
+    }
+    // One gap over a closed stroke's joint is one gap.
+    if stroke.closed && out.len() > 1 && out[0].0 == 0. && out[out.len() - 1].1 == 1. {
+        let first = out.remove(0);
+        if let Some(last) = out.last_mut() {
+            last.1 = 1. + first.1;
+        }
+    }
+    let crumb = CRUMB / stroke.length.max(1e-3);
+    out.retain(|gap| gap.1 - gap.0 > crumb);
+    let mut joined: Vec<(f32, f32)> = Vec::new();
+    for mut gap in out {
+        if !stroke.closed {
+            gap.0 = if gap.0 < crumb { 0. } else { gap.0 };
+            gap.1 = if 1. - gap.1 < crumb { 1. } else { gap.1 };
+        }
+        match joined.last_mut() {
+            Some(last) if gap.0 - last.1 < crumb => last.1 = gap.1,
+            _ => joined.push(gap),
+        }
+    }
+    joined
 }
 
 /// Any two drawings, matched once; [`IconMorph::at`] draws the way between them.
@@ -848,6 +1345,8 @@ enum Kind {
     Marked(Vec<Moving>),
     /// The one is taken back along its lines while the other is drawn along its own.
     Drawing([Vec<Stroke>; 2]),
+    /// The same drawing with a slash through it, or, if true, the way back from it.
+    Crossed(Crossed, bool),
     /// Too unlike: one fades into the other.
     Fades([Paths; 2]),
 }
@@ -880,11 +1379,7 @@ fn drawn(strokes: &[Stroke], part: f32, coming: bool) -> impl Iterator<Item = Ve
             to,
             back: false,
         });
-        let first = cubics.first().map(|c| Seg::Move(c[0]));
-        let rest = cubics
-            .iter()
-            .map(|[_, a, b, p]| Seg::Cubic([a[0], a[1], b[0], b[1], p[0], p[1]]));
-        first.into_iter().chain(rest).collect()
+        path_of(&cubics)
     })
 }
 
@@ -907,19 +1402,24 @@ impl IconMorph {
         if plain && let Some(ends) = MORPHS.iter().find_map(|pair| pair.of_drawings(a, b)) {
             return Self(Kind::Drawn(ends));
         }
+        let strokes = [Stroke::all(a, a_marks), Stroke::all(b, b_marks)];
+        if let Some(crossed) = Crossed::out(&strokes[0], &strokes[1]) {
+            return Self(Kind::Crossed(crossed, false));
+        }
+        if let Some(crossed) = Crossed::out(&strokes[1], &strokes[0]) {
+            return Self(Kind::Crossed(crossed, true));
+        }
         let is_drawn = |(one, other): &(&str, &str)| {
             (is_icon(one, a) && is_icon(other, b)) || (is_icon(other, a) && is_icon(one, b))
         };
         if plain && DRAWN.iter().any(is_drawn) {
-            return Self(Kind::Drawing([Stroke::all(a, None), Stroke::all(b, None)]));
+            return Self(Kind::Drawing(strokes));
         }
-        Self(
-            match moving(&Stroke::all(a, a_marks), &Stroke::all(b, b_marks)) {
-                Some(moving) if plain => Kind::Lines(moving.into_iter().map(|m| m.track).collect()),
-                Some(moving) => Kind::Marked(moving),
-                None => Kind::Fades([a.into(), b.into()]),
-            },
-        )
+        Self(match moving(&strokes[0], &strokes[1]) {
+            Some(moving) if plain => Kind::Lines(moving.into_iter().map(|m| m.track).collect()),
+            Some(moving) => Kind::Marked(moving),
+            None => Kind::Fades([a.into(), b.into()]),
+        })
     }
 
     /// Whether the two are too unlike for a morph: an [`Icon`](crate::Icon) cross-fades them, and [`Self::at`] gives the
@@ -947,6 +1447,16 @@ impl IconMorph {
                 let coming = drawn(b, (t - BEGUN) / (1. - BEGUN), true);
                 return (going.chain(coming).collect(), None);
             }
+            Kind::Crossed(crossed, back) => {
+                let drawn = crossed.at(if *back { 1. - t } else { t }, stroke);
+                let own = drawn.iter().any(|(_, look)| *look != Look::default());
+                let marks = drawn.iter().map(|(_, look)| {
+                    let width = Some(look.width.unwrap_or(stroke));
+                    Mark::Line(Look { width, ..*look })
+                });
+                let marks = own.then(|| marks.collect());
+                return (drawn.into_iter().map(|(path, _)| path).collect(), marks);
+            }
             Kind::Marked(moving) => moving,
         };
         // All filled parts are one path: a hole walked against its outline stays one.
@@ -962,7 +1472,16 @@ impl IconMorph {
                         ..*near
                     }));
                 }
-                _ => filled.extend(track.segs(t)),
+                (from, to) => {
+                    let segs = track.segs(t);
+                    // The line along an outline is that outline: the two never part.
+                    let inked = |kind| matches!(kind, StrokeKind::Edge { inked: true, .. });
+                    if inked(*from) || inked(*to) {
+                        paths.push(segs.clone());
+                        marks.push(Mark::Rim);
+                    }
+                    filled.extend(segs);
+                }
             }
         }
         if !filled.is_empty() {
@@ -973,16 +1492,30 @@ impl IconMorph {
     }
 }
 
+/// The largest filled part, in square units, that may shrink to nothing among lines: a dot.
+const SPECK: f32 = 12.;
+
 /// The ways from `a` to `b`; None when they are too unlike. Lines go to lines, outlines to outlines, holes to holes.
 fn moving(a: &[Stroke], b: &[Stroke]) -> Option<Vec<Moving>> {
     if a.is_empty() || b.is_empty() || a.len().max(b.len()) > MOST {
         return None;
     }
+    // A filled part with nothing filled to go into would hang in the other's lines as it shrinks.
+    let filled = |strokes: &[Stroke]| -> f32 {
+        let outlines = strokes
+            .iter()
+            .filter(|s| matches!(s.kind, StrokeKind::Edge { hole: false, .. }));
+        outlines.map(|s| area(&s.dense).abs()).sum()
+    };
+    let (less, more) = (filled(a).min(filled(b)), filled(a).max(filled(b)));
+    if less == 0. && more > SPECK {
+        return None;
+    }
     let turn = turn_between(a, b);
     let kinds: [fn(&Stroke) -> bool; 3] = [
         |s| matches!(s.kind, StrokeKind::Line(_)),
-        |s| s.kind == StrokeKind::Edge { hole: false },
-        |s| s.kind == StrokeKind::Edge { hole: true },
+        |s| matches!(s.kind, StrokeKind::Edge { hole: false, .. }),
+        |s| matches!(s.kind, StrokeKind::Edge { hole: true, .. }),
     ];
     let (mut cost, mut out, mut shared) = (0., Vec::new(), false);
     for kind in kinds {
@@ -1022,8 +1555,13 @@ fn match_strokes(a: &[Stroke], b: &[Stroke], turn: Turn, out: &mut Vec<Moving>) 
     let mut add = |a: &Stroke, on_a: Span, b: &Stroke, on_b: Span| {
         let whole = |span: Span| span.to - span.from > 0.999;
         let closed = a.closed && b.closed && whole(on_a) && whole(on_b);
+        let outlines = [a, b].map(|s| matches!(s.kind, StrokeKind::Edge { hole: false, .. }));
+        let track = match closed && turn.angle == 0. && outlines == [true; 2] {
+            true => corner_track(a, b, (on_a.from, on_b.from)),
+            false => track(&a.part(on_a), &b.part(on_b), closed, turn),
+        };
         out.push(Moving {
-            track: track(&a.part(on_a), &b.part(on_b), closed, turn),
+            track,
             from: a.kind,
             to: b.kind,
         });
@@ -1152,7 +1690,8 @@ fn share(
 
 /// The track from `a` to `b`; one that would shrink to little on the straight way turns about its middle instead.
 fn track(a: &Stroke, b: &Stroke, closed: bool, turn: Turn) -> Track {
-    let track = Track::new(a, b, closed, turn);
+    let knots = knots(a, b);
+    let track = Track::new(a, b, &knots, closed, turn);
     let least = a.length.min(b.length);
     if turn.angle != 0. || least < 1. || track.length(0.5) > 0.7 * least {
         return track;
@@ -1170,6 +1709,7 @@ fn track(a: &Stroke, b: &Stroke, closed: bool, turn: Turn) -> Track {
     Track::new(
         a,
         b,
+        &knots,
         closed,
         Turn {
             angle: cross.atan2(dot),
@@ -1179,28 +1719,30 @@ fn track(a: &Stroke, b: &Stroke, closed: bool, turn: Turn) -> Track {
     )
 }
 
+/// The middle of the box round `strokes`.
+fn middle_of(strokes: &[Stroke]) -> Point {
+    let points = || strokes.iter().flat_map(|s| &s.dense);
+    let ends = |axis: usize| {
+        let (low, high) = points().fold((f32::MAX, f32::MIN), |(l, h), p| {
+            (l.min(p[axis]), h.max(p[axis]))
+        });
+        (low + high) / 2.
+    };
+    [ends(0), ends(1)]
+}
+
 /// The turn that lays the whole drawing `a` on `b`, if they are one drawing in two directions (arrows, chevrons).
 fn turn_between(a: &[Stroke], b: &[Stroke]) -> Turn {
     let long = |s: &[Stroke]| s.iter().map(|s| s.length).sum::<f32>();
     if a.len() != b.len() || (long(a) / long(b).max(1e-3) - 1.).abs() > 0.05 {
         return STILL;
     }
-    let middle = |s: &[Stroke]| {
-        let points = || s.iter().flat_map(|s| &s.dense);
-        let ends = |axis: usize| {
-            let (low, high) = points().fold((f32::MAX, f32::MIN), |(l, h), p| {
-                (l.min(p[axis]), h.max(p[axis]))
-            });
-            (low + high) / 2.
-        };
-        [ends(0), ends(1)]
-    };
     // Where most of a drawing stays, the rest moves inside it (a switch's knob).
     let stays = |a: &&Stroke| b.iter().any(|b| whole(a, b).2 < 0.05);
     if 2. * a.iter().filter(stays).map(|s| s.length).sum::<f32>() > long(a) {
         return STILL;
     }
-    let (from, to) = (middle(a), middle(b));
+    let (from, to) = (middle_of(a), middle_of(b));
     let cost = |angle: f32| -> f32 {
         let turned: Vec<Stroke> = a
             .iter()
