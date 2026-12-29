@@ -2,8 +2,8 @@
 
 [`parallax-icons`](../crates/icons/src/lib.rs) (`parallax::icons`): the whole [Lucide](../third_party/lucide/PORTED.md)
 set (2177 icons, 2512 names with aliases, Lucide `1.89.0`) as SVG path data, drawn by GPUI's `PathBuilder` on Lucide's
-24 grid, 2 px stroke, round caps and joins. Lucide is outline only: there are no filled icons (a few tiny dots Lucide
-fills are drawn as strokes, which covers them the same).
+24 grid, 2 px stroke, round caps and joins. Lucide is outline only (a few tiny dots Lucide fills are drawn as strokes,
+which covers them the same); [the filled form of an icon](#filled) is derived.
 
 ## Use
 
@@ -24,6 +24,16 @@ scaled with size), `cap`, `join` (round), `color` (`Inherit` or a theme role), `
 Precedence: `IconOverride` on the instance, then `IconTheme::style` (`theme.parts.icons`), then the default.
 The box lands on whole device pixels. The stroke scales with the icon and is not rounded, so icons of different sizes
 have one weight at every scale; it never goes under one device pixel.
+
+## Filled
+
+`icon("house").chosen(amount, stroke)` is the icon `amount` (0 to 1) of the way to its chosen look, which a
+[tab bar](widgets-tab-bar.md) gives its chosen item. [The rule](../crates/icons/src/filled.rs): a closed outline
+fills; a line inside it stays as a gap (a letter's flap, a clock's hands), a closed shape inside it as a hole (a gear's
+middle); a line outside stays a line (a bell's clapper). An icon with no closed outline, one whose gaps would cross, and
+one that no longer reads when filled (a magnifier) gets lines `stroke` times as thick instead. Where the rule draws an
+icon wrong (a house whose door would close, open shoulders), `FORMS` holds its drawing: add a row to correct another.
+A drawing of your own (`IconSet::with`, `with_svg`) follows the rule too.
 
 ## Override and add
 
