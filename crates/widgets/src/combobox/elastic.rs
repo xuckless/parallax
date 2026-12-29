@@ -19,8 +19,8 @@ use crate::actions::{SelectDown, SelectUp};
 use crate::adaptive::OverlayPresentation;
 use crate::fluid::Width;
 use crate::select::elastic::{
-    ElasticSelectTokens, ListHost, ListIn, ListMetrics, ListModel, ListTarget, Row, SelectModel,
-    Shown, list_canvas,
+    ElasticSelectTokens, ListHost, ListIn, ListMetrics, ListModel, ListRoom, ListTarget, Row,
+    SelectModel, Shown, list_canvas,
 };
 use crate::select::elastic_list::list_height;
 use crate::select_list::{ListInput, ListOwner as _, SheetBody, SheetLook, Target};
@@ -55,6 +55,8 @@ pub struct ElasticComboboxState {
     pub clock: Clock,
     /// Every list input since recording began, when recording.
     pub journal: Option<Vec<Timed<ListIn>>>,
+    /// The window's room for the list, as last painted.
+    room: ListRoom,
 }
 
 impl ElasticComboboxState {
@@ -70,6 +72,7 @@ impl ElasticComboboxState {
             field,
             clock,
             journal: None,
+            room: ListRoom::default(),
         }
     }
 
@@ -301,6 +304,7 @@ impl RenderOnce for ElasticCombobox {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let ElasticSelectTokens { metrics, tuning } = cx.theme().parts.elastic_select;
         let metrics = metrics.at_text_scale(cx);
+        let metrics = self.state.read(cx).room.fit(metrics);
         let state = self.state.clone();
         let combo = state.read(cx).combo.clone();
         let (width, max_w) = (self.width, self.max_w);
@@ -377,6 +381,7 @@ impl RenderOnce for ElasticCombobox {
                     cx.stop_propagation();
                 }
             });
+        let (room, under) = (state.read(cx).room.clone(), px(fm.height + metrics.gap));
         // While the list is in a sheet the field is there (one entity draws in one place): its place stays empty.
         match in_sheet {
             true => base,
@@ -388,6 +393,16 @@ impl RenderOnce for ElasticCombobox {
                         .left(px(0.))
                         .w_full()
                         .h(px(full))
+                        .child(
+                            gpui::canvas(
+                                |_, _, _| {},
+                                move |bounds, _, window, cx| {
+                                    room.note(bounds.origin.y + under, window, cx)
+                                },
+                            )
+                            .absolute()
+                            .size_full(),
+                        )
                         .child(list_canvas(
                             host(&state, self.on_parts),
                             rows,

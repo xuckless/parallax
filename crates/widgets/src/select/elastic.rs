@@ -17,6 +17,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas, deferred, div, point,
     px, size,
 };
+use std::cell::Cell;
 use std::rc::Rc;
 
 use parallax_motion::touch_physics::{SpringState, spring_step};
@@ -25,6 +26,7 @@ use super::SelectState;
 use crate::ActiveTheme as _;
 use crate::adaptive::OverlayPresentation;
 use crate::fluid::{Width, fitted_line};
+use crate::positioner::window_margin;
 use crate::select_list::{ListInput, ListOwner as _, SheetBody, SheetLook, Target, typed_text};
 use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, dev, elastic_font, even, rect, rule,
@@ -1066,6 +1068,38 @@ pub struct ElasticSelectState {
     /// The value text before the last change and the one now: they crossfade in place.
     value: (SharedString, SharedString),
     value_id: u32,
+    /// The window's room for the list, as last painted.
+    room: ListRoom,
+}
+
+/// How much window there is under a list's top, logical px, as last painted: a list with more rows scrolls inside.
+#[derive(Clone)]
+pub(crate) struct ListRoom(Rc<Cell<f32>>);
+
+impl Default for ListRoom {
+    fn default() -> Self {
+        Self(Rc::new(Cell::new(f32::INFINITY)))
+    }
+}
+
+impl ListRoom {
+    /// `metrics` with no more rows than there is room for, and at least one.
+    pub(crate) fn fit(&self, metrics: ListMetrics) -> ListMetrics {
+        let rows = (self.0.get() - 2. * metrics.inset) / metrics.row_h;
+        ListMetrics {
+            max_rows: metrics.max_rows.min(rows.max(1.)),
+            ..metrics
+        }
+    }
+
+    /// The list's top is at `top` this frame; another room than last time is drawn in the next.
+    pub(crate) fn note(&self, top: Pixels, window: &mut Window, cx: &App) {
+        let margin = window_margin(window, cx.theme().size.overlay_margin, None);
+        let room = f32::from(window.viewport_size().height - margin.bottom - top);
+        if (self.0.replace(room) - room).abs() > 0.5 {
+            window.request_animation_frame();
+        }
+    }
 }
 
 impl EventEmitter<super::SelectEvent> for ElasticSelectState {}
@@ -1086,6 +1120,7 @@ impl ElasticSelectState {
             last_error: SharedString::default(),
             value: (SharedString::default(), SharedString::default()),
             value_id: 0,
+            room: ListRoom::default(),
         }
     }
 
@@ -1265,6 +1300,7 @@ impl RenderOnce for ElasticSelect {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.elastic_select;
         let metrics = self.metrics.unwrap_or(tokens.metrics).at_text_scale(cx);
+        let metrics = self.state.read(cx).room.fit(metrics);
         let list_tuning = self.tuning.unwrap_or(tokens.tuning);
         let field_tokens = cx.theme().parts.elastic_field;
         let state = self.state.clone();
@@ -1397,6 +1433,8 @@ impl RenderOnce for ElasticSelect {
                         scale: s,
                         head: fm.height,
                     };
+                    let room = paint_state.read(cx).room.clone();
+                    room.note(bounds.origin.y + px(fm.height), window, cx);
                     // The one surface: the field's own height, growing downwards.
                     if let Some(p) = part("panel") {
                         // Lifted off the page once it is a list, as any popup.
