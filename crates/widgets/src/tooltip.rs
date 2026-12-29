@@ -427,6 +427,7 @@ impl Render for TooltipLayer {
                         menu_open,
                         reveal,
                         &self.anchored,
+                        None,
                         cx,
                     )),
             ),

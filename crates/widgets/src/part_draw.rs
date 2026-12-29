@@ -8,19 +8,20 @@ use gpui::{
     FocusHandle, Hsla, InteractiveElement as _, IntoElement, ParentElement, PathBuilder, Pixels,
     Point, StyleRefinement, Styled, Window, canvas, div, point, px, quad, transparent_black,
 };
+use parallax_icons::{Icon, icon};
 use parallax_motion::{Motion, chain::Look};
 
 use crate::part_tokens::{MenuOpen, RingTokens};
 use crate::popup::OnPosition;
-use crate::unfold::{From, unfold};
+use crate::unfold::{From, Unfolding, unfold};
 use crate::{
     ActiveTheme as _, ControlSize, Placement, ResolvedPosition, SizeTokens, StyledExt as _, Theme,
 };
 
 /// The mark of every small close or clear button: the icon set's "x" at that button's icon size. A font's "×" sits small
 /// and below the line.
-pub(crate) fn close_mark(cx: &App) -> parallax_icons::Icon {
-    parallax_icons::icon("x").size(cx.theme().size.control(ControlSize::Small).icon_size)
+pub(crate) fn close_mark(cx: &App) -> Icon {
+    icon("x").size(cx.theme().size.control(ControlSize::Small).icon_size)
 }
 
 /// How wide what shows of a [`close_mark`] is: its strokes run from 5 to 19 of the icon's 24 units, their ends included.
@@ -312,6 +313,14 @@ impl Anchored {
     }
 }
 
+/// The arrow of what opens a list, `turned` of the way from down (closed) to up (open), whichever way the list opens.
+pub(crate) fn list_arrow(turned: f32) -> Icon {
+    match turned.clamp(0., 1.) {
+        0. => icon("chevron-down"),
+        turned => Icon::morph("chevron-down", "chevron-up", turned),
+    }
+}
+
 /// The callback that records where a popup landed in `cell`, then tells `then` (the app's own, if any).
 pub(crate) fn record_anchor(cell: &AnchoredCell, then: Option<OnPosition>) -> OnPosition {
     let cell = cell.clone();
@@ -335,12 +344,15 @@ pub(crate) fn open_scale(open: MenuOpen, reveal: f32) -> Option<f32> {
 }
 
 /// G9: `content` growing from where it is anchored, as the theme's `menu_open` says; unchanged for the default look
-/// or before the popup has reported its place.
+/// or before the popup has reported its place. `rows`: the edge the rows of `content` follow ([`by_edge`]).
+///
+/// [`by_edge`]: crate::unfold::by_edge
 pub(crate) fn grow_from_anchor<E: Styled + IntoElement>(
     content: E,
     open: MenuOpen,
     reveal: f32,
     anchored: &AnchoredCell,
+    rows: Option<&Unfolding>,
     cx: &App,
 ) -> AnyElement {
     match (open, open_scale(open, reveal), anchored.get()) {
@@ -353,8 +365,15 @@ pub(crate) fn grow_from_anchor<E: Styled + IntoElement>(
             content,
             reveal,
             From::Trigger(anchored, cx.theme().radius.md),
-        ),
-        (_, _, _) => content.into_any_element(),
+            rows,
+        )
+        .into_any_element(),
+        (_, _, _) => {
+            if let Some(rows) = rows {
+                rows.rest();
+            }
+            content.into_any_element()
+        }
     }
 }
 

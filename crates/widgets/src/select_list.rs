@@ -29,7 +29,8 @@ use parallax_motion::{Motion, Transition};
 use crate::adaptive::{OverlayPresentation, OverlaySurface, present_native_choice};
 use crate::dialog::DialogId;
 use crate::hit_reach::reach;
-use crate::part_draw::{AnchoredCell, grow_from_anchor, record_anchor, selection_pill};
+use crate::part_draw::{AnchoredCell, grow_from_anchor, list_arrow, record_anchor, selection_pill};
+use crate::unfold::{Unfolding, by_edge};
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState,
     LayoutDirection, Modals, MotionTokens, Popup, RadiusTokens, State, StyleSheet, StyledExt as _,
@@ -86,9 +87,8 @@ pub(crate) fn init(cx: &mut App) {
 /// APG: Page Up and Page Down jump ten options.
 pub(crate) const PAGE_SIZE: usize = 10;
 
-/// The marks the list draws, by their names in the icon set: the trigger's caret, the clear button and the chosen row's
-/// check (gpui-kit's `IconName::ChevronDown`, `Close` and `Check`).
-const CARET: &str = "chevron-down";
+/// The marks the list draws, by their names in the icon set: the clear button and the chosen row's check (gpui-kit's
+/// `IconName::Close` and `Check`).
 const CLEAR: &str = "x";
 const CHECK: &str = "check";
 
@@ -664,6 +664,10 @@ pub(crate) struct ListLook {
     pub motion: SelectMotion,
     /// What the open list shows as: by the adaptive table, or forced.
     pub presentation: OverlayPresentation,
+    /// The list's reveal and its highlight's strength this frame ([`ListSurface::sample`]); the arrow turns with the
+    /// first.
+    pub turned: f32,
+    pub highlight: f32,
 }
 
 /// The trigger's visible box: input-like (gpui-kit's select look) — `colors.input` outline, `colors.danger` while invalid, muted when disabled; `radius.md`; the control size's height,
@@ -803,7 +807,7 @@ pub(crate) fn trailing(
             .refine_style(&styles.resolve(SelectPart::Clear, &[]))
             .into_any_element(),
         None => slot
-            .child(icon(CARET).size(side))
+            .child(list_arrow(look.turned).size(side))
             .refine_style(&styles.resolve(SelectPart::Caret, &[]))
             .into_any_element(),
     }
@@ -821,10 +825,10 @@ pub(crate) fn anchored_list<S: ListOwner>(
     look: ListLook,
     focus_handle: &FocusHandle,
     reach: Pixels,
-    window: &mut Window,
     cx: &mut App,
 ) -> Popup {
-    let (opacity, highlight) = state.update(cx, |state, cx| {
+    let (opacity, highlight) = (look.turned, look.highlight);
+    state.update(cx, |state, _| {
         let surface = state.surface_mut();
         surface.motion = Some(look.motion.clone());
         surface.presentation = look.presentation;
@@ -832,7 +836,6 @@ pub(crate) fn anchored_list<S: ListOwner>(
             look.clone(),
             focus_handle.clone(),
         ))));
-        surface.sample(window, cx)
     });
     let size = cx.theme().size;
     let read = state.read(cx);
@@ -949,8 +952,10 @@ fn list_body<S: ListOwner>(
     let max_height = look.max_height.unwrap_or(size.list_max_height);
     let scroll = read.surface().scroll.clone();
 
+    // The edge of the popover as it opens, which the rows follow.
+    let follows = Unfolding::default();
     let draw_lines = {
-        let state = state.clone();
+        let (state, follows) = (state.clone(), follows.clone());
         // A select focuses its list; a combobox keeps focus in its field (`focus_handle`).
         let descendant_of = look.list_focus.is_none().then(|| focus_handle.clone());
         let (lines, accessibility_id, render_item, loading_label, styles) = (
@@ -1160,6 +1165,7 @@ fn list_body<S: ListOwner>(
                     }
                     (_, Line::Option { .. }, None) => div().into_any_element(),
                 })
+                .map(|line| by_edge(line, &follows, inset))
                 .collect()
         }
     };
@@ -1236,6 +1242,7 @@ fn list_body<S: ListOwner>(
             cx.theme().parts.menu_open,
             opacity,
             &state.read(cx).surface().anchored,
+            Some(&follows),
             cx,
         ),
         OverlaySurface::Sheet | OverlaySurface::Native => list.into_any_element(),

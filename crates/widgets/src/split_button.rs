@@ -8,8 +8,6 @@
 //! A split button: a main action joined with a dropdown arrow that opens a menu of related actions. See
 //! docs/widgets-spin-split.md.
 
-use parallax_icons::icon;
-
 use crate::i18n::{Text, text};
 use crate::press_morph::{give, telling};
 use std::rc::Rc;
@@ -227,7 +225,7 @@ impl RenderOnce for SplitButton {
             .min_w(px(0.))
             .accessibility_label(self.dropdown_label)
             .parts(joined(arrow_edge, SplitButtonPart::Arrow))
-            .icon(icon("chevron-down").size(size.control(self.size).icon_size));
+            .arrow();
         // Drawn over the main action's last pixels, so the halves touch and the line stands on their fill.
         let line = size.border_width.max(px(1.));
         let separator = div()

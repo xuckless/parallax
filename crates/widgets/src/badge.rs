@@ -382,7 +382,13 @@ impl<E: StatefulInteractiveElement + IntoElement + 'static> RenderOnce for Badge
                 // It widens and narrows on the side away from its corner.
                 Some(_) => {
                     let side = if right { 1. } else { 0. };
-                    let turned = unfold(badge.opacity(1.), turn, From::Box(was, point(side, 0.)));
+                    let turned = unfold(
+                        badge.opacity(1.),
+                        turn,
+                        From::Box(was, point(side, 0.)),
+                        None,
+                    )
+                    .into_any_element();
                     Look::Opacity(opacity).wrap(turned)
                 }
                 None => badge.into_any_element(),

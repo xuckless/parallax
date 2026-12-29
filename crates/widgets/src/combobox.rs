@@ -588,13 +588,18 @@ impl RenderOnce for Combobox {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = self.state;
         let disabled = self.disabled;
-        state.update(cx, |state, cx| state.set_disabled(disabled, window, cx));
+        let (turned, highlight) = state.update(cx, |state, cx| {
+            state.set_disabled(disabled, window, cx);
+            state.surface.sample(window, cx)
+        });
         let read = state.read(cx);
         let (open, field, in_sheet) = (read.is_open(), read.field.clone(), read.surface.in_sheet());
         let focus_handle = field.focus_handle(cx);
         let text: SharedString = field.read(cx).text().to_owned().into();
         let has_value = !text.is_empty() || read.selected.is_some();
         let look = ListLook {
+            turned,
+            highlight,
             presentation: self.presentation,
             label: self.label.clone(),
             accessibility_id: self.accessibility_id.clone(),
@@ -733,7 +738,7 @@ impl RenderOnce for Combobox {
                     )),
             );
         // The field and the ▾ each bring their own hit area.
-        let popup = anchored_list(&state, visual, look, &focus_handle, px(0.), window, cx);
+        let popup = anchored_list(&state, visual, look, &focus_handle, px(0.), cx);
 
         // The field holds focus, so it is the combobox (APG's editable combobox: role and states on the input; its
         // value is its text); the root takes no focus and no role of its own.

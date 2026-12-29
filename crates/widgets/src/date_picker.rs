@@ -24,7 +24,7 @@ use gpui::{
     Focusable, InteractiveElement as _, IntoElement, KeyBinding, ParentElement as _, Pixels,
     PointerDevice, Refineable as _, Render, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Window,
-    accesskit::HasPopup, actions, div, prelude::FluentBuilder as _,
+    accesskit::HasPopup, actions, div, prelude::FluentBuilder as _, px,
 };
 use jiff::civil::{self, Time, Weekday};
 use parallax_icons::icon;
@@ -32,6 +32,7 @@ use parallax_motion::Transition;
 
 use crate::adaptive::{self, OverlayPresentation, OverlaySurface, SizeClass};
 use crate::dialog::DialogId;
+use crate::unfold::{Unfolding, by_edge};
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, Calendar, CalendarEvent, CalendarItemKind,
     CalendarState, ControlSize, Customize, Date, DateBounds, DateField, DateFieldEvent,
@@ -702,8 +703,10 @@ struct PanelContent {
 }
 
 impl PanelContent {
-    fn render(&self, cx: &App) -> AnyElement {
+    /// The panel's content; its rows follow `edge` as the popover opens.
+    fn render(&self, edge: &Unfolding, cx: &App) -> AnyElement {
         let calendar = Calendar::new("calendar", &self.calendar)
+            .rows(edge)
             .number_of_months(self.months)
             .first_day_of_week(self.first_day)
             .when_some(self.calendar_id.clone(), |this, id| {
@@ -739,6 +742,7 @@ impl PanelContent {
                     picker.update(cx, |p, cx| p.select_preset(value, window, cx));
                 })
         });
+        let presets = presets.map(|preset| by_edge(preset, edge, px(0.)));
         let time_row = self.time.clone().map(|(field, row_label, id)| {
             let field = TimeField::new("time", &field)
                 .label(self.label.clone())
@@ -763,6 +767,7 @@ impl PanelContent {
                 .child(field)
                 .refine_style(&self.parts.resolve(DatePickerPart::TimeRow, &[]))
         });
+        let time_row = time_row.map(|row| by_edge(row, edge, px(0.)));
         div()
             .flex()
             .gap(gap)
@@ -1134,7 +1139,9 @@ impl RenderOnce for DatePicker {
         let (sheet_label, sheet_id) = (self.label.clone(), sub_id("sheet"));
         let sheet_content = content.clone();
         let sheet_trigger = trigger_focus.clone();
+        let edge = Unfolding::default();
         let popover = Popover::new(self.id.clone())
+            .rows(&edge)
             .accessibility_label(self.label.clone())
             .part(PopoverPart::Surface, move |mut s| {
                 s.style().refine(&surface);
@@ -1172,7 +1179,7 @@ impl RenderOnce for DatePicker {
             .trigger(trigger)
             .content({
                 let content = content.clone();
-                move |_, _, cx| content.render(cx)
+                move |_, _, cx| content.render(&edge, cx)
             });
 
         let clear_button = (cleanable && value.is_some()).then(|| {
@@ -1262,7 +1269,7 @@ fn open_sheet(
     let opened = adaptive::open_sheet(
         Some(label.clone()),
         id.clone(),
-        move |_, cx| vec![content.render(cx)],
+        move |_, cx| vec![content.render(&Unfolding::default(), cx)],
         move |_, cx| closed.update(cx, |state, cx| state.show(None, cx)),
         window,
         cx,

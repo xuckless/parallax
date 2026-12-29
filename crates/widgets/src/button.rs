@@ -21,7 +21,7 @@ use gpui::{
 };
 use parallax_motion::{Motion, Transition};
 
-use crate::part_draw::{RingPlace, focus_ring, focus_visible};
+use crate::part_draw::{RingPlace, focus_ring, focus_visible, list_arrow};
 use crate::{
     ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, Material, MotionTokens,
     RoleOverride, Selectable, State, StyleSheet,
@@ -305,6 +305,8 @@ pub struct Button {
     icon: Option<AnyElement>,
     label: Option<SharedString>,
     children: Vec<AnyElement>,
+    /// The arrow of a button that opens a list, and how far it has turned up, 0 to 1.
+    arrow: Option<f32>,
     on_click: Option<ClickHandler>,
     on_hover: Option<HoverHandler>,
     accessibility_label: Option<SharedString>,
@@ -334,6 +336,7 @@ impl Button {
             disabled: false,
             loading: false,
             icon: None,
+            arrow: None,
             label: None,
             children: Vec::new(),
             on_click: None,
@@ -425,6 +428,19 @@ impl Button {
     /// Shows `icon` (an `svg()`, an image, any element) before the label, in the [`ButtonPart::Icon`] box.
     pub fn icon(mut self, icon: impl IntoElement) -> Self {
         self.icon = Some(icon.into_any_element());
+        self
+    }
+
+    /// Shows the arrow of a button that opens a list, after everything else (alone, it is the icon): down, and up while the
+    /// [`DropdownMenu`](crate::DropdownMenu) this button triggers is open.
+    pub fn arrow(mut self) -> Self {
+        self.arrow = Some(0.);
+        self
+    }
+
+    /// The arrow, if there is one, `turned` of the way from down to up: with the list the button opens.
+    pub(crate) fn arrow_turned(mut self, turned: f32) -> Self {
+        self.arrow = self.arrow.map(|_| turned);
         self
     }
 
@@ -661,8 +677,16 @@ impl RenderOnce for Button {
         // Label and icon show the press through the group, like the surface.
         let press = [bare(State::Pressed, Pointer::Press)];
         // Only an icon: a square of the control's height (an icon button, a floating action button).
-        let icon_only = self.icon.is_some() && self.label.is_none() && self.children.is_empty();
-        let icon = self.icon.map(|icon| {
+        let arrow = self
+            .arrow
+            .map(|turned| list_arrow(turned).size(metrics.icon_size));
+        let bare_of_words = self.label.is_none() && self.children.is_empty();
+        let icon_only = bare_of_words && (self.icon.is_some() != arrow.is_some());
+        let (icon, arrow) = match (self.icon, arrow) {
+            (None, Some(arrow)) if bare_of_words => (Some(arrow.into_any_element()), None),
+            (icon, arrow) => (icon, arrow),
+        };
+        let icon = icon.map(|icon| {
             let icon = div()
                 .id("icon")
                 .flex()
@@ -714,7 +738,8 @@ impl RenderOnce for Button {
             .typeset(text, cx.text_scale_factor())
             .children(icon)
             .children(label)
-            .children(self.children);
+            .children(self.children)
+            .children(arrow);
         let focused = focus_handle.is_focused(window);
         let visual = apply_part(
             &parts,

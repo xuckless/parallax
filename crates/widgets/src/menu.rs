@@ -57,6 +57,8 @@ use crate::adaptive::{
 };
 use crate::dialog::DialogId;
 use crate::part_draw::{Anchored, AnchoredCell, grow_from_anchor, record_anchor, selection_pill};
+use crate::part_tokens::MenuOpen;
+use crate::unfold::{From, Unfolding, by_edge, unfold};
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, Align, Button, ControlSize, DeferredPopover,
     GlobalState, LayoutDirection, Modals, POPUP_PRIORITY, Placement, Popup, Positioner,
@@ -575,6 +577,16 @@ struct ScrollTo {
     frames_left: u8,
 }
 
+impl ScrollTo {
+    fn new((row, align): (usize, ScrollAlign)) -> Self {
+        Self {
+            row,
+            align,
+            frames_left: SCROLL_FRAMES,
+        }
+    }
+}
+
 /// Whether `point` is inside `polygon` (Radix's `isPointInPolygon`, after substack/point-in-polygon).
 pub(crate) fn point_in_polygon(point: Point<Pixels>, polygon: &[Point<Pixels>]) -> bool {
     let mut inside = false;
@@ -632,6 +644,12 @@ impl Grace {
     }
 }
 
+/// A submenu the highlight left for the one of another row: its items, and its surface as last painted.
+struct Left {
+    items: Rc<[MenuItem]>,
+    bounds: Bounds<Pixels>,
+}
+
 /// One open level: the root menu, or a submenu opened from the row highlighted one level up.
 struct Level {
     focus: FocusHandle,
@@ -644,6 +662,10 @@ struct Level {
     scroll_to: Option<ScrollTo>,
     /// Where a submenu landed beside its row, which it grows out of.
     anchored: AnchoredCell,
+    /// The surface's moving edge, which its rows follow.
+    edge: Unfolding,
+    /// The submenu it took the place of, until it has landed.
+    left: Option<Left>,
     /// A submenu's own entrance, 0 to 1 (`MenuMotion::submenu`); the root level stays at 1 (it fades with the menu).
     reveal: Motion<f32>,
     /// How far the highlight has lit its row, 0 to 1, restarted on each new row (`MenuMotion::highlight`).
@@ -672,12 +694,10 @@ impl Level {
             bounds: Rc::default(),
             rows: Rc::default(),
             scroll: ScrollHandle::new(),
-            scroll_to: scroll_to.map(|(row, align)| ScrollTo {
-                row,
-                align,
-                frames_left: SCROLL_FRAMES,
-            }),
+            scroll_to: scroll_to.map(ScrollTo::new),
             anchored: AnchoredCell::default(),
+            edge: Unfolding::default(),
+            left: None,
             reveal,
             lit: Motion::new(1.)
                 .with_reduce_motion(reduce_motion)
@@ -1193,19 +1213,37 @@ impl MenuState {
         cx.notify();
     }
 
-    fn highlight(&mut self, depth: usize, index: Option<usize>, cx: &mut Context<Self>) {
+    /// Moves the highlight at `depth` to `index`, closing the submenus of the row it leaves: the first of them, for the
+    /// next to come out of ([`Self::open_submenu`]).
+    fn highlight(
+        &mut self,
+        depth: usize,
+        index: Option<usize>,
+        cx: &mut Context<Self>,
+    ) -> Option<Left> {
         let transition = self.motion.highlight.clone();
-        if let Some(levels) = self.levels_mut() {
-            levels.truncate(depth + 1);
-            if let Some(level) = levels.get_mut(depth) {
-                if index.is_some() && level.highlighted != index {
-                    level.lit.set(0.);
-                    level.lit.to(1., transition);
-                }
-                level.highlighted = index;
-            }
-            cx.notify();
+        let items = self.items_at(depth + 1);
+        let levels = self.levels_mut()?;
+        let level = levels.get_mut(depth)?;
+        let stays = index.is_some() && level.highlighted == index;
+        if index.is_some() && !stays {
+            level.lit.set(0.);
+            level.lit.to(1., transition);
         }
+        level.highlighted = index;
+        let left = match (stays, levels.get(depth + 1), items) {
+            // A scrolled one would jump back to its top.
+            (false, Some(left), Some(items)) if left.scroll.offset().y == Pixels::ZERO => {
+                Some(Left {
+                    items,
+                    bounds: left.edge.shape().unwrap_or(left.bounds.get()),
+                })
+            }
+            _ => None,
+        };
+        levels.truncate(depth + 1 + usize::from(stays));
+        cx.notify();
+        left
     }
 
     /// Highlights `index` at `depth` from the keyboard, scrolling it into view.
@@ -1229,12 +1267,14 @@ impl MenuState {
         self.highlight_by_key(depth, to, cx);
     }
 
-    /// Opens the submenu of the row highlighted at `depth`, if it is one; `focus`: move focus and the highlight
-    /// into it (keyboard), else leave both (pointer hover). Whether a submenu opened.
+    /// Opens the submenu of the row highlighted at `depth`, if it is one, or keeps it open; `focus`: move focus and the
+    /// highlight into it (keyboard), else leave both (pointer hover). It comes out of its row, or out of the submenu
+    /// just `left`. Whether a submenu is open.
     fn open_submenu(
         &mut self,
         depth: usize,
         focus: bool,
+        left: Option<Left>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -1261,17 +1301,23 @@ impl MenuState {
         let Some(levels) = self.levels_mut() else {
             return false;
         };
-        levels.truncate(depth + 1);
-        let level = Level::new(
-            cx,
-            highlighted,
-            highlighted.map(|row| (row, ScrollAlign::Nearest)),
-            Some(entrance),
-        );
-        if focus {
+        let scroll_to = highlighted.map(|row| (row, ScrollAlign::Nearest));
+        match levels.get_mut(depth + 1) {
+            None => {
+                let mut level = Level::new(cx, highlighted, scroll_to, Some(entrance));
+                level.left = left;
+                levels.push(level);
+            }
+            Some(level) if focus => {
+                level.highlighted = highlighted;
+                level.lit.set(1.);
+                level.scroll_to = scroll_to.map(ScrollTo::new);
+            }
+            Some(_) => {}
+        }
+        if let Some(level) = levels.get(depth + 1).filter(|_| focus) {
             level.focus.focus(window, cx);
         }
-        levels.push(level);
         cx.notify();
         true
     }
@@ -1302,7 +1348,7 @@ impl MenuState {
     ) {
         match horizontal(right, LayoutDirection::global(cx)) {
             Horizontal::Open => {
-                self.open_submenu(depth, true, window, cx);
+                self.open_submenu(depth, true, None, window, cx);
             }
             Horizontal::Close => self.close_submenu(depth, window, cx),
         }
@@ -1339,8 +1385,8 @@ impl MenuState {
         if !item.choosable() {
             return None;
         }
-        self.highlight(depth, Some(index), cx);
-        if self.open_submenu(depth, true, window, cx) {
+        let left = self.highlight(depth, Some(index), cx);
+        if self.open_submenu(depth, true, left, window, cx) {
             return None;
         }
         if !item.close_on_select {
@@ -1403,8 +1449,8 @@ impl MenuState {
             self.grace = grace;
             return;
         }
-        self.highlight(depth, Some(index), cx);
-        self.open_submenu(depth, false, window, cx);
+        let left = self.highlight(depth, Some(index), cx);
+        self.open_submenu(depth, false, left, window, cx);
         let focus = self
             .levels_mut()
             .and_then(|levels| levels.get(depth))
@@ -1447,7 +1493,9 @@ impl MenuState {
         }
         match self.grace_toward_submenu(depth, window.mouse_position(), now) {
             Some(grace) => self.grace = Some(grace),
-            None if !window.last_input_was_keyboard() => self.highlight(depth, None, cx),
+            None if !window.last_input_was_keyboard() => {
+                self.highlight(depth, None, cx);
+            }
             None => {}
         }
     }
@@ -1549,7 +1597,9 @@ fn prepare(
         }
         for level in state.levels_mut().into_iter().flatten() {
             level.scroll_into_view(window);
-            level.reveal.sample(window, cx);
+            if level.reveal.sample(window, cx) >= 1. {
+                level.left = None;
+            }
             level.lit.sample(window, cx);
         }
         reveal
@@ -1584,17 +1634,55 @@ fn render_menu(
             let row = parent.rows.borrow().get(index).copied()?;
             let name = parent_items.get(index)?.label.clone();
             let level = levels.get(depth)?;
-            Some((row, name, level.reveal.value(), level.anchored.clone()))
+            // Going, or in a look whose menus do not grow, it has only its row to come from.
+            let left = level
+                .left
+                .as_ref()
+                .filter(|_| open && grows == MenuOpen::FromTrigger)
+                .map(|left| (left.items.clone(), left.bounds));
+            let entered = level.reveal.value();
+            Some((
+                row,
+                name,
+                entered,
+                level.anchored.clone(),
+                level.edge.clone(),
+                left,
+            ))
         };
-        let Some((row, name, entered, anchored)) = placed(state.read(cx)) else {
+        let Some((row, name, entered, anchored, edge, left)) = placed(state.read(cx)) else {
             continue;
         };
         // A submenu is named after its row (component: `accessibility_label` from the item's label).
-        let Some(surface) = render_level(state, depth, Some(name), None, reveal, open, window, cx)
-        else {
+        let Some(surface) = render_level(
+            state,
+            depth,
+            None,
+            Some(name),
+            None,
+            reveal,
+            open,
+            window,
+            cx,
+        ) else {
             continue;
         };
-        let surface = grow_from_anchor(surface, grows, reveal * entered, &anchored, cx);
+        let surface = match left {
+            None => {
+                let reveal = reveal * entered;
+                grow_from_anchor(surface, grows, reveal, &anchored, Some(&edge), cx)
+            }
+            Some((items, bounds)) => {
+                let going = Unfolding::default();
+                let words = Some((items, going.clone()));
+                let words = render_level(state, depth, words, None, None, 1., false, window, cx);
+                let next = unfold(surface, entered, From::Panel(bounds), Some(&edge));
+                match words {
+                    Some(words) => next.leaving(words, going, bounds).into_any_element(),
+                    None => next.into_any_element(),
+                }
+            }
+        };
         let rtl = LayoutDirection::global(cx).is_rtl();
         let margin = cx.theme().size.overlay_margin;
         submenus.push(
@@ -1617,8 +1705,20 @@ fn render_menu(
             .into_any_element(),
         );
     }
-    let root = render_level(state, 0, label, accessibility_id, reveal, open, window, cx)?;
-    let root = grow_from_anchor(root, grows, reveal, &state.read(cx).anchored, cx);
+    let root = render_level(
+        state,
+        0,
+        None,
+        label,
+        accessibility_id,
+        reveal,
+        open,
+        window,
+        cx,
+    )?;
+    let menu = state.read(cx);
+    let edge = menu.drawn().first().map(|level| &level.edge);
+    let root = grow_from_anchor(root, grows, reveal, &menu.anchored, edge, cx);
     Some(
         div()
             .flex()
@@ -1643,10 +1743,13 @@ fn room_cap(menu: AnyElement, window: &Window, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
+/// The surface and rows of the level at `depth`. `left`: the items of a submenu that was there, and the edge they follow;
+/// they take no input.
 #[allow(clippy::too_many_arguments)]
 fn render_level(
     state: &Entity<MenuState>,
     depth: usize,
+    left: Option<(Rc<[MenuItem]>, Unfolding)>,
     label: Option<SharedString>,
     accessibility_id: Option<SharedString>,
     reveal: f32,
@@ -1655,8 +1758,13 @@ fn render_level(
     cx: &mut App,
 ) -> Option<Stateful<Div>> {
     let menu = state.read(cx);
-    let items = menu.items_at(depth)?;
-    let level = menu.drawn().get(depth).map(|level| {
+    let gone = left.is_some();
+    let level = menu.drawn().get(depth).filter(|_| !gone);
+    let (items, follows) = match left {
+        Some(left) => left,
+        None => (menu.items_at(depth)?, level?.edge.clone()),
+    };
+    let level = level.map(|level| {
         (
             level.focus.clone(),
             level.highlighted,
@@ -1959,18 +2067,18 @@ fn render_level(
             .into_any_element()
     };
 
+    // The words of a row stand further in than this, whatever its height.
+    let pad = metrics.gap / 2.;
     let mut blocks = Vec::new();
     for (number, range) in sections(&items).into_iter().enumerate() {
         if number > 0 {
-            blocks.push(
-                div()
-                    .my(metrics.gap / 2.)
-                    .h(size.border_width)
-                    .flex_shrink_0()
-                    .bg(colors.border)
-                    .refine_style(&parts.resolve(MenuPart::Separator, &[]))
-                    .into_any_element(),
-            );
+            let line = div()
+                .my(metrics.gap / 2.)
+                .h(size.border_width)
+                .flex_shrink_0()
+                .bg(colors.border)
+                .refine_style(&parts.resolve(MenuPart::Separator, &[]));
+            blocks.push(by_edge(line, &follows, px(0.)));
         }
         let rows = &items[range.clone()];
         let kind = section(rows);
@@ -1978,7 +2086,11 @@ fn render_level(
             .clone()
             .map(|index| {
                 let names_group = kind == Section::Labelled && index == range.start;
-                row_element(index, &items[index], names_group)
+                by_edge(
+                    row_element(index, &items[index], names_group),
+                    &follows,
+                    pad,
+                )
             })
             .collect();
         match kind {
@@ -1999,7 +2111,7 @@ fn render_level(
     }
 
     let element = div()
-        .id(("menu", depth))
+        .id((if gone { "menu-left" } else { "menu" }, depth))
         .debug_selector(|| format!("menu-level-{depth}"))
         .role(Role::Menu)
         .when_some(label, |this, label| this.aria_label(label))
@@ -2017,7 +2129,11 @@ fn render_level(
         .typeset(body, scale)
         .rounded(radius.lg)
         .refine_style(&edge)
-        .occlude()
+        // Words on their way out are behind the menu, not in the pointer's way.
+        .map(|this| match gone {
+            false => this.occlude(),
+            true => this.aria_hidden(true),
+        })
         // The theme's look, then the theme sheet, the menu's own `Styled` calls and the Surface part's style.
         .refine_style(&parts.resolve(MenuPart::Surface, &[]))
         .child(
@@ -2208,6 +2324,7 @@ impl RenderOnce for DropdownMenu {
             let state = state.clone();
             trigger
                 .open(open)
+                .arrow_turned(reveal)
                 .aria_has_popup(HasPopup::Menu)
                 .on_click(move |event, window, cx| {
                     let nav = event.is_keyboard().then_some(Nav::First);

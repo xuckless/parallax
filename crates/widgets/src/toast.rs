@@ -1649,7 +1649,9 @@ fn render_toast(
     );
     // Changed while it shows, it takes its new size as one surface, and the new words come in on it.
     let surface = match entry.was {
-        Some((was, _)) => unfold(surface, turn, From::Size(was, point(side, 0.))),
+        Some((was, _)) => {
+            unfold(surface, turn, From::Size(was, point(side, 0.)), None).into_any_element()
+        }
         None => surface.into_any_element(),
     };
     // Placed in the stack by a box around the surface; the surface is measured as it is laid out, and the stack places a

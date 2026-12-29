@@ -27,6 +27,7 @@ use parallax_motion::{Motion, Transition};
 
 use crate::i18n;
 use crate::part_draw::{RingPlace, focus_ring};
+use crate::unfold::{Unfolding, by_edge};
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, ColorTokens, ControlSize, Customize,
     LayoutDirection, MotionTokens, State, StateStyle, StyleSheet, StyledExt as _,
@@ -1252,6 +1253,8 @@ struct PageTurn {
 /// One frame of a page turning: how far each page is off its place and how much it shows.
 #[derive(Clone, Copy)]
 struct Turning {
+    /// How far the page has turned, 0 to 1.
+    at: f32,
     before: Page,
     lit: Option<civil::Date>,
     comes: (Point<Pixels>, f32),
@@ -1297,6 +1300,7 @@ pub struct Calendar {
     parts: StyleSheet<CalendarPart>,
     motion: Option<Customize<CalendarMotion>>,
     day: Option<DaySlot>,
+    rows: Unfolding,
 }
 
 impl Calendar {
@@ -1314,7 +1318,13 @@ impl Calendar {
             parts: StyleSheet::default(),
             motion: None,
             day: None,
+            rows: Unfolding::default(),
         }
+    }
+    /// The calendar's rows follow the edge of the panel it opens in.
+    pub(crate) fn rows(mut self, edge: &Unfolding) -> Self {
+        self.rows = edge.clone();
+        self
     }
     /// Styles a part in every state (docs/widgets-styling.md).
     pub fn part(
@@ -1460,6 +1470,7 @@ impl RenderOnce for Calendar {
             turn.lit[0] = lit;
             let at = turn.amount.sample(window, cx).clamp(0., 1.);
             (at < 1.).then(|| Turning {
+                at,
                 before: turn.before,
                 lit: turn.lit[1],
                 // The old words are nearly gone when the new ones can be read: two pages at once are none.
@@ -1641,7 +1652,7 @@ impl RenderOnce for Calendar {
                         // touch target each where there is room, narrower in a tighter card. Never wider than its
                         // container, so a month fits a 320 px card.
                         .min_w(px(0.))
-                        .child(weekdays)
+                        .child(by_edge(weekdays, &self.rows, px(0.)))
                         .refine_style(&parts.resolve(CalendarPart::Grid, &[]));
                     // The days of the page before, drawn plain over the new ones while they leave.
                     let leaving = turning
@@ -1652,11 +1663,13 @@ impl RenderOnce for Calendar {
                                 days_in_month(turn.before.year, from, self.first_day_of_week);
                             (turn, (from - 1) % 12 + 1, weeks)
                         });
-                    for (week_index, week) in days_in_month(year, month, self.first_day_of_week)
-                        .into_iter()
-                        .enumerate()
-                    {
-                        let gone = leaving.as_ref().and_then(|(turn, month, weeks)| {
+                    let weeks_now = days_in_month(year, month, self.first_day_of_week);
+                    let (now, before) = (
+                        weeks_now.len(),
+                        leaving.as_ref().map(|(.., weeks)| weeks.len()),
+                    );
+                    let leaves = |week_index: usize, cx: &App| {
+                        leaving.as_ref().and_then(|(turn, month, weeks)| {
                             let read = calendar.read(cx);
                             let days = weeks.get(week_index)?.iter().map(|day| {
                                 let item = CalendarItemState {
@@ -1690,9 +1703,12 @@ impl RenderOnce for Calendar {
                                     .child(day)
                             });
                             let days = row(direction).size_full().children(days);
-                            let gone = shifted(days, turn.goes);
-                            Some(div().absolute().inset_0().child(gone))
-                        });
+                            Some(shifted(days, turn.goes))
+                        })
+                    };
+                    for (week_index, week) in weeks_now.into_iter().enumerate() {
+                        let gone = leaves(week_index, cx)
+                            .map(|gone| div().absolute().inset_0().child(gone));
                         let mut week_row = row(direction).id(week_index).role(Role::Row);
                         for (column, date) in week.into_iter().enumerate() {
                             let disabled = calendar.read(cx).is_disabled(&date);
@@ -1847,15 +1863,44 @@ impl RenderOnce for Calendar {
                                     .a11y_disabled(disabled),
                             );
                         }
-                        grid = match turning {
-                            Some(turn) => grid.child(
+                        let week = match turning {
+                            Some(turn) => {
+                                let mut comes = turn.comes;
+                                // A week the page before had not waits for the room to open under it.
+                                if before.is_some_and(|before| week_index >= before) {
+                                    comes.1 = ((turn.at - 0.65) / 0.35).max(0.);
+                                }
                                 div()
                                     .relative()
                                     .children(gone)
-                                    .child(shifted(week_row, turn.comes)),
-                            ),
-                            None => grid.child(week_row),
+                                    .child(shifted(week_row, comes))
+                                    .into_any_element()
+                            }
+                            None => week_row.into_any_element(),
                         };
+                        let pad = (size.min_touch_target - metrics.height).max(px(0.)) / 2.;
+                        grid = grid.child(by_edge(week, &self.rows, pad));
+                    }
+                    // Months of five and of six weeks: the height glides with the page, and a week that has no
+                    // successor goes ahead of the edge.
+                    if let (Some(turn), Some(before)) = (turning, before) {
+                        let touch = size.min_touch_target;
+                        for week_index in now..before {
+                            let gone = leaves(week_index, cx).map(|gone| {
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .left_0()
+                                    .right_0()
+                                    .h(touch)
+                                    .opacity((1. - turn.at / 0.3).max(0.))
+                                    .child(gone)
+                            });
+                            let room = touch * (1. - turn.at);
+                            grid = grid.child(div().relative().h(room).children(gone));
+                        }
+                        let more = now.saturating_sub(before) as f32;
+                        grid = grid.mb(-touch * more * (1. - turn.at));
                     }
                     months = months.child(grid);
                 }
@@ -1890,7 +1935,7 @@ impl RenderOnce for Calendar {
                     items.into_iter().enumerate()
                 {
                     if index > 0 && index % usize::from(columns) == 0 {
-                        grid = grid.child(picker_row);
+                        grid = grid.child(by_edge(picker_row, &self.rows, px(0.)));
                         picker_row = row(direction).gap(metrics.gap);
                     }
                     let entity = self.state.clone();
@@ -1927,9 +1972,10 @@ impl RenderOnce for Calendar {
                             }),
                     );
                 }
+                let grid = grid.child(by_edge(picker_row, &self.rows, px(0.)));
                 match turning {
-                    Some(turn) => div().child(shifted(grid.child(picker_row), turn.comes)),
-                    None => grid.child(picker_row),
+                    Some(turn) => div().child(shifted(grid, turn.comes)),
+                    None => grid,
                 }
             }
         };
@@ -1969,7 +2015,7 @@ impl RenderOnce for Calendar {
                     cx.stop_propagation();
                 }
             })
-            .child(header)
+            .child(by_edge(header, &self.rows, px(0.)))
             .child(body)
             .refine_style(&self.style)
     }

@@ -23,6 +23,7 @@ use parallax_motion::{Motion, Transition};
 use crate::part_draw::{
     AnchoredCell, arrow_element, arrow_place, grow_from_anchor, record_anchor, solid_background,
 };
+use crate::unfold::Unfolding;
 use crate::{
     ActiveTheme as _, Customize, DeferredPopover, GlobalState, MotionTokens, Popup,
     ResolvedPosition, Selectable, State, StyleSheet, StyledExt as _,
@@ -357,6 +358,7 @@ pub struct Popover {
     motion: Option<Customize<PopoverMotion>>,
     on_open_change: Option<OpenChangeHandler>,
     tier: SurfaceTier,
+    rows: Option<Unfolding>,
 }
 
 impl Popover {
@@ -383,7 +385,15 @@ impl Popover {
             motion: None,
             on_open_change: None,
             tier: SurfaceTier::Ground,
+            rows: None,
         }
+    }
+
+    /// The content's rows follow `edge` as the popover opens ([`by_edge`](crate::unfold::by_edge)); without it the
+    /// content comes in one piece.
+    pub(crate) fn rows(mut self, edge: &Unfolding) -> Self {
+        self.rows = Some(edge.clone());
+        self
     }
 
     /// The tier the popover's trigger sits on (Ground by default); the popover paints the next one up, and
@@ -707,7 +717,14 @@ impl RenderOnce for Popover {
             .flatten()
             .and_then(|anchored| arrow_place(anchored, arrow, radius.lg));
         let content = match place {
-            None => grow_from_anchor(content, menu_open, reveal, &anchored, cx),
+            None => grow_from_anchor(
+                content,
+                menu_open,
+                reveal,
+                &anchored,
+                self.rows.as_ref(),
+                cx,
+            ),
             Some(place) => {
                 let style = self.parts.resolve(PopoverPart::Arrow, &[]);
                 let color = solid_background(&style).unwrap_or(colors.surface);
@@ -715,7 +732,7 @@ impl RenderOnce for Popover {
                     .relative()
                     .child(content)
                     .child(arrow_element(place, arrow, color, &style).opacity(reveal));
-                grow_from_anchor(both, menu_open.scaled(), reveal, &anchored, cx)
+                grow_from_anchor(both, menu_open.scaled(), reveal, &anchored, None, cx)
             }
         };
         popup.content(content).into_any_element()

@@ -476,6 +476,7 @@ fn apply(state: &Entity<SelectState>, input: ListInput, window: &mut Window, cx:
 impl RenderOnce for Select {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = self.state;
+        let (turned, highlight) = state.update(cx, |state, cx| state.surface.sample(window, cx));
         let read = state.read(cx);
         let (open, focus_handle) = (read.is_open(), read.focus_handle.clone());
         let title = read
@@ -492,6 +493,8 @@ impl RenderOnce for Select {
             read.list_focus.clone(),
         );
         let look = ListLook {
+            turned,
+            highlight,
             presentation: self.presentation,
             label: self.label.clone(),
             accessibility_id: self.accessibility_id.clone(),
@@ -564,7 +567,7 @@ impl RenderOnce for Select {
             ]),
         );
         let reach = trigger_reach(&look, &states, window, cx);
-        let popup = anchored_list(&state, visual, look, &focus_handle, reach, window, cx);
+        let popup = anchored_list(&state, visual, look, &focus_handle, reach, cx);
         // The line under the trigger: the error while invalid, else the description (React Aria's `useField`).
         let help = match (self.invalid, self.error, self.description) {
             (true, Some(error), _) => Some((error, cx.theme().colors.danger)),

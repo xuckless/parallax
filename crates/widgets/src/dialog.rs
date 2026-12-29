@@ -690,6 +690,8 @@ struct Layer {
 pub struct Modals {
     layers: Vec<Layer>,
     next_id: usize,
+    /// Where the press being handled is: a dialog it opens comes from there. `None` once its handlers have run.
+    press: Rc<Cell<Option<Point<Pixels>>>>,
 }
 
 impl Modals {
@@ -809,7 +811,7 @@ impl Modals {
     ) -> Result<DialogId, Error> {
         let modals = Self::entity(window, cx)?;
         let previous_focus = window.focused(cx).map(|handle| handle.downgrade());
-        let opener = (!window.last_input_was_keyboard()).then(|| window.mouse_position());
+        let opener = modals.read(cx).press.get();
         let reduce_motion = cx.theme().motion.reduce_motion;
         Ok(modals.update(cx, |modals, cx| {
             let id = modals.next_id;
@@ -1810,12 +1812,46 @@ impl Render for Modals {
         // Drop the layers whose exit finished; their focus went back when they began closing.
         self.layers
             .retain(|layer| layer.stage != Stage::Closing || layer.reveal.value() > 0.);
-        div().children(
-            rendered
-                .into_iter()
-                .map(|view| view.render(&entity, area, cx)),
-        )
+        div()
+            .children(
+                rendered
+                    .into_iter()
+                    .map(|view| view.render(&entity, area, cx)),
+            )
+            .child(press_watch(&self.press))
     }
+}
+
+/// Notes in `press` where a press or its release is while the window's handlers for it run, and what they put off to the
+/// end of it.
+fn press_watch(press: &Rc<Cell<Option<Point<Pixels>>>>) -> impl IntoElement {
+    let press = press.clone();
+    canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            let note = move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
+                press.set(Some(at));
+                let press = press.clone();
+                // Behind what the handlers put off: a menu runs its command once it has closed.
+                window.defer(cx, move |window, cx| {
+                    window.defer(cx, move |_, _| press.set(None))
+                });
+            };
+            let release = note.clone();
+            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                if phase.capture() {
+                    note(event.position, window, cx);
+                }
+            });
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                if phase.capture() {
+                    release(event.position, window, cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
 }
 
 /// `away` cut to a length of `most`: far or near, a dialog comes the same little way.
