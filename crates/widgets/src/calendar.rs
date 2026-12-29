@@ -14,16 +14,16 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, Refineable as _, Render, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px, relative, transparent_black,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Refineable as _, Render,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, div, point, prelude::FluentBuilder as _, px, relative, transparent_black,
 };
 use jiff::{
     civil::{self, Weekday},
     fmt::strtime::BrokenDownTime,
 };
 use parallax_icons::icon;
-use parallax_motion::{Motion, Transition};
+use parallax_motion::{Motion, Transition, chain::Look};
 
 use crate::i18n;
 use crate::part_draw::{RingPlace, focus_ring};
@@ -1169,7 +1169,7 @@ pub enum CalendarPart {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct CalendarMotion {
-    /// A new page fading in: another month, page of years, or view (`theme.motion.open`).
+    /// One page giving way to another: a month, a page of years, a view (`theme.motion.open`).
     pub page: Transition,
 }
 
@@ -1181,7 +1181,7 @@ impl CalendarMotion {
         }
     }
 
-    /// A new page fading in.
+    /// One page giving way to another.
     pub fn page(mut self, transition: impl Into<Transition>) -> Self {
         self.page = transition.into();
         self
@@ -1210,7 +1210,7 @@ pub struct DayCell {
 
 type DaySlot = Rc<dyn Fn(DayCell, &mut Window, &mut App) -> AnyElement>;
 
-/// Which page a calendar shows: a change fades the new one in.
+/// Which page a calendar shows: a change moves from one to the other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Page {
     year: i32,
@@ -1219,10 +1219,66 @@ struct Page {
     view: CalendarView,
 }
 
-/// Per-calendar state kept across frames: the shown page and its fade.
-struct PageFade {
+impl Page {
+    /// Which way `next` lies: 1 later, -1 earlier; 0 for another view or a jump of a year or more, which only fades.
+    fn toward(self, next: Page) -> f32 {
+        let months = |page: Page| page.year * 12 + i32::from(page.month);
+        let by = match (self.view == next.view, next.view) {
+            (true, CalendarView::Day) => months(next) - months(self),
+            (true, CalendarView::Year) => (next.year_page - self.year_page).signum(),
+            _ => 0,
+        };
+        if by.abs() < 12 {
+            by.signum() as f32
+        } else {
+            0.
+        }
+    }
+}
+
+/// Per-calendar state kept across frames: the shown page and how far it has come over the one before it.
+struct PageTurn {
     page: Page,
-    opacity: Motion<f32>,
+    before: Page,
+    /// Which way the pages move ([`Page::toward`]).
+    toward: f32,
+    /// How much the page before showed when it was turned: turned again half way, it leaves from there.
+    held: f32,
+    amount: Motion<f32>,
+}
+
+/// One frame of a page turning: how far each page is off its place and how much it shows.
+#[derive(Clone, Copy)]
+struct Turning {
+    before: Page,
+    comes: (Pixels, f32),
+    goes: (Pixels, f32),
+}
+
+/// `element` shifted sideways and faded: paint only, its layout stays.
+fn shifted(element: impl IntoElement, (x, opacity): (Pixels, f32)) -> AnyElement {
+    let moved = Look::Translate(point(x, px(0.))).wrap(element.into_any_element());
+    Look::Opacity(opacity).wrap(moved)
+}
+
+/// `now` in the place of `last` while a page turns; words that stay the same do not move.
+fn turned(now: SharedString, last: Option<SharedString>, turning: Option<Turning>) -> AnyElement {
+    match (turning, last.filter(|last| *last != now)) {
+        (Some(turn), Some(last)) => div()
+            .relative()
+            .child(shifted(div().child(now), turn.comes))
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .justify_center()
+                    .whitespace_nowrap()
+                    .child(shifted(div().child(last), turn.goes)),
+            )
+            .into_any_element(),
+        _ => now.into_any_element(),
+    }
 }
 
 /// A calendar: header (previous, month and year toggles, next), then month grids, a month picker or a year picker.
@@ -1374,6 +1430,41 @@ impl RenderOnce for Calendar {
             year_page: state.year_page,
             view,
         };
+        // Another page slides a short way in from the side it lies on, over the one before it as that fades out.
+        let way = metrics.height / 2.
+            * match direction {
+                LayoutDirection::Ltr => 1.,
+                LayoutDirection::Rtl => -1.,
+            };
+        let turn = window.use_keyed_state(self.id.clone(), cx, |_, _| PageTurn {
+            page,
+            before: page,
+            toward: 0.,
+            held: 1.,
+            amount: Motion::new(1.)
+                .with_reduce_motion(reduce_motion)
+                .keeping_speed(),
+        });
+        let turning = turn.update(cx, |turn, cx| {
+            if turn.page != page {
+                turn.before = std::mem::replace(&mut turn.page, page);
+                turn.toward = turn.before.toward(page);
+                turn.held = ((turn.amount.value() - 0.3) / 0.7).clamp(0., 1.);
+                turn.amount.set(0.);
+                turn.amount.to(1., motion.page.clone());
+            }
+            let at = turn.amount.sample(window, cx).clamp(0., 1.);
+            (at < 1.).then(|| Turning {
+                before: turn.before,
+                // The old words are nearly gone when the new ones can be read: two pages at once are none.
+                comes: (way * (turn.toward * (1. - at)), ((at - 0.3) / 0.7).max(0.)),
+                goes: (
+                    way * (-turn.toward * at),
+                    turn.held * (1. - at / 0.6).max(0.),
+                ),
+            })
+        });
+        let state = self.state.read(cx);
         let (prev_glyph, next_glyph) = chevrons(direction);
 
         let pager = |id: &'static str, kind, glyph: &'static str, disabled: bool| {
@@ -1433,6 +1524,10 @@ impl RenderOnce for Calendar {
             ] {
                 let entity = self.state.clone();
                 let focus = state.focus_handle.clone();
+                let last = turning.map(|turn| match kind {
+                    CalendarItemKind::MonthToggle => label(kind, i32::from(turn.before.month)),
+                    _ => label(kind, turn.before.year),
+                });
                 header = header.child(
                     Button::new(ElementId::Name(format!("calendar-{kind:?}").into()))
                         .parts(parts.forward(CalendarPart::ViewToggle, ButtonPart::Surface))
@@ -1442,7 +1537,7 @@ impl RenderOnce for Calendar {
                         .size(ControlSize::Small)
                         .selected(view == toggles_to)
                         .accessibility_label(label(kind, value))
-                        .child(label(kind, value))
+                        .child(turned(label(kind, value), last, turning))
                         .on_click(move |_, window, cx| {
                             entity.update(cx, |s, cx| {
                                 let next = if s.view() == toggles_to {
@@ -1461,9 +1556,18 @@ impl RenderOnce for Calendar {
         } else {
             for offset in 0..count {
                 let (y, m) = state.offset_year_month(offset);
-                header = header.child(div().typeset(body, scale).child(format!(
-                    "{} {y}",
-                    label(CalendarItemKind::MonthToggle, m as i32)
+                let words = |year: i32, month: i32| -> SharedString {
+                    let month = label(CalendarItemKind::MonthToggle, month);
+                    format!("{month} {year}").into()
+                };
+                let last = turning.map(|turn| {
+                    let months = i32::from(turn.before.month) - 1 + offset as i32;
+                    words(turn.before.year + months / 12, months % 12 + 1)
+                });
+                header = header.child(div().typeset(body, scale).child(turned(
+                    words(y, m as i32),
+                    last,
+                    turning,
                 )));
             }
         }
@@ -1530,10 +1634,52 @@ impl RenderOnce for Calendar {
                         .min_w(px(0.))
                         .child(weekdays)
                         .refine_style(&parts.resolve(CalendarPart::Grid, &[]));
+                    // The days of the page before, drawn plain over the new ones while they leave.
+                    let leaving = turning
+                        .filter(|turn| turn.before.view == view && self.day.is_none())
+                        .map(|turn| {
+                            let from = u32::from(turn.before.month) + offset as u32;
+                            let weeks =
+                                days_in_month(turn.before.year, from, self.first_day_of_week);
+                            (turn, (from - 1) % 12 + 1, weeks)
+                        });
                     for (week_index, week) in days_in_month(year, month, self.first_day_of_week)
                         .into_iter()
                         .enumerate()
                     {
+                        let gone = leaving.as_ref().and_then(|(turn, month, weeks)| {
+                            let read = calendar.read(cx);
+                            let days = weeks.get(week_index)?.iter().map(|day| {
+                                let item = CalendarItemState {
+                                    active: read.date().is_active(day),
+                                    in_range: read.date().is_in_range(day),
+                                    muted: day.month() as u32 != *month || read.is_disabled(day),
+                                    today: *day == today,
+                                };
+                                let (bg, fg) = item.tone().colors(&colors);
+                                let day = div()
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(metrics.height)
+                                    .rounded(radius.md)
+                                    .bg(bg)
+                                    .text_color(fg)
+                                    .typeset(label_text, scale)
+                                    .child(label(CalendarItemKind::Day, day.day() as i32));
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .w(size.min_touch_target)
+                                    .min_w(px(0.))
+                                    .child(day)
+                            });
+                            let days = row(direction).size_full().children(days);
+                            let gone = shifted(days, turn.goes);
+                            Some(div().absolute().inset_0().child(gone))
+                        });
                         let mut week_row = row(direction).id(week_index).role(Role::Row);
                         for (column, date) in week.into_iter().enumerate() {
                             let disabled = calendar.read(cx).is_disabled(&date);
@@ -1691,7 +1837,15 @@ impl RenderOnce for Calendar {
                                     .a11y_disabled(disabled),
                             );
                         }
-                        grid = grid.child(week_row);
+                        grid = match turning {
+                            Some(turn) => grid.child(
+                                div()
+                                    .relative()
+                                    .children(gone)
+                                    .child(shifted(week_row, turn.comes)),
+                            ),
+                            None => grid.child(week_row),
+                        };
                     }
                     months = months.child(grid);
                 }
@@ -1763,24 +1917,12 @@ impl RenderOnce for Calendar {
                             }),
                     );
                 }
-                grid.child(picker_row)
+                match turning {
+                    Some(turn) => div().child(shifted(grid.child(picker_row), turn.comes)),
+                    None => grid.child(picker_row),
+                }
             }
         };
-
-        // A new page (month, page of years, view) fades in by `motion.page`.
-        let fade = window.use_keyed_state(self.id.clone(), cx, |_, _| PageFade {
-            page,
-            opacity: Motion::new(1.).with_reduce_motion(reduce_motion),
-        });
-        let opacity = fade.update(cx, |fade, cx| {
-            if fade.page != page {
-                fade.page = page;
-                fade.opacity.set(0.);
-                fade.opacity.to(1., motion.page.clone());
-            }
-            fade.opacity.sample(window, cx)
-        });
-        let body = body.opacity(opacity);
 
         let entity = self.state.clone();
         let first_day = self.first_day_of_week;
