@@ -822,13 +822,12 @@ impl RenderOnce for ElasticTooltip {
         let placed =
             window.use_keyed_state(("elastic-tooltip-placement", id), cx, |_, _| Placement::Top);
         let (hover_state, paint_focus) = (state.clone(), focus.clone());
-        div()
+        let anchor = div()
             .id(("elastic-tooltip", id))
             .track_focus(&focus)
             // The tip describes the anchor: screen readers hear it as the anchor's description.
             .aria_description(self.text.clone())
             .relative()
-            .size(px(metrics.anchor))
             .on_hover(move |hovered, _, cx| {
                 hover_state.update(cx, |s, cx| s.input(TooltipInput::Hover(*hovered), cx));
             })
@@ -971,6 +970,8 @@ impl RenderOnce for ElasticTooltip {
                 )
                 // A tooltip's priority: over a sheet or dialog that holds the anchor (the default would paint under them).
                 .with_priority(crate::tooltip::TOOLTIP_PRIORITY),
-            )
+            );
+        // The box round the anchor is the anchor's own size, also in a column that stretches what it holds.
+        div().flex().items_start().child(anchor)
     }
 }
