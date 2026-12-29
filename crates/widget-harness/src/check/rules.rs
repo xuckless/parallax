@@ -178,6 +178,27 @@ pub const RULES: &[Rule] = &[
         "optical centring: equal room left and right",
     ),
     rule(
+        "centre.ink",
+        Fail,
+        0.6,
+        "device px",
+        "one sign in a round or square box: its ink in the middle, or between its box's middle and its weight's",
+    ),
+    rule(
+        "line.shared",
+        Fail,
+        0.6,
+        "device px",
+        "controls side by side, as tall as each other: their words stand on one line",
+    ),
+    rule(
+        "circle.true",
+        Fail,
+        0.01,
+        "device px",
+        "a box for one sign is as wide as it is tall, on whole pixels",
+    ),
+    rule(
         "text.overlap",
         Fail,
         0.35,
@@ -607,6 +628,8 @@ const MEASURES: &[Measure] = &[
     gap,
     surface,
     concentric,
+    signs,
+    shared_line,
     overlap,
     on_surface,
     text_contrast,
@@ -935,7 +958,15 @@ fn concentric(s: &Still) -> Vec<Finding> {
                 continue;
             }
             let half = inner.rect.w.min(inner.rect.h) / 2.;
-            let want = (around - a).min(half);
+            // A continuous corner loses more to run parallel (RadiusTokens::within).
+            let less = match inner.continuous && outer.continuous {
+                true => 1.2 * a,
+                false => a,
+            };
+            if less >= around {
+                continue;
+            }
+            let want = (around - less).min(half);
             let got = inner.radii[corner].min(half);
             let off = s.logical((got - want).abs());
             // A corner the outer shape's own clip rounds is right whatever its quad says.
@@ -948,7 +979,7 @@ fn concentric(s: &Still) -> Vec<Finding> {
                     s.logical(got),
                     s.logical(want),
                     s.logical(around),
-                    s.logical(a)
+                    s.logical(less)
                 );
                 out.push(s.finding("radius.concentric", off, what));
                 break;
@@ -1360,6 +1391,113 @@ pub fn centring(s: &Still) -> Vec<Finding> {
                     out.push(s.finding("centre.x", off.abs(), what));
                 }
             }
+        }
+    }
+    out
+}
+
+/// The words of controls side by side stand on one line.
+fn shared_line(s: &Still) -> Vec<Finding> {
+    let shapes: Vec<&Drawn> = s
+        .drawn()
+        .filter(|i| i.solid() && (20. ..=64.).contains(&s.logical(i.rect.h)))
+        .collect();
+    let rows = words(s);
+    // Each word's control, and the line it stands on: the foot of its middle letter.
+    let feet: Vec<(&Drawn, f32)> = rows
+        .iter()
+        .filter_map(|row| {
+            let shape = shapes
+                .iter()
+                .filter(|i| i.rect.holds(&row.rect, 0.))
+                .min_by(|a, b| a.rect.w.total_cmp(&b.rect.w))?;
+            let mut feet: Vec<f32> = row.glyphs.iter().map(|g| g.rect.bottom()).collect();
+            feet.sort_by(f32::total_cmp);
+            Some((*shape, feet[feet.len() / 2]))
+        })
+        .collect();
+    let mut out = Vec::new();
+    for (ix, (a, foot)) in feet.iter().enumerate() {
+        let level = feet[ix + 1..].iter().find(|(b, other)| {
+            (a.rect.y - b.rect.y).abs() < 0.5
+                && (a.rect.h - b.rect.h).abs() < 0.5
+                && (foot - other).abs() > find("line.shared").limit
+        });
+        if let Some((b, other)) = level {
+            let off = foot - other;
+            let what = format!(
+                "{off:+.1} device px between the words of {} and {}",
+                named(a),
+                named(b)
+            );
+            out.push(s.finding("line.shared", off.abs(), what));
+        }
+    }
+    out
+}
+
+/// One sign (an icon, a letter, up to three digits) alone in a round or square box: read from the picture, so a glyph's
+/// side bearings and an icon's own drawing count, and an edge's shade gives its place between two pixels.
+pub fn signs(s: &Still) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let boxes: Vec<&Drawn> = s
+        .drawn()
+        .filter(|i| i.solid() && (10. ..=72.).contains(&s.logical(i.rect.h)) && !s.hidden(i))
+        .filter(|i| s.logical((i.rect.w - i.rect.h).abs()) <= 0.5)
+        .filter(|i| i.fill.is_some_and(|f| f.a > 0.02) || i.border.is_some_and(|b| b.a > 0.02))
+        .collect();
+    for shape in &boxes {
+        let r = shape.rect;
+        // A mark, a bar or a dot in it is its sign.
+        let holds = |out: &Rect, i: &Drawn| {
+            i.order >= shape.order && out.holds(&i.rect, 0.) && out.away(&i.rect) > 1.
+        };
+        if !s.drawn().any(|i| holds(&r, i)) || !shape.clip.holds(&r, 0.) {
+            continue;
+        }
+        // The innermost box round the sign, and nothing over its edge.
+        let around = boxes
+            .iter()
+            .any(|o| holds(&r, o) && s.drawn().any(|i| holds(&o.rect, i)));
+        let across = s.drawn().any(|i| {
+            i.order >= shape.order
+                && !matches!(i.kind, Kind::Ink | Kind::Path)
+                && i.rect.cut(&r).is_some()
+                && !r.holds(&i.rect, 0.5)
+                && !i.rect.holds(&r, 0.)
+        });
+        if around || across {
+            continue;
+        }
+        // Inside its edge.
+        let rim = match shape.border.is_some_and(|b| b.a > 0.02) {
+            true => 1. + s.look.scale,
+            false => 1.,
+        };
+        let Some(sign) = pixels::sign(&s.image, r, rim) else {
+            continue;
+        };
+        let (mx, my) = r.centre();
+        let off = [
+            pixels::outside(mx, sign.middle.0, sign.weight.0),
+            pixels::outside(my, sign.middle.1, sign.weight.1),
+        ];
+        let worst = off[0].abs().max(off[1].abs());
+        if worst > find("centre.ink").limit {
+            let what = format!(
+                "the sign in {} is {:+.2} across, {:+.2} down off its middle, device px",
+                named(shape),
+                off[0],
+                off[1]
+            );
+            out.push(s.finding("centre.ink", worst, what));
+        }
+        let uneven = (r.w - r.h).abs().max((r.x - r.x.round()).abs());
+        let uneven = uneven.max((r.y - r.y.round()).abs());
+        // A press gives by a scale of its own.
+        if uneven > find("circle.true").limit && s.state != "press" {
+            let what = format!("{} is {:.2} x {:.2} device px", named(shape), r.w, r.h);
+            out.push(s.finding("circle.true", uneven, what));
         }
     }
     out

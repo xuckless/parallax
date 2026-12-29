@@ -88,6 +88,99 @@ pub fn ink(image: &RgbaImage, rect: Rect, from: Colour, least: f32) -> Option<Re
     found
 }
 
+/// Where a sign's ink is, in device px.
+pub struct Sign {
+    /// The middle of its box.
+    pub middle: (f32, f32),
+    /// The middle of its weight.
+    pub weight: (f32, f32),
+}
+
+/// The ink on the round inside of `rect`, `rim` px in from its edge; None when there is none, or it fills the box (a
+/// picture). A pixel's shade between the ground and the ink says how much of it is inked.
+pub fn sign(image: &RgbaImage, rect: Rect, rim: f32) -> Option<Sign> {
+    let (cx, cy) = rect.centre();
+    let reach = rect.w.min(rect.h) / 2. - rim;
+    let round = |x: i32, y: i32| {
+        let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+        dx * dx + dy * dy <= reach * reach
+    };
+    let on: Vec<(i32, i32, Colour)> = (rect.y as i32..rect.bottom() as i32)
+        .flat_map(|y| (rect.x as i32..rect.right() as i32).map(move |x| (x, y)))
+        .filter(|(x, y)| round(*x, *y))
+        .filter_map(|(x, y)| Some((x, y, at(image, x, y)?)))
+        .collect();
+    let edge = [
+        (-1., 0.),
+        (1., 0.),
+        (0., -1.),
+        (0., 1.),
+        (-0.7, -0.7),
+        (0.7, -0.7),
+        (0.7, 0.7),
+    ];
+    let mut ground: Vec<Colour> = edge
+        .iter()
+        .filter_map(|(x, y)| {
+            let far = reach - 1.;
+            at(image, (cx + x * far) as i32, (cy + y * far) as i32)
+        })
+        .collect();
+    ground.sort_by(|a, b| a.iter().sum::<f32>().total_cmp(&b.iter().sum()));
+    let ground = *ground.get(ground.len() / 2)?;
+    let full = on
+        .iter()
+        .map(|(_, _, c)| levels(*c, ground))
+        .fold(0., f32::max);
+    if full < 24. {
+        return None;
+    }
+    // Under a tenth is the ground's own shading.
+    let inked: Vec<(i32, i32, f32)> = on
+        .iter()
+        .map(|(x, y, c)| (*x, *y, levels(*c, ground) / full))
+        .filter(|(_, _, k)| *k > 0.1)
+        .collect();
+    let side = |along: fn(&(i32, i32, f32)) -> i32, first: bool| {
+        let edge = inked.iter().map(along);
+        let edge = if first { edge.min() } else { edge.max() }?;
+        let shade = inked.iter().filter(|p| along(p) == edge);
+        let shade = shade.map(|p| p.2).fold(0., f32::max);
+        Some(match first {
+            true => edge as f32 + 1. - shade,
+            false => edge as f32 + shade,
+        })
+    };
+    let (left, right) = (side(|p| p.0, true)?, side(|p| p.0, false)?);
+    let (top, bottom) = (side(|p| p.1, true)?, side(|p| p.1, false)?);
+    if (right - left).max(bottom - top) >= 2. * reach - 1. {
+        return None;
+    }
+    let sum: f32 = inked.iter().map(|p| p.2).sum();
+    let mean = |along: fn(&(i32, i32, f32)) -> i32| {
+        inked
+            .iter()
+            .map(|p| (along(p) as f32 + 0.5) * p.2)
+            .sum::<f32>()
+            / sum
+    };
+    Some(Sign {
+        middle: ((left + right) / 2., (top + bottom) / 2.),
+        weight: (mean(|p| p.0), mean(|p| p.1)),
+    })
+}
+
+/// How far the stretch from `a` to `b` lies from `at`: 0 when it holds it, else its nearer end's distance, with its
+/// sign (positive to the right or down).
+pub fn outside(at: f32, a: f32, b: f32) -> f32 {
+    let (low, high) = (a.min(b), a.max(b));
+    match (at < low, at > high) {
+        (true, _) => low - at,
+        (_, true) => high - at,
+        _ => 0.,
+    }
+}
+
 /// A side of a box, its outward step and the axis along it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {

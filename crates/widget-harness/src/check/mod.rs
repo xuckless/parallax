@@ -296,17 +296,14 @@ fn check_plate(
         // Letters are read at four times the size, where their boxes are true to a quarter px.
         for touch in [false, true] {
             if state.name == "rest" {
-                let s = still(
-                    lab,
-                    plate,
-                    state,
-                    Look {
-                        scale: 4.,
-                        touch,
-                        ..Look::LIGHT
-                    },
-                )?;
-                findings.extend(rules::centring(&s));
+                let at = |scale| Look {
+                    scale,
+                    touch,
+                    ..Look::LIGHT
+                };
+                findings.extend(rules::centring(&still(lab, plate, state, at(4.))?));
+                // A phone's scale.
+                findings.extend(rules::signs(&still(lab, plate, state, at(3.))?));
             }
         }
         if let Some(finding) = glass_shows(lab, plate, state)? {

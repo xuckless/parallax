@@ -46,6 +46,9 @@ Sources: the recorded scene (exact rectangles, radii, colours, clips), the pictu
   dragging pointer is left out.
 - `centre.y` reads a capital at scale 4, for mouse and finger: half a px off fails. Words without a capital, and capitals
   under 8.6 px (text of about 11 px, as in a badge), are not measured: look at them.
+- `centre.ink` reads the picture: one sign alone in a square or round box must have its middle between the middle of its ink's box
+  and the middle of its weight, so an arrow or a play mark may lean the way its drawing does. `circle.true` wants that box as wide as
+  tall and on whole pixels, `line.shared` the words of equal controls side by side on one line. All at scale 1 to 3.
 - [plates.rs](../crates/widget-harness/src/check/plates.rs) has one row per widget and form: how to build it, its states, its inputs, what it
   is (`Trait`), and `excused` findings with their reason. Add a row for a new widget, a line in `glass::KINDS` for a new glass.
 
