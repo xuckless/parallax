@@ -537,13 +537,13 @@ fn the_hand_turns_on_the_themes_dial() {
 #[test]
 fn the_face_paints_as_flutters() {
     let rows = [
-        ("outer handle", 256., 1., (100., 72., 100.)),
-        ("inner handle", 256., 0., (100., 72., 72.)),
+        ("outer handle", 256., 1., (100., 62., 100.)),
+        ("inner handle", 256., 0., (100., 62., 62.)),
         (
             "a small dial keeps the minimum radius",
             100.,
             1.,
-            (50., 22., 50.),
+            (50., 12., 50.),
         ),
     ];
     for (name, side, radius, expected) in rows {

@@ -49,7 +49,8 @@ Defaults are Flutter's M3 sizes for a 48 px touch target, all scaled together to
 period 52 × 80) with the theme's tokens: face `muted`, hand and selector `primary`, labels `foreground` and
 `primary_foreground`, toggles the secondary button, toggle text `text.display`, labels `text.body` (OS scale up to 2).
 The labels are placed for the face's measured size; a label is a box the selector's size, so restyle its text, not its
-size. The labels under the selector are clipped to its circle.
+size. The labels under the selector are clipped to its circle; the inner ring stands 38 inside the outer one (Flutter: 28), clear of
+a selector on an outer hour, and the hand passes behind its numbers.
 
 ## Parity
 

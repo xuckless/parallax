@@ -53,8 +53,9 @@ fn dial_scale(size: &SizeTokens) -> f32 {
 
 /// `_kTwoPi`.
 const TWO_PI: f64 = 2. * PI;
-/// `_kTimePickerInnerDialOffset`: how far inside the outer labels the 24-hour inner ring sits.
-const INNER_DIAL_OFFSET: f64 = 28.;
+/// How far inside the outer labels the 24-hour inner ring sits: the selector's radius, half a label and a little air, so
+/// the selector on an outer hour leaves the inner one readable (`_kTimePickerInnerDialOffset` is 28, and covers it).
+const INNER_DIAL_OFFSET: f64 = 38.;
 /// `_kTimePickerDialMinRadius`.
 const DIAL_MIN_RADIUS: f64 = 50.;
 /// `_kTimePickerDialPadding`: the outer labels' distance in from the dial's edge.
@@ -1012,6 +1013,8 @@ impl RenderOnce for TimeDial {
             })
             .collect();
         let number_style = |part| parts.resolve(part, &[]);
+        let face_color =
+            solid_background(&parts.resolve(TimeDialPart::Face, &[])).unwrap_or(colors.muted);
         let label_box = |(x, y): (f64, f64), text: &'static str, part, color| {
             div()
                 .absolute()
@@ -1026,6 +1029,20 @@ impl RenderOnce for TimeDial {
                 .child(text)
                 .refine_style(&number_style(part))
         };
+        // The face's own colour under each number and over the hand, so the hand passes behind an inner number.
+        let patches = placed.iter().map(|(_, (x, y), text)| {
+            div()
+                .absolute()
+                .left(px((center + x) as f32 - dot))
+                .top(px((center + y) as f32 - dot))
+                .size(px(dot * 2.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .typeset(body, scale)
+                .text_color(gpui::transparent_black())
+                .child(div().px(px(4.)).bg(face_color).child(*text))
+        });
         let numbers = placed.iter().map(|(value, (x, y), text)| {
             let value = *value;
             label_box(
@@ -1135,8 +1152,9 @@ impl RenderOnce for TimeDial {
             .size(px(DIAL_SIZE * k))
             .rounded_full()
             .bg(colors.muted)
-            .children(numbers)
             .child(hand_line)
+            .children(patches)
+            .children(numbers)
             .child(centre)
             .child(selector)
             .child(measure(move |bounds, _, cx| {
