@@ -1229,7 +1229,9 @@ impl RenderOnce for Slider {
             let hovered = view.hovered && !disabled;
             let [start, end] = &mut view.grown;
             let mut sample = |motion: &mut ThumbMotion, thumb: Thumb| {
-                let (over, down) = tokens.thumb_grows.unwrap_or((1., 1.));
+                // A bar in place of a round thumb keeps its shape.
+                let grows = tokens.thumb_grows.filter(|_| tokens.thumb_width.is_none());
+                let (over, down) = grows.unwrap_or((1., 1.));
                 let to = match held == Some(thumb) && !disabled {
                     // The lens has its own growth.
                     true if lens.is_some() => 1.,
@@ -1354,6 +1356,11 @@ impl RenderOnce for Slider {
         // G7: the thumb's extent along the track (a bar thumb is narrower than it is tall) and across it.
         let along = tokens.thumb_width.unwrap_or(t.slider_thumb);
         let gap_by = along / 2. + tokens.gap;
+        // A thumb that has grown keeps its gap.
+        let grown_at = |edge: f32| match value.is_range() && edge == at[0] {
+            true => px(grown[0] / 2.),
+            false => px(grown[1] / 2.),
+        };
         let pieces = match gapped {
             true => track_pieces(value.is_range(), self.reverse, at),
             false => vec![Piece {
@@ -1372,7 +1379,10 @@ impl RenderOnce for Slider {
                 let el = [(false, piece.gap_before), (true, piece.gap_after)]
                     .into_iter()
                     .filter(|(_, gap)| *gap)
-                    .fold(el, |el, (end, _)| edge_margin(el, end, gap_by));
+                    .fold(el, |el, (end, _)| {
+                        let edge = if end { piece.to } else { piece.from };
+                        edge_margin(el, end, gap_by + grown_at(edge))
+                    });
                 match piece.active {
                     true => {
                         let fill = across(el, tokens.indicator_thickness)
