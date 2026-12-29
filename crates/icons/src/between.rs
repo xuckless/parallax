@@ -16,10 +16,15 @@
 
 use std::f32::consts::{FRAC_PI_4, PI};
 
+use gpui::FillRule;
+
 use crate::{
-    morph::{MORPHS, morph},
+    filled::{area, within},
+    morph::{MORPHS, is_icon, morph},
     path::{Seg, arc_sweep, subpaths},
     set::Paths,
+    style::{GRID, STROKE_AT_GRID},
+    svg::{Look, Mark, Marks},
 };
 
 type Point = [f32; 2];
@@ -127,6 +132,17 @@ struct Stroke {
     closed: bool,
     /// Points at even steps.
     dense: Vec<Point>,
+    kind: StrokeKind,
+}
+
+/// What a stroke is of its drawing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum StrokeKind {
+    Line(Look),
+    /// The edge of a filled part, or of a hole in one: walked one way round, so that both keep their sides.
+    Edge {
+        hole: bool,
+    },
 }
 
 impl Stroke {
@@ -139,6 +155,7 @@ impl Stroke {
             length,
             closed,
             dense: Vec::new(),
+            kind: StrokeKind::Line(Look::default()),
         };
         let mut behind = 0.;
         for (cubic, size) in cubics.iter().zip(&sizes) {
@@ -163,12 +180,29 @@ impl Stroke {
     }
 
     /// The strokes of a drawing: one for each `Move`.
-    fn all(paths: &[Vec<Seg>]) -> Vec<Self> {
-        paths
-            .iter()
-            .flat_map(|path| subpaths(path))
-            .filter_map(|segs| Self::read(&segs))
-            .collect()
+    fn all(paths: &[Vec<Seg>], marks: Option<&Marks>) -> Vec<Self> {
+        let strokes = |path: &Vec<Seg>| -> Vec<Self> {
+            subpaths(path)
+                .iter()
+                .filter_map(|segs| Self::read(segs))
+                .collect()
+        };
+        let mut out = Vec::new();
+        for (ix, path) in paths.iter().enumerate() {
+            match marks.and_then(|marks| marks.get(ix)) {
+                Some(Mark::Fill(rule)) => out.extend(edges(strokes(path), *rule)),
+                Some(Mark::Line(look)) => {
+                    let kind = StrokeKind::Line(*look);
+                    out.extend(
+                        strokes(path)
+                            .into_iter()
+                            .map(|stroke| Self { kind, ..stroke }),
+                    );
+                }
+                None => out.extend(strokes(path)),
+            }
+        }
+        out
     }
 
     fn read(segs: &[Seg]) -> Option<Self> {
@@ -321,6 +355,47 @@ impl Stroke {
     }
 }
 
+/// The edges of a path filled by `rule`, outlines walked one way round and holes the other; those that part nothing are left
+/// out.
+fn edges(contours: Vec<Stroke>, rule: FillRule) -> Vec<Stroke> {
+    let way = |stroke: &Stroke| if area(&stroke.dense) < 0. { -1 } else { 1 };
+    let seen = |winding: i32| match rule {
+        FillRule::EvenOdd => winding % 2 != 0,
+        FillRule::NonZero => winding != 0,
+    };
+    let parts: Vec<Option<bool>> = contours
+        .iter()
+        .enumerate()
+        .map(|(ix, stroke)| {
+            let round = contours
+                .iter()
+                .enumerate()
+                .filter(|(other, around)| *other != ix && within(&stroke.dense, &around.dense, 0.));
+            let outside: i32 = round.map(|(_, around)| way(around)).sum();
+            let (out, inside) = (seen(outside), seen(outside + way(stroke)));
+            (out != inside).then_some(out)
+        })
+        .collect();
+    let part = |(stroke, hole): (Stroke, Option<bool>)| {
+        let hole = hole?;
+        let mut cubics = stroke.cubics.clone();
+        if let (Some(first), Some(last)) = (cubics.first(), cubics.last())
+            && apart(last[3], first[0]) > 1e-3
+        {
+            cubics.push(straight(last[3], first[0]));
+        }
+        if (way(&stroke) < 0) != hole {
+            cubics.reverse();
+            cubics.iter_mut().for_each(|cubic| cubic.reverse());
+        }
+        Some(Stroke {
+            kind: StrokeKind::Edge { hole },
+            ..Stroke::new(cubics, true)
+        })
+    };
+    contours.into_iter().zip(parts).filter_map(part).collect()
+}
+
 /// A part of a stroke, and whether it is walked backwards.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Span {
@@ -365,6 +440,9 @@ fn nearest_span(a: &Stroke, size: f32, b: &Stroke) -> (Span, f32) {
                 (starts - 1).max(1)
             } as f32;
         for back in [false, true] {
+            if back && matches!(b.kind, StrokeKind::Edge { .. }) {
+                continue;
+            }
             let span = Span {
                 from,
                 to: from + size,
@@ -424,10 +502,15 @@ fn fold(stroke: &Stroke, hosts: &[Stroke]) -> Fold {
         .fold([0.; 2], |sum, p| [sum[0] + p[0], sum[1] + p[1]])
         .map(|v| v / points.len() as f32);
     let spread = points.iter().map(|p| square(*p, middle)).sum::<f32>() / points.len() as f32;
+    // With no stroke of its kind to go into it goes into its own middle.
+    if hosts.is_empty() {
+        best.cost = GROWING * spread;
+    }
     for (host, on) in hosts.iter().enumerate() {
-        // A piece of it, or, for one outline out of another, all of it.
+        // A piece of it, or, for one outline out of another, all of it. An edge has no pieces: they would not close.
+        let edge = matches!(stroke.kind, StrokeKind::Edge { .. });
         let (span, cost) = nearest_span(on, (stroke.length / on.length.max(1e-3)).min(1.), stroke);
-        if cost < LIES && cost < best.cost {
+        if !edge && cost < LIES && cost < best.cost {
             best = Fold { host, span, cost };
         }
         if stroke.closed && on.closed {
@@ -532,7 +615,7 @@ fn plan(a: &[Stroke], b: &[Stroke]) -> Plan {
     let pair = |a: &Stroke, b: &Stroke| {
         let (short, long) = if a.length < b.length { (a, b) } else { (b, a) };
         let part = nearest_span(long, (short.length / long.length.max(1e-3)).min(1.), short).1;
-        let part = if part < LIES {
+        let part = if part < LIES && !matches!(a.kind, StrokeKind::Edge { .. }) {
             part + SPARE * (long.length - short.length)
         } else {
             f32::MAX
@@ -743,6 +826,14 @@ fn knots(a: &Stroke, b: &Stroke) -> Vec<(f32, f32)> {
     knots
 }
 
+/// A track and what it is of each drawing.
+#[derive(Clone, Debug)]
+struct Moving {
+    track: Track,
+    from: StrokeKind,
+    to: StrokeKind,
+}
+
 /// Any two drawings, matched once; [`IconMorph::at`] draws the way between them.
 #[derive(Clone, Debug)]
 pub struct IconMorph(Kind);
@@ -751,9 +842,50 @@ pub struct IconMorph(Kind);
 enum Kind {
     /// A pair drawn by hand on one skeleton.
     Drawn([Paths; 2]),
-    Matched(Vec<Track>),
+    /// Lines, in the icon's style.
+    Lines(Vec<Track>),
+    /// Lines of their own look, and filled parts.
+    Marked(Vec<Moving>),
+    /// The one is taken back along its lines while the other is drawn along its own.
+    Drawing([Vec<Stroke>; 2]),
     /// Too unlike: one fades into the other.
     Fades([Paths; 2]),
+}
+
+/// Pairs that are drawn, not mixed: work that is done writes its tick. To add one, add a row (either way round).
+const DRAWN: &[(&str, &str)] = &[("loader", "check"), ("loader-circle", "check")];
+/// By when the one is gone, and from when the other is drawn.
+const TAKEN: f32 = 0.6;
+const BEGUN: f32 = 0.3;
+
+/// `strokes` with `part` (0 to 1) of each line still there: it goes from the end nearer the middle, and comes from the
+/// left as a hand writes.
+fn drawn(strokes: &[Stroke], part: f32, coming: bool) -> impl Iterator<Item = Vec<Seg>> + '_ {
+    let part = part.clamp(0., 1.);
+    let strokes = strokes.iter().filter(move |_| part > 0.01);
+    strokes.map(move |stroke| {
+        let (start, end) = (stroke.at(0.), stroke.at(1.));
+        let middle = [GRID / 2.; 2];
+        let keeps_start = match coming {
+            true => start[0] <= end[0],
+            false => apart(start, middle) > apart(end, middle) + SAME,
+        };
+        let (from, to) = if keeps_start {
+            (0., part)
+        } else {
+            (1. - part, 1.)
+        };
+        let cubics = stroke.cubics_over(Span {
+            from,
+            to,
+            back: false,
+        });
+        let first = cubics.first().map(|c| Seg::Move(c[0]));
+        let rest = cubics
+            .iter()
+            .map(|[_, a, b, p]| Seg::Cubic([a[0], a[1], b[0], b[1], p[0], p[1]]));
+        first.into_iter().chain(rest).collect()
+    })
 }
 
 /// The cost past which the middle of a morph reads as a tangle, not as either icon: found by eye over a sheet of 85 pairs
@@ -761,16 +893,33 @@ enum Kind {
 const TANGLE: f32 = 90.;
 
 impl IconMorph {
-    /// Matches the drawing `a` with `b`, both on the 24 grid: by hand if [`MORPHS`] has them, else stroke by stroke.
+    /// Matches the drawing `a` with `b`, lines on the 24 grid: by hand if [`MORPHS`] has them, else stroke by stroke.
     pub fn between(a: &[Vec<Seg>], b: &[Vec<Seg>]) -> Self {
-        let by_hand = MORPHS.iter().find_map(|pair| pair.of_drawings(a, b));
-        Self(match by_hand {
-            Some(ends) => Kind::Drawn(ends),
-            None => match tracks(a, b) {
-                Some(tracks) => Kind::Matched(tracks),
+        Self::between_marked((a, None), (b, None))
+    }
+
+    /// [`Self::between`] for drawings whose paths are painted by their marks.
+    pub(crate) fn between_marked(
+        (a, a_marks): (&[Vec<Seg>], Option<&Marks>),
+        (b, b_marks): (&[Vec<Seg>], Option<&Marks>),
+    ) -> Self {
+        let plain = a_marks.is_none() && b_marks.is_none();
+        if plain && let Some(ends) = MORPHS.iter().find_map(|pair| pair.of_drawings(a, b)) {
+            return Self(Kind::Drawn(ends));
+        }
+        let is_drawn = |(one, other): &(&str, &str)| {
+            (is_icon(one, a) && is_icon(other, b)) || (is_icon(other, a) && is_icon(one, b))
+        };
+        if plain && DRAWN.iter().any(is_drawn) {
+            return Self(Kind::Drawing([Stroke::all(a, None), Stroke::all(b, None)]));
+        }
+        Self(
+            match moving(&Stroke::all(a, a_marks), &Stroke::all(b, b_marks)) {
+                Some(moving) if plain => Kind::Lines(moving.into_iter().map(|m| m.track).collect()),
+                Some(moving) => Kind::Marked(moving),
                 None => Kind::Fades([a.into(), b.into()]),
             },
-        })
+        )
     }
 
     /// Whether the two are too unlike for a morph: an [`Icon`](crate::Icon) cross-fades them, and [`Self::at`] gives the
@@ -781,22 +930,75 @@ impl IconMorph {
 
     /// The drawing at `t`, from `a` (0) to `b` (1); a spring may go past.
     pub fn at(&self, t: f32) -> Paths {
-        match &self.0 {
+        self.marked_at(t, STROKE_AT_GRID).0
+    }
+
+    /// [`Self::at`], and how each path is painted; `stroke` is the width of a line that has none of its own.
+    pub(crate) fn marked_at(&self, t: f32, stroke: f32) -> (Paths, Option<Marks>) {
+        let moving = match &self.0 {
             // A pair on one skeleton always mixes ([`MorphPair::of_drawings`] tried it).
-            Kind::Drawn([a, b]) => morph(a, b, t).unwrap_or_else(|_| b.clone()),
-            Kind::Matched(tracks) => tracks.iter().map(|track| track.segs(t)).collect(),
-            Kind::Fades([a, b]) => if t < 0.5 { a } else { b }.clone(),
+            Kind::Drawn([a, b]) => return (morph(a, b, t).unwrap_or_else(|_| b.clone()), None),
+            Kind::Lines(tracks) => {
+                return (tracks.iter().map(|track| track.segs(t)).collect(), None);
+            }
+            Kind::Fades([a, b]) => return (if t < 0.5 { a } else { b }.clone(), None),
+            Kind::Drawing([a, b]) => {
+                let going = drawn(a, 1. - t / TAKEN, false);
+                let coming = drawn(b, (t - BEGUN) / (1. - BEGUN), true);
+                return (going.chain(coming).collect(), None);
+            }
+            Kind::Marked(moving) => moving,
+        };
+        // All filled parts are one path: a hole walked against its outline stays one.
+        let (mut filled, mut paths, mut marks) = (Vec::new(), Vec::new(), Vec::new());
+        for Moving { track, from, to } in moving {
+            match (from, to) {
+                (StrokeKind::Line(a), StrokeKind::Line(b)) => {
+                    let near = if t < 0.5 { a } else { b };
+                    let [from, to] = [a, b].map(|look| look.width.unwrap_or(stroke));
+                    paths.push(track.segs(t));
+                    marks.push(Mark::Line(Look {
+                        width: Some(from + (to - from) * t),
+                        ..*near
+                    }));
+                }
+                _ => filled.extend(track.segs(t)),
+            }
         }
+        if !filled.is_empty() {
+            paths.insert(0, filled);
+            marks.insert(0, Mark::Fill(FillRule::NonZero));
+        }
+        (paths.into(), Some(marks.into()))
     }
 }
 
-/// The tracks from `a` to `b`; None when they are too unlike.
-fn tracks(a: &[Vec<Seg>], b: &[Vec<Seg>]) -> Option<Vec<Track>> {
-    let (a, b) = (Stroke::all(a), Stroke::all(b));
+/// The ways from `a` to `b`; None when they are too unlike. Lines go to lines, outlines to outlines, holes to holes.
+fn moving(a: &[Stroke], b: &[Stroke]) -> Option<Vec<Moving>> {
     if a.is_empty() || b.is_empty() || a.len().max(b.len()) > MOST {
         return None;
     }
-    let turn = turn_between(&a, &b);
+    let turn = turn_between(a, b);
+    let kinds: [fn(&Stroke) -> bool; 3] = [
+        |s| matches!(s.kind, StrokeKind::Line(_)),
+        |s| s.kind == StrokeKind::Edge { hole: false },
+        |s| s.kind == StrokeKind::Edge { hole: true },
+    ];
+    let (mut cost, mut out, mut shared) = (0., Vec::new(), false);
+    for kind in kinds {
+        let [a, b] = [a, b].map(|all| all.iter().filter(|s| kind(s)).cloned().collect::<Vec<_>>());
+        shared |= !a.is_empty() && !b.is_empty();
+        cost += match_strokes(&a, &b, turn, &mut out);
+        if cost > TANGLE {
+            return None;
+        }
+    }
+    // Lines into nothing but filled parts: nothing would go anywhere.
+    shared.then_some(out)
+}
+
+/// Matches strokes of one kind into `out`, and says what it costs; past [`TANGLE`] it adds none.
+fn match_strokes(a: &[Stroke], b: &[Stroke], turn: Turn, out: &mut Vec<Moving>) -> f32 {
     // Matched as if already turned, then the turn is taken back.
     let lie = |s: &Stroke| match turn.angle {
         0. => s.clone(),
@@ -805,18 +1007,27 @@ fn tracks(a: &[Vec<Seg>], b: &[Vec<Seg>]) -> Option<Vec<Track>> {
                 let p = turned([p[0] - turn.from[0], p[1] - turn.from[1]], turn.angle);
                 [p[0] + turn.to[0], p[1] + turn.to[1]]
             };
-            Stroke::new(
-                s.cubics.iter().map(|c| c.each_ref().map(at)).collect(),
-                s.closed,
-            )
+            let cubics = s.cubics.iter().map(|c| c.each_ref().map(at)).collect();
+            Stroke {
+                kind: s.kind,
+                ..Stroke::new(cubics, s.closed)
+            }
         }
     };
     let lying: Vec<Stroke> = a.iter().map(lie).collect();
-    let plan = plan(&lying, &b);
+    let plan = plan(&lying, b);
     if plan.cost > TANGLE {
-        return None;
+        return plan.cost;
     }
-    let mut tracks = Vec::new();
+    let mut add = |a: &Stroke, on_a: Span, b: &Stroke, on_b: Span| {
+        let whole = |span: Span| span.to - span.from > 0.999;
+        let closed = a.closed && b.closed && whole(on_a) && whole(on_b);
+        out.push(Moving {
+            track: track(&a.part(on_a), &b.part(on_b), closed, turn),
+            from: a.kind,
+            to: b.kind,
+        });
+    };
     let hosted = |folds: &[(usize, Fold)], host: usize| -> Vec<(usize, Span)> {
         let on = folds
             .iter()
@@ -836,36 +1047,36 @@ fn tracks(a: &[Vec<Seg>], b: &[Vec<Seg>]) -> Option<Vec<Track>> {
             (on_a, on_b) = (WHOLE, own);
             taken.extend(rest);
         }
-        let closed = a[i].closed
-            && b[j].closed
-            && on_a.to - on_a.from > 0.999
-            && on_b.to - on_b.from > 0.999;
-        tracks.push(track(&a[i].part(on_a), &b[j].part(on_b), closed, turn));
+        add(&a[i], on_a, &b[j], on_b);
     }
     let span = |list: &[(usize, Span)], ix: usize, fold: &Fold| {
         list.iter().find(|g| g.0 == ix).map_or(fold.span, |g| g.1)
     };
+    // What a stroke comes out of or goes into: its host, or a point in its own middle.
+    let host = |hosts: &[Stroke], fold: &Fold, own: &Stroke| {
+        let point = || Stroke {
+            kind: own.kind,
+            ..Stroke::new(vec![[own.middle(); 4]], own.closed)
+        };
+        hosts.get(fold.host).cloned().unwrap_or_else(point)
+    };
     for (j, fold) in &plan.coming {
-        let on = span(&given, *j, fold);
-        let closed = b[*j].closed && a[fold.host].closed && on.to - on.from > 0.999;
-        tracks.push(track(
-            &a[fold.host].part(on),
-            &b[*j].part(WHOLE),
-            closed,
-            turn,
-        ));
+        add(
+            &host(a, fold, &b[*j]),
+            span(&given, *j, fold),
+            &b[*j],
+            WHOLE,
+        );
     }
     for (i, fold) in &plan.leaving {
-        let on = span(&taken, *i, fold);
-        let closed = a[*i].closed && b[fold.host].closed && on.to - on.from > 0.999;
-        tracks.push(track(
-            &a[*i].part(WHOLE),
-            &b[fold.host].part(on),
-            closed,
-            turn,
-        ));
+        add(
+            &a[*i],
+            WHOLE,
+            &host(b, fold, &a[*i]),
+            span(&taken, *i, fold),
+        );
     }
-    Some(tracks)
+    plan.cost
 }
 
 /// How near a stroke lies on its host, mean square, to be a piece of it.

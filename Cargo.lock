@@ -6637,6 +6637,7 @@ dependencies = [
  "parallax-gpui",
  "parallax-motion",
  "thiserror 2.0.21",
+ "usvg 0.51.0",
 ]
 
 [[package]]

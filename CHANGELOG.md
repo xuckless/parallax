@@ -9,6 +9,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Changed
 
+- `IconSet::with_svg` follows the paint a file names: a shape with a fill is filled, where it was drawn as a line; one with neither fill
+  nor stroke is not drawn. Lines all alike, and files that name no paint, look as before.
+- The play/pause and menu/arrow-left pairs of `MORPHS` end exactly at Lucide's icons.
 - Fields (text, search, select, combobox, date, time, spin button) are drawn as tall as a button for a finger too: 36, inside a hit area
   of 48 that lies over the gaps round them and no longer widens a form or a column. A tap between two goes to the nearer.
 - Navigation: the tab bar marks the chosen item with a thicker icon and full ink instead of a pill, and is lower (50, 60 for a finger);
@@ -40,6 +43,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `TabBar::bottom_room`. The bar from edge to edge: `theme.size.nav.tab_bar_shape = TabBarShape::Docked`. OS looks do
   not change.
 - `Icon::chosen`: an icon's filled form, derived from its outline. `Material::smoke`.
+- `Icon::morphs(id)`: an icon given another name glides to it, for any two drawings, an app's own included; `Icon::transition` and
+  the global `IconMotion` say how. It can turn back halfway and lands at once under reduced motion. Two too unlike cross-fade.
+  `Icon::morph` takes any two names of the theme's set, and `IconMorph` any two drawings.
+- `IconSet::with_svg` reads SVG as Figma, Illustrator and Inkscape export it: any `viewBox`, transforms, fills by either rule,
+  strokes of their own width, cap and join. What an icon cannot hold is an error that names it (`Error::Unsupported`,
+  `Error::Colours`, `Error::Svg`).
 - `disabled` on the generic slider.
 
 ### Fixed

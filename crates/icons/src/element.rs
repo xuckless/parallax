@@ -5,9 +5,9 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
-    App, Bounds, Element, ElementId, Global, GlobalElementId, Hsla, InspectorElementId,
-    IntoElement, LayoutId, LineCap, LineJoin, Path, Pixels, RenderOnce, SharedString,
-    StrokeOptions, Style, Window, point, px,
+    App, Bounds, Element, ElementId, FillOptions, FillRule, Global, GlobalElementId, Hsla,
+    InspectorElementId, IntoElement, LayoutId, LineCap, LineJoin, Path, Pixels, RenderOnce,
+    SharedString, StrokeOptions, Style, Window, point, px,
 };
 
 use parallax_motion::{Motion, Spring, Transition};
@@ -17,7 +17,8 @@ use crate::{
     filled::{Filled, filled},
     path::ArcSeg,
     set::Paths,
-    style::{GRID, stroke_width_on_grid},
+    style::{GRID, STROKE_AT_GRID, stroke_width_on_grid},
+    svg::{Look, Mark, Marks},
 };
 
 /// What the app's theme holds for icons: the set and the look every icon starts from. Install it with
@@ -38,9 +39,9 @@ pub struct IconMotion(pub Transition);
 impl Global for IconMotion {}
 
 impl Default for IconMotion {
-    /// 300 ms in all, without a bounce: a spring, so one turned back halfway keeps its speed.
+    /// The neutral theme's `glide`: a spring of 150 ms that does not bounce and, turned back halfway, keeps its speed.
     fn default() -> Self {
-        let spring = Spring::with_duration(Duration::from_millis(200), 1.);
+        let spring = Spring::with_duration(Duration::from_millis(150), 1.);
         Self(Transition::Spring(Spring {
             overshoot_clamping: true,
             ..spring
@@ -276,6 +277,7 @@ impl Icon {
         match &self.src {
             Source::Paths(paths) => Drawing {
                 paths: paths.clone(),
+                marks: None,
                 grid: GRID,
             },
             Source::Name(name) => named(&theme(cx).set, name),
@@ -297,6 +299,7 @@ fn named(set: &IconSet, name: &str) -> Drawing {
     // A name's grid is its set's (the app's drawings) or Lucide's.
     Drawing {
         paths,
+        marks: set.marks_of(name).cloned(),
         grid: set.grid_of(name),
     }
 }
@@ -308,43 +311,90 @@ struct Brush<'a> {
     color: Hsla,
 }
 
-/// Paths and the grid they are on.
+/// Paths, how each is painted (as lines in the icon's style if it does not say), and the grid they are on.
 #[derive(Clone)]
 struct Drawing {
     paths: Paths,
+    marks: Option<Marks>,
     grid: f32,
 }
 
 impl PartialEq for Drawing {
     fn eq(&self, other: &Self) -> bool {
         self.grid == other.grid
+            && self.marks == other.marks
             && (Arc::ptr_eq(&self.paths, &other.paths) || self.paths == other.paths)
     }
 }
 
 impl Drawing {
     fn paint(&self, (chosen, stroke): (f32, f32), brush: &Brush, window: &mut Window) {
-        let Drawing { paths, grid } = self;
+        if chosen <= 0. {
+            return self.stroke(1., true, brush, window);
+        }
+        let Some(form) = self.filled() else {
+            return self.stroke(1. + (stroke - 1.) * chosen, true, brush, window);
+        };
+        // The fill grows from the middle out to the outline, which stays: the filled form's own lines come over the icon's
+        // before those go.
+        if chosen < 1. {
+            let color = brush.color.opacity((2. - 2. * chosen).min(1.));
+            self.stroke(1., true, &Brush { color, ..*brush }, window);
+        }
+        self.paint_form(&form, chosen, brush, window);
+    }
+
+    /// Its filled form, if it is lines and has one.
+    fn filled(&self) -> Option<Rc<Filled>> {
+        let lines = self.marks.is_none();
+        lines.then(|| filled(fingerprint(&self.paths), &self.paths))?
+    }
+
+    /// Paints it as it is, its lines `thick` times their width; what is built for it is kept if it will be painted again.
+    fn stroke(&self, thick: f32, keep: bool, brush: &Brush, window: &mut Window) {
         let Brush {
             bounds,
             style,
             color,
         } = *brush;
-        if chosen <= 0. {
-            return paint_paths_on_grid(paths, *grid, bounds, style, color, window);
-        }
-        let Some(form) = filled(fingerprint(paths), paths) else {
-            let mut style = *style;
-            style.stroke *= 1. + (stroke - 1.) * chosen;
-            return paint_paths_on_grid(paths, *grid, bounds, &style, color, window);
+        let mut style = *style;
+        style.stroke *= thick;
+        let Some(marks) = &self.marks else {
+            return paint(
+                &self.paths,
+                None,
+                self.grid,
+                bounds,
+                &style,
+                color,
+                keep,
+                window,
+            );
         };
-        // The fill grows from the middle out to the outline, which stays: the filled form's own lines come over the icon's
-        // before those go.
-        if chosen < 1. {
-            let color = color.opacity((2. - 2. * chosen).min(1.));
-            paint_paths_on_grid(paths, *grid, bounds, style, color, window);
+        for (path, mark) in self.paths.iter().zip(marks.iter()) {
+            let path = std::slice::from_ref(path);
+            match mark {
+                Mark::Fill(rule) => {
+                    paint(
+                        path,
+                        Some(*rule),
+                        self.grid,
+                        bounds,
+                        &style,
+                        color,
+                        keep,
+                        window,
+                    );
+                }
+                Mark::Line(look) => {
+                    let mut own = style;
+                    own.stroke = look.width.map_or(style.stroke, |width| width * thick);
+                    own.cap = look.cap.unwrap_or(style.cap);
+                    own.join = look.join.unwrap_or(style.join);
+                    paint(path, None, self.grid, bounds, &own, color, keep, window);
+                }
+            }
         }
-        self.paint_form(&form, chosen, brush, window);
     }
 
     fn paint_form(&self, form: &Filled, chosen: f32, brush: &Brush, window: &mut Window) {
@@ -368,10 +418,10 @@ impl Drawing {
     }
 
     /// The same drawing on the 24 grid, `size` (1 is its own) about the middle.
-    fn on_24(&self, size: f32) -> Paths {
+    fn on_24(&self, size: f32) -> Drawing {
         let k = GRID / self.grid * size;
         if k == 1. {
-            return self.paths.clone();
+            return self.clone();
         }
         let place = |v: f32| (v - self.grid / 2.) * k + GRID / 2.;
         let seg = |seg: &Seg| match *seg {
@@ -386,10 +436,22 @@ impl Drawing {
             }),
             Seg::Close => Seg::Close,
         };
-        self.paths
-            .iter()
-            .map(|path| path.iter().map(seg).collect())
-            .collect()
+        let mark = |mark: &Mark| match *mark {
+            Mark::Line(look) => Mark::Line(Look {
+                width: look.width.map(|width| width * k),
+                ..look
+            }),
+            Mark::Fill(rule) => Mark::Fill(rule),
+        };
+        let paths = self.paths.iter();
+        Drawing {
+            paths: paths.map(|path| path.iter().map(seg).collect()).collect(),
+            marks: self
+                .marks
+                .as_ref()
+                .map(|marks| marks.iter().map(mark).collect()),
+            grid: GRID,
+        }
     }
 }
 
@@ -406,44 +468,81 @@ const SEEN: f32 = 0.75;
 const GONE: f32 = 0.7;
 
 impl Between {
-    fn paint(&self, chosen: (f32, f32), brush: &Brush, window: &mut Window) {
+    fn paint(&self, (chosen, thick): (f32, f32), brush: &Brush, window: &mut Window) {
         let [a, b] = &self.ends;
         // At an end it is that icon, not its likeness.
         match self.t {
-            0. => return a.paint(chosen, brush, window),
-            1. => return b.paint(chosen, brush, window),
+            0. => return a.paint((chosen, thick), brush, window),
+            1. => return b.paint((chosen, thick), brush, window),
             _ => {}
         }
-        // The nearer end's chosen look, which is gone halfway.
-        let near = if self.t < 0.5 { a } else { b };
-        let (chosen, thick) = (
-            chosen.0 * (1. - 2. * self.t.min(1. - self.t)).clamp(0., 1.),
-            chosen.1,
-        );
-        let form = (chosen > 0.)
-            .then(|| filled(fingerprint(&near.paths), &near.paths))
-            .flatten();
+        let forms = [a, b].map(|end| (chosen > 0.).then(|| end.filled()).flatten());
+        if forms.iter().all(Option::is_none) {
+            return self.frame(1. + (thick - 1.) * chosen, brush, window);
+        }
+        // The filled forms go into each other as the drawings do, over them until they are all there is. An icon with no
+        // such form is its lines, thicker.
+        let shown = |seen: f32| Brush {
+            color: brush.color.opacity((2. * seen).min(1.)),
+            ..*brush
+        };
+        if chosen < 1. {
+            self.frame(1., &shown(1. - chosen), window);
+        }
+        let [from, to] = forms
+            .each_ref()
+            .map(|form| if form.is_some() { 1. } else { thick });
+        let form = |end: &Drawing, form: Option<Rc<Filled>>| {
+            form.map_or(end.clone(), |form| Drawing {
+                paths: form.whole.0.clone(),
+                marks: Some(form.whole.1.clone()),
+                grid: end.grid,
+            })
+        };
+        let [a_form, b_form] = forms;
+        let ends = [form(a, a_form), form(b, b_form)];
+        let morph = matched(&ends);
+        let filled = Between {
+            ends,
+            morph,
+            t: self.t,
+        };
+        filled.frame(from + (to - from) * self.t, &shown(chosen), window);
+    }
+
+    /// The drawing between, its lines `thick` times their width.
+    fn frame(&self, thick: f32, brush: &Brush, window: &mut Window) {
+        let [a, b] = &self.ends;
         let mut style = *brush.style;
         // Each end's stroke is in its own grid's units.
         style.stroke *= GRID / a.grid + (GRID / b.grid - GRID / a.grid) * self.t;
-        let mut lines = brush.color;
-        match form {
-            Some(_) => lines = lines.opacity((2. - 2. * chosen).min(1.)),
-            None => style.stroke *= 1. + (thick - 1.) * chosen,
-        }
+        let (bounds, style) = (brush.bounds, &style);
         if self.morph.fades() {
             for (end, there) in [(a, 1. - self.t), (b, self.t)] {
                 let seen = ((there - (1. - SEEN)) / SEEN).clamp(0., 1.);
                 if seen > 0. {
-                    let paths = end.on_24(GONE + (1. - GONE) * seen);
-                    paint_moving(&paths, brush.bounds, &style, lines.opacity(seen), window);
+                    let color = brush.color.opacity(seen);
+                    let drawing = end.on_24(GONE + (1. - GONE) * seen);
+                    drawing.stroke(
+                        thick,
+                        false,
+                        &Brush {
+                            bounds,
+                            style,
+                            color,
+                        },
+                        window,
+                    );
                 }
             }
         } else {
-            paint_moving(&self.morph.at(self.t), brush.bounds, &style, lines, window);
-        }
-        if let Some(form) = form {
-            near.paint_form(&form, chosen, brush, window);
+            let (paths, marks) = self.morph.marked_at(self.t, style.stroke);
+            let frame = Drawing {
+                paths,
+                marks,
+                grid: GRID,
+            };
+            frame.stroke(thick, false, &Brush { style, ..*brush }, window);
         }
     }
 }
@@ -478,10 +577,21 @@ impl Glide {
         // Back to the end it came from: the same way, turned round.
         if self.ends[1 - self.to] != target || self.morph.is_none() {
             let from = match (&self.morph, self.along.is_animating()) {
-                (Some(morph), true) => Drawing {
-                    paths: morph.at(self.along.value()),
-                    grid: GRID,
-                },
+                (Some(morph), true) => {
+                    let t = self.along.value();
+                    match morph.fades() {
+                        // Two half seen icons are no drawing: from the nearer.
+                        true => self.ends[usize::from(t >= 0.5)].clone(),
+                        false => {
+                            let (paths, marks) = morph.marked_at(t, STROKE_AT_GRID);
+                            Drawing {
+                                paths,
+                                marks,
+                                grid: GRID,
+                            }
+                        }
+                    }
+                }
                 _ => self.ends[self.to].clone(),
             };
             let caught = self.along.is_animating();
@@ -512,16 +622,24 @@ impl Glide {
 }
 
 fn match_ends([a, b]: &[Drawing; 2]) -> Rc<IconMorph> {
-    Rc::new(IconMorph::between(&a.on_24(1.), &b.on_24(1.)))
+    let (a, b) = (a.on_24(1.), b.on_24(1.));
+    Rc::new(IconMorph::between_marked(
+        (&a.paths, a.marks.as_ref()),
+        (&b.paths, b.marks.as_ref()),
+    ))
 }
 
-/// The way between two drawings, matched once; kept by what they hold, up to a bound.
+/// The way between two drawings, matched once. Kept, up to a bound, by the two `Paths`, which an entry holds, so that no other
+/// drawing can come to lie at their address.
 fn matched(ends: &[Drawing; 2]) -> Rc<IconMorph> {
     const MOST: usize = 128;
-    let key = ends
-        .each_ref()
-        .map(|end| (fingerprint(&end.paths), end.grid.to_bits()));
-    if let Some(found) = MATCHED.with_borrow(|kept| kept.get(&key).cloned()) {
+    let key = ends.each_ref().map(|end| {
+        (
+            Arc::as_ptr(&end.paths).cast::<Vec<Seg>>() as usize,
+            end.grid.to_bits(),
+        )
+    });
+    if let Some(found) = MATCHED.with_borrow(|kept| kept.get(&key).map(|kept| kept.1.clone())) {
         return found;
     }
     let morph = match_ends(ends);
@@ -529,31 +647,17 @@ fn matched(ends: &[Drawing; 2]) -> Rc<IconMorph> {
         if kept.len() >= MOST {
             kept.clear();
         }
-        kept.insert(key, morph.clone());
+        kept.insert(key, (ends.clone(), morph.clone()));
     });
     morph
 }
 
-/// What two drawings are known by: each one's fingerprint and grid.
-type Ends = [(u64, u32); 2];
+/// Where two drawings lie, and their grids.
+type Ends = [(usize, u32); 2];
+type Matched = HashMap<Ends, ([Drawing; 2], Rc<IconMorph>)>;
 
 thread_local! {
-    static MATCHED: RefCell<HashMap<Ends, Rc<IconMorph>>> = RefCell::default();
-}
-
-/// Strokes a frame on its way (24 grid): another every time, so nothing is kept of it.
-fn paint_moving(
-    paths: &[Vec<Seg>],
-    bounds: Bounds<Pixels>,
-    style: &IconStyle,
-    color: Hsla,
-    window: &mut Window,
-) {
-    let (origin, side) = square(bounds, style, window.scale_factor());
-    let width = stroke_width_on_grid(style, side, GRID, window.scale_factor());
-    for path in stroked(paths, GRID, origin, side, width, style) {
-        window.paint_path(path, color);
-    }
+    static MATCHED: RefCell<Matched> = RefCell::default();
 }
 
 /// Strokes `paths` (24 grid) into `bounds`: the square is the style's size, centred in `bounds`, its side and origin
@@ -577,22 +681,51 @@ pub fn paint_paths_on_grid(
     color: Hsla,
     window: &mut Window,
 ) {
+    paint(paths, None, grid, bounds, style, color, true, window)
+}
+
+/// Paints `paths`, filled by the rule or stroked; what is built for them is kept unless they will not be painted again (a
+/// frame of a morph).
+#[allow(clippy::too_many_arguments, reason = "paint_paths_on_grid's, and two")]
+fn paint(
+    paths: &[Vec<Seg>],
+    fill: Option<FillRule>,
+    grid: f32,
+    bounds: Bounds<Pixels>,
+    style: &IconStyle,
+    color: Hsla,
+    keep: bool,
+    window: &mut Window,
+) {
     let dpr = window.scale_factor();
     let (origin, side) = square(bounds, style, dpr);
-    let width = stroke_width_on_grid(style, side, grid, dpr);
+    // A fill's key has its rule where a stroke has its width, which is never under 0.
+    let width = match fill {
+        None => stroke_width_on_grid(style, side, grid, dpr),
+        Some(FillRule::NonZero) => -1.,
+        Some(FillRule::EvenOdd) => -2.,
+    };
+    let build = || built(paths, fill, grid, origin, side, width, style);
+    if !keep {
+        for path in build() {
+            window.paint_path(path, color);
+        }
+        return;
+    }
     // The built (tessellated) paths for this drawing at this snapped geometry, reused across frames:
     // a repaint for something else on screen strokes no icon that stayed put. One that moved (a scroll) builds again,
     // as its curves hold window positions.
     let key = PathKey::for_paint(paths, grid, origin, side, width, style);
-    let built = cached(key, || stroked(paths, grid, origin, side, width, style));
+    let built = cached(key, build);
     for path in built.iter() {
         window.paint_path(path.clone(), color);
     }
 }
 
-/// `paths` on a `grid` x `grid` grid as strokes `width` wide, in the square `side` wide at `origin`.
-fn stroked(
+/// `paths` on a `grid` x `grid` grid, filled or as strokes `width` wide, in the square `side` wide at `origin`.
+fn built(
     paths: &[Vec<Seg>],
+    fill: Option<FillRule>,
     grid: f32,
     origin: [f32; 2],
     side: f32,
@@ -602,14 +735,18 @@ fn stroked(
     let k = side / grid;
     let at = |p: [f32; 2]| point(px(origin[0] + p[0] * k), px(origin[1] + p[1] * k));
     let build = |segs: &Vec<Seg>| {
-        let mut b = gpui::PathBuilder::stroke(px(width)).with_style(gpui::PathStyle::Stroke(
-            StrokeOptions {
-                line_width: width,
-                line_cap: style.cap,
-                line_join: style.join,
-                ..Default::default()
-            },
-        ));
+        let mut b = match fill {
+            Some(fill_rule) => gpui::PathBuilder::fill()
+                .with_style(gpui::PathStyle::Fill(FillOptions { fill_rule })),
+            None => gpui::PathBuilder::stroke(px(width)).with_style(gpui::PathStyle::Stroke(
+                StrokeOptions {
+                    line_width: width,
+                    line_cap: style.cap,
+                    line_join: style.join,
+                    ..Default::default()
+                },
+            )),
+        };
         for seg in segs {
             match *seg {
                 Seg::Move(p) => b.move_to(at(p)),
@@ -716,6 +853,23 @@ struct PathKey {
     join: u8,
 }
 
+// One arm per variant the key can hold; a new cap/join adds its arm here.
+fn cap_tag(cap: LineCap) -> u8 {
+    match cap {
+        LineCap::Butt => 0,
+        LineCap::Round => 1,
+        LineCap::Square => 2,
+    }
+}
+fn join_tag(join: LineJoin) -> u8 {
+    match join {
+        LineJoin::Miter => 0,
+        LineJoin::Round => 1,
+        LineJoin::Bevel => 2,
+        LineJoin::MiterClip => 3,
+    }
+}
+
 impl PathKey {
     fn for_paint(
         paths: &[Vec<Seg>],
@@ -725,22 +879,6 @@ impl PathKey {
         width: f32,
         style: &IconStyle,
     ) -> Self {
-        // One arm per variant the key can hold; a new cap/join adds its arm here.
-        fn cap_tag(cap: LineCap) -> u8 {
-            match cap {
-                LineCap::Butt => 0,
-                LineCap::Round => 1,
-                LineCap::Square => 2,
-            }
-        }
-        fn join_tag(join: LineJoin) -> u8 {
-            match join {
-                LineJoin::Miter => 0,
-                LineJoin::Round => 1,
-                LineJoin::Bevel => 2,
-                LineJoin::MiterClip => 3,
-            }
-        }
         Self {
             fingerprint: fingerprint(paths),
             grid: grid.to_bits(),

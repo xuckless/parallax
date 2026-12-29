@@ -15,6 +15,7 @@ needs a GPU (or a software Vulkan driver) and, for the videos, `ffmpeg`. Linux o
 | `… --stills` | leaves the motions out: a few seconds |
 | `--all --out DIR` | every widget, one process at a time (about 11 minutes), `index.html`, `summary.json` |
 | `--clip x.mp4 --photos light.png dark.png` | a film of the glass widgets at work, at true speed, 1920 x 1080 (photos of that size, ffmpeg with an NVIDIA encoder); with `--time 4.3` and a `.png`, one picture of it |
+| `--icon-morphs x.png` (or `.mp4`, or `cost`) | [icons on their way to others](icon-morph.md): sheets of pairs (`--dark`), a film, what they cost |
 | `--plate menu/themed --state open --time 0.08 --out x.png` | one picture; also `--dark --finger --scale 1.5 --reduced --paper text`, and `--items` for the raw shapes |
 
 It exits 0 when nothing fails, 1 when something does, 2 when it could not run. One widget takes 2 to 30 s and 300 to

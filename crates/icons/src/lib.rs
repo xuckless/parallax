@@ -17,6 +17,7 @@ mod names;
 mod path;
 mod set;
 mod style;
+mod svg;
 
 pub use between::IconMorph;
 pub use element::{Icon, IconMotion, IconTheme, icon, paint_paths, paint_paths_on_grid};
@@ -54,7 +55,7 @@ pub enum Error {
     /// Path data the parser cannot read: byte offset and what it wanted.
     #[error("path data: {what} at byte {at}")]
     Path { at: usize, what: &'static str },
-    /// An SVG whose `viewBox` is not the set's grid (24 x 24 unless [`IconSet::with_grid`] says otherwise).
+    /// An SVG given to [`parse_svg`] or [`svg_paths`] whose `viewBox` is not the set's grid (24 x 24 unless [`IconSet::with_grid`] says otherwise).
     #[error("svg viewBox is {0:?}, not the icon set's square grid from 0 0")]
     NotGrid(String),
     /// An SVG with no drawable element.
@@ -66,6 +67,17 @@ pub enum Error {
         element: &'static str,
         attr: &'static str,
     },
+    /// An SVG that is not well-formed: the reader's words.
+    #[error("svg: {0}")]
+    Svg(String),
+    /// Something in an SVG an icon cannot hold, and what to do instead.
+    #[error("svg: {what} is not supported in an icon: {instead}")]
+    Unsupported { what: String, instead: &'static str },
+    /// An SVG with a second colour, both as `#rrggbb`.
+    #[error(
+        "svg has two colours, {first} and {second}; an icon has one, the theme's: draw this file with the plugin parallax-animated-svg or gpui's img"
+    )]
+    Colours { first: String, second: String },
     /// Two drawings that do not share a skeleton: segment `index` differs in kind (or the counts differ).
     #[error("morph: drawings differ at segment {index}")]
     Skeleton { index: usize },
