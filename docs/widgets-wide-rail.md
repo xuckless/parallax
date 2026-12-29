@@ -17,12 +17,13 @@ TabBar::new("nav").accessibility_label("Mail")
 | `Bottom` (default; `rail(false)`) | a bar along the bottom edge |
 | `Rail` (`rail(true)`) | an 80 wide column, icon over label (`NavigationRail`) |
 | `WideRail(Collapsed)` | a 96 wide column, icon over label (`theme.size.nav.wide_rail_width`) |
-| `WideRail(Expanded)` | 220 wide (`wide_rail_expanded_width`), items an icon and the medium control's padding above and below (56), that padding at the sides (16), the label (control text) its gap (8) beside the icon, the column padded 20 |
+| `WideRail(Expanded)` | 220 wide (`wide_rail_expanded_width`), items as tall as a control or the touch target (32, 48 for a finger), 4 apart, the medium control's padding at the sides, the label (control text) its gap beside the icon, a badge after the label, the column padded 8 (12) |
 
 A change of expansion animates the width (`TabBarMotion::rail`, `theme.motion.indicator`); each item switches its
 layout at once, as Compose's item follows `railExpanded`, and the rail clips it while it narrows. The selected item's
 pill sits behind its icon (collapsed) or behind its icon and label (expanded); changing the selection slides it (see widgets-navigation.md).
-`header` puts content above a rail's items, 40 above the first (`HeaderSpaceMinimum`); a bottom bar ignores it.
+`header` puts content above a rail's items, a list's section gap (18, 24 for a finger) above the first when expanded, 28
+(40, `HeaderSpaceMinimum`) when collapsed; a bottom bar ignores it.
 
 Keyboard, tree and selection are the tab bar's: a vertical tab list, Up and Down. Parts add `Header`.
 
