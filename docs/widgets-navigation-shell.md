@@ -31,7 +31,7 @@ per-breakpoint slots, flutter_adaptive_scaffold @ 6e26197):
 | Class (window width) | Navigation | Built from | Flutter's choice |
 |---|---|---|---|
 | Compact (< 600) | `ShellNavigation::TabBar` | [`TabBar`](widgets-navigation.md), the Scaffold's bottom slot | `standardBottomNavigationBar` |
-| Medium (600–839) | `ShellNavigation::Rail` | `TabBar` with `TabBarLayout::Rail` ([the slim column](widgets-tab-bar.md); docked, icons over labels, `nav.rail_width` 80, M3 `NavigationRail.minWidth`) | `standardNavigationRail`, 72 wide |
+| Medium (600–839) | `ShellNavigation::Rail` | `TabBar` with `TabBarLayout::Rail` ([the slim column](widgets-tab-bar.md), icons only; in a look whose bar is docked, icons over labels, `nav.rail_width` 80, M3 `NavigationRail.minWidth`) | `standardNavigationRail`, 72 wide |
 | Expanded (≥ 840) | `ShellNavigation::Sidebar` | [`NavigationDrawer`](widgets-navigation-drawer.md) always open, one surface tier up | an extended rail, 192 wide |
 
 Changed from Flutter (owner decision, 2026-12-08): the expanded class gets a permanent drawer, as wide as the

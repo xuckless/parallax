@@ -39,8 +39,8 @@ computes), so it is read whether or not the tooltip shows; the tooltip itself is
 Surface: `material.tooltip`, `shadow.sm` (its ring is the edge), the small control's font, corner and side padding (half
 of it above and below, so one line is as tall as that control),
 at most `size.tooltip_max_width` wide (longer text wraps), `size.overlay_offset` from the trigger,
-`size.overlay_margin` and the window insets from the window edge. It fades in with `motion.open` whenever it appears
-from nothing; a switch between triggers does not fade, and it goes with `motion.close`. Reduced motion: it appears and goes at once.
+`size.overlay_margin` and the window insets from the window edge. It grows out of its trigger with `motion.open` whenever it appears
+from nothing; a switch between triggers does not, and it goes with `motion.close`. Reduced motion: it appears and goes at once.
 
 | Parts (`TooltipPart`) | States it sets | Motion (`TooltipMotion`) |
 |---|---|---|

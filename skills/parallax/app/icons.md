@@ -8,4 +8,5 @@ and aliases, SVG path data on a 24 grid) drawn by GPUI. `icon("search").size(px(
 add icons by data on the theme's set: `set.with("name", &["M11 4a7 7 0 1 0 0 14"])?` for path data, or
 `set.with_svg("logo", svg_text)?` for an SVG as design tools export it (any viewBox, fills and strokes, one colour).
 `icon(if open { "x" } else { "menu" }).morphs("id")` glides to its new name by itself, for any two icons;
-`Icon::morph("plus", "x", t)` draws one moment of it. An unknown name draws nothing and logs a warning. Exact names: `api/parallax-icons.txt`.
+`Icon::morph("plus", "x", t)` draws one moment of it. An icon set on another grid: `IconSet::with_grid`; a filled form: `.chosen(..)`; how all icons glide: the global `IconMotion`; two
+drawings of your own: `IconMorph` ([icon-morph.md](../../../docs/icon-morph.md)). An unknown name draws nothing and logs a warning. Exact names: `api/parallax-icons.txt`.

@@ -58,6 +58,8 @@ let page = window.appearance();                                   // glass is li
 div().backdrop(BackdropMaterial::frosted_glass(page));            // flat: for what carries text
 div().backdrop(BackdropMaterial::clear_glass(page).busy());       // a refracting edge; busy: a label over text
 let blue = stained(BackdropMaterial::stained_glass(page, tint));  // blue.material, and blue.ink to write on it
+div().backdrop(BackdropMaterial::frosted_stained_glass(page, tint));  // coloured and flat
+div().material(Material::smoke(cx.theme().colors.surface));       // the tab bar's smoked glass
 ```
 
 A labelled `Button` in clear glass is busy by itself; `over_text(false)` clears it over a photo. Glass is the only thing
