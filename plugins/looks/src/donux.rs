@@ -380,6 +380,7 @@ fn surfaces(p: &Palette, colors: &ColorTokens) -> MaterialTokens {
 /// `TAIL_HEIGHT`; measured 11–12).
 fn parts(t: &mut Theme) {
     let p = &mut t.parts;
+    p.ring.visible = true;
     p.ring.width = Some(px(2.));
     p.ring.offset = px(-2.);
     p.ring.animate = true;

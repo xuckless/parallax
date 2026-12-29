@@ -1252,7 +1252,7 @@ impl RenderOnce for ElasticSwitch {
                             scale: s,
                             label: &label,
                             label_width: f32::from(label_line.width),
-                            ring: ring_focus.is_focused(window) && window.last_input_was_keyboard(),
+                            ring: crate::part_draw::ring_visible(&ring_focus, window, cx),
                             metrics,
                         };
                         let parts = switch_parts(&model, &frame);

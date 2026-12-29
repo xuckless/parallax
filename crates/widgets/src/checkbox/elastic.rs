@@ -598,7 +598,7 @@ impl RenderOnce for ElasticCheckbox {
                             scale: s,
                             label: &label,
                             label_width: f32::from(line.width),
-                            ring: focus.is_focused(window) && window.last_input_was_keyboard(),
+                            ring: crate::part_draw::ring_visible(&focus, window, cx),
                             metrics,
                         };
                         let parts = checkbox_parts(&model, &frame);

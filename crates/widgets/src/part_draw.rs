@@ -36,6 +36,9 @@ fn ring_band(ring: RingTokens, focus_ring_width: Pixels, place: RingPlace) -> (P
 /// The ring for an element that clips what it holds (a card), as box shadows under it: the ring, then the gap in the
 /// page's colour, then the element's own `shadows`.
 pub(crate) fn ring_shadows(theme: &Theme, shadows: &[BoxShadow]) -> StyleRefinement {
+    if !theme.parts.ring.visible {
+        return StyleRefinement::default();
+    }
     let (reach, width) = ring_band(
         theme.parts.ring,
         theme.size.focus_ring_width,
@@ -56,12 +59,19 @@ pub(crate) fn ring_frame(width: Pixels, p: f32) -> (f32, Pixels) {
     (p.clamp(0., 1.), width * (1. - p).clamp(0., 1.))
 }
 
-/// Whether `handle`'s element shows a focus ring: focused, and by the keyboard (CSS `:focus-visible`).
+/// Whether `handle`'s element has focus from the keyboard (CSS `:focus-visible`): when a theme that shows a focus ring
+/// draws one.
 pub fn focus_visible(handle: &FocusHandle, window: &Window) -> bool {
     handle.is_focused(window) && window.last_input_was_keyboard()
 }
 
-/// `element` with the theme's focus ring round it while `shown` (mostly [`focus_visible`]). Call it last, on the element
+/// Whether a generic widget draws its ring part: [`focus_visible`], in a theme that shows the ring.
+pub(crate) fn ring_visible(handle: &FocusHandle, window: &Window, cx: &App) -> bool {
+    cx.theme().parts.ring.visible && focus_visible(handle, window)
+}
+
+/// `element` with the theme's focus ring round it while `shown` (mostly [`focus_visible`]); unchanged in a theme that
+/// shows no ring (`theme.parts.ring.visible`, off in the neutral look). Call it last, on the element
 /// whose shape the ring follows: it reads the corners and border the element's style has by then. The ring is drawn over
 /// the page, so it takes no room and an element that clips its children needs [`RingPlace::Inside`].
 ///
@@ -77,10 +87,10 @@ pub fn focus_ring<E: ParentElement + Styled>(
     window: &mut Window,
     cx: &mut App,
 ) -> E {
-    if !shown {
+    let theme = cx.theme();
+    if !shown || !theme.parts.ring.visible {
         return element;
     }
-    let theme = cx.theme();
     let (ring, color) = (theme.parts.ring, theme.colors.ring);
     let (reach, width) = ring_band(ring, theme.size.focus_ring_width, place);
     let p = match ring.animate {
@@ -425,6 +435,7 @@ mod tests {
         ];
         for (name, width, offset, place, (reach, band)) in rows {
             let ring = RingTokens {
+                visible: true,
                 width: width.map(px),
                 offset: px(offset),
                 animate: false,
