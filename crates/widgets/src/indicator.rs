@@ -3,7 +3,7 @@
 //! bounds; the indicator is an absolute child of the row, so it scrolls with the tabs. A look may stretch it along
 //! its motion (G18, `GlassTokens::stretch`, docs/widgets-glass.md).
 
-use gpui::{App, Bounds, Pixels, ScrollHandle, Window, point};
+use gpui::{App, Bounds, Pixels, ScrollHandle, Window, point, px};
 use parallax_motion::{Motion, ReduceMotion, Transition};
 
 use crate::{glass::stretch, glass_motion::in_flight};
@@ -27,6 +27,22 @@ impl Indicator {
             }
             Indicator::Unplaced => false,
         }
+    }
+
+    /// How much of the row's child `ix` the indicator covers while it moves, 0 to 1; `None` at rest, when it covers the
+    /// selected one. What is written there changes its ink by it, so word and mark are one movement.
+    pub(crate) fn covers(&self, row: &ScrollHandle, ix: usize) -> Option<f32> {
+        let Indicator::Placed { motion, .. } = self else {
+            return None;
+        };
+        let child = row.bounds_for_item(ix).filter(|_| motion.is_animating())?;
+        let origin = child.origin - row.bounds().origin;
+        let shared = motion
+            .value()
+            .intersect(&Bounds::new(point(origin.x, origin.y), child.size))
+            .size;
+        let share = |of: Pixels, whole: Pixels| (of / whole.max(px(1.))).clamp(0., 1.);
+        Some(share(shared.width, child.size.width) * share(shared.height, child.size.height))
     }
 
     /// The indicator's bounds in the row this frame, heading for `selected`'s child (from the row's last layout):
@@ -74,7 +90,9 @@ impl Indicator {
         match self {
             Indicator::Unplaced => {
                 *self = Indicator::Placed {
-                    motion: Motion::new(target).with_reduce_motion(reduce_motion),
+                    motion: Motion::new(target)
+                        .with_reduce_motion(reduce_motion)
+                        .keeping_speed(),
                     target,
                 };
             }

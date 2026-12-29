@@ -30,6 +30,7 @@ use crate::{
     pointer::{Holder, press_by_touch},
     press_morph,
     roving::{self, Arrows, Slot},
+    switch::elastic::mix,
     theme_text::Typeset as _,
     theme_tokens::MaterialExt as _,
     toggle_control::ThumbMotion,
@@ -406,7 +407,7 @@ impl RenderOnce for SegmentedControl {
                 by: Holder::Mouse,
             },
         );
-        let (track, thumb, lift, drag) = state.update(cx, |state, cx| {
+        let (track, thumb, lift, drag, inks) = state.update(cx, |state, cx| {
             // A disabled control has no drag layer, so no release would end a drag it was disabled during.
             if self.disabled {
                 state.drag = Drag::Idle;
@@ -451,7 +452,15 @@ impl RenderOnce for SegmentedControl {
                 }
                 bounds.dilate(press_growth(bounds.size.width.max(bounds.size.height)) * lift)
             });
-            (state.track.clone(), thumb, lift.clamp(0., 1.), state.drag)
+            // The word takes its ink as the thumb passes over it, under a finger too.
+            let inks: Vec<f32> = (0..count)
+                .map(|ix| {
+                    let rest = f32::from(u8::from(shown == Some(ix)));
+                    state.thumb.covers(&state.track, ix + 1).unwrap_or(rest)
+                })
+                .collect();
+            let lift = lift.clamp(0., 1.);
+            (state.track.clone(), thumb, lift, state.drag, inks)
         });
         let pressed_segment = match drag {
             Drag::Dragging { over, .. } => Some(over),
@@ -480,10 +489,9 @@ impl RenderOnce for SegmentedControl {
                     focus_and_press(key_fill(cx.theme(), keyed).filter(|_| !selected), None);
                 let handle = handles[ix].clone();
                 let tracked = !disabled[ix] || handle.is_focused(window);
-                let text = match (disabled[ix], selected) {
-                    (true, _) => colors.disabled_foreground,
-                    (false, true) => colors.foreground,
-                    (false, false) => colors.muted_foreground,
+                let text = match disabled[ix] {
+                    true => colors.disabled_foreground,
+                    false => mix(colors.muted_foreground, colors.foreground, inks[ix]),
                 };
                 div()
                     .id(id.clone())

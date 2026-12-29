@@ -29,6 +29,7 @@ use crate::{
     part_style::{apply_part, focus_and_press},
     pointer::hover_by_touch,
     roving::{self, Arrows, Slot},
+    switch::elastic::mix,
     theme_text::Typeset as _,
 };
 
@@ -43,7 +44,9 @@ impl Lit {
     fn new(reduce_motion: ReduceMotion) -> Self {
         Self {
             hovered: false,
-            weight: Motion::new(0.).with_reduce_motion(reduce_motion),
+            weight: Motion::new(0.)
+                .with_reduce_motion(reduce_motion)
+                .keeping_speed(),
             target: 0.,
         }
     }
@@ -310,7 +313,7 @@ impl RenderOnce for Tabs {
         );
         // A selection past the last item (the list shrank under it) selects nothing.
         let selected = self.selected.filter(|ix| *ix < self.items.len());
-        let (row, indicator) = state.update(cx, |state, cx| {
+        let (row, indicator, inks) = state.update(cx, |state, cx| {
             if state.revealed != selected {
                 state.revealed = selected;
                 if let Some(selected) = selected {
@@ -326,7 +329,14 @@ impl RenderOnce for Tabs {
                 window,
                 cx,
             );
-            (state.row.clone(), indicator)
+            // The word takes its ink as the line comes under it.
+            let inks: Vec<f32> = (0..count)
+                .map(|ix| {
+                    let rest = f32::from(u8::from(selected == Some(ix)));
+                    state.indicator.covers(&state.row, ix).unwrap_or(rest)
+                })
+                .collect();
+            (state.row.clone(), indicator, inks)
         });
 
         let horizontal = self.axis == Axis::Horizontal;
@@ -372,10 +382,9 @@ impl RenderOnce for Tabs {
                 let pointer = focus_and_press(None, (!item.disabled).then(press));
                 let handle = handles[ix].clone();
                 let tracked = !item.disabled || handle.is_focused(window);
-                let text = match (item.disabled, selected) {
-                    (true, _) => colors.disabled_foreground,
-                    (false, true) => colors.foreground,
-                    (false, false) => colors.muted_foreground,
+                let text = match item.disabled {
+                    true => colors.disabled_foreground,
+                    false => mix(colors.muted_foreground, colors.foreground, inks[ix]),
                 };
                 div()
                     .id(id.clone())
