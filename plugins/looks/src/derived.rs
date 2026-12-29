@@ -8,8 +8,8 @@ use parallax::gpui::{Pixels, Styled, px};
 use parallax::widgets::text_field::TextFieldPart;
 use parallax::widgets::{
     CardPart, CarouselPart, ColorTokens, ControlSize, ExpanderPart, FieldPart, ItemMark,
-    NavMetrics, NavigationDrawerPart, SearchBarPart, SplitButtonPart, StyleSheet, TabBarShape, Theme,
-    ThemeStyles,
+    NavMetrics, NavigationDrawerPart, SearchBarPart, SplitButtonPart, StyleSheet, TabBarShape,
+    Theme, ThemeStyles,
 };
 
 /// `theme` with the sizes the looks were drawn at, under their own rows: a field as tall as the touch target, a search
