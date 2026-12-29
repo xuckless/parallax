@@ -1442,7 +1442,7 @@ impl RenderOnce for ElasticButton {
         // layout room as the themed Button's (Flutter's `MaterialTapTargetSize.padded`), so areas never overlap.
         let button = div()
             .id(("elastic-button", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(Role::Button)
             .aria_label(label)
             .aria_disabled(disabled);

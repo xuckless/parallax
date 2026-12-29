@@ -689,7 +689,7 @@ impl RenderOnce for ElasticButtonGroup {
         });
         div()
             .id(("elastic-button-group", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(group_role)
             .aria_disabled(disabled)
             .relative()

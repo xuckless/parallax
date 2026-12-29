@@ -1533,7 +1533,7 @@ impl RenderOnce for ElasticSlider {
         let key_state = state.clone();
         let root = div()
             .id(("elastic-slider", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(true))
             .role(Role::Slider)
             .aria_label(label.clone())
             .aria_numeric_value(f64::from(value))

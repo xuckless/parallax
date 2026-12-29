@@ -2148,7 +2148,7 @@ impl RenderOnce for ElasticOverlay {
         let ring_focus = focus.clone();
         div()
             .id(("elastic-overlay", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(kind.info().4)
             .aria_label(label)
             .aria_disabled(disabled)

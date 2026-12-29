@@ -486,7 +486,7 @@ impl RenderOnce for ElasticExpander {
             // It stands off the page as a card does: its fill alone is the page's own colour in a light theme.
             .rounded(px(m.radius))
             .shadow(shadow)
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!dis))
             .role(Role::Group)
             .aria_label(self.title.clone())
             .aria_expanded(model.open)

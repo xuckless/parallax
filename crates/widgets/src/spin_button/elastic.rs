@@ -552,7 +552,7 @@ impl RenderOnce for ElasticSpinButton {
         };
         div()
             .id(("elastic-spin-button", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(Role::SpinButton)
             .aria_label(label)
             .aria_numeric_value(f64::from(model.value))

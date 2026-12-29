@@ -513,7 +513,7 @@ impl RenderOnce for ElasticSplitButton {
         };
         div()
             .id(("elastic-split-button", state.entity_id()))
-            .track_focus(&focus)
+            .track_focus(&focus.clone().tab_stop(!disabled))
             .role(Role::Group)
             .aria_disabled(disabled)
             .relative()
