@@ -125,6 +125,17 @@ impl RenderOnce for BottomAppBar {
             .w_full()
             .pb(bottom)
             .material(theme.material.bar)
+            .relative()
+            // What parts it from a page of its own colour, as the tab bar's line does. It takes no height.
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(theme.size.border_width)
+                    .bg(theme.colors.border),
+            )
             .when_some(root.background.clone(), |this, background| {
                 this.bg(background)
             })
