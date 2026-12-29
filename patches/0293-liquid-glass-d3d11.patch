@@ -1,0 +1,245 @@
+gpui_renderer_d3d11: liquid glass (0290) on Direct3D 11.
+
+What: liquid.hlsl, included by material.hlsl: the same maths as 0291's shaders_liquid.wgsl.
+
+Why: as 0291. Ported from Liquid Glass UI (MIT; third_party/liquid-glass-ui/PORTED.md). Needs 0153, 0290.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_renderer_d3d11/build.rs b/gpui_renderer_d3d11/build.rs
+index d72f28e..8beaf65 100644
+--- a/gpui_renderer_d3d11/build.rs
++++ b/gpui_renderer_d3d11/build.rs
+@@ -43,6 +43,7 @@ fn main() {
+     println!("cargo:rerun-if-changed=src/shaders.hlsl");
+     // shaders.hlsl includes it.
+     println!("cargo:rerun-if-changed=src/material.hlsl");
++    println!("cargo:rerun-if-changed=src/liquid.hlsl");
+     println!("cargo:rerun-if-env-changed=GPUI_FXC_PATH");
+     println!("cargo:rerun-if-env-changed=GPUI_SHADERS_DIR");
+ 
+diff --git a/gpui_renderer_d3d11/src/liquid.hlsl b/gpui_renderer_d3d11/src/liquid.hlsl
+new file mode 100644
+index 0000000..71a89e9
+--- /dev/null
++++ b/gpui_renderer_d3d11/src/liquid.hlsl
+@@ -0,0 +1,198 @@
++// Liquid glass (patch 0293).
++//
++// Ported from Liquid Glass UI (https://github.com/bilalgursen/liquid-glass) @ 64e8148 (`engine.ts`: the edge that bends
++// towards the middle along the normal of a rounder box, red and blue apart by a share of the bend, the busy values),
++// MIT, Copyright (c) 2026 Bilal Abdullah Gürşen; second source https://github.com/unzoid/GPUI-Glass @ d061267, MIT,
++// Copyright (c) 2026 unzoid (which carries Copyright (c) 2026 ktiays). The dark and light line, the union of panes, the
++// glow and the frost are the owner's glass shader's (private) @ 8bba8d9. See third_party/liquid-glass-ui/PORTED.md.
++//
++// Changed: the bend is steepness * W / 2 * u^2, whose slope stays below 1, so the page stretches and never folds, and
++// one lookup a colour is enough; the wide shaded bands are gone; the stain absorbs light; frost reads the pyramid
++// through a cubic spline.
++//
++// The same maths as the wgpu renderer's `shaders_liquid.wgsl`. Included by material.hlsl, whose record, shapes and
++// pyramid it reads.
++
++static const uint GLASS_MODEL_LIQUID = 1u;
++// The narrowest an edge gets, as a share of the widest (`band`): 6 of 14.
++static const float LIQUID_BAND_MIN = 0.4286;
++// Red bends this share of `dispersion` further than green, blue as much less.
++static const float LIQUID_FRINGE = 0.35;
++// The standard deviation of a blur radius: 9.5 px at the house frost of 18.
++static const float LIQUID_SIGMA = 9.5 / 18.0;
++
++// One level of the pyramid through a cubic B-spline, in four bilinear taps: a level read bilinearly shows its texels.
++float3 liquid_spline(float2 q, float level) {
++    float scale = exp2(level);
++    float2 at = (q - capture_origin) / scale - 0.5;
++    float2 i = floor(at);
++    float2 f = at - i;
++    float2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
++    float2 w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
++    float2 w3 = f * f * f / 6.0;
++    float2 a = w0 + w1;
++    float2 b = 1.0 - a;
++    float2 lo = capture_origin + (i - 0.5 + w1 / a) * scale;
++    float2 hi = capture_origin + (i + 1.5 + w3 / b) * scale;
++    return (pyramid_level(lo, level) * a.x + pyramid_level(float2(hi.x, lo.y), level) * b.x) * a.y
++        + (pyramid_level(float2(lo.x, hi.y), level) * a.x + pyramid_level(hi, level) * b.x) * b.y;
++}
++
++// The page at `q` through `blur` px of frost. It starts from the sharp page, so glass that frosts over shows no step.
++float3 liquid_back(float2 q, float blur) {
++    if (blur < 0.5 || capture_max_lod < 1.0) {
++        return pyramid_level(q, 0.0);
++    }
++    float sigma = blur * LIQUID_SIGMA;
++    // A level's own spread is 7/12 of its texels squared, less a quarter pixel: the source's tent, box and spline.
++    float lod = clamp(0.5 * log2((sigma * sigma + 0.25) * 12.0 / 7.0), 0.0, capture_max_lod - 0.001);
++    float l = floor(lod);
++    float3 frosted = lerp(liquid_spline(q, l), liquid_spline(q, l + 1.0), lod - l);
++    float much = (blur - 0.5) / 0.6;
++    if (much >= 1.0) {
++        return frosted;
++    }
++    return lerp(pyramid_level(q, 0.0), frosted, much);
++}
++
++float4 liquid_backdrop(BackdropFragmentInput input) {
++    Backdrop backdrop = backdrops[input.backdrop_id];
++    float2 p = input.position.xy;
++
++    // The union of the group's panes, as `unmasked_backdrop_material` has it, and with it the rounder box light bends by.
++    float k_merge = max(backdrop.group.merge, 0.01);
++    float dmin = 1e5;
++    uint nearest = 0u;
++    float sum = 0.0;
++    float shown = 0.0;
++    float bloom = 0.0;
++    float2 g = float2(0.0, 0.0);
++    float2 bend_g = float2(0.0, 0.0);
++    // How much deeper a pixel is in the drawn shape than in the rounder box, and the edge's width.
++    float rounder = 0.0;
++    float width = 0.0;
++    float3 tint = float3(0.0, 0.0, 0.0);
++    BackdropMaterial m = (BackdropMaterial)0;
++    [loop] for (uint k = 0u; k < input.members; k++) {
++        Backdrop member = backdrops[input.first + k];
++        BackdropShape shape = backdrop_shape(member);
++        uint corner_shape = member.tier_and_corner_shape >> 16u;
++        float2 half_size = shape.bounds.zw * 0.5;
++        float2 local = p - shape.bounds.xy - half_size;
++        Corners radii;
++        radii.top_left = shape.radii.x;
++        radii.top_right = shape.radii.y;
++        radii.bottom_right = shape.radii.z;
++        radii.bottom_left = shape.radii.w;
++        float radius = pick_corner_radius(local, radii);
++        // The edge: a quarter of the shorter side between its bounds, never past the middle.
++        float band = member.material.edge.y;
++        float shorter = min(shape.bounds.z, shape.bounds.w);
++        float w_edge = min(clamp(0.25 * shorter, band * LIQUID_BAND_MIN, band), 0.5 * shorter);
++        float3 dg = glass_box(local, half_size, radius, corner_shape);
++        float3 soft = glass_box(local, half_size, min(max(radius, 1.5 * w_edge), 0.5 * shorter), corner_shape);
++        float2 r = p - member.bounds.origin - member.material.glow.xy;
++        float glow_radius = member.material.glow.z;
++        bloom += member.material.glow.w * exp(-dot(r, r) / (2.0 * max(glow_radius * glow_radius, 1.0)));
++        if (dg.x < dmin) {
++            float rescale = exp(-(dmin - dg.x) / k_merge);
++            sum *= rescale;
++            g *= rescale;
++            bend_g *= rescale;
++            rounder *= rescale;
++            width *= rescale;
++            m.optics *= rescale;
++            m.show *= rescale;
++            m.surface *= rescale;
++            m.edge *= rescale;
++            m.absorb *= rescale;
++            m.lines *= rescale;
++            tint *= rescale;
++            shown *= rescale;
++            dmin = dg.x;
++            nearest = k;
++        }
++        float w = exp(-(dg.x - dmin) / k_merge);
++        if (w < 1e-4) {
++            continue;
++        }
++        sum += w;
++        g += w * dg.yz;
++        bend_g += w * soft.yz;
++        rounder += w * (soft.x - dg.x);
++        width += w * w_edge;
++        m.optics += w * member.material.optics;
++        m.show += w * member.material.show;
++        m.surface += w * member.material.surface;
++        m.edge += w * member.material.edge;
++        m.absorb += w * member.material.absorb;
++        m.lines += w * member.material.lines;
++        tint += w * hsla_to_rgba(member.material.tint).rgb;
++        float4 ends = member.material.mask;
++        float2 along = ends.zw - ends.xy;
++        float at = saturate(dot(p - member.bounds.origin - ends.xy, along) / max(dot(along, along), 1e-4));
++        shown += w * lerp(member.material.morph_mask.z, member.material.morph_mask.w, at);
++    }
++    if (input.first + nearest != input.backdrop_id) {
++        return float4(0.0, 0.0, 0.0, 0.0);
++    }
++    float d = dmin - k_merge * log(sum);
++    float cov = saturate(0.5 - d);
++    if (cov <= 0.0) {
++        return float4(0.0, 0.0, 0.0, 0.0);
++    }
++    m.optics /= sum;
++    m.show /= sum;
++    m.surface /= sum;
++    m.edge /= sum;
++    m.absorb /= sum;
++    m.lines /= sum;
++    tint /= sum;
++    shown /= sum;
++    rounder /= sum;
++    width /= sum;
++    // Not made a unit vector: where two panes meet, their pulls cancel and the neck bends nothing.
++    bend_g /= sum;
++    g /= max(length(g), 1e-4);
++
++    float refracts = saturate(m.edge.x);
++    // 1 at the outline, 0 at the edge's inner end and past it.
++    float u = saturate(1.0 + (d + rounder) / max(width, 1e-3));
++    float frost = m.optics.w * shown;
++    float2 pull = bend_g * (refracts * m.edge.z * width * 0.5 * u * u);
++    bool full = (backdrop.tier_and_corner_shape & 0xffffu) == BACKDROP_TIER_FULL;
++    float3 c;
++    if (!full || (pull.x == 0.0 && pull.y == 0.0)) {
++        c = liquid_back(p, frost);
++    } else if (m.optics.y <= 0.0 || frost >= 3.0) {
++        // Frost hides colour fringes.
++        c = liquid_back(p - pull, frost);
++    } else {
++        float fringe = LIQUID_FRINGE * m.optics.y;
++        c = float3(liquid_back(p - pull * (1.0 + fringe), frost).r, liquid_back(p - pull, frost).g,
++            liquid_back(p - pull * (1.0 - fringe), frost).b);
++    }
++
++    c = saturate(lerp(dot(c, GRAYSCALE_FACTORS).xxx, c, m.show.z));
++    // The stain: light loses what `tint` takes on its way through, which is longer at the edge.
++    float path = 1.0 + m.absorb.z * refracts * u * u;
++    float loss = m.absorb.x * path;
++    c = lerp(c * pow(max(tint, 0.02), float3(loss, loss, loss)), tint, m.absorb.y);
++    c = lerp(c, tint, m.absorb.w);
++    c = lerp(c, tint, m.show.x);
++
++    // The edge as a border: a dark outline, fainter towards the light, and a light line that follows the light.
++    float depth = max(-d, 0.0);
++    float hairline = max(m.lines.w, 1e-3);
++    float facing = dot(g, normalize(BACKDROP_LIGHT));
++    float shade = m.lines.x
++        * ((1.0 - 0.25 * facing) * exp(-depth / hairline) + 0.12 * exp(-depth * 0.318 / hairline));
++    c *= 1.0 - refracts * shade;
++    float off = (depth - m.lines.z) * 1.273 / hairline;
++    float lobe = 0.3 + 0.7 * facing * facing * (facing > 0.0 ? 1.0 : 0.75);
++    c += (1.0 - c) * (refracts * m.lines.y * lobe * exp(-off * off));
++    // Light inside the glass: the owner's tap pulse, which leaves through the edge.
++    c += bloom * (0.2 + 0.75 * float3(pow(u, 2.0 - 0.9 * BACKDROP_GLOW_SPECTRUM), u * u,
++        pow(u, 2.0 + 0.9 * BACKDROP_GLOW_SPECTRUM)));
++    return float4(saturate(c), cov * m.surface.w * shown);
++}
+diff --git a/gpui_renderer_d3d11/src/material.hlsl b/gpui_renderer_d3d11/src/material.hlsl
+index 5f77c75..87dc953 100644
+--- a/gpui_renderer_d3d11/src/material.hlsl
++++ b/gpui_renderer_d3d11/src/material.hlsl
+@@ -392,7 +392,15 @@ float4 unmasked_backdrop_material(BackdropFragmentInput input) {
+     return float4(saturate(c) * a_glass / max(alpha, 1e-4), alpha);
+ }
+ 
++#include "liquid.hlsl"
++
+ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
+-    float4 color = unmasked_backdrop_material(input);
++    float4 color;
++    // A group is drawn with its first member's model.
++    [branch] if (backdrops[input.first].material.model == GLASS_MODEL_LIQUID) {
++        color = liquid_backdrop(input);
++    } else {
++        color = unmasked_backdrop_material(input);
++    }
+     return mask_color(color, input.position, backdrops[input.backdrop_id].content_mask);
+ }

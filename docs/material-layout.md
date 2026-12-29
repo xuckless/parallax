@@ -7,14 +7,14 @@ The instance layout and plan a renderer reads to draw backdrop materials. The ty
 
 ## For renderer patches
 
-- `PaintBackdrop` is `repr(C)`, 296 bytes. It holds `order` (u32), then `tier` and `corner_shape` (u16 each), then
+- `PaintBackdrop` is `repr(C)`, 344 bytes. It holds `order` (u32), then `tier` and `corner_shape` (u16 each), then
   `bounds` (4 × f32), `content_mask` (12 × f32: its bounds, its rounded shape's bounds and radii, patch 0244) and
   `corner_radii` (4 × f32), then `material`, then `group` (patch 0158: id,
-  merge, member, members, bounds). The material is eleven vec4 rows:
+  merge, member, members, bounds). The material is fourteen vec4 rows:
   `[bezel curve depth soft] [ior dispersion gap frost] [milk stain saturation luminosity]
   [grain edge shine opacity] tint fallback [glow x y radius intensity] [morph x y width height]
   [morph_radius morph mask_start mask_end] [mask_start x y, mask_end x y] [shadow light_x light_y shape]`
-  (patch 0169). Lengths are device pixels. `material::tests` fixes these offsets. Groups, glow, morph and the mask: [material-groups.md](material-groups.md).
+  (patch 0169) `[model refract band steepness] [density body rim_path cover] [shade line line_at hairline]` (patch 0290). Lengths are device pixels. `material::tests` fixes these offsets. Groups, glow, morph and the mask: [material-groups.md](material-groups.md).
 - Draw what `gpui::backdrop_plan` plans (patch 0156, [material-cache.md](material-cache.md)): its regions, keys and
   runs, with pyramids from a `PyramidCache`. Report `GpuTier::Low` or `High` from your windows' `gpu_tier()` only once
   `PrimitiveBatch::Backdrops` draws; until then the scene keeps the batch empty.
