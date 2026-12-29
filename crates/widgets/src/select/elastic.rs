@@ -1308,12 +1308,9 @@ impl RenderOnce for ElasticSelect {
         let labelled = !label.is_empty();
         let value_dy = crate::text_field::elastic::value_shift(window, &font, &fm, labelled);
         let reserve_helper = self.reserve_helper.unwrap_or(fm.reserve_helper);
-        let helper_room = reserve_helper || state.read(cx).helper.is_some() || has_error;
-        let total = fm.height
-            + match helper_room {
-                true => fm.helper_gap + fm.helper_row,
-                false => 0.,
-            };
+        let kept = reserve_helper || state.read(cx).helper.is_some();
+        let message = state.read(cx).model.field.error_weight();
+        let total = fm.height + fm.helper_room(kept, message);
         let full = total + 2. * metrics.inset + metrics.max_rows * metrics.row_h;
         let open_now = select.read(cx).is_open();
         let on_parts = self.on_parts;
@@ -1344,7 +1341,7 @@ impl RenderOnce for ElasticSelect {
                             width,
                             scale: s,
                             config: Config {
-                                helper: helper_room,
+                                helper: kept || message > 0.,
                                 labelled,
                                 ..SELECT_CONFIG
                             },

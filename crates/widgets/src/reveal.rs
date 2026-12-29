@@ -65,3 +65,27 @@ pub(crate) fn reveal(
             .into_any_element(),
     )
 }
+
+/// A line under a control that comes and goes (a help line, an error): `build` draws `message`, its room opening and
+/// closing with it so what is below moves instead of jumping. While it closes the last message shows.
+pub(crate) fn reveal_message<M: Clone + 'static>(
+    id: impl Into<ElementId>,
+    message: Option<M>,
+    transition: Transition,
+    build: impl FnOnce(M) -> AnyElement,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyElement> {
+    let id = id.into();
+    let last = window.use_keyed_state((id.clone(), "last"), cx, |_, _| None::<M>);
+    let open = message.is_some();
+    if open {
+        last.update(cx, |last, _| last.clone_from(&message));
+    }
+    let content = build(last.read(cx).clone()?);
+    let transition = match open {
+        true => transition,
+        false => cx.theme().motion.close.clone(),
+    };
+    reveal(id, open, transition, content, window, cx)
+}

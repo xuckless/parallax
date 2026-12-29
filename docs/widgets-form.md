@@ -57,7 +57,7 @@ pane collapses with the pane.
 
 ## Help, error, required
 
-React Spectrum's rule (`HelpText.tsx`): while `error` is `Some`, it shows in place of the help line, in the
+React Spectrum's rule (`HelpText.tsx`): while `error` is `Some`, it shows in place of the help line (the room opens and closes with the message), in the
 `danger` colour. `required(true)` adds a `*` after the label, kept out of the accessible name
 (`includeNecessityIndicatorInAccessibilityName` false).
 
