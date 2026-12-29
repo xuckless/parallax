@@ -31,23 +31,29 @@ use crate::{
 
 /// The toolbar's sizes, from the medium control it holds.
 struct Metrics {
-    /// Inside the pill round the buttons (`ContainerLeadingSpace`), and between it and the FAB (`BetweenSpace`): the
-    /// control's gap (Compose's 8).
+    /// Inside the pill round the buttons: `overlay_offset`, as in a menu.
     padding: Pixels,
-    /// Across the axis: a button and the padding on both sides (Compose's 64).
+    /// Between the pill and the FAB: the control's gap (Compose's `BetweenSpace`).
+    gap: Pixels,
+    /// Across the axis: a button and the padding on both sides.
     thickness: Pixels,
-    /// The FAB's side expanded and collapsed: a button and one padding, or four (`FabSizeRange`'s 56 and 80).
+    /// The FAB's side expanded, as thick as the pill, and collapsed (a finger's 56 and 80, `FabSizeRange`).
     fab: (Pixels, Pixels),
 }
 
 impl Metrics {
     fn of(size: &SizeTokens) -> Self {
         let control = size.control(ControlSize::Medium);
-        let (button, padding) = (control.height.max(size.min_touch_target), control.gap);
+        let (button, padding) = (
+            control.height.max(size.min_touch_target),
+            size.overlay_offset,
+        );
+        let thickness = button + padding * 2.;
         Self {
             padding,
-            thickness: button + padding * 2.,
-            fab: (button + padding, button + padding * 4.),
+            gap: control.gap,
+            thickness,
+            fab: (thickness, button + control.gap * 4.),
         }
     }
 }
@@ -342,7 +348,7 @@ impl RenderOnce for FloatingToolbar {
             .flex()
             .items_center()
             // The gap folds with the toolbar, so a collapsed one rests exactly at the FAB.
-            .gap(metrics.padding * progress)
+            .gap(metrics.gap * progress)
             .map(|mut this| {
                 this.style().flex_direction = Some(direction);
                 this
