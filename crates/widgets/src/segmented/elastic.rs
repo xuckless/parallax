@@ -18,8 +18,8 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::choice_kit::{
-    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_box, paint_box_ring, paint_text, rows,
-    shape, wire,
+    ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_box, paint_box_ring, paint_button,
+    paint_text, rows, shape, wire,
 };
 use crate::fluid::Ruler;
 use crate::radio::elastic::MAX;
@@ -666,12 +666,12 @@ impl RenderOnce for ElasticSegmented {
                                     paints.ring,
                                 ),
                                 "container" => {
-                                    paint_box(
+                                    paint_button(
                                         window,
-                                        &cx.theme().radius,
+                                        cx,
                                         &part.bounds,
                                         s,
-                                        metrics.radius,
+                                        [metrics.radius; 4],
                                         ground,
                                     );
                                 }
