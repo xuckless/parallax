@@ -50,6 +50,8 @@ pub(crate) fn reveal(
         (false, Some(height)) => Some(height * amount),
         (false, None) => Some(Pixels::ZERO),
     };
+    // The words are gone before the edge gets to them and come once there is room: no line is cut in half.
+    let shown = (amount * 2. - 1.).max(0.);
     let record = state.clone();
     Some(
         div()
@@ -58,15 +60,20 @@ pub(crate) fn reveal(
             .justify_end()
             .overflow_hidden()
             .when_some(clip, |this, clip| this.h(clip))
-            .child(div().relative().flex_none().child(content).child(measure(
-                move |bounds, _, cx| {
-                    record.update(cx, |state, _| {
-                        let changed = state.height != Some(bounds.size.height);
-                        state.height = Some(bounds.size.height);
-                        changed
-                    })
-                },
-            )))
+            .child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .opacity(shown)
+                    .child(content)
+                    .child(measure(move |bounds, _, cx| {
+                        record.update(cx, |state, _| {
+                            let changed = state.height != Some(bounds.size.height);
+                            state.height = Some(bounds.size.height);
+                            changed
+                        })
+                    })),
+            )
             .into_any_element(),
     )
 }
