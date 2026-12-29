@@ -1239,8 +1239,8 @@ pub(crate) fn render_segments(
         .relative()
         .flex()
         .items_center()
-        // As tall as a text field beside it.
-        .h(metrics.height.max(size.min_touch_target))
+        // As tall as a text field beside it, and taller with larger letters.
+        .min_h(metrics.height)
         .px(metrics.padding_x)
         .border(size.border_width)
         .border_color(match look.invalid {

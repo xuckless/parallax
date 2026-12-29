@@ -60,9 +60,11 @@ for 300 ms after each edit or move; `CursorBlink::Steady` for none). Reduce moti
 
 Every value is a theme token ([look.rs](../crates/widgets/src/text_field/look.rs)): fill and text
 `background` / `foreground` (`muted` when disabled), placeholder and helper `muted_foreground`, caret and handles
-`primary`, selection `selection`, outline `input` or `danger` invalid, a theme's focus ring outside it, toolbar `primary`. The least
-height is the medium control's or the touch-target minimum, whichever is larger; the helper text is the small
-control's size.
+`primary`, selection `selection`, outline `input` or `danger` invalid, a theme's focus ring outside it, toolbar `primary`. A one-line field is
+drawn as tall as a button (the medium control), in the middle of a hit area of at least `size.min_touch_target`: a tap
+just above or below it focuses it, and fields in a column do not share that room. A text area keeps the hit area's
+height at least. A `Field` part with its own `min_h` sets the drawn height and gets no room round it. The helper text is
+the small control's size.
 
 ## Tests
 

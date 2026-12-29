@@ -10,9 +10,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription,
-    Window, canvas, div, prelude::FluentBuilder as _, px, transparent_black,
+    AnyElement, App, Entity, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Subscription, Window, canvas, div, prelude::FluentBuilder as _, px, transparent_black,
 };
 
 use crate::{
@@ -138,6 +138,24 @@ fn magnifier() -> [Vec<(f32, f32)>; 2] {
     [lens, vec![(0.62, 0.62), (0.88, 0.88)]]
 }
 
+/// What `style` says of where the bar stands and how wide it is, without what it draws.
+fn place(style: &StyleRefinement) -> StyleRefinement {
+    let mut place = StyleRefinement {
+        position: style.position,
+        inset: style.inset.clone(),
+        margin: style.margin.clone(),
+        align_self: style.align_self,
+        flex_grow: style.flex_grow,
+        flex_shrink: style.flex_shrink,
+        flex_basis: style.flex_basis,
+        ..StyleRefinement::default()
+    };
+    place.size.width = style.size.width;
+    place.min_size.width = style.min_size.width;
+    place.max_size.width = style.max_size.width;
+    place
+}
+
 impl RenderOnce for SearchBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let parts = cx.theme().styles.search_bar.then(&self.parts);
@@ -145,11 +163,13 @@ impl RenderOnce for SearchBar {
         let (colors, size, corner) = (
             theme.colors,
             theme.size,
-            theme.control_radius(ControlSize::Large),
+            theme.control_radius(ControlSize::Medium),
         );
-        let metrics = size.control(ControlSize::Large);
+        let metrics = size.control(ControlSize::Medium);
         let icon_size = size.nav.icon_size;
         let resolve = |part| parts.resolve(part, &[] as &[State]);
+
+        let place = place(&self.style);
 
         // The field draws borderless and unfilled inside the pill; the bar's `Input` rows over that.
         let host = StyleSheet::default()
@@ -196,7 +216,9 @@ impl RenderOnce for SearchBar {
         // The drawn magnifier focuses the field when tapped (Flutter's bar tap); an app's leading element does its own.
         let leading = div().id(SharedString::from(format!("{}-leading", self.id)));
         let leading = match self.leading {
-            Some(element) => leading.child(element),
+            Some(element) => leading
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(element),
             None => {
                 let field = self.field.clone();
                 let stroke = icon_size / 12.;
@@ -218,13 +240,13 @@ impl RenderOnce for SearchBar {
                     )
             }
         };
-        div()
+        let pill = div()
             .debug_selector(|| "search-bar".into())
             .flex()
             .items_center()
             .gap(metrics.gap)
             .w_full()
-            .min_h(metrics.height.max(size.min_touch_target))
+            .min_h(metrics.height)
             .px(metrics.padding_x)
             .rounded(corner)
             .bg(colors.muted)
@@ -241,11 +263,12 @@ impl RenderOnce for SearchBar {
                     .text_color(colors.muted_foreground)
                     .refine_style(&resolve(SearchBarPart::Leading)),
             )
-            .child(div().flex_1().min_w_0().child(self.field))
+            .child(div().flex_1().min_w_0().child(self.field.clone()))
             .when(!self.trailing.is_empty(), |this| {
                 this.child(
                     div()
                         .debug_selector(|| "search-bar-trailing".into())
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .flex()
                         .flex_none()
                         .items_center()
@@ -254,7 +277,30 @@ impl RenderOnce for SearchBar {
                         .refine_style(&resolve(SearchBarPart::Trailing)),
                 )
             })
-            .refine_style(&self.style)
+            .refine_style(&self.style);
+        // The hit area: at least a finger's, the drawn pill in the middle of it. A press beside the words focuses the
+        // field (Flutter's bar tap). It takes the place and width the app gave the bar; the pill fills it.
+        let field = self.field;
+        div()
+            .debug_selector(|| "search-bar-hit".into())
+            .flex()
+            .items_center()
+            .w_full()
+            .min_h(size.min_touch_target)
+            .refine_style(&place)
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                field.update(cx, |field, cx| field.focus(window, cx));
+                window.prevent_default();
+            })
+            .child(
+                pill.relative()
+                    .inset_auto()
+                    .m(px(0.))
+                    .w_full()
+                    .flex_1()
+                    .min_w_0()
+                    .max_w_full(),
+            )
     }
 }
 

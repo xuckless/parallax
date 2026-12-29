@@ -693,7 +693,8 @@ pub(crate) fn trigger_box(
         .items_center()
         .justify_between()
         .gap(metrics.gap)
-        .h(metrics.height)
+        // A minimum, so letters the OS text scale enlarges grow the box.
+        .min_h(metrics.height)
         .px(metrics.padding_x)
         .rounded(radius.md)
         .border(size.border_width)
@@ -723,6 +724,8 @@ pub(crate) fn trigger_box(
                     false => this.mr(overhang),
                     true => this.ml(overhang),
                 })
+                // Above and below it does too, so it does not stretch the box.
+                .my(overhang)
                 .child(trailing),
         )
         .refine_style(&look.styles.resolve(SelectPart::Trigger, states))
