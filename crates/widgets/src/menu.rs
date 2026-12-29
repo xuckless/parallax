@@ -65,6 +65,7 @@ use crate::{
         Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectRight, SelectUp,
     },
     glass::morph_material,
+    glass_motion::popup_transitions,
     ink::pressable,
     layout_direction::Mirror,
     logical_anchor,
@@ -1494,7 +1495,14 @@ fn prepare(
 ) -> f32 {
     state.update(cx, |state, cx| {
         state.items = std::mem::take(&mut options.items).into();
-        let theme = MenuMotion::from_theme(&cx.theme().motion);
+        let mut theme = MenuMotion::from_theme(&cx.theme().motion);
+        (theme.open, theme.close) = popup_transitions(
+            cx.theme().material.menu,
+            (theme.open, theme.close),
+            window,
+            cx,
+        );
+        theme.submenu = theme.open.clone();
         state.motion = match options.motion.take() {
             Some(change) => change(theme),
             None => theme,

@@ -28,6 +28,7 @@ use crate::{
     ActiveTheme as _, ComboboxRoot, ControlSize, Customize, LayoutDirection, OverlayPresentation,
     Semantics, StyleSheet, StyledExt as _,
     actions::{Cancel, Confirm, SelectDown, SelectUp},
+    glass_motion::popup_transitions,
     pointer::press_by_touch,
     root::advance_focus,
     select_list::{
@@ -607,7 +608,13 @@ impl RenderOnce for Combobox {
             loading_label: self.loading_label,
             styles: Rc::new(cx.theme().styles.combobox.then(&self.styles)),
             motion: {
-                let theme = SelectMotion::from_theme(&cx.theme().motion);
+                let mut theme = SelectMotion::from_theme(&cx.theme().motion);
+                (theme.open, theme.close) = popup_transitions(
+                    cx.theme().material.menu,
+                    (theme.open, theme.close),
+                    window,
+                    cx,
+                );
                 match self.motion {
                     Some(customize) => customize(theme),
                     None => theme,

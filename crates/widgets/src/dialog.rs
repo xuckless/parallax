@@ -60,6 +60,7 @@ use crate::{
     StyledExt as _,
     actions::{Cancel, Confirm},
     glass::{Arrival, arrive_material, detent_material},
+    glass_motion::glass_transition,
     measure::measure,
     pointer::press_by_touch,
     positioner::frame_insets,
@@ -1695,7 +1696,17 @@ impl Render for Modals {
                 .into_iter()
                 .map(|child| child.build(inner, window, cx))
                 .collect();
-            let theme_motion = DialogMotion::from_theme(&cx.theme().motion);
+            let mut theme_motion = DialogMotion::from_theme(&cx.theme().motion);
+            // A sheet slides along its edge and never passes it; a dialog is free to.
+            if dialog.presentation == Presentation::Center {
+                let (enter, exit) = (theme_motion.enter, theme_motion.exit);
+                let surface = cx.theme().material.surface;
+                theme_motion = DialogMotion {
+                    enter: glass_transition(surface, |glass| glass.cross, enter, window, cx),
+                    exit: glass_transition(surface, |glass| glass.close, exit, window, cx),
+                    ..theme_motion
+                };
+            }
             let motion = match dialog.motion.take() {
                 Some(customize) => customize(theme_motion),
                 None => theme_motion,
@@ -1960,8 +1971,8 @@ impl LayerView {
             ),
             (None, _) => (
                 (|host: gpui::Div| host.items_center().justify_center()) as HostLayout,
-                // It rises into place, as the generic dialog does.
-                point(px(0.), rise * hidden),
+                // It rises into place, as the generic dialog does; on glass's spring a little past it.
+                point(px(0.), rise * (1. - reveal)),
             ),
         };
 

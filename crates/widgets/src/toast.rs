@@ -44,6 +44,7 @@ use crate::{
     LayoutDirection, Root, RootPlugin, State, Status, StyleSheet, StyledExt as _,
     animate::Tracked,
     glass::{Arrival, arrive_material},
+    glass_motion::glass_transition,
     logical_anchor,
     measure::measure,
     part_draw::{RingPlace, focus_ring, focus_visible},
@@ -51,6 +52,7 @@ use crate::{
     pointer::{Holder, hover_by_touch, press_by_touch},
     positioner::window_margin,
     spinner::Spinner,
+    surface::{best_on, contrast},
     theme_feedback::FeedbackMotionTokens,
     theme_text::Typeset as _,
     theme_tokens::{Material, MaterialExt as _},
@@ -687,6 +689,10 @@ impl Toasts {
         let reduce = theme.motion.reduce_motion;
         let countdown = toast.countdown(theme.feedback.toast.duration, window.is_a11y_requested());
         let mut motion = ToastMotion::from_theme(&theme.feedback.motion);
+        if toast.status == Status::Neutral {
+            let surface = theme.material.toast;
+            motion.enter = glass_transition(surface, |glass| glass.cross, motion.enter, window, cx);
+        }
         if let Some(all) = &self.config.motion {
             motion = all(motion);
         }
@@ -1345,7 +1351,7 @@ fn render_toast(
     let theme = cx.theme().clone();
     let toast = &entry.toast;
     let tokens = theme.feedback.toast;
-    let color = theme.feedback.status.of(toast.status);
+    let mut color = theme.feedback.status.of(toast.status);
     let (size, radius) = (theme.size, theme.radius);
     let body_role = theme.text.body;
     // A neutral toast is the theme's toast material; a status paints its colour.
@@ -1355,6 +1361,14 @@ fn render_toast(
             Material::Solid(color.fill)
         }
     };
+    // The status's ink is written for its own fill; on the page's light or dark glass the page's ink is read.
+    if contrast(color.foreground, surface.fill()) < theme.surfaces.muted_contrast {
+        color.foreground = best_on(
+            color.foreground,
+            theme.colors.surface_foreground,
+            surface.fill(),
+        );
+    }
     // G19: a glass toast arrives as it slides in, unfaded; a solid one fades.
     let arrival = arrive_material(surface, layout.presence, window.material_tier());
     let shadow = arrival.shadows(theme.shadow.lg.clone());
