@@ -878,7 +878,7 @@ pub trait MenuBuilder: Sized {
 
     /// Which row of the theme's `size.controls` the menu's rows read (padding, gap and, off touch, height). A
     /// [`DropdownMenu`] takes its trigger's [`Button::size`] when this is not set; a [`ContextMenu`] takes
-    /// [`ControlSize::Medium`]. While the last input is a touch, a row is still at least `size.min_touch_target` tall.
+    /// [`ControlSize::Medium`]. While the last input is a touch, a row is at least as tall as a medium one.
     fn row_size(mut self, size: ControlSize) -> Self {
         self.options().row_size = Some(size);
         self
@@ -1698,13 +1698,13 @@ fn render_level(
     };
     let metrics = size.control(menu.options.row_size.unwrap_or(ControlSize::Medium));
     // A medium row is as tall as a control's own row: 44 where a finger is the device's pointer, the button's height under
-    // a mouse. A finger on the glass also gets the platform's least target.
+    // a mouse. After a touch no size is less; rows touch each other, so Android's 48 would add nothing between them.
     let target = theme.layout.form.control_row.min(size.min_touch_target);
     let row_height = metrics
         .height
         .max(target * (metrics.height / size.control(ControlSize::Medium).height));
     let row_height = match window.last_input_was_touch() {
-        true => row_height.max(size.min_touch_target),
+        true => row_height.max(target),
         false => row_height,
     };
     let (body, scale) = (theme.text.body, cx.text_scale_factor());
