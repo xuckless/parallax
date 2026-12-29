@@ -516,7 +516,8 @@ impl RenderOnce for Carousel {
 fn reach_of(shadows: &[BoxShadow]) -> Pixels {
     shadows.iter().fold(Pixels::ZERO, |most, shadow| {
         let offset = shadow.offset.x.abs().max(shadow.offset.y.abs());
-        most.max(offset + shadow.blur_radius + shadow.spread_radius)
+        // A blur fades out over three of its sigmas, each half its radius.
+        most.max(offset + shadow.blur_radius * 1.5 + shadow.spread_radius)
     })
 }
 
