@@ -10,7 +10,7 @@ import io.github.xuckless.parallax.AppOpenedLink
 import io.github.xuckless.parallax.IntentReader
 import org.json.JSONObject
 
-/** A tap on a notification Firebase drew: `AppOpened { by: Notification }`, page the message's `link` (else its id), payload its data as JSON. */
+/** A tap on a notification Firebase drew, or `Push.message` for UnifiedPush: `AppOpened { by: Notification }`, page the message's `link` (else its id), payload its data as JSON. */
 class FirebaseTapReader : IntentReader {
     override fun read(context: Context, intent: Intent): String? {
         val extras = intent.extras ?: return null

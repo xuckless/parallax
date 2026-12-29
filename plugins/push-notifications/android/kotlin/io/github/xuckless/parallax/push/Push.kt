@@ -8,18 +8,27 @@
 
 package io.github.xuckless.parallax.push
 
+import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.util.Base64
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import io.github.xuckless.parallax.ParallaxStartWithoutWindow
+import io.github.xuckless.parallax.notifications.Notifications
+import org.json.JSONException
 import org.json.JSONObject
 
 object Push {
     private const val PREFERENCES = "parallax_push"
+
+    /** The payload's own keys; any other is data. */
+    private val SHOWN = setOf("title", "subtitle", "body", "link", "id", "silent", "data")
 
     /** Events from before Rust listened (a push that started the app), sent by [watch]. */
     private val held = mutableListOf<Pair<String, String>>()
@@ -127,6 +136,51 @@ object Push {
         waiting = null
         answer(reply, null, subscription("unifiedpush", endpoint))
         return true
+    }
+
+    /**
+     * A UnifiedPush message. One in parallax-push-sender's payload shape with a title or body is a notification while no window
+     * of the app is in front, and its tap opens the app; the app hears every other one. That is what Firebase does with its own.
+     * The message as it came is the data's `body`, in base64.
+     */
+    @JvmStatic
+    fun message(context: Context, distributorsId: String, raw: String) {
+        val payload = try {
+            JSONObject(String(Base64.decode(raw, Base64.NO_WRAP), Charsets.UTF_8))
+        } catch (e: JSONException) {
+            JSONObject()
+        }
+        fun text(key: String) = payload.opt(key) as? String
+        val title = text("title")
+        // As in Rust's `message_json`.
+        val body = listOfNotNull(text("subtitle"), text("body")).takeIf { it.isNotEmpty() }?.joinToString("\n")
+        val id = text("id") ?: distributorsId
+        val silent = payload.opt("silent") == true || (title == null && body == null)
+        val data = JSONObject()
+        for (key in payload.keys()) if (key !in SHOWN) data.put(key, payload.get(key))
+        payload.optJSONObject("data")?.let { own -> for (key in own.keys()) data.put(key, own.get(key)) }
+        val event = JSONObject().put("id", id).put("title", title).put("body", body).put("link", text("link")).put("silent", silent)
+        if (!silent && !inFront(context)) {
+            // FirebaseTapReader reads the tap, as one on a notification Firebase drew.
+            val tap = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                ?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                ?.apply { for (key in data.keys()) putExtra(key, data.get(key).toString()) }
+                ?.apply { text("link")?.let { putExtra("link", it) } }
+                ?.putExtra("google.message_id", id)
+            try {
+                return Notifications.show(context, event, tap)
+            } catch (e: Notifications.NotAllowed) {
+                // The person sees none, so the app hears it.
+            }
+        }
+        tell(context, "message", event.put("data", data.put("body", raw)))
+    }
+
+    /** Whether the person looks at the app: Firebase's own test before it draws a notification. */
+    private fun inFront(context: Context): Boolean {
+        if ((context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked) return false
+        val process = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
+        return process.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
     private fun answer(reply: Long, errorName: String?, text: String?) = nativeAnswer(reply, errorName, text)

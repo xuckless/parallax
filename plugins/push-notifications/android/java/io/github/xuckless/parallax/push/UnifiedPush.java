@@ -133,8 +133,7 @@ public final class UnifiedPush {
                 // The first endpoint answers `register`; a later one is an event.
                 if (!Push.endpoint(c, event.getString("endpoint"))) Push.tell(c, "token", json);
             } else if (type.equals("push_message")) {
-                json.put("silent", true).put("data", new JSONObject().put("body", event.getString("body")));
-                Push.tell(c, "message", json);
+                Push.message(c, event.getString("id"), event.getString("body"));
             } else {
                 json.put("words", event.optString("err"));
                 // A waiting `register` takes the failure as its answer; otherwise it is an event.
@@ -175,6 +174,8 @@ public final class UnifiedPush {
                         byte[] body = intent.getByteArrayExtra("bytesMessage");
                         if (body == null) return;
                         e.put("t", "push_message").put("body", Base64.encodeToString(body, Base64.NO_WRAP));
+                        String id = intent.getStringExtra("id");
+                        e.put("id", id != null ? id : UUID.randomUUID().toString());
                         break;
                     }
                     case "org.unifiedpush.android.connector.REGISTRATION_FAILED":
