@@ -297,7 +297,7 @@ pub struct NavMetrics {
     pub tab_height: Pixels,
     /// The selected tab's underline thickness.
     pub tab_indicator_thickness: Pixels,
-    /// A segmented control's height (iOS's 32) and the gap between its track and the sliding thumb (iOS's 2).
+    /// A segmented control's height: a medium button's, so the two stand level in a row.
     pub segmented_height: Pixels,
     /// The gap between a segmented control's track and its thumb.
     pub segmented_inset: Pixels,
@@ -321,7 +321,7 @@ impl NavMetrics {
         badge_size: px(16.),
         tab_height: px(48.),
         tab_indicator_thickness: px(3.),
-        segmented_height: px(32.),
+        segmented_height: px(36.),
         segmented_inset: px(2.),
     };
 }
@@ -414,7 +414,7 @@ impl SizeTokens {
                 item_indicator_width: sizing.share(nav.item_indicator_width),
                 item_indicator_height: sizing.share(nav.item_indicator_height),
                 tab_height: sizing.share(nav.tab_height),
-                segmented_height: even(nav.segmented_height),
+                segmented_height: even(design.control(ControlSize::Medium).height),
                 wide_rail_expanded_width: sizing.at_fit(nav.wide_rail_expanded_width),
                 badge_size: sizing.at_fit(nav.badge_size),
                 ..nav
