@@ -19,7 +19,7 @@ use gpui::{
     AnyElement, App, Bounds, ContentMask, Div, ElementId, InteractiveElement, Interactivity,
     IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, Stateful,
     StatefulInteractiveElement, StyleRefinement, Styled, Window, div, fill, linear_color_stop,
-    linear_gradient, point, prelude::FluentBuilder as _, relative, size, transparent_black,
+    linear_gradient, point, prelude::FluentBuilder as _, relative, size,
 };
 use parallax_motion::{Curves, Timing};
 
@@ -244,8 +244,10 @@ impl RenderOnce for Skeleton {
                                     ),
                                     size(bounds.size.width * BAND, bounds.size.height),
                                 );
-                                // Its part style's own look, then two halves: clear to the highlight and back.
-                                let (clear, highlight) = (transparent_black(), tokens.highlight);
+                                // Its part style's own look, then two halves: clear to the highlight and back. Clear is
+                                // the highlight with no opacity: from clear black the band would have grey edges.
+                                let highlight = tokens.highlight;
+                                let clear = highlight.opacity(0.);
                                 let half = size(band.size.width / 2., band.size.height);
                                 let halves = [
                                     (band.origin, (clear, highlight)),

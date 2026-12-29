@@ -14,6 +14,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - macOS: with "Double-click a window's title bar to: Fill", a second double click puts the window back where it was.
 - An app bar on glass no longer flashes grey as content starts or stops scrolling under it: its tint fades in and out in its own colour.
 - Ghost buttons (an app bar's back button, a calendar's arrows, a toast's close button) no longer flash grey as the pointer comes and goes.
+- A shimmering skeleton's light band no longer has grey edges in the light theme.
 
 ## [0.11.2] - 2026-12-29
 
