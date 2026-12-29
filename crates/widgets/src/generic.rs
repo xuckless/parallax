@@ -1658,7 +1658,6 @@ impl Tabs {
     }
 
     /// Draws nothing: a tab's content is the app's, under the tabs.
-    #[doc(hidden)]
     #[deprecated(
         since = "0.11.2",
         note = "draw the chosen tab's content under the tabs"

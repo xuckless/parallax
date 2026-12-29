@@ -1,6 +1,6 @@
-# Patch list: native views, input and focus (0180 on)
+# Patch list: native views, input and focus (0180–0251)
 
-Earlier patches: [patch-list.md](patch-list.md), [patch-list-motion.md](patch-list-motion.md). How they work: [upstream.md](upstream.md).
+Earlier patches: [patch-list.md](patch-list.md), [patch-list-motion.md](patch-list-motion.md). Later ones: [patch-list-glass.md](patch-list-glass.md). How they work: [upstream.md](upstream.md).
 
 | Patch | What it does |
 |---|---|
@@ -57,27 +57,6 @@ Earlier patches: [patch-list.md](patch-list.md), [patch-list-motion.md](patch-li
 | [0248](../patches/0248-metal-gpu-textures.patch) | The same on Metal (macOS, iOS), for the window whose queue the texture was drawn on (needs 0215, 0247) |
 | [0250](../patches/0250-inspector-stop-picking.patch) | `Inspector::stop_picking`, and GPUI's inspector panel at most half the window wide, debug builds ([inspector.md](inspector.md)) |
 | [0251](../patches/0251-android-gl-rgba-atlas.patch) | Android on OpenGL ES: the colour atlas is RGBA, as on WebGL2, so images, colour emoji and live images draw (GL ES refuses BGRA bytes for wgpu's RGBA8 texture) |
-| [0260](../patches/0260-pen-input.patch) | `TouchEvent` `altitude`, `azimuth`, `twist` and `PenHoverEvent`; iOS, Windows and web backends fill them, and web pens are touches ([pen-input.md](pen-input.md)) |
-| [0261](../patches/0261-ios-key-repeat-timer-on-close.patch) | Closing an iPhone or iPad window while a key repeats stops the repeat timer (needs 0031) |
-| [0262](../patches/0262-hdr-decode-limits.patch) | HDR and AVIF decoding keeps to the caller's `ImageDecodeLimits`, and rav1d refuses an oversized frame before allocating it (needs 0162) |
-| [0263](../patches/0263-scale-early-accept.patch) | `ScaleGestureRecognizer::accept_gesture` before the pointer's first event starts the gesture once (needs 0015) |
-| [0264](../patches/0264-pen-flat-tilt.patch) | `pen_angles_from_tilt`: a pen lying flat keeps its direction (needs 0260) |
-| [0265](../patches/0265-backdrop-drawn-shape.patch) | Glass in a group or morphing from outside its element captures all it draws, and later glass sees it change (needs 0156, 0158, 0169) |
-| [0266](../patches/0266-web-clipboard-write-insecure.patch) | Copying on a page served over plain HTTP logs a warning instead of aborting |
-| [0267](../patches/0267-windows-register-app-identity.patch) | An unpackaged app registers its AppUserModelID in `set_app_identity`, so scheduled toasts show |
-| [0268](../patches/0268-reveal-above-keyboard.patch) | Scroll views and lists reaching under the on-screen keyboard reveal above it (needs 0111) |
-| [0269](../patches/0269-governor-recovers-from-solid.patch) | The frame-time governor also judges frames at Solid, so a window gets its glass back (needs 0156) |
-| [0270](../patches/0270-shadow-shape-snapped.patch) | A shadow's shape starts from the device pixels its element is drawn to, and a sharp shadow keeps to whole pixels, so a ring is as wide on every side at fractional scales |
-| [0271](../patches/0271-dithered-shadows.patch) | Blurred shadows are dithered with the gradients' noise, on every renderer, so a soft shadow shows no bands |
-| [0272](../patches/0272-hollow-ring-round-glass.patch) | A sharp shadow ring round an element with a backdrop is painted hollow, after the glass, so the pane does not show it as a fill |
-| [0273](../patches/0273-hollow-shadow-round-glass.patch) | A blurred shadow of an element with a backdrop is drawn only around the element, so glass does not show its own shadow (`Primitive::HollowShadow`; every renderer) |
-| [0280](../patches/0280-press-ends-without-listeners.patch) | An element disabled or hidden while pressed is not pressed any more: its `active` and `group_active` styles and its coming click go |
-| [0281](../patches/0281-a11y-password-mask-graphemes.patch) | A password's accessibility mask has one bullet per grapheme, a text run's as many as its own characters (belongs to 0081) |
-| [0282](../patches/0282-end-composition-on-app-edit.patch) | `Window::end_text_composition`: an app's own edit ends the input method's composition; `end_composition` on Wayland, X11 and Windows |
-| [0283](../patches/0283-window-display-own-scale.patch) | `Window::display` is the platform window's own answer: on Wayland its bounds use the window's fractional scale, not the output's whole one |
-| [0290](../patches/0290-liquid-glass-record.patch) | `BackdropMaterial` carries liquid glass, built by `clear_glass`, `stained_glass`, `frosted_glass`, `frosted_stained_glass`, `lens` and `busy` ([liquid-glass.md](liquid-glass.md); needs 0150, 0169) |
-| [0291](../patches/0291-liquid-glass-wgpu.patch), [0292](../patches/0292-liquid-glass-metal.patch), [0293](../patches/0293-liquid-glass-d3d11.patch) | Liquid glass on wgpu and WebGL2, Metal and Direct3D 11 (need 0151, 0152, 0153, and 0290) |
-| [0294](../patches/0294-opaque-custom-materials-at-solid.patch) | A custom material whose shader reads nothing behind it is drawn at every tier (needs 0154, 0269) |
 
 ---
 *Last updated: 2026-12-27 · Audited for Parallax 0.11.x*

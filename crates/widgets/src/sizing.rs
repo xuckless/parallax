@@ -264,6 +264,7 @@ impl PartTokens {
                 offset: px(2. * ElasticBase::DEFAULT.u),
                 animate: true,
             },
+            edges: false,
             // What is pressed gives a little (the owner's 0.97, as the generic button).
             press_morph: PressMorph {
                 scale: Some(ButtonBase::DEFAULT.press_scale),

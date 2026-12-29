@@ -26,7 +26,7 @@ use plates::{PLATES, Plate, State};
 use record::{Kind, Rect};
 use report::{Report, Shot};
 use rules::{Finding, RULES, Severity, Still};
-use stage::{Lab, Look, Paper, Stage};
+use stage::{Lab, Look, Paper, Person, Stage};
 
 /// The command line, for `--help`: what is asked for and with what.
 const USAGE: &str = "\
@@ -41,6 +41,7 @@ widget-harness --all --out <dir>              check every widget, one process at
 widget-harness --plate <widget>/<form> --out <file.png>    one picture
     --state <state>  --dark  --finger  --scale <n>  --time <seconds after the state's last input>
     --reduced        --paper white|black|text
+    --text-size <n>  --rtl  --contrast  --opaque  --window <w>x<h>    what a person's settings do
 widget-harness --clip <out.mp4> --photos <light.png> <dark.png>    the glass widgets at work, as a film
     --time <seconds>                          one picture of it instead
 widget-harness --icon-morphs <out.png|out.mp4|cost>   icons on their way to others: sheets (--dark), a film, what they cost";
@@ -598,6 +599,17 @@ fn one(id: &str, args: &Args) -> anyhow::Result<i32> {
             Some("text") => Paper::Text,
             Some(other) => anyhow::bail!("no paper called {other}"),
         },
+        person: Person {
+            text: args.get("--text-size").map_or(Ok(1.), str::parse)?,
+            rtl: args.has("--rtl"),
+            contrast: args.has("--contrast"),
+            opaque: args.has("--opaque"),
+            room: match args.get("--window").map(|size| size.split_once('x')) {
+                None => None,
+                Some(Some((w, h))) => Some((w.parse()?, h.parse()?)),
+                Some(None) => anyhow::bail!("--window takes a size: 400x300"),
+            },
+        },
     };
     let lab = Lab::new()?;
     let mut stage = lab.open(plate, state.ask, look)?;
@@ -615,7 +627,7 @@ fn one(id: &str, args: &Args) -> anyhow::Result<i32> {
     let to = args.get("--out").unwrap_or("plate.png");
     s.image.save(to)?;
     anyhow::ensure!(
-        s.tier == MaterialTier::Full,
+        s.tier == MaterialTier::Full || look.person.opaque,
         "drawn at the {:?} tier: glass is not glass",
         s.tier
     );

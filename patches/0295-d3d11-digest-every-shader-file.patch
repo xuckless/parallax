@@ -1,0 +1,98 @@
+gpui_renderer_d3d11: the digest of precompiled shaders covers every HLSL file.
+
+What: the build script's digest hashes the name and content of each `.hlsl` file in `src/`, and watches the same list. It
+hashed `shaders.hlsl` alone.
+
+Why: `shaders.hlsl` includes `material.hlsl` (0153) and that `liquid.hlsl` (0293). After a change in either, old `.cso`
+files in `GPUI_SHADERS_DIR` still passed the check and drew the old glass. Archives made before this patch count as
+stale. Needs 0153 and 0293.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_renderer_d3d11/build.rs b/gpui_renderer_d3d11/build.rs
+index 8beaf65..a7a95a8 100644
+--- a/gpui_renderer_d3d11/build.rs
++++ b/gpui_renderer_d3d11/build.rs
+@@ -40,10 +40,11 @@ fn shader_object_name(module: &str, file_suffix: &str) -> String {
+ /// `gpui_renderer_d3d11`'s `OUT_DIR` in a Windows build with the same HLSL sources.
+ fn main() {
+     println!("cargo:rerun-if-changed=build.rs");
+-    println!("cargo:rerun-if-changed=src/shaders.hlsl");
+-    // shaders.hlsl includes it.
+-    println!("cargo:rerun-if-changed=src/material.hlsl");
+-    println!("cargo:rerun-if-changed=src/liquid.hlsl");
++    let source_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("src");
++    let sources = hlsl_sources(&source_dir);
++    for source in &sources {
++        println!("cargo:rerun-if-changed={}", source.display());
++    }
+     println!("cargo:rerun-if-env-changed=GPUI_FXC_PATH");
+     println!("cargo:rerun-if-env-changed=GPUI_SHADERS_DIR");
+ 
+@@ -53,16 +54,18 @@ fn main() {
+     }
+     let debug_assertions = env::var_os("CARGO_CFG_DEBUG_ASSERTIONS").is_some();
+     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+-    let shader_path =
+-        PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("src/shaders.hlsl");
+-    let expected_digest = compute_shader_digest(&shader_path);
++    let expected_digest = compute_shader_digest(&sources);
+ 
+     if let Some(shaders_dir) = env::var_os("GPUI_SHADERS_DIR") {
+         copy_precompiled_shaders(Path::new(&shaders_dir), &out_dir, &expected_digest);
+     } else {
+         #[cfg(windows)]
+         {
+-            shader_compilation::compile_shaders(&shader_path, &out_dir, debug_assertions);
++            shader_compilation::compile_shaders(
++                &source_dir.join("shaders.hlsl"),
++                &out_dir,
++                debug_assertions,
++            );
+             let digest_path = out_dir.join(SHADER_DIGEST_FILE);
+             fs::write(&digest_path, format!("{expected_digest}\n"))
+                 .unwrap_or_else(|e| panic!("Failed to write {}: {e}", digest_path.display()));
+@@ -111,13 +114,36 @@ fn copy_precompiled_shaders(shaders_dir: &Path, out_dir: &Path, expected_digest:
+     }
+ }
+ 
+-/// Computes a line-ending-independent SHA-256 hex digest of `shaders.hlsl` so
+-/// precompiled `.cso` archives are verified against the exact HLSL source.
+-fn compute_shader_digest(shader_path: &Path) -> String {
+-    let bytes = fs::read(shader_path)
+-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", shader_path.display()));
+-    let normalized: Vec<u8> = bytes.into_iter().filter(|&b| b != b'\r').collect();
+-    sha256_hex(&normalized)
++/// `shaders.hlsl` and every file it may include, sorted by name.
++fn hlsl_sources(source_dir: &Path) -> Vec<PathBuf> {
++    let entries = fs::read_dir(source_dir)
++        .unwrap_or_else(|e| panic!("Failed to list {}: {e}", source_dir.display()));
++    let mut sources: Vec<PathBuf> = entries
++        .map(|entry| {
++            entry
++                .unwrap_or_else(|e| panic!("Failed to list {}: {e}", source_dir.display()))
++                .path()
++        })
++        .filter(|path| path.extension().is_some_and(|extension| extension == "hlsl"))
++        .collect();
++    sources.sort();
++    sources
++}
++
++/// Computes a line-ending-independent SHA-256 hex digest of every HLSL file's
++/// name and content, so precompiled `.cso` archives are verified against the
++/// exact HLSL sources.
++fn compute_shader_digest(sources: &[PathBuf]) -> String {
++    let mut input = Vec::new();
++    for source in sources {
++        let bytes =
++            fs::read(source).unwrap_or_else(|e| panic!("Failed to read {}: {e}", source.display()));
++        input.extend(source.file_name().unwrap().as_encoded_bytes());
++        input.push(0);
++        input.extend(bytes.into_iter().filter(|&b| b != b'\r'));
++        input.push(0);
++    }
++    sha256_hex(&input)
+ }
+ 
+ fn sha256_hex(input: &[u8]) -> String {

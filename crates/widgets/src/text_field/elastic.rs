@@ -29,6 +29,7 @@ use crate::slider::elastic::{
 };
 use crate::switch::elastic::{contrast, mix};
 use crate::text_scale::AtTextScale as _;
+use crate::theme_contrast::edged;
 use crate::{ActiveTheme as _, theme_tokens::ColorTokens};
 
 /// Progress springs run in hundredths so `spring_step`'s rest band (0.02) is a fiftieth of a pixel at most.
@@ -1374,13 +1375,14 @@ impl RenderOnce for ElasticField {
                         let parts = field_parts(&model, &frame);
                         let part = |name: &str| parts.iter().find(|p| p.name == name);
                         if let Some(p) = part("field") {
-                            window.paint_quad(
+                            window.paint_quad(edged(
                                 gpui::fill(
                                     logical(&p.bounds, s),
                                     focused_fill(paints.fill, paints.text, model.bar_extent()),
                                 )
                                 .corner_radii(gpui::Corners::all(px(metrics.radius))),
-                            );
+                                cx,
+                            ));
                         }
                         let err = model.error_weight();
                         if let Some(p) = part("indicator").filter(|p| p.opacity > 0.) {

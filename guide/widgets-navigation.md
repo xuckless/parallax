@@ -44,7 +44,8 @@ fn demo_tab_bar(window: &mut Window, cx: &mut App) -> impl IntoElement {
 ```
 
 `TabBar` is the themed one: smoked glass over the page, the chosen icon filled. Scroll the list and it shrinks to a circle; in a
-`Scaffold` it moves to the side of a wide window. It can be clear, stained, frosted or solid, with one value:
+`Scaffold` it moves to the side of a wide window. It can be clear, stained, frosted or solid, with one value
+(`theme.material.tab_bar`, or `.material(..)` on one bar):
 
 ```rust demo=floating_tab_bar
 fn demo_floating_tab_bar(window: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -65,6 +66,15 @@ fn demo_floating_tab_bar(window: &mut Window, cx: &mut App) -> impl IntoElement 
     }))
 }
 ```
+
+| You want | Write |
+|---|---|
+| always at the bottom, or always at the side | `.layout(TabBarLayout::Bottom)`, `TabBarLayout::Side` |
+| names with the icons | `.labels(true)` |
+| a side column people widen and fold | `.layout(TabBarLayout::WideRail(Expansion::Expanded))` |
+| the bar from edge to edge | `theme.size.nav.tab_bar_shape = TabBarShape::Docked` |
+| a pill behind the chosen icon | `theme.size.nav.item_mark = ItemMark::Pill` |
+| room for the bar over your own page | `bar.over(\|room, _, _\| page)`, as above; a `Scaffold` does it for you |
 
 The app bar is the top bar: its large title collapses as the content under it scrolls. Send it the content's offset with
 `state.input(Input::Scroll(y), cx)`; a wheel over the bar moves it too:
@@ -94,7 +104,7 @@ fn demo_flexible_title(window: &mut Window, cx: &mut App) -> impl IntoElement {
 
 ## Pages behind the bar
 
-The OS looks' `TabBar` and `AppBar` hold pages: `TabStacks` keeps one page stack per tab, and pages come from the
+`TabBar` and `AppBar` hold pages: `TabStacks` keeps one page stack per tab, and pages come from the
 [navigator](motion.md#pages): `AppBar::navigator(&nav)` adds a back button.
 
 Reference: [docs/widgets-navigation.md](../docs/widgets-navigation.md), [the tab bar](../docs/widgets-tab-bar.md), [tabs](../docs/widgets-tabs.md),

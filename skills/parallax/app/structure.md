@@ -15,6 +15,13 @@ holds (one at least); never compute columns from the window ([widgets-grid.md](.
 each destination's content scrolls itself. Mount it in `Root` from `parallax::run`, not inside `parallax::app`
 ([widgets-navigation-shell.md](../../../docs/widgets-navigation-shell.md)).
 
+**Tab bar**: give a `Scaffold` a `TabBar` as `.bottom_bar(..)`. By itself it floats over the page as smoked glass, icons only, the
+chosen icon filled, at the bottom of a narrow window and at the side of one from 600 px; don't add padding for it, the Scaffold
+leaves the room (elsewhere `bar.over(|room, _, _| page)`). `.shrink_on_scroll(&scroll)`, `.labels(true)`, `badge`, `dot()`;
+`.layout(TabBarLayout::{Bottom, Side, WideRail(..)})` fixes the form; `theme.material.tab_bar` or `.material(..)` is what it is made
+of; `theme.size.nav.tab_bar_shape = TabBarShape::Docked` is the bar from edge to edge. Give icons as `icon("house")`: a picture of
+your own cannot fill, so add `.selected_icon(..)` ([widgets-tab-bar.md](../../../docs/widgets-tab-bar.md)).
+
 **Pages with addresses** (links, the web's address bar and back, pages kept when the phone ends the app): one enum, one
 `PageTable` of `PageRow::new("/notes/{id}", values → Option<Page>, page → Option<PageValues>)`, `.over(..)` for the page under it;
 `parallax::router::open_router(config, |_, _| None, window, cx)`, then draw `router.read(cx).navigator()` and move with `push`,

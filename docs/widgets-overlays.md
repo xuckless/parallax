@@ -41,7 +41,7 @@ Popover::new("filters")
 | Screen reader | The trigger's node offers Click (each Click toggles; GPUI answers it with a press at its centre) and is expanded while open; the content is a `Dialog` node with the label and `.accessibility_id(id)` (UIA `AutomationId`, `AXIdentifier`, AT-SPI `AccessibleId`) |
 
 `PopoverState` keeps `open` and a `reveal` motion (0 to 1): open runs `theme.motion.open`, close
-`theme.motion.close`, and the content stays drawn while it fades out (`is_shown`); under reduced motion it lands in
+`theme.motion.close`, and the content stays drawn while it goes back into its trigger (`is_shown`, [widgets-motion.md](widgets-motion.md)); under reduced motion it lands in
 one frame. The surface is `material.popover` with `radius.lg`, `shadow.md` (whose ring is its edge) and
 `size.popover_padding`, `size.overlay_offset` from the trigger; `.appearance(false)` drops that look so the content
 draws its own panel. Controlled use: `.open(bool)` plus `.on_open_change(f)`; `.default_open(true)` starts open.

@@ -56,8 +56,8 @@ fn flip(expansion: Expansion) -> Expansion {
     }
 }
 
-/// A bottom tab bar under a page of content. Its shape is the look's (`theme.size.nav.tab_bar_shape`): the floating
-/// capsule under liquid27, docked elsewhere; a tab bar has no shape of its own.
+/// A bottom tab bar under a page of content. Its shape is the look's (`theme.size.nav.tab_bar_shape`): floating in the neutral
+/// look and under liquid27, docked elsewhere; a tab bar has no shape of its own.
 fn tab_bar_floating(window: &mut Window, cx: &mut App) -> AnyElement {
     let selected = window.use_keyed_state("gallery-tab-bar", cx, |_, _| 0usize);
     let chosen = *selected.read(cx);

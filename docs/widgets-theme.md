@@ -44,20 +44,9 @@ from a preset and assigns fields instead of writing a struct literal: one contro
 group with a doc comment saying who reads it and a neutral value (both palettes for a colour); a new palette is a
 `ColorTokens` const and a row in `Theme::neutral`'s appearance table.
 
-## Following the OS light/dark setting
+## Following the OS
 
-A theme set with `theme.set(cx)` stays as it is. To follow the OS, the app opts in once per window:
-
-```rust
-let row = parallax::platform::behaviour::device_behaviour()?;
-self.sync = Some(Theme::sync_system_appearance(window, cx, move |appearance| Theme::neutral(appearance, &row)));
-```
-
-`Theme::sync_window` does the same and fits the sizes to the window's screen ([widgets-sizing.md](widgets-sizing.md)).
-
-It sets `build(appearance)` for the window's appearance now (`Appearance::of_window`: vibrant variants count as light
-or dark) and on every OS switch (`observe_window_appearance`) while the subscription lives. A "Light / Dark / System"
-setting keeps it for System and drops it for a fixed choice (gpui-kit's `sync_system_appearance`, `ThemeMode.system`).
+Light and dark, more contrast, less transparency and the window's screen: [widgets-theme-os.md](widgets-theme-os.md).
 
 ## Reduce motion
 

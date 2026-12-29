@@ -1,0 +1,67 @@
+gpui: the text scale factor is read from the platform once, and a change redraws every window.
+
+What: `App::text_scale_factor` keeps the platform's answer until `on_text_scale_factor_change` reports a change, which also
+refreshes every window. With `test-support`, `App::set_text_scale_factor` draws at another factor.
+
+Why: our widgets ask in each render. On Windows an answer is a WinRT call and on iOS a UIKit one. Every platform that has
+the setting reports its changes (Wayland's late first answer too), so the kept value is never old. A change drew nothing
+until something else did, unlike reduce motion's (0039). No crate outside GPUI can keep it: the setting's own hook takes
+one callback, which `App` holds.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/app.rs b/gpui/src/app.rs
+index 15eda39..afe0f1d 100644
+--- a/gpui/src/app.rs
++++ b/gpui/src/app.rs
+@@ -1026,6 +1026,8 @@ pub struct App {
+ 
+     window_update_stack: Vec<WindowUpdateEntry>,
+     pub(crate) cursor_hide_mode: CursorHideMode,
++    /// The platform's text scale factor, read when a view first asks for it and again after each change it reports.
++    text_scale_factor: Cell<Option<f32>>,
+     reduce_motion: bool,
+     reduce_transparency: bool,
+     /// The highest material tier the app's windows draw ([`App::set_material_tier_cap`]).
+@@ -1193,6 +1195,7 @@ impl App {
+                 inspector_element_registry: InspectorElementRegistry::default(),
+                 quit_mode,
+                 cursor_hide_mode: CursorHideMode::default(),
++                text_scale_factor: Cell::new(None),
+                 reduce_motion: startup_display.reduce_motion,
+                 reduce_transparency: startup_display.reduce_transparency,
+                 material_tier_cap: MaterialTier::Full,
+@@ -1236,6 +1239,8 @@ impl App {
+         }));
+ 
+         platform.on_text_scale_factor_change(app.callback(|cx| {
++            cx.text_scale_factor.set(None);
++            cx.refresh_windows();
+             cx.text_scale_factor_observers
+                 .clone()
+                 .retain(move |callback| (callback)(cx));
+@@ -2148,8 +2153,23 @@ impl App {
+     }
+ 
+     /// Returns the factor by which text should be scaled, on top of the window's scale factor.
++    /// Every window redraws when it changes.
+     pub fn text_scale_factor(&self) -> f32 {
+-        self.platform.text_scale_factor()
++        match self.text_scale_factor.get() {
++            Some(factor) => factor,
++            None => {
++                let factor = self.platform.text_scale_factor();
++                self.text_scale_factor.set(Some(factor));
++                factor
++            }
++        }
++    }
++
++    /// Makes the text scale factor `factor` until the platform reports a change, to draw larger text in a test.
++    #[cfg(any(test, feature = "test-support"))]
++    pub fn set_text_scale_factor(&mut self, factor: f32) {
++        self.text_scale_factor.set(Some(factor));
++        self.refresh_windows();
+     }
+ 
+     /// Reads data from the given clipboard.

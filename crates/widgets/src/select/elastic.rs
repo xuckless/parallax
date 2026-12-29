@@ -37,6 +37,7 @@ use crate::text_field::elastic::{
     text_width,
 };
 use crate::text_scale::AtTextScale as _;
+use crate::theme_contrast::edged;
 use crate::theme_tokens::ColorTokens;
 
 const UNIT: f32 = 100.;
@@ -1405,7 +1406,7 @@ impl RenderOnce for ElasticSelect {
                             let panel = logical(&p.bounds, s);
                             paint_lift(window, &shadows, panel, px(fm.radius), shown);
                         }
-                        window.paint_quad(
+                        window.paint_quad(edged(
                             gpui::fill(
                                 logical(&p.bounds, s),
                                 // Open, the list's own quieter fill says it.
@@ -1416,7 +1417,8 @@ impl RenderOnce for ElasticSelect {
                                 ),
                             )
                             .corner_radii(gpui::Corners::all(px(fm.radius))),
-                        );
+                            cx,
+                        ));
                     }
                     let err = model.field.error_weight();
                     if let Some(p) = part("indicator") {
@@ -1734,10 +1736,11 @@ pub(crate) fn list_canvas(
                     px(fm.radius),
                     shown,
                 );
-                window.paint_quad(
+                window.paint_quad(edged(
                     gpui::fill(logical(&p.bounds, s), paints.fill)
                         .corner_radii(gpui::Corners::all(px(fm.radius))),
-                );
+                    cx,
+                ));
             }
             paint_list(window, cx, &model, &lf, &rows, &paints, &font);
             if let Some(hook) = &host.parts {

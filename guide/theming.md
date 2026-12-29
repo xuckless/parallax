@@ -37,7 +37,7 @@ theme.set(cx);
 | `colors` | roles: background, surface, primary, secondary, danger, muted, accent, border, ring, overlay |
 | `text` (`TextTokens`) | the type ramp: `display`, `title`, `body`, labels, captions; follows the OS text scale |
 | `size`, `radius`, `shadow` | control sizes, touch target minimum, corner radii, elevations |
-| `motion` | open, close, hover, toggle transitions; timed or spring; `reduce_motion` |
+| `motion` | `open`, `close`, `hover`, `toggle`, `indicator`, `sheet`, `tab_bar`: timed or spring; `reduce_motion` ([every number](../docs/widgets-motion.md)) |
 | `material` (`MaterialTokens`) | what each surface is made of: `Solid` or `Backdrop` ([Glass](glass.md)) |
 | `parts` (`PartTokens`) | optional extras a look adds: ripple, press morph, rings, arrows; every number of the generic widgets (`elastic_slider`, `elastic_switch`, `containers`, `pickers`, …) and the icons (`icons`) ([restyle ours](widgets-hackable.md)) |
 | `styles` | the theme sheet: part and state styles per widget |
@@ -74,22 +74,20 @@ theme.styles.button = theme.styles.button.variant(ButtonVariant::Primary, |s| {
 ## Follow the OS light and dark setting
 
 ```rust
-let row = parallax::platform::behaviour::current_behaviour()?;
-self.sync = Some(Theme::sync_system_appearance(window, cx, move |appearance| Theme::neutral(appearance, &row)));
+let row = parallax::platform::behaviour::device_behaviour()?;
+self.sync = Some(Theme::sync_neutral(window, cx, row));           // light, dark, more contrast, and the screen's size
+self.sync = Some(Theme::sync_window_and_contrast(window, cx, row, move |appearance, sizing| {
+    my_theme(Theme::neutral_sized(appearance, &row, &sizing))     // the same for a theme of your own
+}));
 ```
 
-Keep the returned subscription while following; drop it for a fixed choice.
+Keep the returned subscription while following; drop it for a fixed choice. `parallax::app` does the first for you. A person
+who asked for more contrast gets edges round fields and buttons, solid surfaces and a ring on the control the keyboard is on.
 
 ## Size
 
-Controls are 44 px tall under a finger and 32 under a mouse. To fit them to the window's screen too, use
-`sync_window` in place of `sync_system_appearance` (`parallax::app` does):
-
-```rust
-self.sync = Some(Theme::sync_window(window, cx, row, move |appearance, sizing| {
-    Theme::neutral_sized(appearance, &row, &sizing)          // sizing.fitted(1.25) is a user's zoom
-}));
-```
+Controls are drawn 36 px tall under a finger, which hits 44 or 48, and 32 under a mouse, fitted to the window's screen. A
+user's zoom is `sizing.fitted(1.25)`.
 
 Every number: [sizes](../docs/widgets-sizing.md).
 

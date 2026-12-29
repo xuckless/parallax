@@ -18,14 +18,15 @@ expanded, up to `wide_rail_expanded_width`.
 
 | `TabBarLayout` | Shape |
 |---|---|
-| `Bottom` (default; `rail(false)`) | a bar along the bottom edge |
+| `ByWidth` (default), `Bottom` (`rail(false)`) | a bar along the bottom edge |
 | `Rail` (`rail(true)`) | an 80 wide column, icon over label (`NavigationRail`) |
 | `WideRail(Collapsed)` | a 96 wide column, icon over label (`theme.size.nav.wide_rail_width`) |
 | `WideRail(Expanded)` | 220 wide (`wide_rail_expanded_width`), items as tall as a control or the touch target (32, 48 for a finger), 4 apart, the medium control's padding at the sides, the label (control text) its gap beside the icon, a badge after the label, the column padded 8 (12) |
 
 A change of expansion animates the width (`TabBarMotion::rail`, `theme.motion.indicator`); each item switches its
 layout at once, as Compose's item follows `railExpanded`, and the rail clips it while it narrows. The selected item's
-pill sits behind its icon (collapsed) or behind its icon and label (expanded); changing the selection slides it (see widgets-navigation.md).
+pill, in a look that has one, sits behind its icon (collapsed) or behind its icon and label (expanded) and slides to a new selection; the
+neutral look fills the icon, and expanded the row ([widgets-tab-bar.md](widgets-tab-bar.md)).
 `header` puts content above a rail's items, a list's section gap (18, 24 for a finger) above the first when expanded, 28
 (40, `HeaderSpaceMinimum`) when collapsed; a bottom bar ignores it.
 

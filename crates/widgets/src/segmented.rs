@@ -23,7 +23,7 @@ use crate::{
     glass::{held_shadows, lifted},
     glass_motion::{draws_glass, glass_transition, press_growth, whole_sides},
     glow,
-    indicator::Indicator,
+    indicator::{Indicator, recheck},
     ink::pressable,
     part_draw::{RingPlace, focus_ring, focus_visible, key_fill},
     part_style::{apply_part, focus_and_press},
@@ -407,7 +407,7 @@ impl RenderOnce for SegmentedControl {
                 by: Holder::Mouse,
             },
         );
-        let (track, thumb, lift, drag, inks) = state.update(cx, |state, cx| {
+        let (track, thumb, lift, drag, inks, marked) = state.update(cx, |state, cx| {
             // A disabled control has no drag layer, so no release would end a drag it was disabled during.
             if self.disabled {
                 state.drag = Drag::Idle;
@@ -418,11 +418,12 @@ impl RenderOnce for SegmentedControl {
             };
             // The thumb is the track's first child, so segment `ix` is child `ix + 1`.
             // A selection past the last segment (the list shrank under it) shows no thumb.
+            let marked = shown
+                .filter(|ix| *ix < self.segments.len())
+                .map(|ix| ix + 1);
             let thumb = state.thumb.follow(
                 &state.track,
-                shown
-                    .filter(|ix| *ix < self.segments.len())
-                    .map(|ix| ix + 1),
+                marked,
                 motion.thumb,
                 reduce_motion,
                 glass.stretch,
@@ -461,7 +462,7 @@ impl RenderOnce for SegmentedControl {
                 })
                 .collect();
             let lift = lift.clamp(0., 1.);
-            (state.track.clone(), thumb, lift, state.drag, inks)
+            (state.track.clone(), thumb, lift, state.drag, inks, marked)
         });
         let pressed_segment = match drag {
             Drag::Dragging { over, .. } => Some(over),
@@ -784,23 +785,28 @@ impl RenderOnce for SegmentedControl {
             .then_some(State::Disabled)
             .into_iter()
             .collect();
-        let track_view = glow::listen(div().id("track"), &light)
-            .relative()
-            // Columns of one width, the widest label's: the control never cuts a label it has room for.
-            .grid()
-            .grid_cols(count.max(1) as u16)
-            .w_full()
-            // Tracked for the segments' bounds. It does not scroll (the segments share its width), so nothing clips
-            // the thumb's shadow.
-            .track_scroll(&track)
-            .h(nav.segmented_height)
-            .p(nav.segmented_inset)
-            .rounded(radius.md)
-            .bg(colors.muted)
-            .child(under)
-            .children(segments)
-            .children(over)
-            .refine_style(&parts.resolve(SegmentedPart::Track, &track_states));
+        let track_view = glow::listen(
+            div()
+                .on_children_prepainted(recheck(&track, marked))
+                .id("track"),
+            &light,
+        )
+        .relative()
+        // Columns of one width, the widest label's: the control never cuts a label it has room for.
+        .grid()
+        .grid_cols(count.max(1) as u16)
+        .w_full()
+        // Tracked for the segments' bounds. It does not scroll (the segments share its width), so nothing clips
+        // the thumb's shadow.
+        .track_scroll(&track)
+        .h(nav.segmented_height)
+        .p(nav.segmented_inset)
+        .rounded(radius.md)
+        .bg(colors.muted)
+        .child(under)
+        .children(segments)
+        .children(over)
+        .refine_style(&parts.resolve(SegmentedPart::Track, &track_states));
 
         self.base
             .role(Role::RadioGroup)

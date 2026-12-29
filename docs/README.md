@@ -144,7 +144,8 @@ How the code works:
 | [patch-list.md](patch-list.md) | The patch table, 0001–0046: one row per patch (core, touch, gestures, text input, OS settings) |
 | [patch-list-native-a11y.md](patch-list-native-a11y.md) | The patch table, 0047–0095: native views and accessibility |
 | [patch-list-motion.md](patch-list-motion.md) | The patch table, 0096 on: motion hooks, the widgets' accessibility setters, later core fixes |
-| [patch-list-native-views.md](patch-list-native-views.md) | The patch table, 0180 on: native view shapes, input, scrolling and focus, islands |
+| [patch-list-native-views.md](patch-list-native-views.md) | The patch table, 0180–0251: native view shapes, input, scrolling and focus, islands |
+| [patch-list-glass.md](patch-list-glass.md) | The patch table, 0260 on: hardening, shadows, liquid glass, text scale |
 | [motion-layout-hooks.md](motion-layout-hooks.md) | Patches 0096–0098: bounds history (`record_bounds`, `previous_bounds`), the hero flight layer from upstream `deferred`, public subtree opacity, paint transforms (uniform scale and translation, no renderer change); how motion uses them, limits |
 | [paint-transform-affine.md](paint-transform-affine.md) | Patches 0176–0178: rotation, skew, non-uniform scale and mirroring for paint transforms, CSS/Tailwind `transform` methods on every `Styled` element, the per-renderer shader path, clipping and hitboxes that follow |
 | [os-dialogs.md](os-dialogs.md) | Patches 0128–0131: file-type filters on path prompts, the iOS alert, document picker and iPad menu bar; what each platform does with them |
@@ -332,6 +333,7 @@ How the code works:
 | [widgets-spin-split.md](widgets-spin-split.md) | `SpinButton` (GtkSpinButton: React Aria's number field stepping, wrap, digits, typed entry, spin button node) and `SplitButton` (AdwSplitButton: main action plus menu arrow) |
 | [widgets-button-group.md](widgets-button-group.md) | `ButtonGroup` (Material 3 Expressive: standard groups whose pressed item grows into its neighbours, connected groups with position corners, single or multiple toggles, React Aria's toolbar and radio group keys) |
 | [widgets-floating-toolbar.md](widgets-floating-toolbar.md) | `FloatingToolbar` (Material 3 Expressive: a pill of buttons, a FAB beside it that it collapses into, `Expansion`, toolbar keys) |
+| [widgets-theme-os.md](widgets-theme-os.md) | A theme that follows the OS: light and dark, more contrast (what it changes), less transparency, the screen |
 | [widgets-theme.md](widgets-theme.md) | The widget theme as data: token groups (colour roles, type ramp, sizes and the touch target, radius, shadow, motion, material, the theme sheet), the neutral preset, reduce motion, adding a token |
 | [widgets-type-and-material.md](widgets-type-and-material.md) | The type ramp (`TextTokens`: roles, who reads them, the OS text scale) and the material roles (`MaterialTokens`: which widget paints which surface) |
 | [widgets-typography.md](widgets-typography.md) | Semantic text: `Heading::display` / `h1..h3`, `Text::body` / `muted` / `caption` / `mono`, `Prose` (65ch measure); roles, colours, text scale, tabular numerals, wrapping, the monospaced family |

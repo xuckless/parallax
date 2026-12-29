@@ -37,7 +37,8 @@ use crate::{
 pub enum ShellNavigation {
     /// A [`TabBar`] along the bottom (Material's navigation bar).
     TabBar,
-    /// A [`TabBar`] laid out as a rail at the start edge: icons over labels, 80 px wide (Material's navigation rail).
+    /// A [`TabBar`] laid out as a rail at the start edge: the neutral look's slim column of icons, or, where the look's
+    /// bar is docked, icons over labels, 80 px wide (Material's navigation rail).
     Rail,
     /// A [`NavigationDrawer`] always open at the start edge (Material's standard navigation drawer).
     Sidebar,
