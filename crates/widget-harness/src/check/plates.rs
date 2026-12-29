@@ -1534,6 +1534,11 @@ pub const PLATES: &[Plate] = &[
     },
     Plate {
         id: "date-field/themed",
+        excused: &[(
+            "centre.y",
+            "+2.5",
+            "the tails of yyyy hang below the line, and it has no capital to read",
+        )],
         make: Make::Build(|_, window, cx| {
             let state = window.use_keyed_state("date", cx, DateFieldState::new);
             DateField::new("df", &state)

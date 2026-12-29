@@ -703,7 +703,7 @@ impl RenderOnce for Button {
         };
         // G13: it lights where a press lands (docs/widgets-glass.md).
         let visual = match enabled && cx.theme().material.glass.glow {
-            true => glow_surface(visual, (self.id.clone(), "glow"), glass.clone(), window, cx),
+            true => glow_surface(visual, (self.id.clone(), "glow"), glass, window, cx),
             false => visual,
         };
         // Round what is drawn, not the hit box, which a finger's minimum may make larger.

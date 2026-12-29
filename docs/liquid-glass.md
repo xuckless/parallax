@@ -33,6 +33,20 @@ The offset's slope is at most `steepness`. Below 1 the page is only stretched: n
 lookup a colour is enough. A stain absorbs: `page * tint^(density * path)`, then `body` of the tint itself; the path is longer at
 the rim.
 
+## Cost
+
+GPU time a frame at 1080p on an RTX 5060, by the renderer's own timer, medians of 600 frames whose captures cannot be reused
+(2026-12-29). A frame with no glass takes .030 ms.
+
+| | One pane, 600 x 400 | Ten panes, 320 x 360 |
+|---|---|---|
+| `glass()`, `clear()` (the older model) | .104, .073 ms | .246, .193 ms |
+| `frosted_glass`, `frosted_stained_glass` | .102, .101 ms | .237, .238 ms |
+| `clear_glass`, `stained_glass`, `lens` | .067, .068, .067 ms | .193, .196, .194 ms |
+| `clear_glass().busy()` | .097 ms | .229 ms |
+
+A frosted bar takes .080 ms alone and .093 with a lens moving over it: the lens needs a second capture each frame it moves.
+
 ## Tiers
 
 | Tier | What draws |
