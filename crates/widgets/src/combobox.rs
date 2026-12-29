@@ -641,21 +641,22 @@ impl RenderOnce for Combobox {
         let metrics = size.control(self.size);
         let touch = size.min_touch_target;
         let one_line = size.control(ControlSize::Medium).height;
+        // A line of the OS's larger text makes the field taller than its control: the text field's own line.
+        let role = cx.theme().text.control(ControlSize::Medium);
+        let mut style = window.text_style();
+        style.font_size = px(f32::from(role.size) * cx.text_scale_factor()).into();
+        let line = style.line_height_in_pixels(window.rem_size()) + size.border_width * 2.;
         let field_reach = reach(
             touch,
             one_line,
-            cx.theme()
-                .text
-                .control(ControlSize::Medium)
-                .line(cx.text_scale_factor())
-                + size.border_width * 2.,
+            line,
             &cx.theme()
                 .styles
                 .text_field
                 .resolve(TextFieldPart::Field, &[]),
             window,
         );
-        let field_height = one_line.max(touch) - field_reach * 2.;
+        let field_height = one_line.max(line).max(touch) - field_reach * 2.;
         let caret_end =
             (metrics.padding_x + size.border_width - (touch - metrics.icon_size) / 2.).max(px(0.));
         let text_end = metrics.padding_x + metrics.icon_size + metrics.gap;

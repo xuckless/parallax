@@ -974,6 +974,11 @@ impl Subject for CalendarModel {
         // The title of each grid, sliding with that grid's view (the days' a beat behind), faded by its weight.
         let views = [self.view.x, self.vm.x, self.vy.x];
         let title_views = [self.title.x, self.vm.x, self.vy.x];
+        // The longest month with its year (14 letters of about 0.68 of their size) stays between the arrows at the OS's
+        // largest text.
+        let title_font = m
+            .title_font
+            .min(f32::from(title_rect.size.width) / (14. * 0.68));
         for (l, &title_view) in title_views.iter().enumerate() {
             if visible(l) <= 0. {
                 continue;
@@ -1011,7 +1016,7 @@ impl Subject for CalendarModel {
                         0.,
                         Look::Text {
                             text,
-                            size: m.title_font,
+                            size: title_font,
                             colour: slot(Role::Foreground, 0., visible(l)),
                             centred: true,
                         },

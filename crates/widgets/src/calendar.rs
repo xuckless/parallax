@@ -1417,6 +1417,11 @@ impl RenderOnce for Calendar {
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
         let metrics = size.control(ControlSize::Medium);
         let (body, label_text, scale) = (theme.text.body, theme.text.label, cx.text_scale_factor());
+        // A day's hit area and its mark: with the OS's largest text two digits and the air between two days need more.
+        let cell_side = size
+            .min_touch_target
+            .max((label_text.size * scale * 1.7).round());
+        let day_side = metrics.height + (cell_side - size.min_touch_target);
         let label = self.label.clone();
         let motion = CalendarMotion::from_theme(&theme.motion);
         let motion = match self.motion {
@@ -1626,7 +1631,7 @@ impl RenderOnce for Calendar {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .w(size.min_touch_target)
+                                .w(cell_side)
                                 .min_w(px(0.))
                                 .typeset(body, scale)
                                 .text_color(colors.muted_foreground)
@@ -1688,7 +1693,7 @@ impl RenderOnce for Calendar {
                                     .flex_none()
                                     .items_center()
                                     .justify_center()
-                                    .size(metrics.height)
+                                    .size(day_side)
                                     .rounded(radius.md)
                                     .bg(bg)
                                     .text_color(fg)
@@ -1698,7 +1703,7 @@ impl RenderOnce for Calendar {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .w(size.min_touch_target)
+                                    .w(cell_side)
                                     .min_w(px(0.))
                                     .child(day)
                             });
@@ -1761,7 +1766,7 @@ impl RenderOnce for Calendar {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .size(metrics.height)
+                                .size(day_side)
                                 // Its own size in a narrower column: never squeezed out of round.
                                 .flex_none()
                                 .rounded(radius.md)
@@ -1817,8 +1822,8 @@ impl RenderOnce for Calendar {
                                 div()
                                     .debug_selector(|| format!("calendar-band-{date}"))
                                     .absolute()
-                                    .top((size.min_touch_target - metrics.height).max(px(0.)) / 2.)
-                                    .h(metrics.height)
+                                    .top((cell_side - day_side).max(px(0.)) / 2.)
+                                    .h(day_side)
                                     .left(edge(joins.0))
                                     .right(edge(joins.1))
                                     .when(ends.0, |this| this.rounded_l(radius.md))
@@ -1848,9 +1853,9 @@ impl RenderOnce for Calendar {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .w(size.min_touch_target)
+                                    .w(cell_side)
                                     .min_w(px(0.))
-                                    .min_h(size.min_touch_target)
+                                    .min_h(cell_side)
                                     .child(visible)
                                     .when(!disabled, |this| {
                                         this.on_click(move |_, _, cx| {
@@ -1878,13 +1883,13 @@ impl RenderOnce for Calendar {
                             }
                             None => week_row.into_any_element(),
                         };
-                        let pad = (size.min_touch_target - metrics.height).max(px(0.)) / 2.;
+                        let pad = (cell_side - day_side).max(px(0.)) / 2.;
                         grid = grid.child(by_edge(week, &self.rows, pad));
                     }
                     // Months of five and of six weeks: the height glides with the page, and a week that has no
                     // successor goes ahead of the edge.
                     if let (Some(turn), Some(before)) = (turning, before) {
-                        let touch = size.min_touch_target;
+                        let touch = cell_side;
                         for week_index in now..before {
                             let gone = leaves(week_index, cx).map(|gone| {
                                 div()
