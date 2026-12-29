@@ -672,7 +672,7 @@ impl RenderOnce for ElasticButtonGroup {
                             width,
                             scale: s,
                             label_widths: &widths,
-                            ring: focus.is_focused(window) && window.last_input_was_keyboard(),
+                            ring: crate::part_draw::ring_visible(&focus, window, cx),
                             metrics,
                         };
                         let parts = group_parts(&model, &frame);

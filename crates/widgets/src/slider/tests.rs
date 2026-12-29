@@ -1177,6 +1177,12 @@ fn styles_and_motion_refine_the_slider(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_focus_ring_is_for_keyboard_focus(cx: &mut TestAppContext) {
     let mut f = fixture(cx, SliderState::new().default_value(50.), Axis::Horizontal);
+    // The neutral look shows none.
+    f.cx.update(|_, cx| {
+        let mut theme = cx.theme().clone();
+        theme.parts.ring.visible = true;
+        theme.set(cx);
+    });
     f.cx.simulate_click(point(px(100.), px(Y)), Modifiers::default());
     f.draw();
     assert!(f.cx.debug_bounds("focus-ring").is_none(), "after a click");

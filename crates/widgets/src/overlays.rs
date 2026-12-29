@@ -2234,7 +2234,7 @@ impl RenderOnce for ElasticOverlay {
                             origin: bounds.origin,
                             scale: s,
                             content: &content,
-                            ring: ring_focus.is_focused(window) && window.last_input_was_keyboard(),
+                            ring: crate::part_draw::ring_visible(&ring_focus, window, cx),
                             measure: &measure,
                         };
                         let by = hung.as_ref().map_or(point(0., 0.), |(by, _)| *by);

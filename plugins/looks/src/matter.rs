@@ -200,6 +200,7 @@ fn parts(t: &mut Theme) {
     // Menu.kt @ 5086ec67: `ClosedScaleTarget` 0.8 about the anchor, scale FastSpatial, alpha FastEffects.
     p.menu_open = MenuOpen::FromAnchor { start_scale: 0.8 };
     // Focus indicator: 3 wide, 2 off the control.
+    p.ring.visible = true;
     p.ring.width = Some(px(3.));
     p.ring.offset = px(2.);
 }
