@@ -113,7 +113,10 @@ impl ButtonVariant {
                 none,
             ),
             ButtonVariant::Outline => row(c.background, c.accent, c.muted, c.foreground, c.border),
-            ButtonVariant::Ghost => row(none, c.accent, c.muted, c.foreground, none),
+            // At rest its hover fill with no opacity: from clear black the colours between would be half opaque greys.
+            ButtonVariant::Ghost => {
+                row(c.accent.opacity(0.), c.accent, c.muted, c.foreground, none)
+            }
             ButtonVariant::Danger => row(
                 c.danger,
                 c.danger_hover,

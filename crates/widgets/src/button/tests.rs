@@ -546,7 +546,7 @@ fn background_follows_state_through_the_variant_table() {
             false,
             false,
             false,
-            transparent_black(),
+            c.accent.opacity(0.),
         ),
         (ButtonVariant::Ghost, false, false, true, c.accent),
         (ButtonVariant::Danger, false, false, false, c.danger),
