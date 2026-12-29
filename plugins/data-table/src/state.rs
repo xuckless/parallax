@@ -1994,6 +1994,7 @@ where
 
         let col_width = col_group.width;
         let col_padding = col_group.column.paddings;
+        let cell_padding = col_padding.unwrap_or_else(|| self.options.size.table_cell_padding(cx));
 
         div()
             .w(col_width)
@@ -2002,6 +2003,10 @@ where
             .overflow_hidden()
             .whitespace_nowrap()
             .table_cell_size(self.options.size, cx)
+            // A line fills the row's height inside the cell's padding, so a cell of plain text centres in it.
+            .line_height(
+                self.options.size.table_row_height(cx) - cell_padding.top - cell_padding.bottom,
+            )
             // Text alignment is inherited, so this aligns the header name and
             // the delegate's cell text without changing how cells lay out.
             // `Left`/`Right` read as start/end, so they swap right to left.
