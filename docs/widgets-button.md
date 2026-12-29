@@ -12,7 +12,8 @@ presses and keys; `.on_hover(f)` hears mouse and pen hover, never a tap (no stic
 visible box's height is a minimum and its label follows the OS text scale. Variants: `Primary`, `Secondary`,
 `Outline`, `Ghost`, `Danger`, and for looks with them `Elevated` (a raised surface), `Fab` (a floating action) and
 `Chip` (a compact choice, filled while selected); every look styles each through its sheet. With an icon and no label
-the visible box is a square of the control's height (an icon button).
+the visible box is a square of the control's height (an icon button). Disabled, a filled variant turns `muted`; `Ghost`
+stays clear and `Outline` keeps its edge, only their ink fades.
 
 | Parts (`ButtonPart`) | States it sets | Motion (`ButtonMotion`) |
 |---|---|---|
@@ -28,5 +29,5 @@ the visible box is a square of the control's height (an icon button).
 | Tooltip shortcut, ButtonGroup, DropdownButton, long press, link variants | yes | some | some | deferred: separate widgets or part styles; long press via GPUI gestures later |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

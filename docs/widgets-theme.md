@@ -7,7 +7,7 @@ is one plain value: the app sets it as a GPUI global with `theme.set(cx)` (redra
 | Group | Type | Holds |
 |---|---|---|
 | `appearance` | `Appearance` | `Light` or `Dark` |
-| `colors` | `ColorTokens` | Roles: background/foreground, surface (popovers, menus, dialogs), primary, secondary, danger (each with foreground, hover, active), muted, accent, border, input, ring (focus), overlay (scrim), selection, shadow |
+| `colors` | `ColorTokens` | Roles: background/foreground, surface (popovers, menus, dialogs), primary, secondary, danger (each with foreground, hover, active), muted, accent, border, input (field edges, a switch that is off), slider_track, thumb (the raised thumb on a control), ring (focus), overlay (scrim), selection, shadow |
 | `text` | `TextTokens` | The type ramp: font family and fallbacks (set on the window's `Root`), `display`, `title`, `body`, `body_small`, `label_large`/`label`/`label_small` (controls by size, `control(size)`), `caption`, `caption_small`, each a size, weight and line height that follows the OS text scale ([widgets-type-and-material.md](widgets-type-and-material.md)) |
 | `size` | `SizeTokens` | `controls` (small, medium, large: height, padding, gap, icon size), `min_touch_target`, border and focus ring widths, overlay offset, margin and padding, a popover's, dialog's and toast's own padding, `toggles` (one row per control size, read with `toggle(size)`: check box and radio box, mark, switch track, slider track and thumb), a list's max height, a tooltip's max width, `nav` (`NavMetrics`: app bar, large title, tab bar and rail, tab and indicator, segmented control sizes; `center_title`) |
 | `radius` | `RadiusTokens` | From the control height, as the generic widgets: `sm` (check boxes, tabs), `md` (controls), `lg` (menus, popovers, lists, toasts), `dialog`, `card`, `full` |
@@ -79,5 +79,5 @@ navigators and parallax-style transitions follow it too ([motion-reduce.md](moti
 | Live switch of a `reduce_motion` override | — | `MediaQuery` | — | deferred: `System` follows the OS live; `Always`/`Never` apply to widgets created after the change |
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
