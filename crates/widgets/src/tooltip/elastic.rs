@@ -21,6 +21,7 @@ use crate::feedback::{
     contrast, dev, even, even_const, fill_part, frame_of, ink_on, keep_moving, paint_cap, rect,
     rule, shape, tol_half,
 };
+use crate::sizing::{at_font, step};
 use crate::text_scale::AtTextScale as _;
 
 /// The base numbers.
@@ -63,19 +64,19 @@ pub struct TooltipMetrics {
     pub row: f32,
     /// Vertical padding: 2u = 4.
     pub pad_y: f32,
-    /// Horizontal padding: even(pad_y · φ) = 6.
+    /// Horizontal padding: 2 · pad_y = 8.
     pub pad_x: f32,
-    /// The gap between the tip and its anchor: 4u = 8 (the caret lives in it).
+    /// The gap between the tip and its anchor: 4u on a 44 px target = 8, the generic menu's (the caret lives in it).
     pub gap: f32,
-    /// The widest the tip grows before its text wraps: 240.
+    /// The widest the tip grows before its text wraps: 240 for text of 12.
     pub max_w: f32,
     /// The caret's base: 4u = 8.
     pub arrow_w: f32,
-    /// The caret's height: 2u = 4 (half the gap: it never reaches the anchor).
+    /// The caret's height: gap / 2 = 4 (it never reaches the anchor).
     pub arrow_h: f32,
     /// The window margin a placed tip keeps: 4u = 8.
     pub margin: f32,
-    /// The corner radius: 2u = 4.
+    /// The corner radius: 3u = 6, a quarter of the height.
     pub radius: f32,
     /// The size the tip starts growing from, as a share of its own: 1/φ.
     pub from: f32,
@@ -85,18 +86,19 @@ impl TooltipMetrics {
     /// Every size from `b`.
     pub const fn derive(b: TooltipBase) -> Self {
         let g = b.grid;
+        let gap = step(4., g.u, g.target);
         Self {
             base: b,
             anchor: g.target,
             row: even_const(b.font * g.line),
             pad_y: 2. * g.u,
-            pad_x: even_const(2. * g.u * g.phi),
-            gap: 4. * g.u,
-            max_w: 240.,
+            pad_x: 4. * g.u,
+            gap,
+            max_w: at_font(240., b.font, 12.),
             arrow_w: 4. * g.u,
-            arrow_h: 2. * g.u,
+            arrow_h: gap / 2.,
             margin: 4. * g.u,
-            radius: 2. * g.u,
+            radius: 3. * g.u,
             from: 1. / g.phi,
         }
     }
@@ -207,8 +209,8 @@ pub fn geometry(m: &TooltipMetrics, t: &TooltipTuning) -> Vec<Rule> {
             "tip",
             "radius",
             m.radius,
-            "r = 2u = 4",
-            "Material's tooltip corner is 4. Not a pill (Avoid #1); no border (Avoid #8).",
+            "r = 3u = 6",
+            "A quarter of the height, as a control's corner is of its own. Not a pill (Avoid #1); no border (Avoid #8).",
             When::Spec,
             Measure::None,
         ),
@@ -216,7 +218,7 @@ pub fn geometry(m: &TooltipMetrics, t: &TooltipTuning) -> Vec<Rule> {
             "tip",
             "gap to the anchor",
             m.gap,
-            "gap = 4u = 8",
+            "gap = 4u · T / 44, as the menu's",
             "Close enough to read as the anchor's, clear enough that the tip never covers it or the pointer resting on it (and WCAG 1.4.13: the pointer can move onto the tip). Half of it holds the caret.",
             When::Always,
             Measure::Distance(("tip", Side::Bottom), ("anchor", Side::Top)),
@@ -270,7 +272,7 @@ pub fn geometry(m: &TooltipMetrics, t: &TooltipTuning) -> Vec<Rule> {
             "arrow",
             "caret",
             m.arrow_w,
-            "base 4u = 8, height 2u = 4",
+            "base 4u = 8, height gap / 2",
             "Optional. A small triangle on the anchor-facing edge, centred on the anchor, solid in the tip's fill (Avoid #7, #8); it grows and leaves with the tip.",
             When::Spec,
             Measure::None,
@@ -279,8 +281,8 @@ pub fn geometry(m: &TooltipMetrics, t: &TooltipTuning) -> Vec<Rule> {
             "tip",
             "horizontal padding",
             m.pad_x,
-            "even(pad_y · φ) = 6",
-            "The golden ratio over the vertical padding: text boxes read balanced when the side is wider than the top.",
+            "2 · pad_y = 8",
+            "Twice the vertical padding: a line of capitals has air above it inside its row, and none beside it.",
             When::Spec,
             Measure::None,
         ),

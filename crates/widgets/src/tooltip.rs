@@ -330,7 +330,7 @@ impl Render for TooltipLayer {
         let info = info.borrow();
         let reveal = self.reveal.sample(window, cx);
         let theme = cx.theme();
-        let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        let (colors, size) = (theme.colors, theme.size);
         let metrics = size.control(crate::ControlSize::Small);
         let menu_open = theme.parts.menu_open;
         let (text, scale) = (theme.text.label_small, cx.text_scale_factor());
@@ -366,12 +366,16 @@ impl Render for TooltipLayer {
                             .material(surface)
                             .text_color(colors.surface_foreground)
                             .typeset(text, scale)
-                            .rounded(radius.md)
+                            // As tall as a small control, so its corner; half the room above the words as beside them.
+                            .rounded(theme.control_radius(crate::ControlSize::Small))
                             .refine_style(&edge)
                             .px(metrics.padding_x)
-                            .py(metrics.gap)
+                            .py(metrics.padding_x / 2.)
                             // Long text wraps instead of running off the window.
-                            .max_w(size.tooltip_max_width)
+                            .max_w(
+                                size.tooltip_max_width
+                                    .min(window.viewport_size().width - size.overlay_margin * 2.),
+                            )
                             .refine_style(
                                 &parts.resolve(TooltipPart::Surface, &[crate::State::Open]),
                             )
