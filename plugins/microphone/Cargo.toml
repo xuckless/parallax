@@ -20,11 +20,18 @@ parallax-permissions = { path = "../permissions", version = "0.11.2" }
 futures-channel = "0.3"
 thiserror.workspace = true
 
-# cpal (Apache-2.0) reads the microphone on every native target; ringbuf (MIT OR Apache-2.0) carries the sound from its
-# thread to the file's writer without a lock. On Linux cpal is ALSA: the build needs libasound2-dev (alsa-lib-devel).
+# ringbuf (MIT OR Apache-2.0) carries the sound from its thread to the file's writer without a lock.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-cpal = "0.18.2"
 ringbuf = "0.5"
+
+# cpal (Apache-2.0) reads the microphone on every native target but Linux: its ALSA would need a C library to build.
+[target.'cfg(not(any(target_family = "wasm", target_os = "linux")))'.dependencies]
+cpal = "0.18.2"
+
+# Linux (src/gstreamer.rs): the system's GStreamer, opened at run time.
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading = "0.9"
+log = "0.4"
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 js-sys = "0.3"

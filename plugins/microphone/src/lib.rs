@@ -1,5 +1,5 @@
 //! The microphone: sound as it comes ([`SampleStream`]) or a recording into a WAV file ([`Recording`]). cpal reads it on
-//! Android, iPhone, Mac, Windows and Linux; getUserMedia on the web. Per target: README.md.
+//! Android, iPhone, Mac and Windows, the system's GStreamer on Linux, getUserMedia on the web. Per target: README.md.
 
 mod convert;
 mod error;
@@ -15,9 +15,15 @@ mod types;
 )]
 mod backend;
 
-/// cpal's side of every native target; the web has its own in `web.rs`.
+/// The sound's thread on every native target; the web has its own in `web.rs`.
 #[cfg(not(target_family = "wasm"))]
 mod native;
+
+/// What reads the microphone there.
+#[cfg(not(target_family = "wasm"))]
+#[cfg_attr(target_os = "linux", path = "gstreamer.rs")]
+#[cfg_attr(not(target_os = "linux"), path = "cpal.rs")]
+mod device;
 
 #[cfg(target_family = "wasm")]
 use backend as capture;

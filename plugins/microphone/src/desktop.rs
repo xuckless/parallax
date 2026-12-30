@@ -17,7 +17,7 @@ pub(crate) fn permission(_ask: bool, cx: &mut App) -> Task<Result<PermissionAnsw
     use parallax::gpui::AppContext;
 
     cx.background_spawn(async {
-        Ok(match crate::native::probe() {
+        Ok(match crate::device::probe() {
             Err(Error::NotAllowed(answer)) => answer,
             // No microphone, or a busy one, is not a refusal: starting says so.
             _ => PermissionAnswer::Allowed,
