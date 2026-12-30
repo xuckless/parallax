@@ -1,5 +1,6 @@
 //! Play, pause, next and what is playing: the keyboard's media keys, the lock screen, the media overlay, a headset's
-//! buttons, on souvlaki (a dependency). Per target: README.md.
+//! buttons. Desktops and the iPhone through souvlaki (a dependency), Android's media session, the browser's
+//! `navigator.mediaSession`. Per target: README.md.
 
 mod error;
 mod types;
@@ -9,9 +10,31 @@ mod souvlaki_backend;
 #[cfg(any(windows, target_vendor = "apple", target_os = "linux"))]
 use souvlaki_backend as backend;
 
-#[cfg(not(any(windows, target_vendor = "apple", target_os = "linux")))]
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(target_os = "android")]
+use android as backend;
+
+#[cfg(target_family = "wasm")]
+mod web;
+#[cfg(target_family = "wasm")]
+use web as backend;
+
+#[cfg(not(any(
+    windows,
+    target_vendor = "apple",
+    target_os = "linux",
+    target_os = "android",
+    target_family = "wasm"
+)))]
 mod unsupported;
-#[cfg(not(any(windows, target_vendor = "apple", target_os = "linux")))]
+#[cfg(not(any(
+    windows,
+    target_vendor = "apple",
+    target_os = "linux",
+    target_os = "android",
+    target_family = "wasm"
+)))]
 use unsupported as backend;
 
 pub use error::Error;
@@ -51,7 +74,8 @@ fn window_handle(window: &Window) -> Result<isize, Error> {
 
 /// Puts the app's controls on `window` (Windows' overlay belongs to a window; elsewhere it is the app's) and calls
 /// `on_key` on the main thread for each press. Make them once the window is open, on the main thread. A Mac or iPhone
-/// shows the controls once something is playing.
+/// shows the controls once something is playing. Android and browsers show one set of controls: a newer one takes over,
+/// and the older one's setters then fail.
 pub fn start_media_controls(
     config: MediaControlsConfig,
     window: &Window,

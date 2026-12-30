@@ -4,7 +4,9 @@ description = "Play, pause, next and what is playing, on the lock screen, the me
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-license = "Apache-2.0"
+# Apache-2.0 (LICENSE); the Android side ports audio_service's AudioService.java (MIT, LICENSE-AUDIO-SERVICE). Ledger:
+# third_party/audio_service.
+license = "Apache-2.0 AND MIT"
 repository.workspace = true
 readme = "README.md"
 keywords = ["parallax", "gpui", "media-keys", "now-playing", "mpris"]
@@ -30,3 +32,18 @@ souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] 
 
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = "0.6"
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
+[package.metadata.parallax.android]
+java = "android/java"
+application = "android/application.xml"
+proguard = "android/proguard-rules.pro"
+# Google Play asks for a declaration of the `mediaPlayback` type (README.md).
+permissions = [
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+]

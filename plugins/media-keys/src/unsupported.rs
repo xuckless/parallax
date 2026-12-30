@@ -1,4 +1,4 @@
-//! Android and browsers: their media sessions are not here yet.
+//! Targets with no media controls here.
 
 use crate::{Error, MediaControlsConfig, MediaKey, NowPlaying, Playback};
 

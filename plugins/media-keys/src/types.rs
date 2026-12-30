@@ -32,6 +32,9 @@ pub struct MediaControlsConfig {
     pub app_id: String,
     /// What the OS shows as the player's name.
     pub display_name: String,
+    /// Android: the name of a drawable or mipmap of the app for the notification's small icon. `None`: the launcher
+    /// icon.
+    pub android_small_icon: Option<String>,
 }
 
 impl MediaControlsConfig {
@@ -40,7 +43,14 @@ impl MediaControlsConfig {
         Self {
             app_id: app_id.into(),
             display_name: display_name.into(),
+            android_small_icon: None,
         }
+    }
+
+    /// The drawable or mipmap Android's notification shows as its small icon.
+    pub fn android_small_icon(mut self, name: impl Into<String>) -> Self {
+        self.android_small_icon = Some(name.into());
+        self
     }
 }
 
@@ -56,7 +66,8 @@ pub struct NowPlaying {
     pub album: Option<String>,
     /// How long it is.
     pub duration: Option<Duration>,
-    /// A picture's address: `https://` or `file://` (Mac, iPhone and Linux).
+    /// A picture's address: `https://` or `file://` (Mac, iPhone, Linux and Android; an `https://` one needs
+    /// Android's `INTERNET` permission), or anything the browser loads on the web (not `file://`).
     pub cover_url: Option<String>,
 }
 

@@ -1,0 +1,5 @@
+        <!-- parallax-media-keys: in the foreground while the app's sound plays (MediaKeys.java). -->
+        <service
+            android:name="io.github.xuckless.parallax.mediakeys.MediaKeys$Playback"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
