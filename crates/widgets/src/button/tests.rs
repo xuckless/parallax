@@ -696,10 +696,10 @@ fn app_hover_handler_hears_the_mouse_but_not_a_tap(cx: &mut TestAppContext) {
 
     // (pointer moves to, hover values seen so far)
     let rows: [(f32, &[bool]); 3] = [
-        // GPUI saw the finger "enter"; the pointer leaving is still heard.
-        (20., &[false]),
-        (150., &[false, true]),
-        (280., &[false, true, false]),
+        // The tap left nothing hovered, so there is nothing to leave.
+        (20., &[]),
+        (150., &[true]),
+        (280., &[true, false]),
     ];
     for (x, expected) in rows {
         cx.simulate_mouse_move(point(px(x), px(150.)), None, Modifiers::default());
