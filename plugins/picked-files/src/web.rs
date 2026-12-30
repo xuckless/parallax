@@ -544,7 +544,7 @@ async fn stored(mode: &str, method: &str, arguments: &[&JsValue]) -> Result<JsVa
         let store = invoke(&transaction, "objectStore", &[&STORE.into()])?;
         let request = invoke(&store, method, arguments)?;
         JsFuture::from(done).await?;
-        Ok::<JsValue, JsValue>(Reflect::get(&request, &"result".into())?)
+        Reflect::get(&request, &"result".into())
     }
     .await;
     let _ = invoke(&database, "close", &[]);

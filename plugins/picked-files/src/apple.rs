@@ -10,6 +10,7 @@ use std::ptr::{self, NonNull};
 use std::sync::Arc;
 
 use block2::StackBlock;
+use futures_channel::oneshot;
 use objc2::AnyThread as _;
 use objc2::rc::Retained;
 use objc2_foundation::{
@@ -17,7 +18,7 @@ use objc2_foundation::{
     NSError, NSFileCoordinator, NSFileCoordinatorReadingOptions, NSFileCoordinatorWritingOptions,
     NSString, NSURL, NSURLBookmarkCreationOptions, NSURLBookmarkResolutionOptions,
 };
-use parallax::gpui::{App, AppContext as _, Task, Window};
+use parallax::gpui::{App, Task, Window};
 
 use crate::{Error, PickLocations, PickedDetails, PickedKind, PickedLocation, disk};
 
@@ -98,11 +99,16 @@ pub(crate) fn pick(
             .map_err(|_| Error::Os("the dialog closed without an answer".into()))?
             .map_err(|error| Error::Os(error.to_string()))?
             .unwrap_or_default();
-        let (kind, to_url): (_, fn(&PathBuf) -> Option<Retained<NSURL>>) = match folder {
-            true => (PickedKind::Folder, |path| NSURL::from_directory_path(path)),
-            false => (PickedKind::File, |path| NSURL::from_file_path(path)),
-        };
-        picked(paths.iter().filter_map(to_url), kind)
+        match folder {
+            true => picked(
+                paths.iter().filter_map(NSURL::from_directory_path),
+                PickedKind::Folder,
+            ),
+            false => picked(
+                paths.iter().filter_map(NSURL::from_file_path),
+                PickedKind::File,
+            ),
+        }
     })
 }
 
@@ -173,7 +179,28 @@ pub(crate) fn open_saved(
     cx: &mut App,
 ) -> Task<Result<PickedLocation, Error>> {
     let saved = saved.to_string();
-    cx.background_spawn(async move { resolve(&saved) })
+    on_a_thread(cx, move || resolve(&saved))
+}
+
+/// Runs `work` on a thread of its own: a file provider may take minutes to bring a file, and GPUI's background pool has
+/// few threads.
+fn on_a_thread<T: Send + 'static>(
+    cx: &mut App,
+    work: impl FnOnce() -> Result<T, Error> + Send + 'static,
+) -> Task<Result<T, Error>> {
+    let (send, answer) = oneshot::channel();
+    let spawned = std::thread::Builder::new()
+        .name("parallax-picked-files".into())
+        .spawn(move || {
+            // Fails only when the app dropped the task.
+            send.send(work()).ok();
+        });
+    cx.spawn(async move |_| {
+        spawned.map_err(|error| Error::Os(error.to_string()))?;
+        answer
+            .await
+            .unwrap_or_else(|_| Err(Error::Os("the file's thread ended".into())))
+    })
 }
 
 /// A bookmark is only data: the OS keeps no record to give up.
@@ -187,13 +214,14 @@ enum Coordinate {
     Write(NSFileCoordinatorWritingOptions),
 }
 
-/// Runs `work` while NSFileCoordinator holds `url`, on the URL and path it hands over. Blocks, for as long as a file
+/// Runs `work` while NSFileCoordinator holds `handle`'s item, on the URL and path it hands over. Blocks, for as long as a file
 /// provider takes to bring the item: never on the main thread.
 fn coordinated<T>(
-    url: &NSURL,
+    handle: &Handle,
     how: Coordinate,
     work: impl FnOnce(&NSURL, &Path) -> Result<T, Error>,
 ) -> Result<T, Error> {
+    let url = handle.url()?;
     let work = Cell::new(Some(work));
     let done = Cell::new(None);
     let accessor = StackBlock::new(|url: NonNull<NSURL>| {
@@ -212,14 +240,14 @@ fn coordinated<T>(
     match how {
         Coordinate::Read(options) => coordinator
             .coordinateReadingItemAtURL_options_error_byAccessor(
-                url,
+                &url,
                 options,
                 Some(&mut failed),
                 &accessor,
             ),
         Coordinate::Write(options) => coordinator
             .coordinateWritingItemAtURL_options_error_byAccessor(
-                url,
+                &url,
                 options,
                 Some(&mut failed),
                 &accessor,
@@ -254,7 +282,7 @@ impl Handle {
         work: impl FnOnce(Handle) -> Result<T, Error> + Send + 'static,
     ) -> Task<Result<T, Error>> {
         let handle = self.clone();
-        cx.background_spawn(async move { work(handle) })
+        on_a_thread(cx, move || work(handle))
     }
 
     pub(crate) fn path(&self) -> Option<PathBuf> {
@@ -289,14 +317,14 @@ impl Handle {
             // Asking about a file must not download it.
             let how =
                 Coordinate::Read(NSFileCoordinatorReadingOptions::ImmediatelyAvailableMetadataOnly);
-            coordinated(&handle.url()?, how, |_, path| disk::details(path))
+            coordinated(&handle, how, |_, path| disk::details(path))
         })
     }
 
     pub(crate) fn read(&self, cx: &mut App) -> Task<Result<Vec<u8>, Error>> {
         self.run(cx, |handle| {
             let how = Coordinate::Read(NSFileCoordinatorReadingOptions::empty());
-            coordinated(&handle.url()?, how, |_, path| {
+            coordinated(&handle, how, |_, path| {
                 std::fs::read(path).map_err(disk::error)
             })
         })
@@ -305,7 +333,7 @@ impl Handle {
     pub(crate) fn write(&self, contents: Vec<u8>, cx: &mut App) -> Task<Result<(), Error>> {
         self.run(cx, move |handle| {
             let how = Coordinate::Write(NSFileCoordinatorWritingOptions::ForReplacing);
-            coordinated(&handle.url()?, how, |url, path| {
+            coordinated(&handle, how, |url, path| {
                 // Gone is not made again, and an atomic write would go over a read-only file.
                 if !disk::details(path)?.writable {
                     return Err(Error::Os("the file is read only".into()));
@@ -322,7 +350,7 @@ impl Handle {
     pub(crate) fn list(&self, cx: &mut App) -> Task<Result<Vec<PickedLocation>, Error>> {
         self.run(cx, |handle| {
             let how = Coordinate::Read(NSFileCoordinatorReadingOptions::empty());
-            let entries = coordinated(&handle.url()?, how, |_, folder| {
+            let entries = coordinated(&handle, how, |_, folder| {
                 Ok(disk::list(folder)?
                     .into_iter()
                     .filter_map(|path| Some((path.file_name()?.to_owned(), disk::kind_of(&path))))
@@ -364,7 +392,7 @@ impl Handle {
                 access: handle.access,
             };
             let how = Coordinate::Write(NSFileCoordinatorWritingOptions::empty());
-            coordinated(&child.url()?, how, |_, path| disk::make(path, kind))?;
+            coordinated(&child, how, |_, path| disk::make(path, kind))?;
             Ok(location(child.access, child.inside, kind))
         })
     }
@@ -372,7 +400,7 @@ impl Handle {
     pub(crate) fn delete(&self, cx: &mut App) -> Task<Result<(), Error>> {
         self.run(cx, |handle| {
             let how = Coordinate::Write(NSFileCoordinatorWritingOptions::ForDeleting);
-            coordinated(&handle.url()?, how, |_, path| disk::delete(path))
+            coordinated(&handle, how, |_, path| disk::delete(path))
         })
     }
 }

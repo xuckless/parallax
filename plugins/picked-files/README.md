@@ -71,7 +71,14 @@ entitlements = "macos/app.entitlements"
 - Linux, Windows: a saved path does not follow a moved item (`AccessGone`). A write keeps the permissions, not the
   owner, extended attributes, access lists or hard links. A file without write permission is not written.
 - Flatpak: what the portal hands over is a path under `/run/user/<uid>/doc/`, which the document portal keeps across
-  restarts; a saved access is that path.- Windows: a name with `:` is `BadName`.
+  restarts; a saved access is that path. Where a folder takes no temporary file, the file itself is
+  written, and a failure then may leave it half written.
+- Android: a write empties the file first. A cloud provider's folder may list only partly while it loads. Forgetting an
+  access ends every saved copy of it.
+- Web: a picked item is deleted only where the browser's handles have `remove()`; what is found in a picked folder,
+  always. Opening a saved access asks for reading; the first write asks for writing, and answers `NeedsPress` when no
+  click is near.
+- Windows: a name with `:` is `BadName`.
 - Paths that are not UTF-8 cannot be saved.
 - Desktops and Apple give no MIME type.
 

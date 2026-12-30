@@ -1,7 +1,7 @@
 //! Linux and Windows: a picked location is its path, the dialogs are GPUI's own (docs/os-dialogs.md).
 
 use std::fs;
-use std::io::Write as _;
+use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -158,7 +158,8 @@ impl Handle {
 }
 
 /// Writes a temporary file beside the target and renames it over it, so a failure leaves the old one. A link stays a
-/// link: what it points to is replaced. The permissions are kept.
+/// link: what it points to is replaced. The permissions are kept. Where the folder takes no new file (a portal's
+/// document, a folder that is not the person's), the target itself is written.
 fn replace(path: &Path, contents: &[u8]) -> Result<(), Error> {
     let target = fs::canonicalize(path).map_err(disk::error)?;
     let permissions = fs::metadata(&target).map_err(disk::error)?.permissions();
@@ -176,7 +177,18 @@ fn replace(path: &Path, contents: &[u8]) -> Result<(), Error> {
     // No one else may read it before it has the target's permissions.
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(&temporary).map_err(disk::error)?;
+    let mut file = match options.open(&temporary) {
+        Ok(file) => file,
+        Err(refused)
+            if matches!(
+                refused.kind(),
+                ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem
+            ) =>
+        {
+            return fs::write(&target, contents).map_err(disk::error);
+        }
+        Err(error) => return Err(disk::error(error)),
+    };
     let written = file
         .write_all(contents)
         .and_then(|()| file.set_permissions(permissions))

@@ -45,7 +45,7 @@ pub(crate) fn reachable(path: &Path) -> Result<PickedKind, Error> {
 pub(crate) fn details(path: &Path) -> Result<PickedDetails, Error> {
     let metadata = fs::metadata(path).map_err(error)?;
     Ok(PickedDetails {
-        size: metadata.is_file().then(|| metadata.len()),
+        size: metadata.is_file().then_some(metadata.len()),
         modified: metadata.modified().ok(),
         mime: None,
         // Windows' read-only attribute on a folder does not stop writing into it.

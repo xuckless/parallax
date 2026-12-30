@@ -27,8 +27,9 @@ use crate::{Error, PickLocations};
 type Answer = oneshot::Sender<Vec<Retained<NSURL>>>;
 
 thread_local! {
-    /// The last picker's delegate: UIKit holds delegates weakly. Main thread only.
-    static PICKER: RefCell<Option<Retained<Delegate>>> = const { RefCell::new(None) };
+    /// The last picker and its delegate: UIKit holds delegates weakly. Main thread only.
+    static PICKER: RefCell<Option<(Retained<UIDocumentPickerViewController>, Retained<Delegate>)>> =
+        const { RefCell::new(None) };
 }
 
 define_class!(
@@ -79,7 +80,8 @@ impl Delegate {
     }
 }
 
-/// The UTTypes the filters name (a folder pick names \`public.folder\` instead); any item with none, or with none the OS knows (an empty list greys out every file).
+/// The UTTypes the filters name (a folder pick names `public.folder` instead); any item with none, or with none the OS
+/// knows (an empty list greys out every file).
 fn content_types(filters: &[PathFilter]) -> Retained<NSArray<UTType>> {
     const ANY_ITEM: &str = "public.item";
     const MIME_WILDCARDS: [(&str, &str); 5] = [
@@ -118,12 +120,15 @@ pub(super) fn present(
 ) -> Result<oneshot::Receiver<Vec<Retained<NSURL>>>, Error> {
     let mtm = MainThreadMarker::new()
         .ok_or_else(|| Error::Os("the picker opens from the main thread".into()))?;
-    if PICKER.with_borrow(|delegate| {
-        delegate
-            .as_ref()
-            .is_some_and(|delegate| delegate.ivars().borrow().is_some())
-    }) {
-        return Err(Error::Os("a picker is already open".into()));
+    if let Some((picker, delegate)) = PICKER.take()
+        && delegate.ivars().borrow().is_some()
+    {
+        if picker.presentingViewController().is_some() {
+            PICKER.set(Some((picker, delegate)));
+            return Err(Error::Os("a picker is already open".into()));
+        }
+        // It went with the window it was on, without a word.
+        delegate.finish(Vec::new());
     }
     let handle = HasWindowHandle::window_handle(window).map_err(|_| Error::NotAvailable)?;
     let RawWindowHandle::UiKit(handle) = handle.as_raw() else {
@@ -167,7 +172,7 @@ pub(super) fn present(
         // SAFETY: `PICKER` keeps the delegate until the next picker, longer than this presentation.
         unsafe { presentation.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
     }
-    PICKER.set(Some(delegate));
+    PICKER.set(Some((picker.clone(), delegate)));
     presenter.presentViewController_animated_completion(&picker, true, None);
     Ok(answer)
 }
