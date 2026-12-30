@@ -7,7 +7,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
-## [0.12.0] - unreleased
+## [0.12.0] - 2026-12-30
 
 Sounds, the microphone, files that stay picked, forms, and windows you move by any area. GPUI moved to `8033604`: most apps change
 nothing but the version ([Migration](#migration-to-0120)).
