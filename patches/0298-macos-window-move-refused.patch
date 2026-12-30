@@ -1,0 +1,252 @@
+gpui_platform_macos: `Window::start_window_move` moves the window when AppKit drops the move.
+
+What: `performWindowDragWithEvent:` is asked as before. If the window server takes the drag, `windowWillMove:` comes
+and nothing else happens. If it does not, the drag's events keep reaching the view, and from the first of them the
+window follows the pointer by `setFrameOrigin:`, below the menu bar, until the button comes up. The states and their
+table are in the new file `window/window_move.rs`.
+
+Why: on macOS 27.3 the window server can refuse the drag, logging "Window move completed without beginning" and telling
+the app nothing. Seen with a program running that taps the mouse events: 14 of 15 presses on an app-drawn title bar
+moved nothing, in GPUI and in a bare AppKit window alike, whether the mouse down or the drag event was passed.
+
+Tests: `window_move::tests`, a row per state and event, and where the window goes.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
+index 895aca4..d129686 100644
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
+@@ -81,6 +81,7 @@ mod native_views;
+ mod prompt_buttons;
+ mod touch;
+ mod touch_recognizer;
++mod window_move;
+ 
+ const WINDOW_STATE_IVAR: &CStr = c"windowState";
+ 
+@@ -477,6 +478,10 @@ unsafe fn build_window_class(name: &CStr, superclass: &AnyClass) -> *const AnyCl
+             sel!(windowDidExitFullScreen:),
+             window_did_exit_fullscreen as extern "C" fn(_, Sel, *mut AnyObject),
+         );
++        decl.add_method(
++            sel!(windowWillMove:),
++            window_will_move as extern "C" fn(_, Sel, *mut AnyObject),
++        );
+         decl.add_method(
+             sel!(windowDidMove:),
+             window_did_move as extern "C" fn(_, Sel, *mut AnyObject),
+@@ -718,6 +723,8 @@ struct MacWindowState {
+     input_handler: Option<PlatformInputHandler>,
+     last_key_equivalent: Option<KeyDownEvent>,
+     last_left_mouse_down_event: Option<Retained<AnyObject>>,
++    /// Who moves the window after `start_window_move` (window_move.rs).
++    window_move: window_move::WindowMove,
+     synthetic_drag_counter: usize,
+     traffic_light_position: Option<Point<Pixels>>,
+     native_titlebar_visible: bool,
+@@ -1251,6 +1258,7 @@ impl MacWindow {
+                     input_handler: None,
+                     last_key_equivalent: None,
+                     last_left_mouse_down_event: None,
++                    window_move: window_move::WindowMove::default(),
+                     synthetic_drag_counter: 0,
+                     traffic_light_position: titlebar
+                         .as_ref()
+@@ -2694,6 +2702,15 @@ impl PlatformWindow for MacWindow {
+             return;
+         }
+         let window = this.native_window;
++        let grab = match &this.last_left_mouse_down_event {
++            Some(press) if !this.is_fullscreen() => Some(window_move::grab_of(press)),
++            _ => None,
++        };
++        // AppKit may call `windowWillMove:` before it returns.
++        drop(this);
++        if let Some(grab) = grab {
++            window_move::window_move_event(&self.0, window_move::MoveEvent::Ask { grab });
++        }
+ 
+         unsafe {
+             let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+@@ -3435,6 +3452,18 @@ extern "C" fn handle_view_event(this: &AnyObject, _: Sel, native_event: *mut Any
+     }) {
+         return;
+     }
++    let move_event = match native_event_type {
++        NSEventType::LeftMouseDown | NSEventType::LeftMouseUp | MOUSE_CANCELLED => {
++            Some(window_move::MoveEvent::Button)
++        }
++        NSEventType::LeftMouseDragged => Some(window_move::MoveEvent::Dragged),
++        _ => None,
++    };
++    if let Some(move_event) = move_event {
++        drop(lock);
++        window_move::window_move_event(&window_state, move_event);
++        lock = window_state.as_ref().lock();
++    }
+     match native_event_type {
+         NSEventType::LeftMouseDown => {
+             // AppKit owns `native_event` for the callback; retain it so the drag session can still
+@@ -3769,6 +3798,11 @@ fn ns_error_description(error: *mut AnyObject) -> String {
+     }
+ }
+ 
++extern "C" fn window_will_move(this: &AnyObject, _: Sel, _: *mut AnyObject) {
++    let window_state = unsafe { get_window_state(this) };
++    window_move::window_move_event(&window_state, window_move::MoveEvent::WillMove);
++}
++
+ extern "C" fn window_did_move(this: &AnyObject, _: Sel, _: *mut AnyObject) {
+     let window_state = unsafe { get_window_state(this) };
+     let mut lock = window_state.as_ref().lock();
+diff --git a/gpui_platform_macos/src/window/window_move.rs b/gpui_platform_macos/src/window/window_move.rs
+new file mode 100644
+index 0000000..c3ca22c
+--- /dev/null
++++ b/gpui_platform_macos/src/window/window_move.rs
+@@ -0,0 +1,144 @@
++//! `PlatformWindow::start_window_move` when AppKit drops the move.
++//!
++//! `performWindowDragWithEvent:` hands the drag to the window server, which can refuse it and says so only in the
++//! log ("Window move completed without beginning"; seen on macOS 27.3 with a program that taps the mouse events).
++//! A move it takes starts with `windowWillMove:`; one it refuses leaves the drag's events coming to the view, and
++//! from the first of them the window follows the pointer here.
++
++use super::MacWindowState;
++use objc2::{MainThreadMarker, class, msg_send, runtime::AnyObject};
++use objc2_app_kit::NSScreen;
++use objc2_foundation::{NSPoint, NSRect};
++use parking_lot::Mutex;
++use std::rc::Rc;
++
++/// Who moves the window. `grab` is where in the window the press was, in AppKit's window coordinates.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++pub(super) enum WindowMove {
++    #[default]
++    Idle,
++    /// AppKit was asked and has not answered.
++    Asked { grab: NSPoint },
++    /// The window server moves it.
++    System,
++    /// AppKit dropped the move: we do it.
++    Ours { grab: NSPoint },
++}
++
++#[derive(Clone, Copy, Debug)]
++pub(super) enum MoveEvent {
++    Ask { grab: NSPoint },
++    /// `windowWillMove:`, which `setFrameOrigin:` does not send.
++    WillMove,
++    Dragged,
++    /// The button went down, came up, or the press was cancelled.
++    Button,
++}
++
++impl WindowMove {
++    pub(super) fn next(self, event: MoveEvent) -> Self {
++        match (self, event) {
++            (_, MoveEvent::Ask { grab }) => Self::Asked { grab },
++            (_, MoveEvent::Button) => Self::Idle,
++            (Self::Idle, MoveEvent::WillMove | MoveEvent::Dragged) => Self::Idle,
++            (Self::Asked { .. } | Self::Ours { .. } | Self::System, MoveEvent::WillMove) => {
++                Self::System
++            }
++            (Self::Asked { grab } | Self::Ours { grab }, MoveEvent::Dragged) => Self::Ours { grab },
++            (Self::System, MoveEvent::Dragged) => Self::System,
++        }
++    }
++}
++
++/// The window's origin with `grab` under `pointer`, its top edge no higher than `top` (below the menu bar, where
++/// AppKit's own drag stops too).
++fn origin(pointer: NSPoint, grab: NSPoint, height: f64, top: f64) -> NSPoint {
++    NSPoint::new(pointer.x - grab.x, (pointer.y - grab.y).min(top - height))
++}
++
++/// Takes `event`, and moves the window if the move is ours. The state is not locked while AppKit moves the window:
++/// `setFrameOrigin:` calls `windowDidMove:` before it returns.
++pub(super) fn window_move_event(window_state: &Rc<Mutex<MacWindowState>>, event: MoveEvent) {
++    let (native_window, grab) = {
++        let mut lock = window_state.lock();
++        lock.window_move = lock.window_move.next(event);
++        match lock.window_move {
++            WindowMove::Ours { grab } => (lock.native_window, grab),
++            WindowMove::Idle | WindowMove::Asked { .. } | WindowMove::System => return,
++        }
++    };
++    let Some(marker) = MainThreadMarker::new() else {
++        return;
++    };
++    // SAFETY: on the main thread, and the state holds its live NSWindow.
++    unsafe {
++        let pointer: NSPoint = msg_send![class!(NSEvent), mouseLocation];
++        let frame: NSRect = msg_send![native_window, frame];
++        let top = NSScreen::screens(marker)
++            .iter()
++            .find(|screen| {
++                let area = screen.frame();
++                (area.origin.x..=area.origin.x + area.size.width).contains(&pointer.x)
++                    && (area.origin.y..=area.origin.y + area.size.height).contains(&pointer.y)
++            })
++            .map_or(f64::INFINITY, |screen| {
++                let area = screen.visibleFrame();
++                area.origin.y + area.size.height
++            });
++        let origin = origin(pointer, grab, frame.size.height, top);
++        let _: () = msg_send![native_window, setFrameOrigin: origin];
++    }
++}
++
++/// Where in the window `press`, the drag's mouse down, was.
++pub(super) fn grab_of(press: &AnyObject) -> NSPoint {
++    // SAFETY: `press` is a mouse `NSEvent` the window state retained.
++    unsafe { msg_send![press, locationInWindow] }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_dropped_move_is_ours_and_a_taken_one_is_not() {
++        let grab = NSPoint::new(40., 700.);
++        let (ask, will, dragged, button) = (
++            MoveEvent::Ask { grab },
++            MoveEvent::WillMove,
++            MoveEvent::Dragged,
++            MoveEvent::Button,
++        );
++        let (idle, asked, system, ours) = (
++            WindowMove::Idle,
++            WindowMove::Asked { grab },
++            WindowMove::System,
++            WindowMove::Ours { grab },
++        );
++        // state, then what each of ask, will move, dragged and button makes of it
++        let rows = [
++            (idle, [asked, idle, idle, idle]),
++            (asked, [asked, system, ours, idle]),
++            (system, [asked, system, system, idle]),
++            (ours, [asked, system, ours, idle]),
++        ];
++        for (state, after) in rows {
++            for (event, expected) in [ask, will, dragged, button].into_iter().zip(after) {
++                assert_eq!(state.next(event), expected, "{state:?} on {event:?}");
++            }
++        }
++    }
++
++    #[test]
++    fn the_window_follows_the_press_and_stops_under_the_menu_bar() {
++        let grab = NSPoint::new(40., 700.);
++        // pointer, the origin
++        let rows = [
++            (NSPoint::new(300., 800.), NSPoint::new(260., 100.)),
++            (NSPoint::new(300., 1100.), NSPoint::new(260., 330.)),
++        ];
++        for (pointer, expected) in rows {
++            assert_eq!(origin(pointer, grab, 720., 1050.), expected);
++        }
++    }
++}
