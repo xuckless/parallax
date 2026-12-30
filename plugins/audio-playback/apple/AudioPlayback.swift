@@ -323,7 +323,7 @@ private enum Code {
     case .play: return play()
     case .pause: halt(.paused)
     case .stop:
-      halt(.paused)
+      halt(.ready)
       seek(to: 0)
     case .seek: seek(to: value)
     case .volume: av.volume = Float(value)
