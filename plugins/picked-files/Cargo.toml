@@ -1,0 +1,60 @@
+[package]
+name = "parallax-picked-files"
+description = "Files and folders the person picks, kept: read, write and list them now and after a restart."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+# Apache-2.0 (LICENSE); the iPhone's picker ports expo-document-picker (MIT, LICENSE-EXPO) and finds where to present
+# as React Native does (MIT, LICENSE-REACT-NATIVE). Ledgers: third_party/.
+license = "Apache-2.0 AND MIT"
+repository.workspace = true
+readme = "README.md"
+keywords = ["parallax", "gpui", "file-picker", "documents", "bookmarks"]
+categories = ["filesystem", "gui"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The facade only (docs/plugins.md); scripts/check-facade-deps.sh checks it.
+parallax = { path = "../../crates/parallax", version = "0.11.2" }
+futures-channel = "0.3"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+log = "0.4"
+thiserror.workspace = true
+
+# Security scoped bookmarks and coordinated reads and writes, at the fork's objc2 versions (one objc2 in the build).
+[target.'cfg(target_vendor = "apple")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+  "std", "block2", "NSArray", "NSData", "NSError", "NSFileCoordinator", "NSObject", "NSString", "NSURL",
+] }
+
+# The iPhone's document picker, opening in place (GPUI's own prompt hands over copies).
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
+  "std", "block2", "objc2-uniform-type-identifiers", "UIDocumentPickerViewController", "UIPresentationController",
+  "UIResponder", "UIView", "UIViewController", "UIViewControllerTransitionCoordinator", "UIWindow",
+] }
+objc2-uniform-type-identifiers = { version = "0.3.2", default-features = false, features = ["std", "UTType"] }
+raw-window-handle = "0.6"
+
+# File System Access handles kept in IndexedDB, and `<input type=file>` where the browser has none (src/web.rs).
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+  "Blob", "BlobPropertyBag", "Document", "DomException", "Element", "Event", "EventTarget", "File", "FileList",
+  "FileSystemDirectoryHandle", "FileSystemFileHandle", "FileSystemHandle", "FileSystemHandleKind",
+  "FileSystemWritableFileStream", "HtmlElement", "HtmlInputElement", "IdbDatabase", "IdbFactory", "IdbObjectStore",
+  "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode", "IdbVersionChangeEvent", "Navigator",
+  "Window", "WritableStream",
+] }
+
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md). Apple's side is
+# Rust over objc2, so it needs none.
+[package.metadata.parallax.android]
+java = "android/java"
+proguard = "android/proguard-rules.pro"
