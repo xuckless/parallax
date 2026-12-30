@@ -37,7 +37,6 @@ use futures_util::StreamExt;
 use parallax::gpui::{App, Task};
 
 pub use error::Error;
-pub(crate) use types::Events;
 pub use types::{AudioSource, PlayerEvent, PlayerOptions, PlayerState};
 
 /// The slowest and fastest a player goes.

@@ -11,7 +11,8 @@ use futures_channel::oneshot;
 use parallax::gpui::{App, Global, Subscription, Task};
 
 use crate::backend;
-use crate::{AudioSource, Error, Events, PlayerEvent, PlayerOptions, PlayerState};
+use crate::types::Events;
+use crate::{AudioSource, Error, PlayerEvent, PlayerOptions, PlayerState};
 
 /// How often a playing player reads the engine's position.
 const REFRESH: Duration = Duration::from_millis(200);

@@ -121,8 +121,10 @@ mod native {
                         if full {
                             continue;
                         }
-                        for (out, sample) in bytes.chunks_exact_mut(2).zip(&samples[..count]) {
-                            out.copy_from_slice(&pcm(*sample));
+                        for (out, sample) in
+                            bytes.as_chunks_mut().0.iter_mut().zip(&samples[..count])
+                        {
+                            *out = pcm(*sample);
                         }
                         let room = (limit - written) as usize;
                         let length = (count * 2).min(room);

@@ -350,6 +350,8 @@ impl Device {
 
 fn samples(bytes: &[u8]) -> impl Iterator<Item = f32> {
     bytes
-        .chunks_exact(4)
-        .map(|four| f32::from_le_bytes([four[0], four[1], four[2], four[3]]))
+        .as_chunks()
+        .0
+        .iter()
+        .map(|four| f32::from_le_bytes(*four))
 }
