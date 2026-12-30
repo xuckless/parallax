@@ -26,7 +26,7 @@ use crate::{Error, PickLocations, PickedDetails, PickedKind, PickedLocation};
 const DATABASE: &str = "parallax-picked-files";
 const STORE: &str = "handles";
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(crate) enum Handle {
     /// A `FileSystemFileHandle` or `FileSystemDirectoryHandle`, and the folder it was found in.
     System {
@@ -225,7 +225,7 @@ pub(crate) fn open_saved(
         allow(&handle, "read").await?;
         let location = location(handle.clone(), None)?;
         // A file that was moved or deleted answers here, not at the first read.
-        if location.kind == PickedKind::File {
+        if matches!(location.kind, PickedKind::File) {
             call(&handle, "getFile", &[]).await.map_err(gone)?;
         } else {
             entries(&handle).await.map_err(|error| match error {

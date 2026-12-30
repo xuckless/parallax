@@ -19,7 +19,7 @@ use crate::{Error, PickLocations, PickedDetails, PickedKind, PickedLocation};
 const CLASS: &str = "io.github.xuckless.parallax.pickedfiles.PickedFiles";
 
 /// A document: its URI, and what the pick or the persisted permission allows (`Intent`'s grant flags).
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(crate) struct Handle {
     uri: String,
     folder: bool,
