@@ -1,0 +1,92 @@
+[package]
+name = "parallax-audio-playback"
+description = "Sound in a Parallax app: short clicks and alerts, and long files and streams."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+# Apache-2.0 (LICENSE). The Windows side ports Microsoft's Media Foundation samples (MIT, LICENSE-MEDIA-FOUNDATION,
+# third_party/media-foundation/PORTED.md); the Linux library loader is Expo Exact's (MIT, LICENSE-EXACT,
+# third_party/exact/PORTED.md) and its playbin use iced_video_player's (third_party/iced-video-player/PORTED.md).
+license = "Apache-2.0 AND MIT"
+repository.workspace = true
+readme = "README.md"
+keywords = ["parallax", "gpui", "audio", "sound"]
+categories = ["gui", "multimedia"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The facade only (docs/plugins.md); scripts/check-facade-deps.sh checks it.
+parallax = { path = "../../crates/parallax", version = "0.11.2" }
+futures-channel = "0.3"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+thiserror.workspace = true
+log = "0.4"
+
+# Linux (src/linux.rs): the system's GStreamer, opened at run time.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+libloading = "0.9"
+
+# Windows (src/windows.rs): Media Foundation and XAudio2, on the windows crate gpui_windows uses; lewton for OGG Vorbis,
+# which Windows does not read everywhere.
+[target.'cfg(target_os = "windows")'.dependencies]
+lewton = "0.10"
+windows-core = "0.62"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_XAudio2",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_UI_Shell",
+] }
+
+# The web (src/web.rs): the browser's `<audio>` and Web Audio.
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+    "AudioBuffer",
+    "AudioBufferSourceNode",
+    "AudioContext",
+    "AudioContextState",
+    "AudioDestinationNode",
+    "AudioNode",
+    "AudioParam",
+    "BaseAudioContext",
+    "Blob",
+    "BlobPropertyBag",
+    "Document",
+    "DomException",
+    "Event",
+    "EventTarget",
+    "GainNode",
+    "HtmlAudioElement",
+    "HtmlMediaElement",
+    "MediaError",
+    "TimeRanges",
+    "Url",
+    "Window",
+] }
+
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md). Playing in the
+# background is the app's own setting and is never declared here (README.md).
+[package.metadata.parallax.android]
+java = "android/java"
+proguard = "android/proguard-rules.pro"
+permissions = ["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"]
+# inlay-video's versions: the newest that compile against API 35.
+dependencies = [
+    "androidx.media3:media3-exoplayer:1.9.4",
+    "androidx.media3:media3-exoplayer-hls:1.9.4",
+    "androidx.media3:media3-exoplayer-dash:1.9.4",
+]
+
+[package.metadata.parallax.apple]
+sources = "apple"
+frameworks = ["AVFoundation", "CoreMedia"]
