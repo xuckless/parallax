@@ -141,8 +141,8 @@ fn taken(gst: &Gst, error: *mut GError) -> Error {
     log::warn!("microphone: {why}");
     match (domain.as_slice(), code) {
         (b"gst-resource-error-quark", 4) => Error::Busy,
-        // Not found, or cannot open or read: no server, no device, or it went away.
-        (b"gst-resource-error-quark", 3 | 5 | 7 | 9) => Error::NoMicrophone,
+        // Failed, not found, or cannot open or read: no server, no device, or it went away.
+        (b"gst-resource-error-quark", 1 | 3 | 5 | 7 | 9) => Error::NoMicrophone,
         _ => Error::Os(why),
     }
 }
