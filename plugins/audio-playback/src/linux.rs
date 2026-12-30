@@ -73,6 +73,7 @@ system_library! {
     gst_element_query_duration: unsafe extern "C" fn(Ptr, c_int, *mut i64) -> c_int;
     gst_bus_set_sync_handler: unsafe extern "C" fn(Ptr, Option<unsafe extern "C" fn(Ptr, Ptr, Ptr) -> c_int>, Ptr, Option<unsafe extern "C" fn(Ptr)>);
     gst_message_parse_error: unsafe extern "C" fn(Ptr, *mut *mut GError, *mut *mut c_char);
+    gst_message_parse_warning: unsafe extern "C" fn(Ptr, *mut *mut GError, *mut *mut c_char);
     gst_message_parse_buffering: unsafe extern "C" fn(Ptr, *mut c_int);
     gst_mini_object_unref: unsafe extern "C" fn(Ptr);
     gst_filename_to_uri: unsafe extern "C" fn(Text, *mut *mut GError) -> *mut c_char;
@@ -116,11 +117,12 @@ const RATE: u32 = 48_000;
 const CHANNELS: u16 = 2;
 /// 10 ms of samples.
 const CHUNK: usize = 960;
-/// The mixer's sinks, the first that opens: the named ones with a short buffer, for little delay.
+/// The mixer's sinks, the first that opens; a short buffer, for little delay. Not `autoaudiosink`: with no output at all
+/// it plays into nothing and says it plays.
 const SINKS: [&str; 3] = [
     "pulsesink buffer-time=60000 latency-time=10000",
     "alsasink buffer-time=60000 latency-time=10000",
-    "autoaudiosink",
+    "pipewiresink",
 ];
 /// The longest a short sound may take to decode.
 const DECODE_LIMIT: Duration = Duration::from_secs(30);
@@ -273,6 +275,19 @@ impl Element {
                         let mut error = std::ptr::null_mut();
                         (gst.gst_message_parse_error)(message, &mut error, std::ptr::null_mut());
                         Some(Heard::Failed(taken(gst, error, listener.network)))
+                    }
+                    // `autoaudiosink` found no output, and would play into nothing.
+                    0x4 => {
+                        let mut warning = std::ptr::null_mut();
+                        (gst.gst_message_parse_warning)(
+                            message,
+                            &mut warning,
+                            std::ptr::null_mut(),
+                        );
+                        match taken(gst, warning, false) {
+                            Error::NotFound => Some(Heard::Failed(Error::NoOutput)),
+                            _ => None,
+                        }
                     }
                     0x20 => {
                         let mut percent = 0;

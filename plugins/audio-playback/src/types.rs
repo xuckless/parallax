@@ -12,7 +12,7 @@ use crate::Error;
 pub enum AudioSource {
     /// The bytes of a sound file, as `include_bytes!` gives them.
     Bytes(Arc<[u8]>),
-    /// A file.
+    /// A file. The web has none ([`Error::NotAvailable`]): use `Bytes` or `Url`.
     File(PathBuf),
     /// An address: a file on a server, or a stream.
     Url(String),
@@ -24,6 +24,7 @@ pub enum AudioSource {
 #[non_exhaustive]
 pub struct PlayerOptions {
     /// Keeps playing when the app is not in front. iPhone and Android need the app's own settings too (README.md).
+    /// Off, the sound pauses there as the app leaves the screen, and only the app starts it again.
     pub play_in_background: bool,
     /// Plays beside other apps' sound instead of stopping it.
     pub mix_with_others: bool,
@@ -54,11 +55,11 @@ impl PlayerOptions {
 pub enum PlayerState {
     /// The source is being opened.
     Loading,
-    /// Loaded, not played yet, or stopped.
+    /// Loaded, and still or again at the start: not played yet, or stopped.
     Ready,
     /// Sound is coming out.
     Playing,
-    /// Paused.
+    /// Paused anywhere but at the start.
     Paused,
     /// Meant to play, waiting for the network.
     Buffering,
@@ -76,13 +77,17 @@ pub enum PlayerEvent {
     StateChanged(PlayerState),
     /// How long the sound is. A live stream never says.
     DurationKnown(Duration),
-    /// The OS took the sound away (a call, another app). iPhone and Android.
-    Interrupted {
-        /// The app may play again by itself.
+    /// What took the sound away (a call, another app) is over. [`PlayerState::Paused`] came when it began. iPhone and
+    /// Android.
+    InterruptionEnded {
+        /// The app may play again by itself. Android then does so without being told.
         may_resume: bool,
     },
     /// The output went: headphones came out. Pause if the sound was private.
     OutputLost,
+    /// The browser plays nothing before the person has pressed something: call [`play`](crate::AudioPlayer::play) again
+    /// from a click. The player is as it was. The web only.
+    NeedsPress,
     /// The source did not play, and why. [`PlayerState::Failed`] follows.
     Failed(Error),
 }

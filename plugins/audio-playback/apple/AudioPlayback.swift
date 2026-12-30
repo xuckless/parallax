@@ -18,7 +18,7 @@ public typealias ParallaxAudioEvent = @convention(c) (
 
 /// What an event is. `released` is a player's last: the context is not used after it.
 private enum Kind: Int32 {
-  case released, opened, failed, state, duration, interrupted, outputLost
+  case released, failed, state, duration, interruptionEnded, outputLost
 }
 
 private enum State: Int32 {
@@ -79,8 +79,9 @@ private enum Code {
     #endif
   }
 
-  /// The session after something began or stopped to play. Active while a long sound plays, then given back, so that
-  /// other apps' sound returns. Someone who records keeps their category.
+  /// The session after something began or stopped to play. Active while a long sound plays, and between the sounds of one
+  /// that may play in the background, where iOS would not give it again; then given back, so that other apps' sound
+  /// returns. Someone who records keeps their category.
   @discardableResult static func settle() -> Int64 {
     #if canImport(UIKit)
     let session = AVAudioSession.sharedInstance()
@@ -90,7 +91,7 @@ private enum Code {
         if !isRecording { try set(.playback, playing.allSatisfy(\.mixes) ? [.mixWithOthers] : []) }
         try session.setActive(true)
         active = true
-      } else if active && !sounds.values.contains(where: \.isPlaying) {
+      } else if active, !players.values.contains(where: \.holdsSession), !sounds.values.contains(where: \.isPlaying) {
         // A short sound still playing puts this off until it has finished.
         active = false
         if !isRecording {
@@ -109,10 +110,9 @@ private enum Code {
 /// One long sound.
 @MainActor private final class LongSound {
   enum Intent {
-    case ready, playing, paused
-    /// Playing, but the app is in the background and did not ask to play there.
-    case held
-    case ended, failed
+    /// At the start, and not to play.
+    case ready
+    case playing, paused, ended, failed
   }
 
   private enum Seeking {
@@ -124,6 +124,8 @@ private enum Code {
   }
 
   private(set) var intent = Intent.ready
+  /// It may play in the background, and has played.
+  private(set) var holdsSession = false
   let mixes: Bool
   private let id: UInt64
   private let background: Bool
@@ -175,8 +177,10 @@ private enum Code {
       listen(AVAudioSession.mediaServicesWereResetNotification) { player, _ in
         player.fail(NSError(domain: AVFoundationErrorDomain, code: AVError.Code.mediaServicesWereReset.rawValue))
       },
-      listen(UIApplication.didEnterBackgroundNotification) { player, _ in player.enterBackground() },
-      listen(UIApplication.willEnterForegroundNotification) { player, _ in player.enterForeground() },
+      // It does not start again by itself, as on Android.
+      listen(UIApplication.didEnterBackgroundNotification) { player, _ in
+        if !player.background, player.intent == .playing { player.halt(.paused) }
+      },
     ]
     #endif
     av.insert(AVPlayerItem(asset: asset), after: nil)
@@ -209,7 +213,7 @@ private enum Code {
     case .ended: return .ended
     case _ where !opened: return .loading
     case .ready: return .ready
-    case .paused, .held: return .paused
+    case .paused: return .paused
     case .playing:
       switch av.timeControlStatus {
       case .paused: return .paused
@@ -242,8 +246,6 @@ private enum Code {
       if !opened {
         opened = true
         if let duration { send(.duration, duration) }
-        tell()
-        return send(.opened)
       }
     }
     tell()
@@ -252,10 +254,11 @@ private enum Code {
   private func fail(_ error: Error?) {
     guard intent != .failed else { return }
     intent = .failed
+    holdsSession = false
     av.pause()
     Audio.settle()
-    tell()
     send(.failed, Double(Code.of(error)), error?.localizedDescription ?? "the sound can't be played")
+    tell()
   }
 
   private func end() {
@@ -285,8 +288,8 @@ private enum Code {
   }
 
   private func seek(to value: Double) {
-    if intent == .ended { intent = .paused }
     let at = max(0, value)
+    if intent != .playing { intent = at == 0 ? .ready : .paused }
     switch seeking {
     case .moving(let to, _): seeking = .moving(to: to, then: at)
     case .idle, .waiting:
@@ -314,11 +317,13 @@ private enum Code {
   // MARK: - Commands
 
   func run(_ command: Command, _ value: Double) -> Int64 {
+    // A failed player does nothing more.
+    guard intent != .failed else { return Code.ok }
     switch command {
     case .play: return play()
     case .pause: halt(.paused)
     case .stop:
-      halt(.ready)
+      halt(.paused)
       seek(to: 0)
     case .seek: seek(to: value)
     case .volume: av.volume = Float(value)
@@ -331,8 +336,6 @@ private enum Code {
   }
 
   private func play() -> Int64 {
-    // A failed player stays failed: src/apple.rs answers for it.
-    guard intent != .failed else { return Code.ok }
     if intent == .ended { seek(to: 0) }
     interrupted = false
     intent = .playing
@@ -342,13 +345,13 @@ private enum Code {
       tell()
       return code
     }
+    holdsSession = background
     av.rate = speed
     tell()
     return Code.ok
   }
 
   private func halt(_ next: Intent) {
-    guard intent != .failed else { return }
     intent = next
     interrupted = false
     av.pause()
@@ -357,7 +360,7 @@ private enum Code {
   }
 
   private func loop(_ on: Bool) {
-    guard on != looping, intent != .failed else { return }
+    guard on != looping else { return }
     looping = on
     guard on else {
       // The current pass plays out.
@@ -384,15 +387,19 @@ private enum Code {
     else { return }
     switch type {
     case .began:
-      guard intent == .playing || intent == .held else { return }
-      halt(.paused)
+      guard intent == .playing else { return }
+      // The session stays as iOS left it: given back now, the notice of the end might not come.
+      intent = .paused
+      av.pause()
       interrupted = true
+      tell()
     case .ended:
       guard interrupted else { return }
       interrupted = false
+      Audio.settle()
       let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
       let resume = AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
-      send(.interrupted, resume ? 1 : 0)
+      send(.interruptionEnded, resume ? 1 : 0)
     @unknown default: return
     }
   }
@@ -400,22 +407,10 @@ private enum Code {
   private func routeChanged(_ note: Notification) {
     guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
       AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable,
-      intent == .playing || intent == .held
+      intent == .playing
     else { return }
     halt(.paused)
     send(.outputLost)
-  }
-
-  private func enterBackground() {
-    guard !background, intent == .playing else { return }
-    intent = .held
-    av.pause()
-    Audio.settle()
-    tell()
-  }
-
-  private func enterForeground() {
-    if intent == .held { _ = play() }
   }
   #endif
 
@@ -498,38 +493,32 @@ private enum Code {
 
 // MARK: - C
 
-/// Every entry runs on the main thread: at once when already there, else the caller waits for it.
-private func onMain<T: Sendable>(_ work: @MainActor () -> T) -> T {
-  if Thread.isMainThread { return MainActor.assumeIsolated(work) }
-  return DispatchQueue.main.sync { MainActor.assumeIsolated(work) }
-}
+// Every entry is called on the main thread: neither side of src/apple.rs is `Send`.
 
-/// `location` is a path when `isFile`, else an address. The answer comes as `opened` or `failed`.
+/// `location` is a path when `isFile`, else an address: false when it is none.
 @_cdecl("parallax_audio_open")
 public func parallaxAudioOpen(
   _ id: UInt64, _ location: UnsafePointer<CChar>, _ isFile: Bool, _ background: Bool, _ mixes: Bool,
   _ context: UnsafeMutableRawPointer?, _ event: @escaping ParallaxAudioEvent
-) {
+) -> Bool {
   let url =
     isFile
     ? URL(fileURLWithFileSystemRepresentation: location, isDirectory: false, relativeTo: nil)
     : URL(string: String(cString: location))
-  onMain {
+  return MainActor.assumeIsolated {
     guard let url else {
-      "not an address".withCString {
-        event(context, Kind.failed.rawValue, Double(Code.network), $0)
-        event(context, Kind.released.rawValue, 0, $0)
-      }
-      return
+      event(context, Kind.released.rawValue, 0, nil)
+      return false
     }
     Audio.players[id] = LongSound(
       id: id, url: url, background: background, mixes: mixes, sink: context, event: event)
+    return true
   }
 }
 
 @_cdecl("parallax_audio_command")
 public func parallaxAudioCommand(_ id: UInt64, _ command: Int32, _ value: Double) -> Int64 {
-  onMain {
+  MainActor.assumeIsolated {
     guard let player = Audio.players[id], let command = Command(rawValue: command) else { return Code.ok }
     return player.run(command, value)
   }
@@ -538,7 +527,7 @@ public func parallaxAudioCommand(_ id: UInt64, _ command: Int32, _ value: Double
 /// Seconds, or the state's number; -1 for a duration that is not known.
 @_cdecl("parallax_audio_read")
 public func parallaxAudioRead(_ id: UInt64, _ reading: Int32) -> Double {
-  onMain {
+  MainActor.assumeIsolated {
     guard let player = Audio.players[id], let reading = Reading(rawValue: reading) else { return -1 }
     switch reading {
     case .position: return player.position
@@ -548,20 +537,15 @@ public func parallaxAudioRead(_ id: UInt64, _ reading: Int32) -> Double {
   }
 }
 
-/// Does not wait off the main thread: a drop must not block.
 @_cdecl("parallax_audio_close")
 public func parallaxAudioClose(_ id: UInt64) {
-  if Thread.isMainThread {
-    MainActor.assumeIsolated { Audio.players[id]?.close() }
-  } else {
-    DispatchQueue.main.async { Audio.players[id]?.close() }
-  }
+  MainActor.assumeIsolated { Audio.players[id]?.close() }
 }
 
 @_cdecl("parallax_audio_sound_load")
 public func parallaxAudioSoundLoad(_ id: UInt64, _ bytes: UnsafePointer<UInt8>, _ count: Int) -> Int64 {
   let data = Data(bytes: bytes, count: count)
-  return onMain {
+  return MainActor.assumeIsolated {
     Audio.prepareShort()
     do {
       Audio.sounds[id] = try ShortSound(data: data)
@@ -575,12 +559,12 @@ public func parallaxAudioSoundLoad(_ id: UInt64, _ bytes: UnsafePointer<UInt8>, 
 
 @_cdecl("parallax_audio_sound_play")
 public func parallaxAudioSoundPlay(_ id: UInt64, _ volume: Double) -> Int64 {
-  onMain { Audio.sounds[id]?.play(volume: Float(volume)) ?? Code.noOutput }
+  MainActor.assumeIsolated { Audio.sounds[id]?.play(volume: Float(volume)) ?? Code.noOutput }
 }
 
 @_cdecl("parallax_audio_sound_close")
 public func parallaxAudioSoundClose(_ id: UInt64) {
-  DispatchQueue.main.async {
+  MainActor.assumeIsolated {
     Audio.sounds.removeValue(forKey: id)?.close()
     Audio.settle()
   }

@@ -5,11 +5,11 @@ use std::io::Write as _;
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use futures_channel::oneshot;
 use parallax::gpui::{App, Task};
 
 use crate::types::Events;
@@ -27,7 +27,7 @@ unsafe extern "C" {
         mix: bool,
         context: *mut c_void,
         event: Event,
-    );
+    ) -> bool;
     fn parallax_audio_command(id: u64, command: i32, value: f64) -> i64;
     fn parallax_audio_read(id: u64, reading: i32) -> f64;
     fn parallax_audio_close(id: u64);
@@ -38,12 +38,11 @@ unsafe extern "C" {
 
 // The numbers below are apple/AudioPlayback.swift's too.
 const RELEASED: i32 = 0;
-const OPENED: i32 = 1;
-const FAILED: i32 = 2;
-const STATE: i32 = 3;
-const DURATION: i32 = 4;
-const INTERRUPTED: i32 = 5;
-const OUTPUT_LOST: i32 = 6;
+const FAILED: i32 = 1;
+const STATE: i32 = 2;
+const DURATION: i32 = 3;
+const INTERRUPTION_ENDED: i32 = 4;
+const OUTPUT_LOST: i32 = 5;
 
 const STATES: [PlayerState; 7] = [
     PlayerState::Loading,
@@ -95,44 +94,22 @@ fn next_id() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
-/// Where a player's news goes. Swift holds it until its `released` event.
-struct Sink {
-    events: Events,
-    /// Until the sound is ready or has failed.
-    opened: Option<oneshot::Sender<Result<(), Error>>>,
-}
-
 unsafe extern "C" fn event(context: *mut c_void, kind: i32, value: f64, text: *const c_char) {
-    let context = context.cast::<Sink>();
+    let context = context.cast::<Events>();
     if kind == RELEASED {
         // SAFETY: the box leaked in `Player::new`; Swift sends this once, last, and never uses the pointer again.
         drop(unsafe { Box::from_raw(context) });
         return;
     }
-    // SAFETY: the box is alive until `released`, and only this function, on the main thread, reads it. Nothing here
-    // calls back into Swift, so no second borrow exists.
-    let sink = unsafe { &mut *context };
+    // SAFETY: the box is alive until `released`.
+    let events = unsafe { &*context };
     let event = match kind {
-        OPENED => {
-            if let Some(opened) = sink.opened.take() {
-                // The task may be gone already.
-                opened.send(Ok(())).ok();
-            }
-            return;
-        }
         FAILED => {
             // SAFETY: Swift passes a NUL-terminated string that lives through the call.
             let words = unsafe { CStr::from_ptr(text) }
                 .to_string_lossy()
                 .into_owned();
-            let error = error(value as i64, words);
-            match sink.opened.take() {
-                Some(opened) => {
-                    opened.send(Err(error)).ok();
-                    return;
-                }
-                None => PlayerEvent::Failed(error),
-            }
+            PlayerEvent::Failed(error(value as i64, words))
         }
         STATE => match STATES.get(value as usize) {
             Some(state) => PlayerEvent::StateChanged(*state),
@@ -142,14 +119,14 @@ unsafe extern "C" fn event(context: *mut c_void, kind: i32, value: f64, text: *c
             Ok(duration) => PlayerEvent::DurationKnown(duration),
             Err(_) => return,
         },
-        INTERRUPTED => PlayerEvent::Interrupted {
+        INTERRUPTION_ENDED => PlayerEvent::InterruptionEnded {
             may_resume: value != 0.0,
         },
         OUTPUT_LOST => PlayerEvent::OutputLost,
         _ => return,
     };
     // The player may be gone already.
-    sink.events.unbounded_send(event).ok();
+    events.unbounded_send(event).ok();
 }
 
 /// Bytes as a file, for AVPlayer: only this user can read it, and it is removed when dropped.
@@ -158,31 +135,7 @@ struct TempFile(PathBuf);
 impl TempFile {
     fn write(bytes: &[u8]) -> Result<Self, Error> {
         // AVFoundation goes by the extension.
-        let extension = match bytes {
-            [
-                b'R',
-                b'I',
-                b'F',
-                b'F',
-                _,
-                _,
-                _,
-                _,
-                b'W',
-                b'A',
-                b'V',
-                b'E',
-                ..,
-            ] => "wav",
-            [b'F', b'O', b'R', b'M', _, _, _, _, b'A', b'I', b'F', ..] => "aiff",
-            [b'c', b'a', b'f', b'f', ..] => "caf",
-            [b'f', b'L', b'a', b'C', ..] => "flac",
-            [_, _, _, _, b'f', b't', b'y', b'p', ..] => "m4a",
-            [b'#', b'!', b'A', b'M', b'R', ..] => "amr",
-            [0xff, 0xf1 | 0xf9, ..] => "aac",
-            [b'I', b'D', b'3', ..] | [0xff, 0xe0..=0xff, ..] => "mp3",
-            _ => return Err(Error::UnknownFormat),
-        };
+        let (extension, _) = crate::sniff::kind(bytes).ok_or(Error::UnknownFormat)?;
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
@@ -245,12 +198,7 @@ impl Player {
             };
             let location =
                 CString::new(location).map_err(|_| Error::Os("the address holds a NUL".into()))?;
-            let (player, ready) = Self::new(&location, is_file, file, options, events);
-            // Dropping this task drops the player with it.
-            ready
-                .await
-                .unwrap_or_else(|_| Err(Error::Os("the sound never opened".into())))?;
-            Ok(player)
+            Self::new(&location, is_file, file, options, events)
         })
     }
 
@@ -260,16 +208,12 @@ impl Player {
         file: Option<TempFile>,
         options: PlayerOptions,
         events: Events,
-    ) -> (Self, oneshot::Receiver<Result<(), Error>>) {
-        let (opened, ready) = oneshot::channel();
-        let sink = Box::into_raw(Box::new(Sink {
-            events,
-            opened: Some(opened),
-        }));
+    ) -> Result<Self, Error> {
+        let sink = Box::into_raw(Box::new(events));
         let id = next_id();
         // SAFETY: the string is NUL-terminated and lives through the call, which copies it; `sink` is reclaimed by
         // `event` on `released`, exactly once.
-        unsafe {
+        let opened = unsafe {
             parallax_audio_open(
                 id,
                 location.as_ptr(),
@@ -280,7 +224,10 @@ impl Player {
                 event,
             )
         };
-        (Self { id, _file: file }, ready)
+        match opened {
+            true => Ok(Self { id, _file: file }),
+            false => Err(Error::Os("not an address".into())),
+        }
     }
 
     fn run(&self, command: Command, value: f64) -> Result<(), Error> {
@@ -294,9 +241,6 @@ impl Player {
     }
 
     pub(crate) fn play(&self) -> Result<(), Error> {
-        if self.state() == PlayerState::Failed {
-            return Err(Error::Os("the sound failed: open it again".into()));
-        }
         self.run(Command::Play, 0.0)
     }
 
@@ -313,13 +257,10 @@ impl Player {
     }
 
     pub(crate) fn set_volume(&self, volume: f32) -> Result<(), Error> {
-        self.run(Command::Volume, volume.clamp(0.0, 1.0).into())
+        self.run(Command::Volume, volume.into())
     }
 
     pub(crate) fn set_speed(&self, speed: f32) -> Result<(), Error> {
-        if !(speed.is_finite() && speed > 0.0) {
-            return Err(Error::Os("the speed must be above 0".into()));
-        }
         self.run(Command::Speed, speed.into())
     }
 
@@ -361,7 +302,7 @@ impl Drop for Sound {
 
 #[derive(Clone)]
 pub(crate) struct Short {
-    sound: Arc<Sound>,
+    sound: Rc<Sound>,
 }
 
 impl Short {
@@ -370,12 +311,12 @@ impl Short {
         // SAFETY: the pointer and length are one live slice, which the call copies.
         let code = unsafe { parallax_audio_sound_load(id, bytes.as_ptr(), bytes.len()) };
         Task::ready(check(code).map(|()| Self {
-            sound: Arc::new(Sound(id)),
+            sound: Rc::new(Sound(id)),
         }))
     }
 
     pub(crate) fn play(&self, volume: f32) -> Result<(), Error> {
         // SAFETY: plain numbers.
-        check(unsafe { parallax_audio_sound_play(self.sound.0, volume.clamp(0.0, 1.0).into()) })
+        check(unsafe { parallax_audio_sound_play(self.sound.0, volume.into()) })
     }
 }

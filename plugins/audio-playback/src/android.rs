@@ -117,6 +117,7 @@ impl Player {
             // ExoPlayer's ByteArrayDataSource takes no empty array.
             AudioSource::Bytes(bytes) if bytes.is_empty() => return Err(Error::UnknownFormat),
             AudioSource::Bytes(bytes) => (None, Some(bytes)),
+            AudioSource::File(path) if !path.is_file() => return Err(Error::NotFound),
             AudioSource::File(path) => (
                 Some(
                     path.into_os_string()
@@ -182,13 +183,10 @@ impl Player {
     }
 
     pub(crate) fn set_volume(&self, volume: f32) -> Result<(), Error> {
-        // `max` first: it turns NaN into the bound.
-        let volume = volume.max(0.).min(1.);
         self.java.run("setVolume", "(F)V", &[JValue::Float(volume)])
     }
 
     pub(crate) fn set_speed(&self, speed: f32) -> Result<(), Error> {
-        let speed = speed.max(0.1).min(8.);
         self.java.run("setSpeed", "(F)V", &[JValue::Float(speed)])
     }
 
@@ -266,7 +264,6 @@ impl Short {
     }
 
     pub(crate) fn play(&self, volume: f32) -> Result<(), Error> {
-        let volume = volume.max(0.).min(1.);
         let played = self.java.with(|env, sound| {
             env.call_method(sound, "play", "(F)Z", &[JValue::Float(volume)])?
                 .z()
@@ -306,7 +303,7 @@ extern "system" fn native_event(
         1 => u64::try_from(value)
             .ok()
             .map(|length| PlayerEvent::DurationKnown(Duration::from_millis(length))),
-        2 => Some(PlayerEvent::Interrupted {
+        2 => Some(PlayerEvent::InterruptionEnded {
             may_resume: value != 0,
         }),
         3 => Some(PlayerEvent::OutputLost),

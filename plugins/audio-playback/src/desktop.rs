@@ -2,12 +2,13 @@
 //! from the engine's callbacks, in order; the app reads a [`Snapshot`] the thread keeps. Short sounds go to one output
 //! thread, which opens the output at the first sound and closes it after a while of silence.
 
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use futures_channel::oneshot;
-use parallax::gpui::{App, Task};
+use parallax::gpui::{App, Global, Subscription, Task};
 
 use crate::backend;
 use crate::{AudioSource, Error, Events, PlayerEvent, PlayerOptions, PlayerState};
@@ -16,6 +17,20 @@ use crate::{AudioSource, Error, Events, PlayerEvent, PlayerOptions, PlayerState}
 const REFRESH: Duration = Duration::from_millis(200);
 /// How long the output stays open with nothing to play.
 const IDLE: Duration = Duration::from_secs(5);
+/// How long a quitting app waits for a thread to let the sound system go.
+const QUIT: Duration = Duration::from_millis(500);
+
+/// At quit, runs `end` and waits for the thread that holds `ended`'s sender: the process must not go while the sound
+/// system still runs on it.
+fn end_at_quit(cx: &App, ended: Receiver<()>, end: impl Fn() + 'static) -> Subscription {
+    cx.on_app_quit(move |_| {
+        end();
+        if ended.recv_timeout(QUIT) == Err(RecvTimeoutError::Timeout) {
+            log::warn!("audio-playback: a sound thread did not end in time");
+        }
+        async {}
+    })
+}
 
 /// What a player's thread hears.
 pub(crate) enum Order {
@@ -80,6 +95,7 @@ fn lock(snapshot: &Mutex<Snapshot>) -> MutexGuard<'_, Snapshot> {
 pub(crate) struct Player {
     orders: Sender<Order>,
     now: Arc<Mutex<Snapshot>>,
+    _quit: Subscription,
 }
 
 impl Drop for Player {
@@ -107,21 +123,33 @@ impl Player {
             duration: None,
         }));
         let (shared, callbacks) = (now.clone(), orders.clone());
+        let (alive, ended) = mpsc::channel::<()>();
         let spawned = std::thread::Builder::new()
             .name("parallax-audio-player".into())
-            .spawn(move || match backend::Engine::open(source, callbacks) {
-                // Nobody waits: the player was dropped, and its `End` is in the inbox.
-                Ok(engine) => {
-                    opened.send(Ok(())).ok();
-                    Thread::new(engine, events, shared).run(&inbox);
-                }
-                Err(error) => {
-                    opened.send(Err(error)).ok();
+            .spawn(move || {
+                // Goes last, after the engine.
+                let _alive = alive;
+                match backend::Engine::open(source, callbacks) {
+                    // Nobody waits: the player was dropped, and its `End` is in the inbox.
+                    Ok(engine) => {
+                        opened.send(Ok(())).ok();
+                        Thread::new(engine, events, shared).run(&inbox);
+                    }
+                    Err(error) => {
+                        opened.send(Err(error)).ok();
+                    }
                 }
             });
+        let last = orders.clone();
         // Made before the wait, so that dropping the task ends the thread.
-        let player = Self { orders, now };
-        cx.background_executor().spawn(async move {
+        let player = Self {
+            orders,
+            now,
+            _quit: end_at_quit(cx, ended, move || {
+                last.send(Order::End).ok();
+            }),
+        };
+        cx.spawn(async move |_| {
             spawned.map_err(|error| Error::Os(error.to_string()))?;
             opening
                 .await
@@ -194,7 +222,7 @@ enum Load {
     Failed,
 }
 
-/// What the app asked for. `Start`: not played yet, or stopped.
+/// What the app asked for. `Start`: at the start, and not to play.
 #[derive(Clone, Copy, PartialEq)]
 enum Want {
     Start,
@@ -305,17 +333,21 @@ impl<E: Engine> Thread<E> {
                 self.apply()?;
                 self.engine.seek(Duration::ZERO)
             }
-            Order::Seek(to) => match self.load {
-                Load::Loading => {
+            Order::Seek(to) => {
+                if self.want != Want::Play {
+                    self.want = match to.is_zero() {
+                        true => Want::Start,
+                        false => Want::Pause,
+                    };
+                }
+                if self.load == Load::Loading {
                     self.pending = Some(to);
-                    Ok(())
+                    return Ok(());
                 }
-                Load::Ended => {
-                    (self.load, self.want) = (Load::Loaded, Want::Pause);
-                    self.engine.seek(to)
-                }
-                Load::Loaded | Load::Failed => self.engine.seek(to),
-            },
+                // After the end, there and paused.
+                self.load = Load::Loaded;
+                self.engine.seek(to)
+            }
             Order::Volume(volume) => self.engine.set_volume(volume),
             Order::Speed(speed) => {
                 self.speed = speed;
@@ -417,7 +449,15 @@ impl<E: Engine> Thread<E> {
 /// A short sound's samples: `f32`, interleaved.
 pub(crate) struct Pcm {
     pub samples: Vec<f32>,
+    #[cfg_attr(
+        target_os = "linux",
+        expect(dead_code, reason = "GStreamer decodes to the mixer's own")
+    )]
     pub rate: u32,
+    #[cfg_attr(
+        target_os = "linux",
+        expect(dead_code, reason = "GStreamer decodes to the mixer's own")
+    )]
     pub channels: u16,
 }
 
@@ -435,89 +475,143 @@ pub(crate) trait Output: Sized + 'static {
     fn pump(&mut self) -> Result<bool, Error>;
 }
 
-struct Shot {
-    sound: Arc<Pcm>,
-    volume: f32,
-    done: SyncSender<Result<(), Error>>,
+/// What the output's thread hears.
+enum Shot {
+    /// Open the output, and say whether it did.
+    Open(oneshot::Sender<Result<(), Error>>),
+    Play {
+        sound: Arc<Pcm>,
+        volume: f32,
+    },
+    End,
+}
+
+/// The output's thread, one for the app, so that its short sounds are mixed and hold one stream of the system's. Made at
+/// the first load.
+struct SharedOutput {
+    shots: Sender<Shot>,
+    lost: Arc<AtomicBool>,
+    _quit: Subscription,
+}
+
+impl Global for SharedOutput {}
+
+impl SharedOutput {
+    fn start(cx: &App) -> Result<Self, Error> {
+        let (shots, inbox) = mpsc::channel();
+        let (alive, ended) = mpsc::channel::<()>();
+        let lost = Arc::new(AtomicBool::new(false));
+        let shared = lost.clone();
+        std::thread::Builder::new()
+            .name("parallax-audio-output".into())
+            .spawn(move || {
+                let _alive = alive;
+                output::<backend::Output>(&inbox, &shared);
+            })
+            .map_err(|error| Error::Os(error.to_string()))?;
+        let last = shots.clone();
+        Ok(Self {
+            shots,
+            lost,
+            _quit: end_at_quit(cx, ended, move || {
+                last.send(Shot::End).ok();
+            }),
+        })
+    }
 }
 
 #[derive(Clone)]
-pub(crate) struct Short(Arc<Pcm>);
+pub(crate) struct Short {
+    sound: Arc<Pcm>,
+    shots: Sender<Shot>,
+    /// A sound did not come out; the next play says so.
+    lost: Arc<AtomicBool>,
+}
+
+fn output_gone() -> Error {
+    Error::Os("the output's thread ended".into())
+}
 
 impl Short {
     pub(crate) fn load(bytes: Arc<[u8]>, cx: &mut App) -> Task<Result<Self, Error>> {
-        cx.background_executor()
-            .spawn(async move { backend::decode(&bytes).map(|sound| Self(Arc::new(sound))) })
+        if !cx.has_global::<SharedOutput>() {
+            match SharedOutput::start(cx) {
+                Ok(output) => cx.set_global(output),
+                Err(error) => return Task::ready(Err(error)),
+            }
+        }
+        let output = cx.global::<SharedOutput>();
+        let (shots, lost) = (output.shots.clone(), output.lost.clone());
+        cx.background_executor().spawn(async move {
+            let sound = Arc::new(backend::decode(&bytes)?);
+            let (opened, answer) = oneshot::channel();
+            shots.send(Shot::Open(opened)).map_err(|_| output_gone())?;
+            answer.await.map_err(|_| output_gone())??;
+            Ok(Self { sound, shots, lost })
+        })
     }
 
-    /// Waits for the output's answer: a moment, and the first time as long as opening the output takes.
     pub(crate) fn play(&self, volume: f32) -> Result<(), Error> {
-        /// One for the process, as the output is.
-        static SHOTS: OnceLock<Sender<Shot>> = OnceLock::new();
-        let shots = SHOTS.get_or_init(|| {
-            let (shots, inbox) = mpsc::channel();
-            let spawned = std::thread::Builder::new()
-                .name("parallax-audio-output".into())
-                .spawn(move || output::<backend::Output>(&inbox));
-            if let Err(error) = spawned {
-                log::error!("audio-playback: no output thread: {error}");
-            }
-            shots
-        });
-        let (done, answer) = mpsc::sync_channel(1);
-        let shot = Shot {
-            sound: self.0.clone(),
-            volume,
-            done,
-        };
-        let gone = || Error::Os("the output's thread ended".into());
-        shots.send(shot).map_err(|_| gone())?;
-        answer.recv().map_err(|_| gone())?
+        if self.lost.swap(false, Ordering::Relaxed) {
+            return Err(Error::NoOutput);
+        }
+        let sound = self.sound.clone();
+        self.shots
+            .send(Shot::Play { sound, volume })
+            .map_err(|_| output_gone())
     }
 }
 
-fn output<O: Output>(inbox: &Receiver<Shot>) {
+fn output<O: Output>(inbox: &Receiver<Shot>, lost: &AtomicBool) {
     // The open output, and when it last had something to play.
     let mut open: Option<(O, Instant)> = None;
     loop {
         let shot = match open {
-            None => match inbox.recv() {
-                Ok(shot) => Some(shot),
-                Err(_) => return,
-            },
-            Some(_) => match inbox.recv_timeout(O::TICK) {
-                Ok(shot) => Some(shot),
-                Err(RecvTimeoutError::Timeout) => None,
-                Err(RecvTimeoutError::Disconnected) => return,
-            },
+            None => inbox.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            Some(_) => inbox.recv_timeout(O::TICK),
         };
-        if let Some(Shot {
-            sound,
-            volume,
-            done,
-        }) = shot
-        {
-            let opened = match open.take() {
-                Some((output, _)) => Ok(output),
-                None => O::open(),
-            };
-            let played = opened.and_then(|mut output| {
-                // One that refuses a sound is closed; the next sound opens another.
-                output.play(sound, volume)?;
-                open = Some((output, Instant::now()));
-                Ok(())
-            });
-            done.send(played).ok();
-        }
-        if let Some((output, heard)) = &mut open {
-            match output.pump() {
-                Ok(true) => *heard = Instant::now(),
-                Ok(false) if heard.elapsed() < IDLE => {}
-                Ok(false) => open = None,
-                Err(error) => {
-                    log::warn!("audio-playback: the output stopped: {error}");
-                    open = None;
+        let heard = match shot {
+            Ok(Shot::End) | Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Timeout) => Ok(()),
+            Ok(Shot::Open(answer)) => {
+                if open.is_none() {
+                    match O::open() {
+                        Ok(output) => open = Some((output, Instant::now())),
+                        Err(error) => {
+                            // Nobody waits: the load was dropped.
+                            answer.send(Err(error)).ok();
+                            continue;
+                        }
+                    }
                 }
+                answer.send(Ok(())).ok();
+                Ok(())
+            }
+            Ok(Shot::Play { sound, volume }) => {
+                let opened = match open.take() {
+                    Some((output, _)) => Ok(output),
+                    None => O::open(),
+                };
+                // One that refuses a sound is closed; the next sound opens another.
+                opened.and_then(|mut output| {
+                    output.play(sound, volume)?;
+                    open = Some((output, Instant::now()));
+                    Ok(())
+                })
+            }
+        };
+        let pumped = heard.and_then(|()| match &mut open {
+            Some((output, _)) => output.pump(),
+            None => Ok(false),
+        });
+        match (pumped, &mut open) {
+            (Ok(true), Some((_, heard))) => *heard = Instant::now(),
+            (Ok(false), Some((_, heard))) if heard.elapsed() >= IDLE => open = None,
+            (Ok(_), _) => {}
+            (Err(error), _) => {
+                log::warn!("audio-playback: the output stopped: {error}");
+                lost.store(true, Ordering::Relaxed);
+                open = None;
             }
         }
     }

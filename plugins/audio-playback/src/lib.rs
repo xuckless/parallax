@@ -1,7 +1,19 @@
-//! Sound in a Parallax app. [`ShortSound`] is a click or an alert, kept decoded in memory and played over itself and
-//! other sound. [`AudioPlayer`] is one long sound, a file or a stream. Per target: README.md.
+//! Sound in a Parallax app. [`ShortSound`] is a click or an alert, kept in memory and played over itself and other sound. [`AudioPlayer`] is one long sound, a file or a stream. Per target: README.md.
+
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "linux",
+    target_vendor = "apple",
+    target_os = "android",
+    target_family = "wasm"
+)))]
+compile_error!(
+    "parallax-audio-playback plays on Windows, Linux, macOS, iOS, Android and the web only"
+);
 
 mod error;
+#[cfg(any(target_vendor = "apple", target_family = "wasm"))]
+mod sniff;
 mod types;
 
 /// What Windows and Linux share: a player's thread and the short sounds' output thread.
@@ -15,6 +27,7 @@ mod desktop;
 #[cfg_attr(target_family = "wasm", path = "web.rs")]
 mod backend;
 
+use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,20 +43,29 @@ pub use types::{AudioSource, PlayerEvent, PlayerOptions, PlayerState};
 /// The slowest and fastest a player goes.
 const SPEEDS: (f32, f32) = (0.25, 4.0);
 
-/// A short sound, decoded once and kept in memory: button clicks, alerts. Plays over itself and over other sound.
+/// A short sound, kept in memory and played with little delay: button clicks, alerts. Plays over itself and over other
+/// sound; on a phone its silent mode silences it. Use it on the main thread.
 #[derive(Clone)]
 pub struct ShortSound {
     backend: backend::Short,
+    /// Not `Send`: the phones' players belong to the main thread.
+    _main: PhantomData<Rc<()>>,
 }
 
 impl ShortSound {
-    /// Decodes a WAV, OGG Vorbis or MP3 file's bytes, off the main thread.
+    /// Takes the bytes of a WAV, OGG Vorbis or MP3 file. [`Error::NoOutput`] when nothing can play them.
     pub fn load(bytes: Arc<[u8]>, cx: &mut App) -> Task<Result<Self, Error>> {
         let loading = backend::Short::load(bytes, cx);
-        cx.spawn(async move |_| loading.await.map(|backend| Self { backend }))
+        cx.spawn(async move |_| {
+            Ok(Self {
+                backend: loading.await?,
+                _main: PhantomData,
+            })
+        })
     }
 
-    /// Plays it now, from the start, beside whatever plays.
+    /// Plays it now, from the start, beside whatever plays. It never waits for the sound output: one that went away is
+    /// [`Error::NoOutput`] at the play after, and the one after that tries again.
     pub fn play(&self) -> Result<(), Error> {
         self.play_at_volume(1.0)
     }
@@ -95,8 +117,11 @@ impl AudioPlayer {
         })
     }
 
-    /// Plays, from where it is; from the start after the end.
+    /// Plays, from where it is; from the start after the end. A player that failed stays failed: open another.
     pub fn play(&self) -> Result<(), Error> {
+        if self.state() == PlayerState::Failed {
+            return Err(Error::Os("the sound failed: open it again".into()));
+        }
         self.backend.play()
     }
 

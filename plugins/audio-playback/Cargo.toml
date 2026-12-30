@@ -4,7 +4,8 @@ description = "Sound in a Parallax app: short clicks and alerts, and long files 
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-# Apache-2.0 (LICENSE). The Windows side ports Microsoft's Media Foundation samples (MIT, LICENSE-MEDIA-FOUNDATION,
+# Apache-2.0 (LICENSE). The Apple and Android sides port Expo's video player (MIT, LICENSE-EXPO, third_party/expo/PORTED.md)
+# and the Windows side Microsoft's Media Foundation samples (MIT, LICENSE-MEDIA-FOUNDATION,
 # third_party/media-foundation/PORTED.md); the Linux library loader is Expo Exact's (MIT, LICENSE-EXACT,
 # third_party/exact/PORTED.md) and its playbin use iced_video_player's (third_party/iced-video-player/PORTED.md).
 license = "Apache-2.0 AND MIT"
@@ -58,18 +59,20 @@ web-sys = { version = "0.3", features = [
     "AudioDestinationNode",
     "AudioNode",
     "AudioParam",
+    "AudioScheduledSourceNode",
     "BaseAudioContext",
     "Blob",
     "BlobPropertyBag",
-    "Document",
     "DomException",
+    "Element",
     "Event",
     "EventTarget",
     "GainNode",
     "HtmlAudioElement",
+    "HtmlElement",
     "HtmlMediaElement",
     "MediaError",
-    "TimeRanges",
+    "Node",
     "Url",
     "Window",
 ] }
@@ -79,9 +82,15 @@ web-sys = { version = "0.3", features = [
 [package.metadata.parallax.android]
 java = "android/java"
 proguard = "android/proguard-rules.pro"
-permissions = ["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"]
+permissions = [
+    "android.permission.INTERNET",
+    "android.permission.ACCESS_NETWORK_STATE",
+    # ExoPlayer holds the processor and the network awake while a sound plays in the background.
+    "android.permission.WAKE_LOCK",
+]
 # inlay-video's versions: the newest that compile against API 35.
 dependencies = [
+    "androidx.lifecycle:lifecycle-process:2.9.4",
     "androidx.media3:media3-exoplayer:1.9.4",
     "androidx.media3:media3-exoplayer-hls:1.9.4",
     "androidx.media3:media3-exoplayer-dash:1.9.4",
@@ -89,4 +98,4 @@ dependencies = [
 
 [package.metadata.parallax.apple]
 sources = "apple"
-frameworks = ["AVFoundation", "CoreMedia"]
+frameworks = ["AVFoundation"]

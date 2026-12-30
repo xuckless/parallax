@@ -31,7 +31,7 @@ public final class AudioPlayer implements Player.Listener, DefaultLifecycleObser
     /** As PlayerState's table in android.rs. */
     private static final int LOADING = 0, READY = 1, PLAYING = 2, PAUSED = 3, BUFFERING = 4, ENDED = 5, FAILED = 6;
     /** The events' kinds, as native_event in android.rs reads them. */
-    private static final int STATE = 0, DURATION = 1, INTERRUPTED = 2, OUTPUT_LOST = 3, ERROR = 4;
+    private static final int STATE = 0, DURATION = 1, INTERRUPTION_ENDED = 2, OUTPUT_LOST = 3, ERROR = 4;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -42,6 +42,8 @@ public final class AudioPlayer implements Player.Listener, DefaultLifecycleObser
     private volatile long duration = -1;
     /** For a caller off the main thread. */
     private volatile long position;
+    /** Another app holds the sound for a moment. */
+    private boolean interrupted;
 
     /** {@code location} is a path or a URL; null when {@code bytes} hold the sound. */
     public AudioPlayer(Context context, long events, String location, byte[] bytes, boolean playInBackground, boolean mixWithOthers) {
@@ -81,9 +83,7 @@ public final class AudioPlayer implements Player.Listener, DefaultLifecycleObser
 
     public void play() {
         command(() -> {
-            // After an error, again from where it stood; after the end, from the start.
-            if (player.getPlayerError() != null) player.prepare();
-            else if (player.getPlaybackState() == Player.STATE_ENDED) player.seekTo(0);
+            if (player.getPlaybackState() == Player.STATE_ENDED) player.seekTo(0);
             player.play();
         });
     }
@@ -148,6 +148,10 @@ public final class AudioPlayer implements Player.Listener, DefaultLifecycleObser
 
     @Override
     public void onEvents(Player unused, Player.Events what) {
+        tell();
+    }
+
+    private void tell() {
         position = player.getCurrentPosition();
         long length = player.getDuration();
         if (length != C.TIME_UNSET && !player.isCurrentMediaItemLive() && length != duration) {
@@ -167,13 +171,15 @@ public final class AudioPlayer implements Player.Listener, DefaultLifecycleObser
             case Player.STATE_IDLE:
                 return LOADING;
             case Player.STATE_BUFFERING:
-                return state == LOADING ? LOADING : BUFFERING;
+                if (state == LOADING) return LOADING;
+                if (player.getPlayWhenReady()) return BUFFERING;
+                break;
             case Player.STATE_ENDED:
                 return ENDED;
             default:
                 if (player.isPlaying()) return PLAYING;
-                return !player.getPlayWhenReady() && player.getCurrentPosition() == 0 ? READY : PAUSED;
         }
+        return !player.getPlayWhenReady() && player.getCurrentPosition() == 0 ? READY : PAUSED;
     }
 
     @Override
@@ -184,18 +190,27 @@ public final class AudioPlayer implements Player.Listener, DefaultLifecycleObser
 
     @Override
     public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+        // The state first, as on iPhone.
         if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) {
+            tell();
             nativeEvent(events, OUTPUT_LOST, 0, null, null);
         } else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) {
-            nativeEvent(events, INTERRUPTED, 0, null, null);
+            interrupted = false;
+            tell();
+            nativeEvent(events, INTERRUPTION_ENDED, 0, null, null);
         }
     }
 
     // A short loss of focus: ExoPlayer goes on by itself when it comes back.
     @Override
     public void onPlaybackSuppressionReasonChanged(int reason) {
-        if (reason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS && player.getPlayWhenReady()) {
-            nativeEvent(events, INTERRUPTED, 1, null, null);
+        if (reason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS) {
+            interrupted = true;
+        } else if (interrupted) {
+            interrupted = false;
+            tell();
+            // Else the app paused meanwhile, or the focus went for good.
+            if (player.getPlayWhenReady()) nativeEvent(events, INTERRUPTION_ENDED, 1, null, null);
         }
     }
 

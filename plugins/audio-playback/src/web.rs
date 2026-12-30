@@ -10,7 +10,8 @@ use parallax::gpui::{App, Global, Task};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
-    AudioBuffer, AudioContext, AudioContextState, Blob, DomException, HtmlAudioElement, Url,
+    AudioBuffer, AudioContext, AudioContextState, Blob, BlobPropertyBag, DomException,
+    HtmlAudioElement, Url,
 };
 
 use crate::types::Events;
@@ -104,7 +105,13 @@ impl Player {
             AudioSource::Url(url) => (url, None),
             AudioSource::Bytes(bytes) => {
                 let parts = Array::of1(&Uint8Array::from(&bytes[..]));
-                let blob = Blob::new_with_u8_array_sequence(&parts).map_err(os)?;
+                // Safari plays a blob only by its type.
+                let kind = BlobPropertyBag::new();
+                if let Some((_, mime)) = crate::sniff::kind(&bytes) {
+                    kind.set_type(mime);
+                }
+                let blob =
+                    Blob::new_with_u8_array_sequence_and_options(&parts, &kind).map_err(os)?;
                 let url = Url::create_object_url_with_blob(&blob).map_err(os)?;
                 (url.clone(), Some(url))
             }
@@ -123,15 +130,15 @@ impl Player {
                     length = Some(now);
                     send(PlayerEvent::DurationKnown(now));
                 }
-                let now = state_of(&element);
-                if now != state {
-                    state = now;
-                    send(PlayerEvent::StateChanged(now));
-                }
                 if event.type_() == "error"
                     && let Some(error) = failure(&element)
                 {
                     send(PlayerEvent::Failed(error));
+                }
+                let now = state_of(&element);
+                if now != state {
+                    state = now;
+                    send(PlayerEvent::StateChanged(now));
                 }
             }
         });
@@ -153,12 +160,8 @@ impl Player {
         Ok(player)
     }
 
-    /// A refusal comes later than this returns: as `Failed(NeedsPress)`.
+    /// A refusal comes later than this returns: as `PlayerEvent::NeedsPress`. The element stays paused then.
     pub(crate) fn play(&self) -> Result<(), Error> {
-        // After an error, again.
-        if self.element.error().is_some() {
-            self.element.load();
-        }
         let started = self.element.play().map_err(os)?;
         let events = self.events.clone();
         spawn_local(async move {
@@ -168,9 +171,7 @@ impl Player {
                     .dyn_ref::<DomException>()
                     .is_some_and(|refused| refused.name() == "NotAllowedError")
             {
-                events
-                    .unbounded_send(PlayerEvent::Failed(Error::NeedsPress))
-                    .ok();
+                events.unbounded_send(PlayerEvent::NeedsPress).ok();
             }
         });
         Ok(())
@@ -191,16 +192,14 @@ impl Player {
         Ok(())
     }
 
-    // The two setters below throw at a number out of range, which web-sys does not catch: hence the bounds, `max` first
-    // so that NaN becomes one.
     pub(crate) fn set_volume(&self, volume: f32) -> Result<(), Error> {
-        self.element.set_volume(volume.max(0.).min(1.).into());
+        self.element.set_volume(volume.into());
         Ok(())
     }
 
     /// The browser keeps the pitch (`preservesPitch` is true unless told).
     pub(crate) fn set_speed(&self, speed: f32) -> Result<(), Error> {
-        let speed = speed.max(0.1).min(8.).into();
+        let speed = speed.into();
         // A load goes back to the default one.
         self.element.set_default_playback_rate(speed);
         self.element.set_playback_rate(speed);
@@ -347,7 +346,7 @@ impl Short {
         let source = self.context.create_buffer_source().map_err(os)?;
         source.set_buffer(Some(&self.buffer));
         let gain = self.context.create_gain().map_err(os)?;
-        gain.gain().set_value(volume.max(0.).min(1.));
+        gain.gain().set_value(volume);
         source.connect_with_audio_node(&gain).map_err(os)?;
         gain.connect_with_audio_node(&self.context.destination())
             .map_err(os)?;
