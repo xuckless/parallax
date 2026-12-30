@@ -4,8 +4,8 @@
 //   persistable permissions) @ d2df2f3537e8a45192fae2bf7a807238e4c3a02c. Copyright (c) 2015-present 650
 //   Industries, Inc. (aka Expo). MIT, see third_party/expo/LICENSE.
 // - androidx/androidx documentfile/documentfile/src/main/java/androidx/documentfile/provider/TreeDocumentFile.java
-//   (listFiles: the children URI and each child's document URI; createFile) @ androidx-main. Copyright 2018 The
-//   Android Open Source Project. Apache-2.0, see third_party/androidx/LICENSE.
+//   (listFiles: the children URI and each child's document URI; createFile) @ androidx-main
+//   404184e8aafcc3d2535e7c82ab3724d585b7ff79. Copyright 2018 The Android Open Source Project. Apache-2.0, see third_party/androidx/LICENSE.
 //
 // Changed: Kotlin to Java, a plain result listener, answers go to Rust; the permission is taken when the access is
 // saved, not at the pick; one cursor per folder reads every column, where DocumentFile queries each item again.

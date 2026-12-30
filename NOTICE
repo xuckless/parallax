@@ -726,3 +726,21 @@ v31.0.1, its shadow and skybox examples, and its orbit camera (src/orbit.rs) cod
 (https://github.com/Plonq/bevy_panorbit_camera) 0.36.0. Both are licensed under the Apache License 2.0 or the MIT License,
 used under the Apache License 2.0 (third_party/wgpu/PORTED.md, third_party/bevy_panorbit_camera/PORTED.md). Copyright (c)
 2025 The gfx-rs developers. Copyright the bevy_panorbit_camera authors.
+
+parallax-android's ClipboardFileProvider.java ports AndroidX's core/core/src/main/java/androidx/core/content/FileProvider.java @ 404184e, licensed under the Apache License 2.0 (LICENSE-ANDROIDX, third_party/androidx/PORTED.md),
+Copyright (C) 2013 The Android Open Source Project; its ClipboardFiles.java follows Expo's packages/expo-clipboard ClipboardModule.kt (MIT, LICENSE-EXPO, third_party/expo/PORTED.md), Copyright (c) 2015-present 650 Industries, Inc. (aka Expo).
+
+parallax-media-keys' Android session and service (MediaKeys.java) port audio_service (https://github.com/ryanheise/audio_service @ 19a4bbb), licensed under the MIT License (LICENSE-AUDIO-SERVICE,
+third_party/audio_service/PORTED.md), Copyright (c) 2018-2021 Ryan Heise and the project contributors.
+
+parallax-audio-playback's Apple and Android players port Expo's expo-video (https://github.com/expo/expo @ 0252412) and its Linux side Expo Exact's library loader (https://github.com/expo/exact @ dab9715), both under the MIT License
+(LICENSE-EXPO, LICENSE-EXACT, third_party/expo/PORTED.md, third_party/exact/PORTED.md), Copyright (c) 650 Industries, Inc. (aka Expo). Its Linux player ports iced_video_player (https://github.com/jazzfool/iced_video_player @ a822ce0,
+Apache License 2.0, third_party/iced-video-player/), Copyright jazzfool. Its Windows side ports Microsoft's Media Foundation samples (https://github.com/microsoft/media-foundation @ 3939189, MIT, LICENSE-MEDIA-FOUNDATION,
+third_party/media-foundation/PORTED.md), Copyright (c) Microsoft Corporation.
+
+parallax-microphone's Linux side ports Expo Exact's library loader (https://github.com/expo/exact @ dab9715), licensed under the MIT License (LICENSE-EXACT, third_party/exact/PORTED.md), Copyright (c) 2026 650 Industries, Inc. (Expo).
+
+parallax-picked-files' iPhone picker ports Expo's expo-document-picker @ 2868d36 and React Native's RCTPresentedViewController v0.88.1, its Android side Expo's expo-file-system FilePickerContract.kt @ d2df2f3, all under the MIT License
+(LICENSE-EXPO, LICENSE-REACT-NATIVE, third_party/expo/PORTED.md, third_party/react-native/PORTED.md), and AndroidX's TreeDocumentFile.java @ 404184e (Apache License 2.0, third_party/androidx/PORTED.md), Copyright 2018 The Android Open Source
+Project. Its web side ports browser-fs-access v0.40.0 (https://github.com/GoogleChromeLabs/browser-fs-access, Apache License 2.0, third_party/browser-fs-access/PORTED.md), Copyright 2020 Google LLC, and follows idb-keyval v6.3.0
+(https://github.com/jakearchibald/idb-keyval, Apache License 2.0, third_party/idb-keyval/PORTED.md), Copyright 2016 Jake Archibald.
