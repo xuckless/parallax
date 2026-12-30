@@ -256,9 +256,9 @@ impl Arrival {
 
 /// G19: an unanchored surface's arrival at `presence` (0 gone, 1 settled): a toast, a centred dialog. Glass arrives
 /// (parallax-motion's `Arrive`: a clear bead frosting over as it lands), never fading as a whole, its saturation,
-/// stain and luminosity coming in with it, and its content arrives a beat later (`settle`). A solid fades as before, and so does glass in a window that draws backdrops as
-/// their fallback colour (`tier` Solid: nothing would arrive). Its frames are the presence motion's, so it asks for
-/// none once arrived.
+/// stain and luminosity coming in with it, and its content arrives a beat later (`settle`). A solid fades as before,
+/// and so does glass in a window that draws backdrops as their fallback colour (`tier` Solid: nothing would arrive).
+/// Its frames are the presence motion's, so it asks for none once arrived.
 pub(crate) fn arrive_material(material: Material, presence: f32, tier: MaterialTier) -> Arrival {
     match (material, tier) {
         (Material::Backdrop(glass), MaterialTier::Blur | MaterialTier::Full) => {
