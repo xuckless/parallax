@@ -9,7 +9,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# Every service crate (the 27 of 0.10.0, parallax-os-surfaces, which two of them share, and the three of 0.11.3) and the services it may
+# Every service crate (the 27 of 0.10.0, parallax-os-surfaces, which two of them share, and sound, the microphone and picked files) and the services it may
 # depend on. To allow an arrow, add the name to its row.
 allowed='{
   "parallax-permissions": [],
