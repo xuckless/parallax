@@ -1,0 +1,376 @@
+gpui_platform_ios: images and files on the pasteboard, both ways.
+
+What: `read_clipboard` and `write_clipboard` carry `ClipboardItem`'s `Image` and `ExternalPaths` entries, as the macOS
+backend does on NSPasteboard. New file `ios/pasteboard.rs`, the macOS `pasteboard.rs` structure with its image types
+verbatim. An image keeps its format. Files read are copied into the app's temporary folder
+(`gpui-clipboard/<change count>/<item>/`) and given as paths; files are written as file URLs. Text and metadata are as
+before (text only). Types are looked at first, and only what is returned is read.
+
+Why: the backend carried text only, so a copied picture or file was lost.
+
+Tests: none; on a device, copy from Photos and Files and paste, and copy an image out to Notes.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_ios/src/ios.rs b/gpui_platform_ios/src/ios.rs
+index 70cd5ca..028f7c5 100644
+--- a/gpui_platform_ios/src/ios.rs
++++ b/gpui_platform_ios/src/ios.rs
+@@ -11,6 +11,7 @@ mod events;
+ mod keyboard;
+ mod keyboard_inset;
+ mod native_view_state;
++mod pasteboard;
+ mod platform;
+ mod spring_animation;
+ mod text_input;
+diff --git a/gpui_platform_ios/src/ios/pasteboard.rs b/gpui_platform_ios/src/ios/pasteboard.rs
+new file mode 100644
+index 0000000..30dac10
+--- /dev/null
++++ b/gpui_platform_ios/src/ios/pasteboard.rs
+@@ -0,0 +1,270 @@
++//! `ClipboardItem` on the general `UIPasteboard`: the macOS backend's `pasteboard.rs` (NSPasteboard), its image types
++//! verbatim.
++//!
++//! Only `numberOfItems`, the type lists and the `has*` questions are free: asking for a value makes iOS show its paste
++//! notice for another app's content, so the types are looked at first and only what is returned is read.
++
++use std::fmt::Write as _;
++use std::path::{Path, PathBuf};
++
++use objc2::{rc::Retained, runtime::AnyObject};
++use objc2_foundation::{NSArray, NSData, NSDictionary, NSIndexSet, NSString, NSURL};
++use objc2_ui_kit::UIPasteboard;
++use objc2_uniform_type_identifiers::UTType;
++
++use gpui::{
++    ClipboardEntry, ClipboardImagePreferences, ClipboardItem, ClipboardString, ExternalPaths,
++    Image, ImageFormat,
++};
++
++const BUILTIN_IMAGE_TYPES: [(ImageFormat, &str); 9] = [
++    (ImageFormat::PNG, "public.png"),
++    (ImageFormat::JPEG, "public.jpeg"),
++    (ImageFormat::WEBP, "org.webmproject.webp"),
++    (ImageFormat::GIF, "com.compuserve.gif"),
++    (ImageFormat::SVG, "public.svg-image"),
++    (ImageFormat::BMP, "com.microsoft.bmp"),
++    (ImageFormat::TIFF, "public.tiff"),
++    (ImageFormat::ICO, "com.microsoft.ico"),
++    (ImageFormat::PNM, "public.pbm"),
++];
++
++const PRIVATE_IMAGE_TYPE_PREFIX: &str = "dev.gpui.image.";
++const FILE_URL_TYPE: &str = "public.file-url";
++const URL_TYPE: &str = "public.url";
++const TEXT_TYPE: &str = "public.utf8-plain-text";
++
++pub(super) fn read(preferences: &ClipboardImagePreferences) -> Option<ClipboardItem> {
++    let pasteboard = UIPasteboard::generalPasteboard();
++    let types: Vec<Vec<Retained<NSString>>> = pasteboard
++        .pasteboardTypesForItemSet(None)
++        .map(|items| items.iter().map(|types| types.iter().collect()).collect())
++        .unwrap_or_default();
++
++    let paths = read_files(&pasteboard, &types);
++    let text = read_string(&pasteboard);
++    if !paths.is_empty() {
++        let files = ClipboardEntry::ExternalPaths(ExternalPaths(paths.into_iter().collect()));
++        return Some(ClipboardItem {
++            entries: std::iter::once(files).chain(text).collect(),
++        });
++    }
++    text.or_else(|| read_image(&pasteboard, &types, preferences).map(ClipboardEntry::Image))
++        .map(ClipboardItem::from)
++}
++
++fn read_string(pasteboard: &UIPasteboard) -> Option<ClipboardEntry> {
++    // SAFETY: the pasteboard is read on the main thread.
++    let text = unsafe { pasteboard.hasStrings().then(|| pasteboard.string()) }??;
++    Some(ClipboardEntry::String(ClipboardString::new(
++        text.to_string(),
++    )))
++}
++
++/// The files among the items, copied into the app's temporary folder.
++fn read_files(pasteboard: &UIPasteboard, types: &[Vec<Retained<NSString>>]) -> Vec<PathBuf> {
++    // SAFETY: the pasteboard is read on the main thread.
++    let change = unsafe { pasteboard.changeCount() };
++    let folder = std::env::temp_dir()
++        .join("gpui-clipboard")
++        .join(change.to_string());
++    types
++        .iter()
++        .enumerate()
++        .filter(|(_, types)| types.iter().any(|kind| kind.to_string() == FILE_URL_TYPE))
++        .filter_map(|(item, types)| {
++            copy_file(pasteboard, item, types, &folder.join(item.to_string()))
++                .inspect_err(|error| log::warn!("cannot read a file from the pasteboard: {error}"))
++                .ok()
++        })
++        .collect()
++}
++
++/// Copies the file of one item: from its URL, or where the sandbox refuses that, from the contents the item carries.
++fn copy_file(
++    pasteboard: &UIPasteboard,
++    item: usize,
++    types: &[Retained<NSString>],
++    folder: &Path,
++) -> std::io::Result<PathBuf> {
++    let set = NSIndexSet::indexSetWithIndex(item);
++    let source = file_url_path(pasteboard, &set)
++        .ok_or_else(|| std::io::Error::other("the item's file URL names no file"))?;
++    let name = source
++        .file_name()
++        .ok_or_else(|| std::io::Error::other("the item's file has no name"))?;
++    std::fs::create_dir_all(folder)?;
++    let target = folder.join(name);
++    let Err(error) = std::fs::copy(&source, &target) else {
++        return Ok(target);
++    };
++    let contents = types
++        .iter()
++        .find(|kind| ![FILE_URL_TYPE, URL_TYPE, TEXT_TYPE].contains(&kind.to_string().as_str()))
++        .and_then(|kind| data_for_type(pasteboard, kind, &set));
++    match contents {
++        Some(contents) => std::fs::write(&target, contents).map(|()| target),
++        None => Err(error),
++    }
++}
++
++fn file_url_path(pasteboard: &UIPasteboard, set: &NSIndexSet) -> Option<PathBuf> {
++    // UIKit gives a URL type back as an `NSURL`, or as the URL's bytes.
++    let value = pasteboard
++        .valuesForPasteboardType_inItemSet(&NSString::from_str(FILE_URL_TYPE), Some(set))?
++        .firstObject()?;
++    let parsed;
++    let url = if let Some(url) = value.downcast_ref::<NSURL>() {
++        url
++    } else {
++        let bytes = value.downcast_ref::<NSData>()?.to_vec();
++        parsed = NSURL::URLWithString(&NSString::from_str(std::str::from_utf8(&bytes).ok()?))?;
++        &parsed
++    };
++    url.isFileURL()
++        .then(|| url.path())?
++        .map(|path| PathBuf::from(path.to_string()))
++}
++
++fn data_for_type(pasteboard: &UIPasteboard, kind: &NSString, set: &NSIndexSet) -> Option<Vec<u8>> {
++    pasteboard
++        .dataForPasteboardType_inItemSet(kind, Some(set))?
++        .firstObject()
++        .map(|data| data.to_vec())
++}
++
++fn read_image(
++    pasteboard: &UIPasteboard,
++    types: &[Vec<Retained<NSString>>],
++    preferences: &ClipboardImagePreferences,
++) -> Option<Image> {
++    let mut candidates = types
++        .iter()
++        .enumerate()
++        .flat_map(|(item, types)| types.iter().map(move |kind| (item, kind)))
++        .filter_map(|(item, kind)| Some((image_format_for_type(kind)?, item, kind)))
++        .collect::<Vec<_>>();
++    candidates.sort_by_key(|(format, _, _)| preferences.rank(format));
++    candidates.into_iter().find_map(|(format, item, kind)| {
++        let set = NSIndexSet::indexSetWithIndex(item);
++        let bytes = data_for_type(pasteboard, kind, &set).filter(|bytes| !bytes.is_empty())?;
++        Some(Image::from_bytes(format, bytes))
++    })
++}
++
++/// One pasteboard item: its representations by type.
++type Item = Vec<(Retained<NSString>, Retained<NSData>)>;
++
++fn representation(kind: &str, bytes: &[u8]) -> (Retained<NSString>, Retained<NSData>) {
++    (NSString::from_str(kind), NSData::with_bytes(bytes))
++}
++
++pub(super) fn write(item: ClipboardItem) {
++    if let [ClipboardEntry::Image(image)] = item.entries.as_slice() {
++        let kind = pasteboard_type_for_image(&image.format);
++        set_items(&[vec![(kind, NSData::with_bytes(&image.bytes))]]);
++        return;
++    }
++
++    let mut items: Vec<Item> = Vec::new();
++    let mut text: Option<String> = None;
++    for entry in item.entries {
++        match entry {
++            ClipboardEntry::ExternalPaths(paths) => {
++                for path in paths.paths() {
++                    // Never replace the clipboard with a partial list or a different filename.
++                    let Some(path) = path.to_str().filter(|path| !path.contains('\0')) else {
++                        return;
++                    };
++                    let url = NSURL::fileURLWithPath(&NSString::from_str(path));
++                    let Some(url) = url.absoluteString() else {
++                        return;
++                    };
++                    items.push(vec![representation(
++                        FILE_URL_TYPE,
++                        url.to_string().as_bytes(),
++                    )]);
++                }
++            }
++            ClipboardEntry::String(string) => {
++                text.get_or_insert_default().push_str(&string.text);
++            }
++            // Images are only supported as standalone clipboard items.
++            ClipboardEntry::Image(_) => {}
++        }
++    }
++    if let Some(text) = text {
++        let text = representation(TEXT_TYPE, text.as_bytes());
++        match items.first_mut() {
++            Some(first) => first.push(text),
++            None => items.push(vec![text]),
++        }
++    }
++    set_items(&items);
++}
++
++/// Replaces what the pasteboard holds.
++fn set_items(items: &[Item]) {
++    let items: Vec<Retained<NSDictionary<NSString, AnyObject>>> = items
++        .iter()
++        .map(|item| {
++            let kinds: Vec<&NSString> = item.iter().map(|(kind, _)| &**kind).collect();
++            let values: Vec<&AnyObject> = item
++                .iter()
++                .map(|(_, data)| AsRef::<AnyObject>::as_ref(&**data))
++                .collect();
++            NSDictionary::from_slices(&kinds, &values)
++        })
++        .collect();
++    // SAFETY: every value is `NSData`, which the pasteboard takes for any type, and the call is on the main thread.
++    unsafe { UIPasteboard::generalPasteboard().setItems(&NSArray::from_retained_slice(&items)) };
++}
++
++fn image_format_for_type(kind: &NSString) -> Option<ImageFormat> {
++    let identifier = kind.to_string();
++    for (format, builtin_identifier) in BUILTIN_IMAGE_TYPES {
++        if identifier == builtin_identifier {
++            return Some(format);
++        }
++    }
++
++    if let Some(encoded) = identifier.strip_prefix(PRIVATE_IMAGE_TYPE_PREFIX) {
++        if !encoded.len().is_multiple_of(2) {
++            return None;
++        }
++        let mime = (0..encoded.len())
++            .step_by(2)
++            .map(|index| u8::from_str_radix(encoded.get(index..index + 2)?, 16).ok())
++            .collect::<Option<Vec<_>>>()?;
++        return ImageFormat::from_mime_type(std::str::from_utf8(&mime).ok()?);
++    }
++
++    let kind = UTType::typeWithIdentifier(kind)?;
++    let mime = kind.preferredMIMEType()?.to_string();
++    ImageFormat::from_mime_type(&mime)
++}
++
++fn pasteboard_type_for_image(format: &ImageFormat) -> Retained<NSString> {
++    for (builtin_format, identifier) in BUILTIN_IMAGE_TYPES {
++        if format == &builtin_format {
++            return NSString::from_str(identifier);
++        }
++    }
++
++    let mime = format.mime_type();
++    if let Some(kind) = UTType::typeWithMIMEType(&NSString::from_str(mime))
++        && !kind.isDynamic()
++    {
++        let identifier = kind.identifier();
++        if image_format_for_type(&identifier).as_ref() == Some(format) {
++            return identifier;
++        }
++    }
++
++    let mut identifier = String::from(PRIVATE_IMAGE_TYPE_PREFIX);
++    for byte in mime.bytes() {
++        // Writing to a String cannot fail.
++        let _ = write!(&mut identifier, "{byte:02x}");
++    }
++    NSString::from_str(&identifier)
++}
+diff --git a/gpui_platform_ios/src/ios/platform.rs b/gpui_platform_ios/src/ios/platform.rs
+index db8c211..73e5401 100644
+--- a/gpui_platform_ios/src/ios/platform.rs
++++ b/gpui_platform_ios/src/ios/platform.rs
+@@ -18,10 +18,10 @@ use futures::{
+     channel::{mpsc, oneshot},
+ };
+ use gpui::{
+-    AnyWindowHandle, AppLifecyclePhase, ClipboardItem, ClipboardKind, CursorStyle,
+-    ForegroundExecutor, PathPromptOptions, Platform, PlatformDisplay, PlatformKeyboardLayout,
+-    PlatformTextSystem, PlatformWindow, PowerMode, Result, Task, ThermalState, WindowAppearance,
+-    WindowParams,
++    AnyWindowHandle, AppLifecyclePhase, ClipboardImagePreferences, ClipboardItem, ClipboardKind,
++    CursorStyle, ForegroundExecutor, PathPromptOptions, Platform, PlatformDisplay,
++    PlatformKeyboardLayout, PlatformTextSystem, PlatformWindow, PowerMode, Result, Task,
++    ThermalState, WindowAppearance, WindowParams,
+ };
+ use gpui_platform_apple::{
+     AppleActivity, AppleDispatcher, keychain, main_thread_marker,
+@@ -35,9 +35,9 @@ use objc2_ui_kit::{
+     UIAccessibilityIsReduceMotionEnabled, UIAccessibilityIsReduceTransparencyEnabled,
+     UIAccessibilityReduceMotionStatusDidChangeNotification,
+     UIAccessibilityReduceTransparencyStatusDidChangeNotification, UIApplication,
+-    UIContentSizeCategoryDidChangeNotification, UIMenuSystem, UIPasteboard,
+-    UIScreenModeDidChangeNotification, UITextInputCurrentInputModeDidChangeNotification,
+-    UITraitEnvironment, UIUserInterfaceStyle, UIViewController,
++    UIContentSizeCategoryDidChangeNotification, UIMenuSystem, UIScreenModeDidChangeNotification,
++    UITextInputCurrentInputModeDidChangeNotification, UITraitEnvironment, UIUserInterfaceStyle,
++    UIViewController,
+ };
+ #[allow(deprecated)]
+ // Match UIScreen enumeration, including displays without a connected scene.
+@@ -73,6 +73,8 @@ pub(crate) struct IosPlatformState {
+     /// The menus `set_menus` gave, for `get_menus` and the iPad menu bar the app delegate builds (app_menu.rs).
+     pub(super) app_menus: RefCell<super::app_menu::AppMenus>,
+     pub(super) app_menu_action: CallbackSlot<Box<dyn FnMut(&dyn Action)>>,
++    /// The order `read_clipboard` takes one image's representations in (pasteboard.rs).
++    clipboard_image_preferences: RefCell<ClipboardImagePreferences>,
+ }
+ 
+ impl Default for IosPlatform {
+@@ -102,6 +104,7 @@ impl IosPlatform {
+             text_scale_observer: RefCell::new(None),
+             a11y_host: RefCell::new(None),
+             document_picker: RefCell::new(None),
++            clipboard_image_preferences: RefCell::default(),
+             app_menus: RefCell::default(),
+             app_menu_action: CallbackSlot::default(),
+         });
+@@ -472,18 +475,16 @@ impl Platform for IosPlatform {
+ 
+     fn write_clipboard(&self, kind: ClipboardKind, item: ClipboardItem) {
+         let ClipboardKind::Standard = kind;
+-        let pasteboard = UIPasteboard::generalPasteboard();
+-        if let Some(text) = item.text() {
+-            unsafe { pasteboard.setString(Some(&NSString::from_str(&text))) };
+-        }
++        super::pasteboard::write(item);
+     }
+ 
+     fn read_clipboard(&self, kind: ClipboardKind) -> Option<ClipboardItem> {
+         let ClipboardKind::Standard = kind;
+-        let pasteboard = UIPasteboard::generalPasteboard();
+-        Some(ClipboardItem::new_string(
+-            unsafe { pasteboard.string() }?.to_string(),
+-        ))
++        super::pasteboard::read(&self.0.clipboard_image_preferences.borrow())
++    }
++
++    fn set_clipboard_image_preferences(&self, preferences: ClipboardImagePreferences) {
++        *self.0.clipboard_image_preferences.borrow_mut() = preferences;
+     }
+ 
+     fn write_credentials(&self, url: &str, username: &str, password: &[u8]) -> Task<Result<()>> {

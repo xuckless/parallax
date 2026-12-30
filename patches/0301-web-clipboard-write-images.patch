@@ -1,0 +1,181 @@
+gpui_platform_web: writing an image to the clipboard.
+
+What: `write_clipboard` writes an item's first image with `navigator.clipboard.write` and a `ClipboardItem`, the text
+beside it in the same item. Other formats become PNG (`createImageBitmap` and an `OffscreenCanvas`) inside the promise
+given to the `ClipboardItem`, which keeps the click's permission in Safari. New file `clipboard_write.rs`. Where the
+API is missing or the page is not secure it warns, and writes the text alone where it can. Adds the web-sys features
+`ImageBitmap` and `BlobPropertyBag`.
+
+Why: browsers take only PNG, and the backend wrote text alone, so a copied image was dropped silently.
+
+Tests: none; in a browser, copy a PNG and a JPEG and paste both into another app.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_web/Cargo.toml b/gpui_platform_web/Cargo.toml
+index d024939..121085d 100644
+--- a/gpui_platform_web/Cargo.toml
++++ b/gpui_platform_web/Cargo.toml
+@@ -129,6 +129,7 @@ features = [
+     "AbortController",
+     "AbortSignal",
+     "Blob",
++    "BlobPropertyBag",
+     "Clipboard",
+     "ClipboardEvent",
+     "ClipboardItem",
+@@ -151,6 +152,7 @@ features = [
+     "HtmlTextAreaElement",
+     "IdleDeadline",
+     "IdleRequestOptions",
++    "ImageBitmap",
+     "ImageData",
+     "InputEvent",
+     "IntersectionObserver",
+diff --git a/gpui_platform_web/src/clipboard_write.rs b/gpui_platform_web/src/clipboard_write.rs
+new file mode 100644
+index 0000000..8ac10fe
+--- /dev/null
++++ b/gpui_platform_web/src/clipboard_write.rs
+@@ -0,0 +1,77 @@
++//! Writes an image, and the text beside it, with `navigator.clipboard.write` and a `ClipboardItem`.
++
++use crate::platform::js_error_message;
++use gpui::{Image, ImageFormat};
++use js_sys::{Object, Promise, Reflect, Uint8Array};
++use wasm_bindgen::prelude::*;
++use wasm_bindgen_futures::{JsFuture, future_to_promise};
++
++/// Browsers take only PNG, so the other formats are turned into it inside the promise the item is given: the write
++/// itself then starts in the user's input event, which keeps the click's permission in Safari.
++pub(crate) fn write_image(
++    clipboard: &web_sys::Clipboard,
++    image: &Image,
++    text: Option<&str>,
++) -> Result<(), JsValue> {
++    // Calling what is `undefined` aborts, so both are probed first.
++    if !is_function(clipboard, "write") || !is_function(&js_sys::global(), "ClipboardItem") {
++        return Err("this browser cannot write images to the clipboard".into());
++    }
++    let source = blob(&image.bytes, image.format.mime_type())?;
++    let png = if image.format == ImageFormat::PNG {
++        Promise::resolve(&JsValue::from(source))
++    } else {
++        future_to_promise(to_png(source))
++    };
++    let record = Object::new();
++    Reflect::set(&record, &"image/png".into(), &png)?;
++    if let Some(text) = text {
++        let text = blob(text.as_bytes(), "text/plain")?;
++        Reflect::set(
++            &record,
++            &"text/plain".into(),
++            &Promise::resolve(&JsValue::from(text)),
++        )?;
++    }
++    let item = web_sys::ClipboardItem::new_with_record_from_str_to_blob_promise(&record)?;
++    let write = clipboard.write(&js_sys::Array::of1(&item));
++    wasm_bindgen_futures::spawn_local(async move {
++        if let Err(error) = JsFuture::from(write).await {
++            log::warn!(
++                "failed to write an image to the clipboard: {}",
++                js_error_message(&error)
++            );
++        }
++    });
++    Ok(())
++}
++
++fn is_function(target: &JsValue, name: &str) -> bool {
++    Reflect::get(target, &name.into()).is_ok_and(|value| value.is_function())
++}
++
++fn blob(bytes: &[u8], mime_type: &str) -> Result<web_sys::Blob, JsValue> {
++    let options = web_sys::BlobPropertyBag::new();
++    options.set_type(mime_type);
++    web_sys::Blob::new_with_u8_array_sequence_and_options(
++        &js_sys::Array::of1(&Uint8Array::from(bytes)),
++        &options,
++    )
++}
++
++/// Draws the image on a canvas the size of it and takes the canvas as PNG. An animation keeps its first frame.
++async fn to_png(source: web_sys::Blob) -> Result<JsValue, JsValue> {
++    let window = web_sys::window().ok_or("no window")?;
++    let bitmap: web_sys::ImageBitmap =
++        JsFuture::from(window.create_image_bitmap_with_blob(&source)?)
++            .await?
++            .unchecked_into();
++    let canvas = web_sys::OffscreenCanvas::new(bitmap.width(), bitmap.height())?;
++    let context: web_sys::OffscreenCanvasRenderingContext2d = canvas
++        .get_context("2d")?
++        .ok_or("no 2d canvas context")?
++        .unchecked_into();
++    context.draw_image_with_image_bitmap(&bitmap, 0.0, 0.0)?;
++    bitmap.close();
++    JsFuture::from(canvas.convert_to_blob()?).await
++}
+diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
+index 719cf12..59fa74b 100644
+--- a/gpui_platform_web/src/gpui_platform_web.rs
++++ b/gpui_platform_web/src/gpui_platform_web.rs
+@@ -16,6 +16,8 @@ mod canvas_text;
+ #[cfg(any(target_family = "wasm", test))]
+ mod clipboard_image;
+ #[cfg(target_family = "wasm")]
++mod clipboard_write;
++#[cfg(target_family = "wasm")]
+ mod dispatcher;
+ #[cfg(target_family = "wasm")]
+ mod display;
+diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
+index 517bc2d..6abc22d 100644
+--- a/gpui_platform_web/src/platform.rs
++++ b/gpui_platform_web/src/platform.rs
+@@ -2,6 +2,7 @@ use crate::page_lifecycle::{Document, PageEvent, PageState};
+ use gpui::{AccessibilityDisplaySettings, AppLifecyclePhase};
+ use crate::CanvasFontFallback;
+ use crate::clipboard_image::{ClipboardImageType, read_preferred_image};
++use crate::clipboard_write::write_image;
+ use crate::dispatcher::WebDispatcher;
+ use crate::display::WebDisplay;
+ use crate::events::EventListenerHandle;
+@@ -768,7 +769,13 @@ impl Platform for WebPlatform {
+ 
+     fn write_clipboard(&self, kind: ClipboardKind, item: ClipboardItem) {
+         let ClipboardKind::Standard = kind;
+-        if let Some(text) = item.text()
++        let text = item.text();
++        // A browser holds one item, so the first image is the one written.
++        let image = item.into_entries().find_map(|entry| match entry {
++            ClipboardEntry::Image(image) => Some(image),
++            ClipboardEntry::String(_) | ClipboardEntry::ExternalPaths(_) => None,
++        });
++        if (text.is_some() || image.is_some())
+             && let Some(window) = web_sys::window()
+         {
+             let navigator = window.navigator();
+@@ -776,9 +783,21 @@ impl Platform for WebPlatform {
+                 log::warn!("cannot write the clipboard outside a secure context");
+                 return;
+             }
+-            // Fire-and-forget; called synchronously inside the user's input
++            // Both writes are called synchronously inside the user's input
+             // event, which satisfies the browser's user-activation requirement.
+-            drop(navigator.clipboard().write_text(&text));
++            if let Some(image) = image {
++                match write_image(&navigator.clipboard(), &image, text.as_deref()) {
++                    Ok(()) => return,
++                    Err(error) => log::warn!(
++                        "failed to write an image to the clipboard: {}",
++                        js_error_message(&error)
++                    ),
++                }
++            }
++            if let Some(text) = text {
++                // Fire-and-forget.
++                drop(navigator.clipboard().write_text(&text));
++            }
+         }
+     }
+ 
