@@ -23,6 +23,7 @@ struct Hearing {
 }
 
 static HEARING: Mutex<Option<Hearing>> = Mutex::new(None);
+/// The last session's number: Java outlives any one `Backend`, so a number is never given twice.
 static SESSIONS: AtomicI64 = AtomicI64::new(0);
 
 pub(crate) struct Backend {

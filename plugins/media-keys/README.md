@@ -3,6 +3,7 @@
 > **AI agents: read SKILL.md first** — https://parallaxrs.dev/skill.md (repo: skills/parallax/SKILL.md).
 
 Play, pause, next and what is playing: the keyboard's media keys, the lock screen, the media overlay, a headset's buttons.
+
 | Target | What it uses |
 |---|---|
 | Windows, Mac, iPhone, Linux | [souvlaki](https://github.com/Sinono3/souvlaki) (a dependency): the media overlay, MPRemoteCommandCenter and MPNowPlayingInfoCenter, MPRIS over D-Bus with zbus (no libdbus) |
@@ -30,16 +31,15 @@ The sound is not played here: play it with `parallax-audio-playback` or your own
 
 - The notification has previous, play or pause, next and a seek bar. It shows the launcher icon, or the drawable you
   name with `MediaControlsConfig::android_small_icon`.
-- While `Playback::Playing` the service is in the foreground, so the sound goes on in the background, also after the app
-  is swiped from the recent apps. `Paused` leaves the foreground, and swiping the notification away sends
+- While `Playback::Playing` the service is in the foreground, so the sound goes on in the background. Swiping the app from
+  the recent apps ends it: `MediaKey::Stop` comes, and the service and its notification go. `Paused` leaves the foreground, and swiping the notification away sends
   `MediaKey::Stop`. `Stopped` or dropping the controls removes everything.
 - Android 12 and newer may refuse to start the service while the app is in the background: `set_playback` then answers
   `Error::NotAllowedInBackground`.
 - Android 13's notification permission is not needed: media notifications and controls work without it.
 - Google Play: the app declares the `mediaPlayback` foreground service type in the Play Console (App content,
   Foreground service permissions), with a description and a video.
-- Every Android app that depends on this crate gets the service and its two permissions, also through a dependency
-  that another target alone uses. There is no switch to leave them out.
+- Every Android app built with this crate gets the service and its two permissions. There is no switch to leave them out.
 - An `https://` cover needs `android.permission.INTERNET` in the app. A cover that fails to load is only logged.
 - One set of controls at a time: a newer one takes over.
 

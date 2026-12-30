@@ -10,8 +10,11 @@ use wasm_bindgen::{JsCast, JsValue};
 
 use crate::{Error, MediaControlsConfig, MediaKey, NowPlaying, Playback};
 
+/// Reads the key out of an action's details.
+type ReadKey = fn(&JsValue) -> Option<MediaKey>;
+
 /// The browser's action names, and the key each one is. A browser refuses the names it does not know.
-const ACTIONS: [(&str, fn(&JsValue) -> Option<MediaKey>); 8] = [
+const ACTIONS: [(&str, ReadKey); 8] = [
     ("play", |_| Some(MediaKey::Play)),
     ("pause", |_| Some(MediaKey::Pause)),
     ("stop", |_| Some(MediaKey::Stop)),

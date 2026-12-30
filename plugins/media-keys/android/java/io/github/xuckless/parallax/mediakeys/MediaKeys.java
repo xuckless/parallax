@@ -419,6 +419,18 @@ public final class MediaKeys {
             }
         }
 
+        /** The app was swiped away: its window and what it knew of the sound are gone, so the sound ends too. */
+        @Override
+        public void onTaskRemoved(Intent rootIntent) {
+            Session session = current;
+            if (session == null) {
+                stopSelf();
+                return;
+            }
+            nativeKey(session.id, STOP, 0);
+            clear(this, session);
+        }
+
         @Override
         public void onDestroy() {
             if (service == this) {
