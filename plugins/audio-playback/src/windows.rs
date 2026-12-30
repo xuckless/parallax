@@ -309,8 +309,10 @@ fn media_foundation(bytes: &[u8]) -> Result<Pcm, Error> {
                     .map_err(os)?;
                 let read = std::slice::from_raw_parts(data, length as usize);
                 samples.extend(
-                    read.chunks_exact(4)
-                        .map(|four| f32::from_le_bytes([four[0], four[1], four[2], four[3]])),
+                    read.as_chunks()
+                        .0
+                        .iter()
+                        .map(|four| f32::from_le_bytes(*four)),
                 );
                 buffer.Unlock().map_err(os)?;
             }
