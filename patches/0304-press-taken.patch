@@ -13,7 +13,7 @@ had to be compared by hand for a double click. Only the dispatch knows; no exten
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index 887a22f..109f16e 100644
+index 887a22f..091d321 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
 @@ -13,7 +13,7 @@ use crate::{
@@ -45,7 +45,7 @@ index 887a22f..109f16e 100644
      }
  
      /// Bind the given callback to the mouse pressure event, during the bubble phase
-@@ -2933,6 +2935,21 @@ impl Interactivity {
+@@ -2933,6 +2935,35 @@ impl Interactivity {
                  .drag_drop
                  .as_ref()
                  .is_some_and(|drag| drag.drag_listener.is_some());
@@ -64,19 +64,10 @@ index 887a22f..109f16e 100644
 +                    .then_some(TakesPress::Any),
 +            )
 +            .collect();
-         let touch_listeners = mem::take(&mut self.touch_listeners);
-         // Touch pinches need an id: later fingers and phases find the element by it.
-         let pinch_owner = global_id.filter(|_| self.has_pinch_listeners()).cloned();
-@@ -3489,6 +3506,22 @@ impl Interactivity {
-                 });
-             }
-         }
-+
-+        // Registered last, so it runs before the element's own listeners: a drag area's own do not make it content.
-+        if moves_window || !takes_presses.is_empty() {
++        let mut press_reached = (moves_window || !takes_presses.is_empty()).then(|| {
 +            let hitbox = hitbox.clone();
-+            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, _| {
-+                if phase != DispatchPhase::Bubble || !hitbox.is_hovered(window) {
++            move |event: &MouseDownEvent, window: &mut Window| {
++                if !hitbox.is_hovered(window) {
 +                    return;
 +                }
 +                let listens = takes_presses.iter().any(|press| press.takes(event.button));
@@ -84,6 +75,38 @@ index 887a22f..109f16e 100644
 +                    (true, listens) => window.press_reached_drag_area(listens),
 +                    (false, true) => window.take_press(),
 +                    (false, false) => {}
++                }
++            }
++        });
+         let touch_listeners = mem::take(&mut self.touch_listeners);
+         // Touch pinches need an id: later fingers and phases find the element by it.
+         let pinch_owner = global_id.filter(|_| self.has_pinch_listeners()).cloned();
+@@ -3472,7 +3503,14 @@ impl Interactivity {
+                     .as_ref()
+                     .and_then(|group_active| GroupHitboxes::get(&group_active.group, window, cx));
+                 let hitbox = hitbox.clone();
+-                window.on_mouse_event(move |_: &MouseDownEvent, phase, window, _cx| {
++                // The element's last listener, so it runs before its others: a drag area's own do not make it content.
++                let press_reached = press_reached.take();
++                window.on_mouse_event(move |event: &MouseDownEvent, phase, window, _cx| {
++                    if phase == DispatchPhase::Bubble
++                        && let Some(press_reached) = &press_reached
++                    {
++                        press_reached(event, window);
++                    }
+                     if phase == DispatchPhase::Bubble && !window.default_prevented() {
+                         let group_hovered = active_group_hitbox
+                             .as_ref()
+@@ -3489,6 +3527,15 @@ impl Interactivity {
+                 });
+             }
+         }
++
++        // An element without state has no such listener: its own, last for the same reason.
++        if let Some(press_reached) = press_reached {
++            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, _| {
++                if phase == DispatchPhase::Bubble {
++                    press_reached(event, window);
 +                }
 +            });
 +        }
