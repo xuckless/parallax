@@ -1,0 +1,79 @@
+gpui: ask whether the clipboard has text without reading it.
+
+What: `Platform::clipboard_has_text` and `App::clipboard_has_text`. By default it reads the clipboard, as callers do
+today; iOS answers from `UIPasteboard.hasStrings`, and Parallax's Android platform from the clip's MIME types.
+
+Why: a text field's toolbar asks on every frame whether to offer Paste. With images and files on the clipboard (0300) a
+read copies them, and it makes iOS and Android show their paste notice. Only the platform can answer without a read.
+
+Tests: none; on an iPhone, copy text in another app and select text in a field: the toolbar offers Paste, no notice.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/app.rs b/gpui/src/app.rs
+index afe0f1d..e4b48e1 100644
+--- a/gpui/src/app.rs
++++ b/gpui/src/app.rs
+@@ -2177,6 +2177,12 @@ impl App {
+         self.platform.read_clipboard(kind)
+     }
+ 
++    /// Whether the given clipboard has text to paste: what a Paste button asks before it shows. Cheaper than
++    /// [`App::read_clipboard`], and on iOS and Android it shows no paste notice.
++    pub fn clipboard_has_text(&self, kind: ClipboardKind) -> bool {
++        self.platform.clipboard_has_text(kind)
++    }
++
+     /// Reads data from the given clipboard, resolving once the contents
+     /// are available.
+     ///
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index 7fe6244..debe208 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -690,6 +690,12 @@ pub trait Platform: 'static {
+     fn read_clipboard(&self, kind: ClipboardKind) -> Option<ClipboardItem>;
+     /// Replaces the contents of the given clipboard.
+     fn write_clipboard(&self, kind: ClipboardKind, item: ClipboardItem);
++    /// Whether the given clipboard has text to paste, without its contents where the platform can say so: a read may
++    /// copy images and files, and shows a paste notice on iOS and Android.
++    fn clipboard_has_text(&self, kind: ClipboardKind) -> bool {
++        self.read_clipboard(kind)
++            .is_some_and(|item| item.text().is_some())
++    }
+ 
+     /// Sets the order for choosing between representations of one clipboard image.
+     fn set_clipboard_image_preferences(&self, _preferences: crate::ClipboardImagePreferences) {}
+diff --git a/gpui_platform_ios/src/ios/pasteboard.rs b/gpui_platform_ios/src/ios/pasteboard.rs
+index ff15bf1..6d9bf0f 100644
+--- a/gpui_platform_ios/src/ios/pasteboard.rs
++++ b/gpui_platform_ios/src/ios/pasteboard.rs
+@@ -60,6 +60,12 @@ pub(super) fn read(preferences: &ClipboardImagePreferences) -> Option<ClipboardI
+         .map(ClipboardItem::from)
+ }
+ 
++/// Asks for no value, so iOS shows no paste notice.
++pub(super) fn has_text() -> bool {
++    // SAFETY: the pasteboard is read on the main thread.
++    unsafe { UIPasteboard::generalPasteboard().hasStrings() }
++}
++
+ fn read_string(pasteboard: &UIPasteboard) -> Option<ClipboardEntry> {
+     // SAFETY: the pasteboard is read on the main thread.
+     let text = unsafe { pasteboard.hasStrings().then(|| pasteboard.string()) }??;
+diff --git a/gpui_platform_ios/src/ios/platform.rs b/gpui_platform_ios/src/ios/platform.rs
+index 73e5401..c04f657 100644
+--- a/gpui_platform_ios/src/ios/platform.rs
++++ b/gpui_platform_ios/src/ios/platform.rs
+@@ -483,6 +483,11 @@ impl Platform for IosPlatform {
+         super::pasteboard::read(&self.0.clipboard_image_preferences.borrow())
+     }
+ 
++    fn clipboard_has_text(&self, kind: ClipboardKind) -> bool {
++        let ClipboardKind::Standard = kind;
++        super::pasteboard::has_text()
++    }
++
+     fn set_clipboard_image_preferences(&self, preferences: ClipboardImagePreferences) {
+         *self.0.clipboard_image_preferences.borrow_mut() = preferences;
+     }

@@ -3,8 +3,9 @@ gpui_platform_ios: images and files on the pasteboard, both ways.
 What: `read_clipboard` and `write_clipboard` carry `ClipboardItem`'s `Image` and `ExternalPaths` entries, as the macOS
 backend does on NSPasteboard. New file `ios/pasteboard.rs`, the macOS `pasteboard.rs` structure with its image types
 verbatim. An image keeps its format. Files read are copied into the app's temporary folder
-(`gpui-clipboard/<change count>/<item>/`) and given as paths; files are written as file URLs. Text and metadata are as
-before (text only). Types are looked at first, and only what is returned is read.
+(`gpui-clipboard/<change count>/<item>/`) and given as paths; a file is written as an item provider with its contents,
+its name and its URL, so that another app, which cannot reach a path in this one's sandbox, can open it. Text and
+metadata are as before (text only). Types are looked at first, and only what is returned is read.
 
 Why: the backend carried text only, so a copied picture or file was lost.
 
@@ -26,10 +27,10 @@ index 70cd5ca..028f7c5 100644
  mod text_input;
 diff --git a/gpui_platform_ios/src/ios/pasteboard.rs b/gpui_platform_ios/src/ios/pasteboard.rs
 new file mode 100644
-index 0000000..30dac10
+index 0000000..ff15bf1
 --- /dev/null
 +++ b/gpui_platform_ios/src/ios/pasteboard.rs
-@@ -0,0 +1,270 @@
+@@ -0,0 +1,304 @@
 +//! `ClipboardItem` on the general `UIPasteboard`: the macOS backend's `pasteboard.rs` (NSPasteboard), its image types
 +//! verbatim.
 +//!
@@ -39,8 +40,15 @@ index 0000000..30dac10
 +use std::fmt::Write as _;
 +use std::path::{Path, PathBuf};
 +
-+use objc2::{rc::Retained, runtime::AnyObject};
-+use objc2_foundation::{NSArray, NSData, NSDictionary, NSIndexSet, NSString, NSURL};
++use objc2::{
++    AllocAnyThread as _,
++    rc::Retained,
++    runtime::{AnyObject, ProtocolObject},
++};
++use objc2_foundation::{
++    NSArray, NSData, NSDictionary, NSIndexSet, NSItemProvider,
++    NSItemProviderRepresentationVisibility, NSString, NSURL,
++};
 +use objc2_ui_kit::UIPasteboard;
 +use objc2_uniform_type_identifiers::UTType;
 +
@@ -198,24 +206,18 @@ index 0000000..30dac10
 +        return;
 +    }
 +
-+    let mut items: Vec<Item> = Vec::new();
++    let mut files: Vec<Retained<NSItemProvider>> = Vec::new();
 +    let mut text: Option<String> = None;
 +    for entry in item.entries {
 +        match entry {
 +            ClipboardEntry::ExternalPaths(paths) => {
 +                for path in paths.paths() {
 +                    // Never replace the clipboard with a partial list or a different filename.
-+                    let Some(path) = path.to_str().filter(|path| !path.contains('\0')) else {
++                    let Some(file) = file_provider(path) else {
++                        log::warn!("cannot put {} on the pasteboard", path.display());
 +                        return;
 +                    };
-+                    let url = NSURL::fileURLWithPath(&NSString::from_str(path));
-+                    let Some(url) = url.absoluteString() else {
-+                        return;
-+                    };
-+                    items.push(vec![representation(
-+                        FILE_URL_TYPE,
-+                        url.to_string().as_bytes(),
-+                    )]);
++                    files.push(file);
 +                }
 +            }
 +            ClipboardEntry::String(string) => {
@@ -225,14 +227,47 @@ index 0000000..30dac10
 +            ClipboardEntry::Image(_) => {}
 +        }
 +    }
++    let Some(first) = files.first() else {
++        let text = text.map(|text| vec![representation(TEXT_TYPE, text.as_bytes())]);
++        return set_items(text.as_slice());
++    };
 +    if let Some(text) = text {
-+        let text = representation(TEXT_TYPE, text.as_bytes());
-+        match items.first_mut() {
-+            Some(first) => first.push(text),
-+            None => items.push(vec![text]),
-+        }
++        let text = NSString::from_str(&text);
++        first.registerObject_visibility(
++            ProtocolObject::from_ref(&*text),
++            NSItemProviderRepresentationVisibility::All,
++        );
 +    }
-+    set_items(&items);
++    // SAFETY: the pasteboard is written on the main thread.
++    unsafe {
++        UIPasteboard::generalPasteboard().setItemProviders(&NSArray::from_retained_slice(&files));
++    }
++}
++
++/// A file with its contents, which any app may read; a path alone is worth nothing outside this app's sandbox. The
++/// URL goes beside them, for the name and for a paste in this app.
++fn file_provider(path: &Path) -> Option<Retained<NSItemProvider>> {
++    let name = path.file_name()?.to_str()?;
++    let text = path.to_str().filter(|path| !path.contains('\0'))?;
++    if !path.is_file() {
++        return None;
++    }
++    let url = NSURL::fileURLWithPath(&NSString::from_str(text));
++    // SAFETY: the URL is given.
++    let file =
++        unsafe { NSItemProvider::initWithContentsOfURL(NSItemProvider::alloc(), Some(&url)) }?;
++    file.setSuggestedName(Some(&NSString::from_str(name)));
++    if !file
++        .registeredTypeIdentifiers()
++        .iter()
++        .any(|kind| kind.to_string() == FILE_URL_TYPE)
++    {
++        file.registerObject_visibility(
++            ProtocolObject::from_ref(&*url),
++            NSItemProviderRepresentationVisibility::All,
++        );
++    }
++    Some(file)
 +}
 +
 +/// Replaces what the pasteboard holds.

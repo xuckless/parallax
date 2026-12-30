@@ -637,12 +637,9 @@ impl Element for TextElement {
             Some((engine, overlay)) => (
                 overlay.handles,
                 overlay.toolbar.map_or_else(Vec::new, |anchors| {
-                    let clipboard = match cx
-                        .read_clipboard(gpui::ClipboardKind::Standard)
-                        .and_then(|item| item.text())
-                    {
-                        Some(_) => Clipboard::Pasteable,
-                        None => Clipboard::NotPasteable,
+                    let clipboard = match cx.clipboard_has_text(gpui::ClipboardKind::Standard) {
+                        true => Clipboard::Pasteable,
+                        false => Clipboard::NotPasteable,
                     };
                     // Share: a share sheet, and more than spaces selected (Flutter's `shareEnabled`).
                     let share = match (
