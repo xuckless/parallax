@@ -6387,6 +6387,48 @@ pub fn parallax_widgets::inspector::measure_stacks(&mut gpui::window::Window, &m
 pub fn parallax_widgets::inspector::set_inspector_tokens(&mut gpui::app::App, parallax_widgets::inspector::InspectorTokens)
 pub fn parallax_widgets::inspector::toggle(&mut gpui::window::Window, &mut gpui::app::App)
 pub mod parallax_widgets::layout
+#[non_exhaustive] pub enum parallax_widgets::layout::FormEvent
+pub parallax_widgets::layout::FormEvent::Submit
+impl core::clone::Clone for parallax_widgets::FormEvent
+pub fn parallax_widgets::FormEvent::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::FormEvent
+impl core::cmp::PartialEq for parallax_widgets::FormEvent
+pub fn parallax_widgets::FormEvent::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::FormEvent
+pub fn parallax_widgets::FormEvent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::FormEvent
+impl core::marker::StructuralPartialEq for parallax_widgets::FormEvent
+impl gpui::EventEmitter<parallax_widgets::FormEvent> for parallax_widgets::FormState
+#[non_exhaustive] pub enum parallax_widgets::layout::FormPhase
+pub parallax_widgets::layout::FormPhase::Checking
+pub parallax_widgets::layout::FormPhase::Editing
+pub parallax_widgets::layout::FormPhase::Submitting
+impl core::clone::Clone for parallax_widgets::FormPhase
+pub fn parallax_widgets::FormPhase::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::FormPhase
+impl core::cmp::PartialEq for parallax_widgets::FormPhase
+pub fn parallax_widgets::FormPhase::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::FormPhase
+pub fn parallax_widgets::FormPhase::default() -> Self
+impl core::fmt::Debug for parallax_widgets::FormPhase
+pub fn parallax_widgets::FormPhase::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::FormPhase
+impl core::marker::StructuralPartialEq for parallax_widgets::FormPhase
+#[non_exhaustive] pub enum parallax_widgets::layout::KeyboardActions
+pub parallax_widgets::layout::KeyboardActions::NextDone
+pub parallax_widgets::layout::KeyboardActions::NextDoneSubmits
+pub parallax_widgets::layout::KeyboardActions::Off
+impl core::clone::Clone for parallax_widgets::KeyboardActions
+pub fn parallax_widgets::KeyboardActions::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::KeyboardActions
+impl core::cmp::PartialEq for parallax_widgets::KeyboardActions
+pub fn parallax_widgets::KeyboardActions::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::KeyboardActions
+pub fn parallax_widgets::KeyboardActions::default() -> Self
+impl core::fmt::Debug for parallax_widgets::KeyboardActions
+pub fn parallax_widgets::KeyboardActions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::KeyboardActions
+impl core::marker::StructuralPartialEq for parallax_widgets::KeyboardActions
 #[non_exhaustive] pub enum parallax_widgets::layout::LabelAlign
 pub parallax_widgets::layout::LabelAlign::End
 pub parallax_widgets::layout::LabelAlign::Start
@@ -6399,6 +6441,21 @@ impl core::fmt::Debug for parallax_widgets::LabelAlign
 pub fn parallax_widgets::LabelAlign::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::LabelAlign
 impl core::marker::StructuralPartialEq for parallax_widgets::LabelAlign
+#[non_exhaustive] pub enum parallax_widgets::layout::ShowErrors
+pub parallax_widgets::layout::ShowErrors::OnChange
+pub parallax_widgets::layout::ShowErrors::OnLeave
+pub parallax_widgets::layout::ShowErrors::OnSubmit
+impl core::clone::Clone for parallax_widgets::ShowErrors
+pub fn parallax_widgets::ShowErrors::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::ShowErrors
+impl core::cmp::PartialEq for parallax_widgets::ShowErrors
+pub fn parallax_widgets::ShowErrors::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::ShowErrors
+pub fn parallax_widgets::ShowErrors::default() -> Self
+impl core::fmt::Debug for parallax_widgets::ShowErrors
+pub fn parallax_widgets::ShowErrors::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::ShowErrors
+impl core::marker::StructuralPartialEq for parallax_widgets::ShowErrors
 pub struct parallax_widgets::layout::AutoGrid
 impl parallax_widgets::AutoGrid
 pub fn parallax_widgets::AutoGrid::gap(self, parallax_widgets::space::Space) -> Self
@@ -6437,6 +6494,18 @@ impl core::fmt::Debug for parallax_widgets::layout::DividerTokens
 pub fn parallax_widgets::layout::DividerTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::layout::DividerTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::layout::DividerTokens
+#[non_exhaustive] pub struct parallax_widgets::layout::FieldStatus
+pub parallax_widgets::layout::FieldStatus::changed: bool
+pub parallax_widgets::layout::FieldStatus::error: core::option::Option<gpui_shared_string::SharedString>
+pub parallax_widgets::layout::FieldStatus::touched: bool
+impl core::clone::Clone for parallax_widgets::FieldStatus
+pub fn parallax_widgets::FieldStatus::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::FieldStatus
+impl core::cmp::PartialEq for parallax_widgets::FieldStatus
+pub fn parallax_widgets::FieldStatus::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::FieldStatus
+pub fn parallax_widgets::FieldStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_widgets::FieldStatus
 pub struct parallax_widgets::layout::Form
 impl parallax_widgets::Form
 pub fn parallax_widgets::Form::footer(self, impl gpui::element::IntoElement) -> Self
@@ -6475,6 +6544,37 @@ pub fn parallax_widgets::FormRow::field(impl core::convert::Into<gpui_shared_str
 pub fn parallax_widgets::FormRow::help(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::FormRow::new(impl core::convert::Into<gpui_shared_string::SharedString>, impl gpui::element::IntoElement) -> Self
 pub fn parallax_widgets::FormRow::required(self, bool) -> Self
+pub struct parallax_widgets::layout::FormState
+impl parallax_widgets::FormState
+pub fn parallax_widgets::FormState::field(self, impl core::convert::Into<gpui_shared_string::SharedString>, &gpui::app::entity_map::Entity<parallax_widgets::text_field::TextField>, impl core::iter::traits::collect::IntoIterator<Item = parallax_widgets::Validator>, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>) -> Self
+pub fn parallax_widgets::FormState::field_status(&self, &str, &gpui::app::App) -> core::option::Option<parallax_widgets::FieldStatus>
+pub fn parallax_widgets::FormState::finish(&mut self, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::FormState::keyboard_actions(self, parallax_widgets::KeyboardActions) -> Self
+pub fn parallax_widgets::FormState::new() -> Self
+pub fn parallax_widgets::FormState::reset(&mut self, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::FormState::row(&self, &str, impl core::convert::Into<gpui_shared_string::SharedString>, &gpui::app::App) -> parallax_widgets::FormRow
+pub fn parallax_widgets::FormState::set_error(&mut self, &str, impl core::convert::Into<gpui_shared_string::SharedString>, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::FormState::show_errors(self, parallax_widgets::ShowErrors) -> Self
+pub fn parallax_widgets::FormState::status(&self, &gpui::app::App) -> parallax_widgets::FormStatus
+pub fn parallax_widgets::FormState::submit(&mut self, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::FormState::value(&self, &str, &gpui::app::App) -> core::option::Option<gpui_shared_string::SharedString>
+impl core::default::Default for parallax_widgets::FormState
+pub fn parallax_widgets::FormState::default() -> Self
+impl gpui::EventEmitter<parallax_widgets::FormEvent> for parallax_widgets::FormState
+#[non_exhaustive] pub struct parallax_widgets::layout::FormStatus
+pub parallax_widgets::layout::FormStatus::changed: bool
+pub parallax_widgets::layout::FormStatus::phase: parallax_widgets::FormPhase
+pub parallax_widgets::layout::FormStatus::touched: bool
+pub parallax_widgets::layout::FormStatus::valid: bool
+impl core::clone::Clone for parallax_widgets::FormStatus
+pub fn parallax_widgets::FormStatus::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::FormStatus
+impl core::cmp::PartialEq for parallax_widgets::FormStatus
+pub fn parallax_widgets::FormStatus::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::FormStatus
+pub fn parallax_widgets::FormStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::FormStatus
+impl core::marker::StructuralPartialEq for parallax_widgets::FormStatus
 #[non_exhaustive] pub struct parallax_widgets::layout::FormTokens
 pub parallax_widgets::layout::FormTokens::column_gap: parallax_widgets::space::Space
 pub parallax_widgets::layout::FormTokens::control_row: gpui::geometry::Pixels
@@ -6493,6 +6593,12 @@ impl core::fmt::Debug for parallax_widgets::FormTokens
 pub fn parallax_widgets::FormTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::FormTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::FormTokens
+pub struct parallax_widgets::layout::FormValues<'a>
+impl<'a> parallax_widgets::FormValues<'a>
+pub fn parallax_widgets::FormValues<'a>::get(&self, &str) -> &'a str
+impl<'a> core::clone::Clone for parallax_widgets::FormValues<'a>
+pub fn parallax_widgets::FormValues<'a>::clone(&self) -> Self
+impl<'a> core::marker::Copy for parallax_widgets::FormValues<'a>
 pub struct parallax_widgets::layout::HStack
 impl parallax_widgets::HStack
 pub fn parallax_widgets::HStack::new(parallax_widgets::space::Space) -> parallax_widgets::Stack
@@ -6596,6 +6702,18 @@ pub fn parallax_widgets::Stack::style(&mut self) -> &mut gpui::style::StyleRefin
 pub struct parallax_widgets::layout::VStack
 impl parallax_widgets::VStack
 pub fn parallax_widgets::VStack::new(parallax_widgets::space::Space) -> parallax_widgets::Stack
+pub struct parallax_widgets::layout::Validator(_)
+impl parallax_widgets::Validator
+pub fn parallax_widgets::Validator::across(impl core::ops::function::Fn(&str, &parallax_widgets::FormValues<'_>) -> core::option::Option<gpui_shared_string::SharedString> + 'static) -> Self
+pub fn parallax_widgets::Validator::email() -> Self
+pub fn parallax_widgets::Validator::later(impl core::ops::function::Fn(gpui_shared_string::SharedString, &mut gpui::app::App) -> gpui_scheduler::executor::Task<core::option::Option<gpui_shared_string::SharedString>> + 'static) -> Self
+pub fn parallax_widgets::Validator::matches(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::Validator::max_length(usize) -> Self
+pub fn parallax_widgets::Validator::min_length(usize) -> Self
+pub fn parallax_widgets::Validator::new(impl core::ops::function::Fn(&str) -> core::option::Option<gpui_shared_string::SharedString> + 'static) -> Self
+pub fn parallax_widgets::Validator::required() -> Self
+impl core::clone::Clone for parallax_widgets::Validator
+pub fn parallax_widgets::Validator::clone(&self) -> Self
 pub trait parallax_widgets::layout::FormControl: gpui::element::IntoElement + 'static
 pub fn parallax_widgets::layout::FormControl::form_link(self, parallax_widgets::FormLink) -> Self
 impl parallax_widgets::FormControl for parallax_widgets::generic::TextField
@@ -10518,6 +10636,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::WindowChrome
 pub struct parallax_widgets::scaffold::Scaffold
 impl parallax_widgets::scaffold::Scaffold
 pub fn parallax_widgets::scaffold::Scaffold::app_bar(self, parallax_widgets::app_bar::AppBar) -> Self
+pub fn parallax_widgets::scaffold::Scaffold::background_moves_window(self, bool) -> Self
 pub fn parallax_widgets::scaffold::Scaffold::body_margin(self, gpui::geometry::Pixels) -> Self
 pub fn parallax_widgets::scaffold::Scaffold::bottom_bar(self, impl gpui::element::IntoElement) -> Self
 pub fn parallax_widgets::scaffold::Scaffold::drawer(self, impl core::ops::function::Fn(parallax_widgets::surface::SurfaceTier, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement + 'static) -> Self
@@ -16871,6 +16990,33 @@ impl core::fmt::Debug for parallax_widgets::floating_toolbar::FloatingToolbarPar
 pub fn parallax_widgets::floating_toolbar::FloatingToolbarPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::floating_toolbar::FloatingToolbarPart
 impl core::marker::StructuralPartialEq for parallax_widgets::floating_toolbar::FloatingToolbarPart
+#[non_exhaustive] pub enum parallax_widgets::FormEvent
+pub parallax_widgets::FormEvent::Submit
+impl core::clone::Clone for parallax_widgets::FormEvent
+pub fn parallax_widgets::FormEvent::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::FormEvent
+impl core::cmp::PartialEq for parallax_widgets::FormEvent
+pub fn parallax_widgets::FormEvent::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::FormEvent
+pub fn parallax_widgets::FormEvent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::FormEvent
+impl core::marker::StructuralPartialEq for parallax_widgets::FormEvent
+impl gpui::EventEmitter<parallax_widgets::FormEvent> for parallax_widgets::FormState
+#[non_exhaustive] pub enum parallax_widgets::FormPhase
+pub parallax_widgets::FormPhase::Checking
+pub parallax_widgets::FormPhase::Editing
+pub parallax_widgets::FormPhase::Submitting
+impl core::clone::Clone for parallax_widgets::FormPhase
+pub fn parallax_widgets::FormPhase::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::FormPhase
+impl core::cmp::PartialEq for parallax_widgets::FormPhase
+pub fn parallax_widgets::FormPhase::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::FormPhase
+pub fn parallax_widgets::FormPhase::default() -> Self
+impl core::fmt::Debug for parallax_widgets::FormPhase
+pub fn parallax_widgets::FormPhase::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::FormPhase
+impl core::marker::StructuralPartialEq for parallax_widgets::FormPhase
 pub enum parallax_widgets::Granularity
 pub parallax_widgets::Granularity::Day
 pub parallax_widgets::Granularity::Hour
@@ -16937,6 +17083,21 @@ impl core::fmt::Debug for parallax_widgets::theme_tokens::ItemMark
 pub fn parallax_widgets::theme_tokens::ItemMark::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_tokens::ItemMark
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::ItemMark
+#[non_exhaustive] pub enum parallax_widgets::KeyboardActions
+pub parallax_widgets::KeyboardActions::NextDone
+pub parallax_widgets::KeyboardActions::NextDoneSubmits
+pub parallax_widgets::KeyboardActions::Off
+impl core::clone::Clone for parallax_widgets::KeyboardActions
+pub fn parallax_widgets::KeyboardActions::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::KeyboardActions
+impl core::cmp::PartialEq for parallax_widgets::KeyboardActions
+pub fn parallax_widgets::KeyboardActions::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::KeyboardActions
+pub fn parallax_widgets::KeyboardActions::default() -> Self
+impl core::fmt::Debug for parallax_widgets::KeyboardActions
+pub fn parallax_widgets::KeyboardActions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::KeyboardActions
+impl core::marker::StructuralPartialEq for parallax_widgets::KeyboardActions
 pub enum parallax_widgets::KeyboardBehavior
 pub parallax_widgets::KeyboardBehavior::Extend
 pub parallax_widgets::KeyboardBehavior::FillParent
@@ -17678,6 +17839,21 @@ impl core::fmt::Debug for parallax_widgets::navigation_shell::ShellNavigation
 pub fn parallax_widgets::navigation_shell::ShellNavigation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::navigation_shell::ShellNavigation
 impl core::marker::StructuralPartialEq for parallax_widgets::navigation_shell::ShellNavigation
+#[non_exhaustive] pub enum parallax_widgets::ShowErrors
+pub parallax_widgets::ShowErrors::OnChange
+pub parallax_widgets::ShowErrors::OnLeave
+pub parallax_widgets::ShowErrors::OnSubmit
+impl core::clone::Clone for parallax_widgets::ShowErrors
+pub fn parallax_widgets::ShowErrors::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::ShowErrors
+impl core::cmp::PartialEq for parallax_widgets::ShowErrors
+pub fn parallax_widgets::ShowErrors::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::ShowErrors
+pub fn parallax_widgets::ShowErrors::default() -> Self
+impl core::fmt::Debug for parallax_widgets::ShowErrors
+pub fn parallax_widgets::ShowErrors::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::ShowErrors
+impl core::marker::StructuralPartialEq for parallax_widgets::ShowErrors
 #[non_exhaustive] pub enum parallax_widgets::SideBarPlace
 pub parallax_widgets::SideBarPlace::Middle
 pub parallax_widgets::SideBarPlace::Top
@@ -19607,6 +19783,18 @@ pub fn parallax_widgets::theme_feedback::FeedbackTokens::neutral(parallax_widget
 pub fn parallax_widgets::theme_feedback::FeedbackTokens::sized(parallax_widgets::theme::Appearance, &parallax_widgets::theme_tokens::ColorTokens, &parallax_widgets::sizing::Sizing) -> Self
 impl core::clone::Clone for parallax_widgets::theme_feedback::FeedbackTokens
 pub fn parallax_widgets::theme_feedback::FeedbackTokens::clone(&self) -> Self
+#[non_exhaustive] pub struct parallax_widgets::FieldStatus
+pub parallax_widgets::FieldStatus::changed: bool
+pub parallax_widgets::FieldStatus::error: core::option::Option<gpui_shared_string::SharedString>
+pub parallax_widgets::FieldStatus::touched: bool
+impl core::clone::Clone for parallax_widgets::FieldStatus
+pub fn parallax_widgets::FieldStatus::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::FieldStatus
+impl core::cmp::PartialEq for parallax_widgets::FieldStatus
+pub fn parallax_widgets::FieldStatus::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::FieldStatus
+pub fn parallax_widgets::FieldStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_widgets::FieldStatus
 #[non_exhaustive] pub struct parallax_widgets::FieldTokens
 pub parallax_widgets::FieldTokens::label: parallax_widgets::part_tokens::LabelPlacement
 impl core::clone::Clone for parallax_widgets::part_tokens::FieldTokens
@@ -19702,6 +19890,37 @@ pub fn parallax_widgets::FormRow::field(impl core::convert::Into<gpui_shared_str
 pub fn parallax_widgets::FormRow::help(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::FormRow::new(impl core::convert::Into<gpui_shared_string::SharedString>, impl gpui::element::IntoElement) -> Self
 pub fn parallax_widgets::FormRow::required(self, bool) -> Self
+pub struct parallax_widgets::FormState
+impl parallax_widgets::FormState
+pub fn parallax_widgets::FormState::field(self, impl core::convert::Into<gpui_shared_string::SharedString>, &gpui::app::entity_map::Entity<parallax_widgets::text_field::TextField>, impl core::iter::traits::collect::IntoIterator<Item = parallax_widgets::Validator>, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>) -> Self
+pub fn parallax_widgets::FormState::field_status(&self, &str, &gpui::app::App) -> core::option::Option<parallax_widgets::FieldStatus>
+pub fn parallax_widgets::FormState::finish(&mut self, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::FormState::keyboard_actions(self, parallax_widgets::KeyboardActions) -> Self
+pub fn parallax_widgets::FormState::new() -> Self
+pub fn parallax_widgets::FormState::reset(&mut self, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::FormState::row(&self, &str, impl core::convert::Into<gpui_shared_string::SharedString>, &gpui::app::App) -> parallax_widgets::FormRow
+pub fn parallax_widgets::FormState::set_error(&mut self, &str, impl core::convert::Into<gpui_shared_string::SharedString>, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::FormState::show_errors(self, parallax_widgets::ShowErrors) -> Self
+pub fn parallax_widgets::FormState::status(&self, &gpui::app::App) -> parallax_widgets::FormStatus
+pub fn parallax_widgets::FormState::submit(&mut self, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::FormState::value(&self, &str, &gpui::app::App) -> core::option::Option<gpui_shared_string::SharedString>
+impl core::default::Default for parallax_widgets::FormState
+pub fn parallax_widgets::FormState::default() -> Self
+impl gpui::EventEmitter<parallax_widgets::FormEvent> for parallax_widgets::FormState
+#[non_exhaustive] pub struct parallax_widgets::FormStatus
+pub parallax_widgets::FormStatus::changed: bool
+pub parallax_widgets::FormStatus::phase: parallax_widgets::FormPhase
+pub parallax_widgets::FormStatus::touched: bool
+pub parallax_widgets::FormStatus::valid: bool
+impl core::clone::Clone for parallax_widgets::FormStatus
+pub fn parallax_widgets::FormStatus::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::FormStatus
+impl core::cmp::PartialEq for parallax_widgets::FormStatus
+pub fn parallax_widgets::FormStatus::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::FormStatus
+pub fn parallax_widgets::FormStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::FormStatus
+impl core::marker::StructuralPartialEq for parallax_widgets::FormStatus
 #[non_exhaustive] pub struct parallax_widgets::FormTokens
 pub parallax_widgets::FormTokens::column_gap: parallax_widgets::space::Space
 pub parallax_widgets::FormTokens::control_row: gpui::geometry::Pixels
@@ -19720,6 +19939,12 @@ impl core::fmt::Debug for parallax_widgets::FormTokens
 pub fn parallax_widgets::FormTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::FormTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::FormTokens
+pub struct parallax_widgets::FormValues<'a>
+impl<'a> parallax_widgets::FormValues<'a>
+pub fn parallax_widgets::FormValues<'a>::get(&self, &str) -> &'a str
+impl<'a> core::clone::Clone for parallax_widgets::FormValues<'a>
+pub fn parallax_widgets::FormValues<'a>::clone(&self) -> Self
+impl<'a> core::marker::Copy for parallax_widgets::FormValues<'a>
 pub struct parallax_widgets::GlassGroup
 impl parallax_widgets::glass::GlassGroup
 pub fn parallax_widgets::glass::GlassGroup::merge(self, gpui::geometry::Pixels) -> Self
@@ -20674,6 +20899,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::virtual_list::RowIn
 pub struct parallax_widgets::Scaffold
 impl parallax_widgets::scaffold::Scaffold
 pub fn parallax_widgets::scaffold::Scaffold::app_bar(self, parallax_widgets::app_bar::AppBar) -> Self
+pub fn parallax_widgets::scaffold::Scaffold::background_moves_window(self, bool) -> Self
 pub fn parallax_widgets::scaffold::Scaffold::body_margin(self, gpui::geometry::Pixels) -> Self
 pub fn parallax_widgets::scaffold::Scaffold::bottom_bar(self, impl gpui::element::IntoElement) -> Self
 pub fn parallax_widgets::scaffold::Scaffold::drawer(self, impl core::ops::function::Fn(parallax_widgets::surface::SurfaceTier, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement + 'static) -> Self
@@ -22142,6 +22368,18 @@ impl core::marker::StructuralPartialEq for parallax_widgets::TypeStyle
 pub struct parallax_widgets::VStack
 impl parallax_widgets::VStack
 pub fn parallax_widgets::VStack::new(parallax_widgets::space::Space) -> parallax_widgets::Stack
+pub struct parallax_widgets::Validator(_)
+impl parallax_widgets::Validator
+pub fn parallax_widgets::Validator::across(impl core::ops::function::Fn(&str, &parallax_widgets::FormValues<'_>) -> core::option::Option<gpui_shared_string::SharedString> + 'static) -> Self
+pub fn parallax_widgets::Validator::email() -> Self
+pub fn parallax_widgets::Validator::later(impl core::ops::function::Fn(gpui_shared_string::SharedString, &mut gpui::app::App) -> gpui_scheduler::executor::Task<core::option::Option<gpui_shared_string::SharedString>> + 'static) -> Self
+pub fn parallax_widgets::Validator::matches(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::Validator::max_length(usize) -> Self
+pub fn parallax_widgets::Validator::min_length(usize) -> Self
+pub fn parallax_widgets::Validator::new(impl core::ops::function::Fn(&str) -> core::option::Option<gpui_shared_string::SharedString> + 'static) -> Self
+pub fn parallax_widgets::Validator::required() -> Self
+impl core::clone::Clone for parallax_widgets::Validator
+pub fn parallax_widgets::Validator::clone(&self) -> Self
 pub struct parallax_widgets::VariantSheet<V, P>
 impl<V: core::marker::Copy + core::cmp::Eq, P: core::marker::Copy + core::cmp::Eq> parallax_widgets::VariantSheet<V, P>
 pub fn parallax_widgets::VariantSheet<V, P>::all(self, impl core::ops::function::FnOnce(parallax_widgets::state_style::StyleSheet<P>) -> parallax_widgets::state_style::StyleSheet<P>) -> Self
@@ -22201,6 +22439,22 @@ pub fn parallax_widgets::virtual_list::VirtualListState::with_headers(self, bool
 impl gpui::EventEmitter<parallax_widgets::virtual_list::VirtualListEvent> for parallax_widgets::virtual_list::VirtualListState
 impl gpui::window::focus::Focusable for parallax_widgets::virtual_list::VirtualListState
 pub fn parallax_widgets::virtual_list::VirtualListState::focus_handle(&self, &gpui::app::App) -> gpui::focus::FocusHandle
+pub struct parallax_widgets::WindowDragArea
+impl parallax_widgets::WindowDragArea
+pub fn parallax_widgets::WindowDragArea::new(impl core::convert::Into<gpui::window::ElementId>) -> Self
+impl gpui::element::IntoElement for parallax_widgets::WindowDragArea
+pub type parallax_widgets::WindowDragArea::Element = gpui::view::ViewElement<parallax_widgets::WindowDragArea>
+pub fn parallax_widgets::WindowDragArea::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::WindowDragArea::into_element(self) -> Self::Element
+impl gpui::element::ParentElement for parallax_widgets::WindowDragArea
+pub fn parallax_widgets::WindowDragArea::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = gpui::element::AnyElement>)
+impl gpui::element::RenderOnce for parallax_widgets::WindowDragArea
+pub fn parallax_widgets::WindowDragArea::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl gpui::elements::interactivity::InteractiveElement for parallax_widgets::WindowDragArea
+pub fn parallax_widgets::WindowDragArea::interactivity(&mut self) -> &mut gpui::elements::interactivity::Interactivity
+impl gpui::elements::interactivity::StatefulInteractiveElement for parallax_widgets::WindowDragArea
+impl gpui::styled::Styled for parallax_widgets::WindowDragArea
+pub fn parallax_widgets::WindowDragArea::style(&mut self) -> &mut gpui::style::StyleRefinement
 pub struct parallax_widgets::ZoomTuning
 pub parallax_widgets::ZoomTuning::band: f32
 pub parallax_widgets::ZoomTuning::boundary_margin: gpui::geometry::Edges<gpui::geometry::Pixels>

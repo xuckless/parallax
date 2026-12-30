@@ -8,6 +8,7 @@ pub fn parallax_android::jni_helpers::read_string_array(&mut jni::wrapper::jnien
 pub fn parallax_android::jni_helpers::string_array<'local, 'a>(&mut jni::wrapper::jnienv::JNIEnv<'local>, impl core::iter::traits::exact_size::ExactSizeIterator<Item = &'a str>) -> jni::wrapper::errors::Result<jni::wrapper::objects::jobject_array::JObjectArray<'local>>
 #[non_exhaustive] pub enum parallax_android::Error
 pub parallax_android::Error::Busy(&'static str)
+pub parallax_android::Error::ClipboardRefused(alloc::string::String)
 pub parallax_android::Error::Documents(alloc::string::String)
 pub parallax_android::Error::FontsXml(roxmltree::parse::Error)
 pub parallax_android::Error::FontsXmlAttribute
