@@ -1,0 +1,64 @@
+gpui_platform_macos: `start_window_move` asks AppKit only with a left press, and stops the replayed drag.
+
+What: without a left button down, or in full screen, it does nothing; `performWindowDragWithEvent:` gets the current event
+only if it is a left press or drag, else the press itself; the drag GPUI replays every 16 ms for selections stops when
+the move starts. Needs 0298. No lock is held across the call (0298 dropped it already; upstream issue #1094).
+
+Why: AppKit throws on any other event, which ends the process (upstream issue #1094): a call from a deferred task was
+enough. The window server keeps the release, so the replay went on through the whole move, dispatching a pressed mouse
+move sixty times a second.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
+index 792fce6..74afc47 100644
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
+@@ -2694,24 +2694,38 @@ impl PlatformWindow for MacWindow {
+     }
+ 
+     fn start_window_move(&self) {
+-        let this = self.0.lock();
+-        if this.simple_fullscreen_state.is_some() {
++        let mut this = self.0.lock();
++        if this.simple_fullscreen_state.is_some() || this.is_fullscreen() {
+             return;
+         }
+         let window = this.native_window;
+-        let grab = match &this.last_left_mouse_down_event {
+-            Some(press) if !this.is_fullscreen() => Some(window_move::grab_of(press)),
+-            _ => None,
++        // No button is down: AppKit throws on an event that is no left mouse press or drag.
++        let Some(press) = this.last_left_mouse_down_event.clone() else {
++            return;
+         };
++        let grab = window_move::grab_of(&press);
++        // The window server keeps the release, so the drag that is replayed for selections must stop here.
++        this.synthetic_drag_counter += 1;
+         // AppKit may call `windowWillMove:` before it returns.
+         drop(this);
+-        if let Some(grab) = grab {
+-            window_move::window_move_event(&self.0, window_move::MoveEvent::Ask { grab });
+-        }
++        window_move::window_move_event(&self.0, window_move::MoveEvent::Ask { grab });
+ 
++        // SAFETY: on the main thread; the window is live, and `press` is a left mouse down it retained.
+         unsafe {
+             let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+-            let event: *mut AnyObject = msg_send![app, currentEvent];
++            let current: *mut AnyObject = msg_send![app, currentEvent];
++            let is_drag = !current.is_null() && {
++                let kind: NSEventType = msg_send![current, type];
++                matches!(
++                    kind,
++                    NSEventType::LeftMouseDown | NSEventType::LeftMouseDragged
++                )
++            };
++            let event = if is_drag {
++                current
++            } else {
++                Retained::as_ptr(&press).cast_mut()
++            };
+             let _: () = msg_send![window, performWindowDragWithEvent: event];
+         }
+     }

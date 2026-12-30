@@ -4207,6 +4207,15 @@ fn paint_text_selection(state: &Entity<WindowSelectionState>, window: &mut Windo
                 state.prepare_for_mouse_down(event.click_count == 1 && event.modifiers.shift, cx)
             });
             dispatch_clear_handlers(handlers, cx);
+            // The press selects text, so it moves no window (`WindowDragArea`). Told while the press goes down the
+            // tree: the area may hear it before this layer does on the way up.
+            if state.update(cx, |state, cx| {
+                state
+                    .endpoint(event.position, Some(window), None, cx)
+                    .inside_text
+            }) {
+                window.take_press();
+            }
 
             // Selection layers share this latch for one dispatch. A release
             // may be stopped by a child or occur outside the window.

@@ -161,6 +161,7 @@ pub mod segmented;
 pub mod tab_bar;
 pub mod tabs;
 mod unfold; // MenuOpen::FromTrigger: a panel opening out of its trigger
+mod window_drag_area;
 
 pub use a11y_disabled::A11yDisabledExt;
 pub use adaptive::{
@@ -327,6 +328,7 @@ pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, Toolti
 pub use typography::{Heading, Numerals, Prose, Text, TextKind};
 pub use value_mapping::ValueMapping;
 pub use virtual_list::{RowIndex, SelectionMode, VirtualList, VirtualListEvent, VirtualListState};
+pub use window_drag_area::WindowDragArea;
 pub use zoom_view::{ZoomTuning, ZoomView};
 
 use gpui::App;

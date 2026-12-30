@@ -675,6 +675,7 @@ impl RenderOnce for SegmentedControl {
                             && hit.is_hovered(window)
                             && !press_by_touch(window)
                         {
+                            window.take_press();
                             let x = event.position.x;
                             down(
                                 &|segments| {

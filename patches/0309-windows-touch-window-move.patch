@@ -1,0 +1,212 @@
+gpui_platform_windows: a finger or a pen can move the window.
+
+What: `start_window_move` with a contact down gives the window to it: the window follows the contact until it is gone, and
+a maximized one is restored under it first. New file `window/touch_move.rs`; the mouse goes to Windows' own move loop as
+before.
+
+Why: GPUI takes the pointer messages, so a contact makes no mouse input, the left button reads as up, and the request was
+dropped. Windows' move loop follows the mouse only. Dragging to an edge to snap stays the mouse's.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
+index c7e374a..4b27120 100644
+--- a/gpui_platform_windows/src/window.rs
++++ b/gpui_platform_windows/src/window.rs
+@@ -3,6 +3,7 @@
+ mod direct_manipulation;
+ mod events;
+ mod registry;
++mod touch_move;
+ 
+ use std::{
+     cell::{Cell, RefCell},
+@@ -212,6 +213,8 @@ pub(crate) struct WindowsWindowState {
+     pointer_contacts: RefCell<crate::pointer::Contacts>,
+     /// Touches waiting for the input callback (pointer.rs).
+     touch_queue: RefCell<crate::pointer::TouchQueue>,
++    /// The contact that moves the window, or could (window/touch_move.rs).
++    touch_move: Cell<touch_move::TouchMove>,
+ }
+ 
+ pub(crate) enum Activation {
+@@ -302,6 +305,7 @@ impl WindowsWindowState {
+             pending_external_drag: RefCell::new(None),
+             pointer_contacts: RefCell::new(crate::pointer::Contacts::default()),
+             touch_queue: RefCell::new(crate::pointer::TouchQueue::default()),
++            touch_move: Cell::default(),
+         })
+     }
+ 
+@@ -1721,7 +1725,7 @@ impl PlatformWindow for WindowsWindow {
+     }
+ 
+     fn start_window_move(&self) {
+-        if self.is_movable {
++        if self.is_movable && !self.start_touch_move() {
+             self.request_window_drag(HTCAPTION);
+         }
+     }
+diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
+index d85fcc1..fc3779e 100644
+--- a/gpui_platform_windows/src/window/events.rs
++++ b/gpui_platform_windows/src/window/events.rs
+@@ -34,6 +34,7 @@ use crate::messages::{
+ };
+ use crate::system_settings::WheelScrollAmount;
+ use crate::util::{HiLoWord, logical_point};
++use crate::window::touch_move::Contact;
+ use crate::window::{
+     CaptionButton, CaptionButtonPress, WindowsWindowInner, WindowsWindowState,
+     is_window_presentable, start_file_drag,
+@@ -543,7 +544,15 @@ impl WindowsWindowInner {
+             let inputs = self.state.pointer_contacts.borrow_mut().input(sample);
+             for input in inputs {
+                 match input {
+-                    PointerInput::Touch(event) => self.dispatch_touch(event),
++                    PointerInput::Touch(event) => {
++                        let did = match event.phase {
++                            TouchPhase::Started | TouchPhase::Moved => Contact::At(pixel),
++                            TouchPhase::Ended | TouchPhase::Cancelled => Contact::Gone,
++                        };
++                        if !self.touch_moves_window(pointer_id, did) {
++                            self.dispatch_touch(event);
++                        }
++                    }
+                     PointerInput::PenHover(event) => self.dispatch_pen_hover(event),
+                     PointerInput::Hover => {
+                         // WM_MOUSEMOVE's LPARAM: client x and y, signed, in its low and high words.
+@@ -607,7 +616,9 @@ impl WindowsWindowInner {
+             .pointer_contacts
+             .borrow_mut()
+             .capture_lost(pointer_id)?;
+-        self.dispatch_touch(event);
++        if !self.touch_moves_window(pointer_id, Contact::Gone) {
++            self.dispatch_touch(event);
++        }
+         Some(0)
+     }
+ 
+diff --git a/gpui_platform_windows/src/window/touch_move.rs b/gpui_platform_windows/src/window/touch_move.rs
+new file mode 100644
+index 0000000..36deb50
+--- /dev/null
++++ b/gpui_platform_windows/src/window/touch_move.rs
+@@ -0,0 +1,117 @@
++//! `PlatformWindow::start_window_move` for a finger or a pen. Windows' own move loop follows the mouse, and a touch GPUI
++//! takes makes no mouse input, so the window follows the contact here. Snap by dragging to an edge stays the mouse's.
++
++use super::WindowsWindowInner;
++use gpui_util::ResultExt;
++use windows::Win32::{
++    Foundation::{HWND, POINT, RECT},
++    UI::WindowsAndMessaging::{
++        GetWindowRect, IsZoomed, SW_RESTORE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
++        ShowWindow,
++    },
++};
++
++/// The contact that holds the window, or could: ids are Windows' pointer ids, places are on the screen.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++pub(crate) enum TouchMove {
++    #[default]
++    Idle,
++    /// Down in the window, last at `at`.
++    Down { id: u32, at: POINT },
++    /// Moves the window; `grab` is where in the window's rectangle the contact holds it.
++    Moving { id: u32, grab: POINT },
++}
++
++/// What a contact did.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub(crate) enum Contact {
++    At(POINT),
++    Gone,
++}
++
++impl TouchMove {
++    /// The first contact counts until it is gone.
++    fn next(self, contact: u32, did: Contact) -> Self {
++        match (self, did) {
++            (Self::Idle, Contact::At(at)) => Self::Down { id: contact, at },
++            (Self::Down { id, .. }, Contact::At(at)) if id == contact => Self::Down { id, at },
++            (Self::Down { id, .. } | Self::Moving { id, .. }, Contact::Gone) if id == contact => {
++                Self::Idle
++            }
++            (Self::Idle | Self::Down { .. } | Self::Moving { .. }, Contact::Gone)
++            | (Self::Down { .. } | Self::Moving { .. }, Contact::At(_)) => self,
++        }
++    }
++}
++
++fn window_rect(handle: HWND) -> Option<RECT> {
++    let mut rect = RECT::default();
++    // SAFETY: `handle` is this window's live HWND and `rect` is writable.
++    unsafe { GetWindowRect(handle, &mut rect) }.log_err()?;
++    Some(rect)
++}
++
++impl WindowsWindowInner {
++    /// Gives the window to the contact that is down. False without one: the mouse asked.
++    pub(super) fn start_touch_move(&self) -> bool {
++        let TouchMove::Down { id, at } = self.state.touch_move.get() else {
++            return false;
++        };
++        if self.state.is_fullscreen() {
++            return true;
++        }
++        let Some(rect) = window_rect(self.hwnd) else {
++            return false;
++        };
++        let grab = POINT {
++            x: at.x - rect.left,
++            y: at.y - rect.top,
++        };
++        self.state.touch_move.set(TouchMove::Moving { id, grab });
++        true
++    }
++
++    /// Records what `contact` did and moves the window if it holds it. Returns whether it does: GPUI's touch was
++    /// cancelled when the window took it. Runs outside of GPUI's update, for Windows calls back while the window moves.
++    pub(super) fn touch_moves_window(&self, contact: u32, did: Contact) -> bool {
++        let state = self.state.touch_move.get();
++        self.state.touch_move.set(state.next(contact, did));
++        let TouchMove::Moving { id, mut grab } = state else {
++            return false;
++        };
++        if id != contact {
++            return false;
++        }
++        let Contact::At(at) = did else {
++            return true;
++        };
++        // SAFETY: the window is live and on its own thread, and the call takes no pointers.
++        if unsafe { IsZoomed(self.hwnd) }.as_bool() {
++            // A maximized window comes off the screen's edges with the contact as far along it as before.
++            let Some(maximized) = window_rect(self.hwnd) else {
++                return true;
++            };
++            // SAFETY: as above.
++            let _ = unsafe { ShowWindow(self.hwnd, SW_RESTORE) };
++            if let Some(restored) = window_rect(self.hwnd) {
++                let width = (maximized.right - maximized.left).max(1);
++                grab.x = grab.x * (restored.right - restored.left) / width;
++                self.state.touch_move.set(TouchMove::Moving { id, grab });
++            }
++        }
++        // SAFETY: as above.
++        unsafe {
++            SetWindowPos(
++                self.hwnd,
++                None,
++                at.x - grab.x,
++                at.y - grab.y,
++                0,
++                0,
++                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
++            )
++        }
++        .log_err();
++        true
++    }
++}

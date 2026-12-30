@@ -1,0 +1,266 @@
+gpui_platform_linux: on X11 a window move works without a window manager's help, and never starts late.
+
+What: `_NET_WM_MOVERESIZE` names the left button and a normal application (winit's values, src/platform_impl/linux/x11/
+window.rs `drag_initiate` @ v0.30.13, Apache-2.0; it said button 0 and no source). It is sent only while the button is
+down. Where the running window manager does not list the message, or a finger holds the window, the window follows the
+pointer or the finger itself, as on macOS (0298). New file `x11/window_move.rs`.
+
+Why: with no such window manager the request went to nobody and nothing moved. A quick press and release before the
+request left the window stuck to the pointer until the next click. A touch is no pointer grab a window manager can take
+over.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_linux/src/linux/x11.rs b/gpui_platform_linux/src/linux/x11.rs
+index 9fa1d47..763ecea 100644
+--- a/gpui_platform_linux/src/linux/x11.rs
++++ b/gpui_platform_linux/src/linux/x11.rs
+@@ -4,6 +4,7 @@ mod display;
+ mod event;
+ mod frame_demand;
+ mod window;
++mod window_move;
+ mod xim_handler;
+ 
+ pub(crate) use client::*;
+diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
+index 04e016d..49644ba 100644
+--- a/gpui_platform_linux/src/linux/x11/client.rs
++++ b/gpui_platform_linux/src/linux/x11/client.rs
+@@ -1456,6 +1456,10 @@ impl X11Client {
+                     };
+                 }
+                 let pressed_button = pressed_button_from_mask(event.button_mask[0]);
++                window.pointer_moves_window(
++                    (event.root_x >> 16, event.root_y >> 16),
++                    pressed_button == Some(MouseButton::Left),
++                );
+                 let position = xi2_position(event.event_x, event.event_y, state.scale_factor);
+                 let modifiers = modifiers_from_xinput_info(event.mods);
+                 state.modifiers = modifiers;
+@@ -1537,7 +1541,12 @@ impl X11Client {
+                 let window = self.get_window(event.event)?;
+                 let scale_factor = self.0.borrow().scale_factor;
+                 let touch = touch_from_xinput(&event, scale_factor, Clock::read())?;
+-                window.handle_input(PlatformInput::Touch(touch));
++                let root = (event.root_x >> 16, event.root_y >> 16);
++                let from = (event.event_x >> 16, event.event_y >> 16);
++                // GPUI's touch was cancelled when the window took the finger.
++                if !window.touch_moves_window(touch.phase, root, from) {
++                    window.handle_input(PlatformInput::Touch(touch));
++                }
+             }
+             Event::XinputGesturePinchBegin(event) => {
+                 let window = self.get_window(event.event)?;
+@@ -2460,7 +2469,7 @@ fn check_compositor_present(xcb_connection: &XCBConnection, root: xproto::Window
+     method1 || method2 || method3
+ }
+ 
+-fn read_net_supported(
++pub(super) fn read_net_supported(
+     xcb_connection: &XCBConnection,
+     atoms: &XcbAtoms,
+     root: xproto::Window,
+diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
+index ae6f733..cf2cd9d 100644
+--- a/gpui_platform_linux/src/linux/x11/window.rs
++++ b/gpui_platform_linux/src/linux/x11/window.rs
+@@ -29,9 +29,10 @@ use x11rb::{
+ };
+ 
+ use std::{
+-    cell::RefCell, ffi::c_void, fmt::Display, num::NonZeroU32, ptr::NonNull, rc::Rc, time::Instant,
++    cell::{Cell, RefCell}, ffi::c_void, fmt::Display, num::NonZeroU32, ptr::NonNull, rc::Rc, time::Instant,
+ };
+ 
++use super::window_move::{self, Mover, RootPoint, WindowMove};
+ use super::{FrameDemand, X11Display, XINPUT_ALL_DEVICE_GROUPS, XINPUT_ALL_DEVICES, XinputVersion};
+ 
+ x11rb::atom_manager! {
+@@ -356,6 +357,8 @@ pub(crate) struct X11WindowStatePtr {
+     input_time: Rc<InputTime>,
+     xcb: Rc<XCBConnection>,
+     pub(crate) x_window: xproto::Window,
++    /// Who moves the window after `start_window_move` (window_move.rs).
++    window_move: Rc<Cell<WindowMove>>,
+     /// Whether the client's refresh timer for this window keeps ticking (patch 0133).
+     pub(crate) frames: Rc<FrameDemand>,
+ }
+@@ -1003,6 +1006,7 @@ impl X11Window {
+             )?)),
+             callbacks: Rc::new(RefCell::new(Callbacks::default())),
+             input_time: Rc::default(),
++            window_move: Rc::default(),
+             xcb: xcb.clone(),
+             x_window,
+             frames,
+@@ -1077,8 +1081,8 @@ impl X11Window {
+                 pointer.root_x as u32,
+                 pointer.root_y as u32,
+                 flag,
+-                0, // Left mouse button
+-                0,
++                1, // Left mouse button
++                1, // Source indication: a normal application
+             ],
+         );
+         check_reply(
+@@ -1201,6 +1205,30 @@ impl X11WindowStatePtr {
+         state.children.insert(child);
+     }
+ 
++    /// The pointer is at `root` with the left button `down`: the window follows it if we move the window.
++    pub(super) fn pointer_moves_window(&self, root: RootPoint, down: bool) {
++        self.follow(self.window_move.get().pointer(root, down));
++    }
++
++    /// As [`Self::pointer_moves_window`], for a finger `from` the window's corner. Returns whether it has the window.
++    pub(super) fn touch_moves_window(
++        &self,
++        phase: gpui::TouchPhase,
++        root: RootPoint,
++        from: RootPoint,
++    ) -> bool {
++        let ours = matches!(self.window_move.get(), WindowMove::Ours { .. });
++        self.follow(self.window_move.get().touch(phase, root, from));
++        ours
++    }
++
++    fn follow(&self, (next, to): (WindowMove, Option<RootPoint>)) {
++        self.window_move.set(next);
++        if let Some(to) = to {
++            window_move::move_to(&self.xcb, self.x_window, to);
++        }
++    }
++
+     pub(crate) fn is_blocked(&self) -> bool {
+         let state = self.state.borrow();
+         !state.children.is_empty()
+@@ -2016,7 +2044,26 @@ impl PlatformWindow for X11Window {
+ 
+     fn start_window_move(&self) {
+         const MOVERESIZE_MOVE: u32 = 8;
+-        self.send_moveresize(MOVERESIZE_MOVE).log_err();
++        let Some(pointer) = get_reply(
++            || "X11 QueryPointer before moving the window failed.",
++            self.0.xcb.query_pointer(self.0.x_window),
++        )
++        .log_err() else {
++            return;
++        };
++        let supported = {
++            let state = self.0.state.borrow();
++            window_move::window_manager_moves(&self.0.xcb, &state.atoms, state.x_root_window)
++        };
++        let button_down = pointer.mask.contains(xproto::KeyButMask::BUTTON1);
++        let at = (i32::from(pointer.win_x), i32::from(pointer.win_y));
++        match self.0.window_move.get().mover(button_down, at, supported) {
++            Mover::WindowManager => {
++                self.send_moveresize(MOVERESIZE_MOVE).log_err();
++            }
++            Mover::Ours { grab } => self.0.window_move.set(WindowMove::Ours { grab }),
++            Mover::Nobody => {}
++        }
+     }
+ 
+     fn start_window_resize(&self, edge: ResizeEdge) {
+diff --git a/gpui_platform_linux/src/linux/x11/window_move.rs b/gpui_platform_linux/src/linux/x11/window_move.rs
+new file mode 100644
+index 0000000..1f9e745
+--- /dev/null
++++ b/gpui_platform_linux/src/linux/x11/window_move.rs
+@@ -0,0 +1,94 @@
++//! `PlatformWindow::start_window_move` on X11: the window manager moves the window (`_NET_WM_MOVERESIZE`), or we do
++//! where it cannot: there is none, it does not list the message, or a finger holds the window (a window manager takes
++//! over the pointer's grab, and a touch is not one).
++
++use super::{client::read_net_supported, window::XcbAtoms};
++use gpui::TouchPhase;
++use x11rb::{
++    connection::Connection as _,
++    protocol::xproto::{ConfigureWindowAux, ConnectionExt as _, Window},
++    xcb_ffi::XCBConnection,
++};
++
++/// A point or an offset on the root window, in device pixels.
++pub(super) type RootPoint = (i32, i32);
++
++/// Who moves the window. `grab` is where in the window the pointer or finger holds it.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++pub(super) enum WindowMove {
++    #[default]
++    Idle,
++    /// A finger is down, `from` the window's corner.
++    Touched { from: RootPoint },
++    /// The window follows the pointer's or the finger's root position.
++    Ours { grab: RootPoint },
++}
++
++/// What a move that was just asked for becomes.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub(super) enum Mover {
++    WindowManager,
++    Ours { grab: RootPoint },
++    /// The button came up before the request: a window manager would leave the window stuck to the pointer.
++    Nobody,
++}
++
++impl WindowMove {
++    /// `pointer` is the pointer's place in the window; `supported`: the window manager takes the message.
++    pub(super) fn mover(self, button_down: bool, pointer: RootPoint, supported: bool) -> Mover {
++        match (self, button_down, supported) {
++            (Self::Touched { from }, _, _) => Mover::Ours { grab: from },
++            (Self::Idle | Self::Ours { .. }, true, true) => Mover::WindowManager,
++            (Self::Idle | Self::Ours { .. }, true, false) => Mover::Ours { grab: pointer },
++            (Self::Idle | Self::Ours { .. }, false, _) => Mover::Nobody,
++        }
++    }
++
++    /// The pointer moved to `root` with the left button `down`: where the window goes, if we move it.
++    pub(super) fn pointer(self, root: RootPoint, down: bool) -> (Self, Option<RootPoint>) {
++        match (self, down) {
++            (Self::Ours { grab }, true) => (self, Some(corner(root, grab))),
++            (Self::Ours { .. }, false) => (Self::Idle, None),
++            (Self::Idle | Self::Touched { .. }, _) => (self, None),
++        }
++    }
++
++    /// A finger at `root`, `from` the window's corner: where the window goes, if we move it.
++    pub(super) fn touch(
++        self,
++        phase: TouchPhase,
++        root: RootPoint,
++        from: RootPoint,
++    ) -> (Self, Option<RootPoint>) {
++        match (self, phase) {
++            (_, TouchPhase::Ended | TouchPhase::Cancelled) => (Self::Idle, None),
++            (Self::Ours { grab }, TouchPhase::Started | TouchPhase::Moved) => {
++                (self, Some(corner(root, grab)))
++            }
++            (Self::Idle | Self::Touched { .. }, TouchPhase::Started | TouchPhase::Moved) => {
++                (Self::Touched { from }, None)
++            }
++        }
++    }
++}
++
++fn corner(root: RootPoint, grab: RootPoint) -> RootPoint {
++    (root.0 - grab.0, root.1 - grab.1)
++}
++
++/// Whether the window manager running now, if any, takes `_NET_WM_MOVERESIZE`.
++pub(super) fn window_manager_moves(xcb: &XCBConnection, atoms: &XcbAtoms, root: Window) -> bool {
++    read_net_supported(xcb, atoms, root).contains(&atoms._NET_WM_MOVERESIZE)
++}
++
++/// Puts the window's corner at `to`. Unchecked: a move per motion event must not wait for the server.
++pub(super) fn move_to(xcb: &XCBConnection, window: Window, to: RootPoint) {
++    let position = ConfigureWindowAux::new().x(to.0).y(to.1);
++    let sent = xcb
++        .configure_window(window, &position)
++        .map(|cookie| cookie.ignore_error())
++        .and_then(|()| xcb.flush());
++    if let Err(error) = sent {
++        log::warn!("x11: could not move the window: {error}");
++    }
++}

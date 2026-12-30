@@ -1,0 +1,62 @@
+gpui_platform_windows: what lies on a drag area gets its clicks, and a caption press ends for GPUI.
+
+What: after GPUI has dispatched a press on a `WindowControlArea::Drag` area, the area is asked for again. If an element
+there took the press (0304), it is a client press: not `DefWindowProc`'s, and captured, so its moves and its release come
+back. A press `DefWindowProc` does take, to move or resize the window, ends for GPUI with a release outside of the window.
+
+Why: only an element that stopped propagation kept its press. Any other one (a button that prevents the default, a div
+with `on_click`) moved the window, and the move swallowed its release and its click. See upstream issue #865.
+Upstream's #814 hit-tests the point Windows asks about; this patch leaves its lines alone.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
+index bef6dea..d85fcc1 100644
+--- a/gpui_platform_windows/src/window/events.rs
++++ b/gpui_platform_windows/src/window/events.rs
+@@ -1597,6 +1597,13 @@ impl WindowsWindowInner {
+         if wparam.0 as u32 == HTMENU {
+             return None;
+         }
++        let screen = POINT {
++            x: lparam.signed_loword().into(),
++            y: lparam.signed_hiword().into(),
++        };
++        let caption_press = button == MouseButton::Left && wparam.0 as u32 == HTCAPTION;
++        let is_drag_area = || self.hit_test(handle, screen) == Some(HTCAPTION as isize);
++        let on_drag_area = caption_press && is_drag_area();
+         if let Some(mut func) = self.state.callbacks.input.take() {
+             let scale_factor = self.state.scale_factor.get();
+             let mut cursor_point = POINT {
+@@ -1617,8 +1624,15 @@ impl WindowsWindowInner {
+             });
+             let handled = !func(input).propagate;
+             self.state.callbacks.input.set(Some(func));
+-
+-            if handled {
++            // GPUI takes the drag area away under an element that took the press.
++            let taken = on_drag_area && !self.destroyed.get() && !is_drag_area();
++
++            if handled || taken {
++                if caption_press && !self.destroyed.get() {
++                    // The press is a client one from here: its moves and its release come back to this window.
++                    // SAFETY: The receiving HWND belongs to this UI thread.
++                    unsafe { SetCapture(handle) };
++                }
+                 // The app took the press, so only the capture stays ours: it
+                 // still returns the release to this window, but the platform
+                 // does not act on it.
+@@ -1631,6 +1645,13 @@ impl WindowsWindowInner {
+             }
+         }
+ 
++        // `DefWindowProc` moves or resizes the window from here and keeps the release, so GPUI's press ends now.
++        if button == MouseButton::Left
++            && matches!(wparam.0 as u32, HTCAPTION | HTLEFT..=HTBOTTOMRIGHT)
++        {
++            self.dispatch_mouse_up(button, point(px(-1.), px(-1.)), 1);
++        }
++
+         captured.then_some(0)
+     }
+ 

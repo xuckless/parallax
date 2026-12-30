@@ -1,0 +1,267 @@
+gpui_platform_linux, gpui_platform_windows: `Window::titlebar_double_click` works.
+
+What: it was macOS's alone, and nothing elsewhere. On Linux it follows GNOME's `action-double-click-titlebar`, read through
+the settings portal beside the button layout and followed as it changes: maximize and restore, minimize, or nothing
+(`lower` and `menu` are no client's to do; one axis maximizes whole). Without the setting it maximizes and restores, as
+Windows does, where there is no setting. New file `linux/titlebar_action.rs`.
+
+Why: an app had to ask which system it runs on and call `zoom_window` itself, which ignores the person's setting.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index c91b260..b41ce35 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -9087,7 +9087,8 @@ impl Window {
+         self.platform_window.gpu_specs()
+     }
+ 
+-    /// Performs the platform's titlebar double-click action where supported.
++    /// Performs the platform's titlebar double-click action: macOS's and GNOME's setting, else maximize and restore.
++    /// Nothing on phones and the web.
+     pub fn titlebar_double_click(&self) {
+         self.platform_window
+             .titlebar_double_click(self.is_resizable, self.is_minimizable);
+diff --git a/gpui_platform_linux/src/linux.rs b/gpui_platform_linux/src/linux.rs
+index a9a134c..9198928 100644
+--- a/gpui_platform_linux/src/linux.rs
++++ b/gpui_platform_linux/src/linux.rs
+@@ -7,6 +7,8 @@ mod platform;
+ #[cfg(any(feature = "wayland", feature = "x11"))]
+ mod power;
+ mod system_notifications;
++#[cfg(any(feature = "wayland", feature = "x11"))]
++mod titlebar_action;
+ #[cfg(feature = "text-system")]
+ mod text_system;
+ #[cfg(feature = "wayland")]
+@@ -21,6 +23,8 @@ pub(crate) use dispatcher::*;
+ pub(crate) use display_connection::{Backend, DisplayConnection, select_backend};
+ pub(crate) use keyboard::*;
+ pub(crate) use platform::*;
++#[cfg(any(feature = "wayland", feature = "x11"))]
++pub(crate) use titlebar_action::TitlebarAction;
+ #[cfg(feature = "text-system")]
+ pub(crate) use text_system::*;
+ #[cfg(feature = "wayland")]
+diff --git a/gpui_platform_linux/src/linux/platform.rs b/gpui_platform_linux/src/linux/platform.rs
+index 0aa3869..f3e6628 100644
+--- a/gpui_platform_linux/src/linux/platform.rs
++++ b/gpui_platform_linux/src/linux/platform.rs
+@@ -248,6 +248,9 @@ pub(crate) struct LinuxCommon {
+     pub(crate) appearance: WindowAppearance,
+     pub(crate) auto_hide_scrollbars: bool,
+     pub(crate) button_layout: WindowButtonLayout,
++    /// What a double click on a title bar does (titlebar_action.rs).
++    #[cfg(any(feature = "wayland", feature = "x11"))]
++    pub(crate) titlebar_action: crate::linux::TitlebarAction,
+     pub(crate) text_scale_factor: f32,
+     pub(crate) callbacks: PlatformHandlers,
+     pub(crate) signal: LoopSignal,
+@@ -302,6 +305,8 @@ impl LinuxCommon {
+             appearance: WindowAppearance::Light,
+             auto_hide_scrollbars: false,
+             button_layout: WindowButtonLayout::linux_default(),
++            #[cfg(any(feature = "wayland", feature = "x11"))]
++            titlebar_action: Default::default(),
+             text_scale_factor: 1.0,
+             callbacks,
+             signal,
+diff --git a/gpui_platform_linux/src/linux/titlebar_action.rs b/gpui_platform_linux/src/linux/titlebar_action.rs
+new file mode 100644
+index 0000000..f1f7f1a
+--- /dev/null
++++ b/gpui_platform_linux/src/linux/titlebar_action.rs
+@@ -0,0 +1,38 @@
++//! What a double click on a title bar does on this desktop: GNOME's `action-double-click-titlebar`, read through the
++//! settings portal. A desktop without that setting maximizes and restores, as KWin's default does.
++
++/// See the table in [`TitlebarAction::from_setting`].
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub(crate) enum TitlebarAction {
++    #[default]
++    ToggleMaximize,
++    Minimize,
++    Nothing,
++}
++
++impl TitlebarAction {
++    /// The setting's value → what a client can do. Wayland has no maximizing along one axis, so that maximizes whole;
++    /// lowering a window is the compositor's alone, and the window menu belongs to the right button here.
++    pub(crate) fn from_setting(value: &str) -> Self {
++        match value {
++            "minimize" => Self::Minimize,
++            "none" | "lower" | "menu" => Self::Nothing,
++            // "toggle-maximize", its "-horizontally" and "-vertically", and any value to come.
++            _ => Self::ToggleMaximize,
++        }
++    }
++
++    /// Does it to `window`, as far as the window lets itself be resized and minimized.
++    pub(crate) fn run(
++        self,
++        window: &impl gpui::PlatformWindow,
++        is_resizable: bool,
++        is_minimizable: bool,
++    ) {
++        match self {
++            Self::ToggleMaximize if is_resizable => window.zoom(),
++            Self::Minimize if is_minimizable => window.minimize(),
++            Self::ToggleMaximize | Self::Minimize | Self::Nothing => {}
++        }
++    }
++}
+diff --git a/gpui_platform_linux/src/linux/wayland/client.rs b/gpui_platform_linux/src/linux/wayland/client.rs
+index 1e1c666..df8252c 100644
+--- a/gpui_platform_linux/src/linux/wayland/client.rs
++++ b/gpui_platform_linux/src/linux/wayland/client.rs
+@@ -733,6 +733,11 @@ impl WaylandClientStatePtr {
+         }
+     }
+ 
++    /// What a double click on a title bar does on this desktop.
++    pub(super) fn titlebar_action(&self) -> crate::linux::TitlebarAction {
++        self.get_client().borrow().common.borrow().titlebar_action
++    }
++
+     pub(super) fn get_serial(&self, kind: SerialKind) -> Serial {
+         self.0.upgrade().unwrap().borrow().serial_tracker.get(kind)
+     }
+@@ -1301,6 +1306,11 @@ impl WaylandConnection {
+                             }
+                         }
+                     }
++                    XDPEvent::TitlebarAction(action) => {
++                        if let Some(client) = client.0.upgrade() {
++                            client.borrow().common.borrow_mut().titlebar_action = action;
++                        }
++                    }
+                     XDPEvent::CursorTheme(theme) => {
+                         if let Some(client) = client.0.upgrade() {
+                             let mut client = client.borrow_mut();
+diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
+index 27f2a11..a55a530 100644
+--- a/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/gpui_platform_linux/src/linux/wayland/window.rs
+@@ -2186,6 +2186,11 @@ impl PlatformWindow for WaylandWindow {
+         }
+     }
+ 
++    fn titlebar_double_click(&self, is_resizable: bool, is_minimizable: bool) {
++        let action = self.borrow().client.titlebar_action();
++        action.run(self, is_resizable, is_minimizable);
++    }
++
+     fn start_window_move(&self) {
+         let state = self.borrow();
+         let serial = state.client.get_serial(SerialKind::MousePress);
+diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
+index 8432c9b..04e016d 100644
+--- a/gpui_platform_linux/src/linux/x11/client.rs
++++ b/gpui_platform_linux/src/linux/x11/client.rs
+@@ -673,6 +673,9 @@ impl X11Client {
+                                 window.window.set_button_layout();
+                             }
+                         }
++                        XDPEvent::TitlebarAction(action) => {
++                            client.with_common(|common| common.titlebar_action = action);
++                        }
+                         XDPEvent::CursorTheme(_) | XDPEvent::CursorSize(_) => {
+                             // noop, X11 manages this for us.
+                         }
+diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
+index 0b98078..ae6f733 100644
+--- a/gpui_platform_linux/src/linux/x11/window.rs
++++ b/gpui_platform_linux/src/linux/x11/window.rs
+@@ -2008,6 +2008,12 @@ impl PlatformWindow for X11Window {
+         .log_err();
+     }
+ 
++    fn titlebar_double_click(&self, is_resizable: bool, is_minimizable: bool) {
++        let client = self.0.state.borrow().client.get_client();
++        let action = client.map(|client| client.with_common(|common| common.titlebar_action));
++        (action.unwrap_or_default()).run(self, is_resizable, is_minimizable);
++    }
++
+     fn start_window_move(&self) {
+         const MOVERESIZE_MOVE: u32 = 8;
+         self.send_moveresize(MOVERESIZE_MOVE).log_err();
+diff --git a/gpui_platform_linux/src/linux/xdg_desktop_portal.rs b/gpui_platform_linux/src/linux/xdg_desktop_portal.rs
+index 107fb4e..41be126 100644
+--- a/gpui_platform_linux/src/linux/xdg_desktop_portal.rs
++++ b/gpui_platform_linux/src/linux/xdg_desktop_portal.rs
+@@ -11,7 +11,7 @@ use futures::future::BoxFuture;
+ 
+ use gpui::{BackgroundExecutor, Task, WindowAppearance};
+ 
+-use crate::linux::SystemTextRenderingMode;
++use crate::linux::{SystemTextRenderingMode, TitlebarAction};
+ 
+ pub(super) enum Event {
+     WindowAppearance(WindowAppearance),
+@@ -20,6 +20,7 @@ pub(super) enum Event {
+     #[cfg_attr(feature = "x11", allow(dead_code))]
+     CursorSize(u32),
+     ButtonLayout(String),
++    TitlebarAction(TitlebarAction),
+     #[cfg_attr(feature = "x11", allow(dead_code))]
+     TextScaleFactor(f32),
+     TextRenderingMode(SystemTextRenderingMode),
+@@ -113,6 +114,14 @@ async fn listen(sender: Sender<Event>) -> anyhow::Result<()> {
+         sender.send(Event::ButtonLayout(initial_layout))?;
+     }
+ 
++    if let Ok(initial_action) = settings
++        .read::<String>("org.gnome.desktop.wm.preferences", "action-double-click-titlebar")
++        .await
++    {
++        let action = TitlebarAction::from_setting(&initial_action);
++        sender.send(Event::TitlebarAction(action))?;
++    }
++
+     if let Ok(initial_scale) = settings
+         .read::<f64>("org.gnome.desktop.interface", "text-scaling-factor")
+         .await
+@@ -177,6 +186,23 @@ async fn listen(sender: Sender<Event>) -> anyhow::Result<()> {
+         }));
+     }
+ 
++    if let Ok(mut titlebar_action_changed) = settings
++        .receive_setting_changed_with_args::<String>(
++            "org.gnome.desktop.wm.preferences",
++            "action-double-click-titlebar",
++        )
++        .await
++    {
++        let sender = sender.clone();
++        listeners.push(Box::pin(async move {
++            while let Some(action) = titlebar_action_changed.next().await {
++                let action = TitlebarAction::from_setting(&action?);
++                sender.send(Event::TitlebarAction(action))?;
++            }
++            anyhow::Ok(())
++        }));
++    }
++
+     if let Ok(mut text_scale_changed) = settings
+         .receive_setting_changed_with_args::<f64>(
+             "org.gnome.desktop.interface",
+diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
+index 297c424..c7e374a 100644
+--- a/gpui_platform_windows/src/window.rs
++++ b/gpui_platform_windows/src/window.rs
+@@ -1713,6 +1713,13 @@ impl PlatformWindow for WindowsWindow {
+         }
+     }
+ 
++    fn titlebar_double_click(&self, is_resizable: bool, _is_minimizable: bool) {
++        // Windows has no setting for it: `DefWindowProc` maximizes and restores on a caption's double click.
++        if is_resizable {
++            self.zoom();
++        }
++    }
++
+     fn start_window_move(&self) {
+         if self.is_movable {
+             self.request_window_drag(HTCAPTION);

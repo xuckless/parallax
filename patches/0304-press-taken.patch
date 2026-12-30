@@ -1,0 +1,275 @@
+gpui: a listener can ask whether an element in front took the press.
+
+What: `Window::press_taken` and `Window::click_taken`, for the bubble phase of a mouse down or a starting touch, and
+`Window::take_press` for a custom element. An element takes a press with a listener for a click, an auxiliary click, a
+drag or that button's press; so do a window control button and a link of an `InteractiveText`. New file `window/press.rs`. Where such an element lies on a
+`WindowControlArea::Drag` area, the area is gone for the rest of the frame, so that Windows, asking again after the
+press was dispatched (0308), finds content there.
+
+Why: an area that moves the window must leave the presses its content takes. `default_prevented` tells only of elements
+that take the focus: a plain div with `on_click` does not set it, so the window moved under a press on it, and its bounds
+had to be compared by hand for a double click. Only the dispatch knows; no extension sees other elements' listeners.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
+index 4edb8ac..cbf188f 100644
+--- a/gpui/src/elements/interactivity.rs
++++ b/gpui/src/elements/interactivity.rs
+@@ -13,7 +13,7 @@ use crate::{
+     MouseMoveEvent, MousePressureEvent, MouseUpEvent, OngoingScroll, Overflow, ParentElement,
+     PinchEvent, Pixels, Point, Render, ScrollDelta, ScrollEvent, SharedString, Size, Style,
+     StyleRefinement, Styled, TooltipId, Visibility, Window, WindowControlArea, element::ElementBox,
+-    geometry::PrecisePixels, point, size, window::ElementMouseListener,
++    geometry::PrecisePixels, point, size, window::ElementMouseListener, window::press::TakesPress,
+ };
+ use gpui_util::{ResultExt, collections::FxHashMap};
+ use refineable::Refineable;
+@@ -130,7 +130,8 @@ impl Interactivity {
+                         (listener)(event, window, cx)
+                     }
+                 },
+-            ));
++            )
++            .taking(TakesPress::Button(button)));
+     }
+ 
+     /// Bind the given callback to the mouse down event for any button, during the capture phase.
+@@ -166,7 +167,8 @@ impl Interactivity {
+                         (listener)(event, window, cx)
+                     }
+                 },
+-            ));
++            )
++            .taking(TakesPress::Any));
+     }
+ 
+     /// Bind the given callback to the mouse pressure event, during the bubble phase
+@@ -2931,6 +2933,21 @@ impl Interactivity {
+                 .drag_drop
+                 .as_ref()
+                 .is_some_and(|drag| drag.drag_listener.is_some());
++        // The presses it takes, for an area around it that moves the window (window/press.rs).
++        let clicks_or_drags = !self.click_listeners.is_empty()
++            || !self.aux_click_listeners.is_empty()
++            || self
++                .drag_drop
++                .as_ref()
++                .is_some_and(|drag| drag.drag_listener.is_some());
++        let moves_window = self.window_control == Some(WindowControlArea::Drag);
++        let takes_presses: SmallVec<[TakesPress; 1]> = (self.mouse_listeners.iter())
++            .filter_map(|listener| listener.takes_press)
++            .chain(
++                (clicks_or_drags || (self.window_control.is_some() && !moves_window))
++                    .then_some(TakesPress::Any),
++            )
++            .collect();
+         let touch_listeners = mem::take(&mut self.touch_listeners);
+         // Touch pinches need an id: later fingers and phases find the element by it.
+         let pinch_owner = global_id.filter(|_| self.has_pinch_listeners()).cloned();
+@@ -3487,6 +3504,22 @@ impl Interactivity {
+                 });
+             }
+         }
++
++        // Registered last, so it runs before the element's own listeners: a drag area's own do not make it content.
++        if moves_window || !takes_presses.is_empty() {
++            let hitbox = hitbox.clone();
++            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, _| {
++                if phase != DispatchPhase::Bubble || !hitbox.is_hovered(window) {
++                    return;
++                }
++                let listens = takes_presses.iter().any(|press| press.takes(event.button));
++                match (moves_window, listens) {
++                    (true, listens) => window.press_reached_drag_area(listens),
++                    (false, true) => window.take_press(),
++                    (false, false) => {}
++                }
++            });
++        }
+     }
+ 
+     fn paint_keyboard_listeners(&mut self, window: &mut Window, _cx: &mut App) {
+diff --git a/gpui/src/elements/text.rs b/gpui/src/elements/text.rs
+index 06cd702..202c8c4 100644
+--- a/gpui/src/elements/text.rs
++++ b/gpui/src/elements/text.rs
+@@ -1290,12 +1290,16 @@ impl Element for InteractiveText {
+                         let hitbox = hitbox.clone();
+                         let text_layout = text_layout.clone();
+                         let mouse_down = interactive_state.mouse_down_index.clone();
++                        let links = self.clickable_ranges.clone();
+                         move |event: &MouseDownEvent, phase, window, _| {
+                             if phase == DispatchPhase::Bubble
+                                 && event.button == MouseButton::Left
+                                 && hitbox.is_hovered(window)
+                                 && let Ok(index) = text_layout.index_for_position(event.position)
+                             {
++                                if links.iter().any(|range| range.contains(&index)) {
++                                    window.take_press();
++                                }
+                                 mouse_down.set(Some(index));
+                                 window.refresh();
+                             }
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index eb3060d..7475749 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -29,6 +29,7 @@ pub(crate) use scroll_pan::{ScrollUnderWay, ScrollerId};
+ pub use native_view_style::{
+     DragAxes, NativeViewPointerInput, NativeViewScrollGroup, NativeViewStacking, NativeViewStyle, PaintNativeViewStyle,
+ };
++pub(crate) mod press;
+ mod prompts;
+ mod replay;
+ mod style;
+@@ -562,6 +563,8 @@ pub(crate) struct ElementMouseListener<
+     hitbox: Option<Hitbox>,
+     /// The event type the callback takes, so an element can ask which events it handles.
+     pub(crate) event_type: TypeId,
++    /// The presses it takes, if any (window/press.rs).
++    pub(crate) takes_press: Option<press::TakesPress>,
+     callback: F,
+ }
+ 
+@@ -572,6 +575,7 @@ impl ElementMouseListener {
+         Box::new(ElementMouseListener {
+             hitbox: None,
+             event_type: TypeId::of::<E>(),
++            takes_press: None,
+             callback: move |event: &dyn Any,
+                             phase,
+                             hitbox: &Hitbox,
+@@ -583,6 +587,11 @@ impl ElementMouseListener {
+             },
+         })
+     }
++
++    pub(crate) fn taking(mut self: Box<Self>, press: press::TakesPress) -> Box<Self> {
++        self.takes_press = Some(press);
++        self
++    }
+ }
+ 
+ impl AnyMouseListener {
+@@ -1569,6 +1578,7 @@ pub struct Window {
+     /// The hitbox that has captured the pointer, if any.
+     /// While captured, mouse events route to this hitbox regardless of hit testing.
+     captured_hitbox: Option<HitboxId>,
++    press: press::Press,
+     #[cfg(any(feature = "inspector", debug_assertions))]
+     inspector: Option<Entity<Inspector>>,
+     #[cfg(feature = "profiler")]
+@@ -2907,6 +2917,7 @@ impl Window {
+             client_inset: None,
+             image_cache_stack: Vec::new(),
+             captured_hitbox: None,
++            press: press::Press::default(),
+             #[cfg(any(feature = "inspector", debug_assertions))]
+             inspector: None,
+             #[cfg(feature = "profiler")]
+@@ -4423,7 +4434,10 @@ impl Window {
+             return;
+         };
+         match (route, decided) {
+-            (route @ TouchRoute::Deciding, decided) => *route = decided,
++            (route @ TouchRoute::Deciding, decided) => {
++                *route = decided;
++                self.take_press();
++            }
+             (
+                 TouchRoute::Gestures { pinch, .. },
+                 TouchRoute::Gestures {
+@@ -7596,6 +7610,7 @@ impl Window {
+             self.refresh();
+         }
+ 
++        self.press.owner = press::PressOwner::None;
+         cx.propagate();
+         // Handlers may set this to true by calling `prevent_default`.
+         self.default_prevented = false;
+diff --git a/gpui/src/window/press.rs b/gpui/src/window/press.rs
+new file mode 100644
+index 0000000..81839e1
+--- /dev/null
++++ b/gpui/src/window/press.rs
+@@ -0,0 +1,79 @@
++//! Whose the press being dispatched is: an element's, the window's own content around it, or the window system's.
++//!
++//! A press moves the window only where nothing took it. Elements that take presses say so as the press bubbles past
++//! them, and an area around them asks when it gets there ([`Window::press_taken`]).
++
++use super::{Window, WindowControlArea};
++use crate::MouseButton;
++
++/// Which presses a mouse listener or an element takes.
++#[derive(Clone, Copy, Debug)]
++pub(crate) enum TakesPress {
++    /// Of any button: a click, an auxiliary click, a drag, a window control.
++    Any,
++    /// `on_mouse_down`'s button.
++    Button(MouseButton),
++}
++
++impl TakesPress {
++    pub(crate) fn takes(self, button: MouseButton) -> bool {
++        match self {
++            Self::Any => true,
++            Self::Button(taken) => taken == button,
++        }
++    }
++}
++
++/// Who took the press being dispatched.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++pub(super) enum PressOwner {
++    #[default]
++    None,
++    /// Nobody, but a `WindowControlArea::Drag` area has listeners of its own for it: the press still moves the
++    /// window, and the click is that area's.
++    DragArea,
++    Element,
++}
++
++/// The window's record of the press being dispatched.
++#[derive(Default)]
++pub(super) struct Press {
++    pub(super) owner: PressOwner,
++}
++
++impl Window {
++    /// Whether an element in front of the listener that asks took the press or the starting touch being dispatched.
++    /// Ask in the bubble phase of a `MouseDownEvent`, or of a `TouchEvent` that starts.
++    ///
++    /// An element takes a press with a listener for a click, an auxiliary click, a drag or a press of its button, by
++    /// taking the focus, or with [`Self::take_press`] or [`Self::prevent_default`]. Text, images and layout take none.
++    pub fn press_taken(&self) -> bool {
++        self.default_prevented || self.press.owner == PressOwner::Element
++    }
++
++    /// Whether the click this press may become is taken: the press is ([`Self::press_taken`]), or a
++    /// `WindowControlArea::Drag` area in front listens for clicks itself (its own double click to zoom, say).
++    pub fn click_taken(&self) -> bool {
++        self.press_taken() || self.press.owner == PressOwner::DragArea
++    }
++
++    /// Takes the press being dispatched, for a custom element that handles presses in its own mouse listeners: an area
++    /// around it that moves the window leaves the press alone.
++    pub fn take_press(&mut self) {
++        self.press.owner = PressOwner::Element;
++    }
++
++    /// The press bubbled to a `WindowControlArea::Drag` element, before that element's own listeners; `listens`: it
++    /// has some for this press.
++    pub(crate) fn press_reached_drag_area(&mut self, listens: bool) {
++        if self.press_taken() {
++            // The press is on the area's content, which is no title bar: the platform, asking again after this
++            // dispatch, must not find one. The next frame has the area back.
++            (self.rendered_frame.window_control_hitboxes)
++                .retain(|(area, _)| *area != WindowControlArea::Drag);
++            self.refresh();
++        } else if listens {
++            self.press.owner = PressOwner::DragArea;
++        }
++    }
++}

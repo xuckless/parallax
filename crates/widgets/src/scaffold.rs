@@ -47,7 +47,7 @@ use crate::{
     ActiveTheme as _, AppBar, Button, ButtonVariant, Dialog, DialogPart, LayoutDirection, Modals,
     Placement, ScrollView, Scrollbars, Space, StyledExt as _, TouchHold, TouchPointer, VStack,
     dialog::Builder, on_touch_pointer, slider::elastic::ElasticBase, surface::SurfaceTier,
-    tab_bar::TabBarElement, theme_text::Typeset as _,
+    tab_bar::TabBarElement, theme_text::Typeset as _, window_drag_area::drag_layer,
 };
 
 /// Flutter `DrawerController`'s `_kEdgeDragWidth`: the strip at the leading edge a swipe opens the drawer from.
@@ -187,6 +187,7 @@ pub struct Scaffold {
     kind: Body,
     resize_to_avoid_bottom_inset: bool,
     chrome: WindowChrome,
+    background_moves_window: bool,
     title_bar: Vec<AnyElement>,
     scroll: Option<ScrollHandle>,
     body_margin: Option<Pixels>,
@@ -207,6 +208,7 @@ impl Scaffold {
             kind: Body::Scrolls(Scrollbars::Auto),
             resize_to_avoid_bottom_inset: true,
             chrome: WindowChrome::Native,
+            background_moves_window: false,
             title_bar: Vec::new(),
             scroll: None,
             body_margin: None,
@@ -281,7 +283,16 @@ impl Scaffold {
         self
     }
 
-    /// Adds an element to the window title bar's drag region (a title, a search field), when the Scaffold draws one.
+    /// Whether the Scaffold's bare background moves the window too, by the title bar's rule ([`crate::WindowDragArea`]).
+    /// Default false. For a window whose content floats on a ground of its own: anything that takes presses, a list or
+    /// text the person selects among them, keeps them.
+    pub fn background_moves_window(mut self, moves: bool) -> Self {
+        self.background_moves_window = moves;
+        self
+    }
+
+    /// Adds an element to the window title bar's drag area (a title, a search field), when the Scaffold draws one. One
+    /// that takes presses keeps them; around it, and on one that takes none (a title), the bar moves the window.
     pub fn title_bar_child(mut self, child: impl IntoElement) -> Self {
         self.title_bar.push(child.into_any_element());
         self
@@ -456,6 +467,10 @@ impl RenderOnce for Scaffold {
                 .into_any_element()
         });
 
+        let background = match self.background_moves_window {
+            true => drag_layer(&self.id, window, cx),
+            false => None,
+        };
         let has_app_bar = self.app_bar.is_some();
         let title_bar = self
             .chrome
@@ -550,6 +565,8 @@ impl RenderOnce for Scaffold {
                     window.blur(cx);
                 }
             })
+            // First, so that everything else lies in front of it.
+            .children(background)
             .children(title_bar)
             .children(app_bar)
             .child(body)
