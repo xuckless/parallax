@@ -25,7 +25,7 @@ const KINDS: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencie
 
 /// The library crates this repository publishes, all at the CLI's version. Any other `parallax-*` name is someone
 /// else's and is left alone. A new crate under crates/ or plugins/ without `publish = false`: a row.
-const CRATES: [&str; 67] = [
+const CRATES: [&str; 70] = [
     "parallax",
     "parallax-3d",
     "parallax-android",
