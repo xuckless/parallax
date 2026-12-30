@@ -20,6 +20,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -49,16 +51,22 @@ final class ClipboardFiles {
 
   private ClipboardFiles() {}
 
-  /** Changes whenever the clip does, and never raises Android's paste notice; 0 with no readable clip. */
-  static long stamp(Context context) {
+  /** Whether there is text to paste, from the clip's types alone, so it never raises Android's paste notice. */
+  static boolean hasText(Context context) {
     ClipDescription description = manager(context).getPrimaryClipDescription();
-    return description == null ? 0 : description.getTimestamp();
+    if (description == null) return false;
+    for (int i = 0; i < description.getMimeTypeCount(); i++) {
+      String type = description.getMimeType(i);
+      // Android gives every content URI this second type, a picture's too.
+      if (type.startsWith("text/") && !type.equals(ClipDescription.MIMETYPE_TEXT_URILIST)) return true;
+    }
+    return false;
   }
 
   /**
    * The primary clip as kind and value pairs, in the clip's order; null without a readable clip. A content URI of an
-   * image or a file is copied into the cache and answered by its path. What cannot be copied is a {@code "refused"}
-   * pair that says why.
+   * image or a file is copied into the cache and answered by its path; a clip that is only a text document also gives
+   * its text, first, as Flutter's paste does. What cannot be copied is a {@code "refused"} pair that says why.
    */
   static String[] read(Context context) {
     ClipboardManager clipboard = manager(context);
@@ -179,6 +187,9 @@ final class ClipboardFiles {
         try (InputStream in = resolver.openInputStream(uri)) {
           if (in == null) throw new IOException("the provider gave no content");
           left = copy(in, file, left);
+        }
+        if (type != null && type.startsWith("text/") && text == null && clip.getItemCount() == 1) {
+          add(entries, "text", new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
         }
         boolean image = type != null && type.startsWith("image/") && type.indexOf('*') < 0;
         add(entries, image ? type : "file", file.getAbsolutePath());

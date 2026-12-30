@@ -211,8 +211,8 @@ public class PlatformPlugin {
   }
 
   // Called by Rust over JNI (parallax-android's src/clipboard.rs), as the two below.
-  /* package */ long getClipboardStamp() {
-    return ClipboardFiles.stamp(activity);
+  /* package */ boolean clipboardHasText() {
+    return ClipboardFiles.hasText(activity);
   }
 
   /* package */ String[] getClipboardEntries() {

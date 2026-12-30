@@ -21,25 +21,16 @@ enum Value<'a> {
 }
 
 impl AndroidPlatform {
-    /// The primary clip. Kept until the clip changes, since GPUI's text fields ask on every frame their toolbar
-    /// shows, and a read copies images and files.
+    /// Whether the clip has text, without a read: that copies images and files and shows Android's paste notice.
+    pub(crate) fn primary_clip_has_text(&self) -> Result<bool, Error> {
+        let has = self.platform_plugin(|env, plugin| {
+            env.call_method(plugin, "clipboardHasText", "()Z", &[])?.z()
+        })?;
+        Ok(has.unwrap_or(false))
+    }
+
+    /// The primary clip.
     pub(crate) fn read_primary_clip(&self) -> Result<Option<ClipboardItem>, Error> {
-        let Some(stamp) = self.platform_plugin(|env, plugin| {
-            env.call_method(plugin, "getClipboardStamp", "()J", &[])?
-                .j()
-        })?
-        else {
-            return Ok(None);
-        };
-        // 0: no readable clip, or a system that does not stamp it.
-        if let Some((_, item)) = self
-            .clipboard
-            .borrow()
-            .as_ref()
-            .filter(|(read, _)| stamp != 0 && *read == stamp)
-        {
-            return Ok(item.clone());
-        }
         let pairs = self.platform_plugin(|env, plugin| {
             let array = env
                 .call_method(plugin, "getClipboardEntries", "()[Ljava/lang/String;", &[])?
@@ -50,14 +41,11 @@ impl AndroidPlatform {
             read_string_array(env, &JObjectArray::from(array))
         })?;
         let entries = entries(&pairs.unwrap_or_default());
-        let item = (!entries.is_empty()).then_some(ClipboardItem { entries });
-        self.clipboard.replace(Some((stamp, item.clone())));
-        Ok(item)
+        Ok((!entries.is_empty()).then_some(ClipboardItem { entries }))
     }
 
     /// Text alone goes as Flutter writes it; with images or files, every entry becomes an item of the clip.
     pub(crate) fn write_primary_clip(&self, item: &ClipboardItem) -> Result<(), Error> {
-        self.clipboard.replace(None);
         if item
             .entries
             .iter()
@@ -137,9 +125,8 @@ impl AndroidPlatform {
 /// GPUI's entries for Java's kind and value pairs, in order; files next to each other are one `ExternalPaths`.
 fn entries(pairs: &[String]) -> Vec<ClipboardEntry> {
     let mut entries = Vec::new();
-    for pair in pairs.chunks_exact(2) {
-        let (kind, value) = (pair[0].as_str(), pair[1].as_str());
-        match kind {
+    for [kind, value] in pairs.as_chunks().0 {
+        match kind.as_str() {
             "text" => entries.push(ClipboardEntry::String(ClipboardString::new(value.into()))),
             "file" => match entries.last_mut() {
                 Some(ClipboardEntry::ExternalPaths(paths)) => paths.0.push(value.into()),

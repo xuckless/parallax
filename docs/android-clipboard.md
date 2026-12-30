@@ -20,7 +20,10 @@ module, with Flutter's text path in
   images and copies of the files go out as content URIs of the app's own
   [ClipboardFileProvider](../crates/android/java/io/github/xuckless/parallax/ClipboardFileProvider.java), with their
   MIME types; Android grants the pasting app read access. GPUI's metadata does not reach Android.
-- **The last read is kept** until the clip changes (its timestamp), so asking on every frame copies nothing.
+- **A text document** copied as a file (one `content:` URI of a `text/*` type) gives its text first, as Flutter's paste
+  does, then the file.
+- **Whether there is text to paste** (`cx.clipboard_has_text`, which a field's toolbar asks on every frame) is answered from
+  the clip's MIME types: no read, no copy, no notice.
 
 ## Limits
 

@@ -2,7 +2,6 @@
 //! Stubs are marked "Not yet on Android" (a no-op or [`Error::NotYet`]) and listed in `docs/android-stubs.md`.
 
 use std::{
-    cell::RefCell,
     ffi::OsString,
     path::{Path, PathBuf},
     rc::Rc,
@@ -38,8 +37,6 @@ pub(crate) struct AndroidPlatform {
     background_executor: BackgroundExecutor,
     foreground_executor: ForegroundExecutor,
     text_system: Arc<dyn PlatformTextSystem>,
-    /// The last clip read, under its stamp (src/clipboard.rs).
-    pub(crate) clipboard: RefCell<Option<(i64, Option<ClipboardItem>)>>,
 }
 
 impl AndroidPlatform {
@@ -61,7 +58,6 @@ impl AndroidPlatform {
             background_executor: foreground_executor.background_executor(),
             foreground_executor,
             text_system,
-            clipboard: RefCell::new(None),
         })
     }
 
@@ -418,6 +414,14 @@ impl Platform for AndroidPlatform {
         self.read_primary_clip().unwrap_or_else(|error| {
             log::error!("parallax: cannot read the clipboard: {error}");
             None
+        })
+    }
+
+    fn clipboard_has_text(&self, kind: ClipboardKind) -> bool {
+        let ClipboardKind::Standard = kind;
+        self.primary_clip_has_text().unwrap_or_else(|error| {
+            log::error!("parallax: cannot read the clipboard: {error}");
+            false
         })
     }
 
