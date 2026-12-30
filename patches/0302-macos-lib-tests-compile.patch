@@ -1,0 +1,132 @@
+gpui_platform_macos: the crate's own lib tests compile again.
+
+What: test code only. Cargo.toml gets the macOS dev-dependencies the vendored package drops, `gpui` and
+`gpui_renderer_metal` with `test-support` (`MetalHeadlessRenderer`, `TestAppContext`, `NativeViewId::for_test`);
+`drawable_lifecycle` passes `MetalRenderer::new` the dynamic range (broken by 0160); the stacking test gives
+`Stacking` its `above` list, empty (broken by 0184); the clipboard image test uses the module's 1x1 PNG instead of a
+file in the `gpui` crate's examples, a path the fork crate's name (`parallax-gpui`) breaks.
+
+Why: `cargo test -p parallax-gpui-macos --lib` did not compile. A manifest has no extension point, so this is a patch.
+
+The `gpui` and `gpui_renderer_metal` tables name no version, so fork-crates.sh gives them only a path to the sibling
+fork crate and `cargo publish` drops them. With dev-dependencies the crate can only be tested as a workspace member:
+run cargo inside `build/parallax-gpui/`.
+
+Test: on macOS, in `build/parallax-gpui/`, `cargo test -p parallax-gpui-macos --lib`.
+
+Upstream: GPUI's own manifest already has both dev-dependencies; the test fixes follow our patches (patch rule 14).
+
+diff --git a/gpui_platform_macos/Cargo.toml b/gpui_platform_macos/Cargo.toml
+index 19b0e85..137bba4 100644
+--- a/gpui_platform_macos/Cargo.toml
++++ b/gpui_platform_macos/Cargo.toml
+@@ -72,6 +72,13 @@ harness = false
+ version = "=0.3.1-gpui.20261226.gdae5f99"
+ default-features = false
+ 
++[target.'cfg(target_os = "macos")'.dev-dependencies.gpui]
++features = ["test-support"]
++default-features = false
++
++[target.'cfg(target_os = "macos")'.dev-dependencies.gpui_renderer_metal]
++features = ["test-support"]
++
+ [target.'cfg(target_os = "macos")'.dependencies.accesskit]
+ version = "0.25.2"
+ features = ["enumn"]
+diff --git a/gpui_platform_macos/src/drawable_request.rs b/gpui_platform_macos/src/drawable_request.rs
+index 3974993..4a455a8 100644
+--- a/gpui_platform_macos/src/drawable_request.rs
++++ b/gpui_platform_macos/src/drawable_request.rs
+@@ -321,7 +321,13 @@ mod tests {
+ 
+     #[gpui::test]
+     fn drawable_lifecycle(cx: &mut TestAppContext) {
+-        let mut renderer = MetalRenderer::new(Default::default(), false, false).unwrap();
++        let mut renderer = MetalRenderer::new(
++            Default::default(),
++            false,
++            false,
++            gpui::DynamicRange::Standard,
++        )
++        .unwrap();
+         renderer.update_drawable_size(size(DevicePixels(64), DevicePixels(64)));
+         let layer = renderer.layer().unwrap().retain();
+         let executor = cx.background_executor();
+diff --git a/gpui_platform_macos/src/pasteboard.rs b/gpui_platform_macos/src/pasteboard.rs
+index 213a4d4..819eea3 100644
+--- a/gpui_platform_macos/src/pasteboard.rs
++++ b/gpui_platform_macos/src/pasteboard.rs
+@@ -302,6 +302,15 @@ mod tests {
+ 
+     use super::*;
+ 
++    /// Smallest valid PNG: 1x1 transparent pixel.
++    const PNG: &[u8] = &[
++        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
++        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
++        0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x62, 0x00,
++        0x00, 0x00, 0x02, 0x00, 0x01, 0xE5, 0x27, 0xDE, 0xFC, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
++        0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
++    ];
++
+     /// An isolated AppKit pasteboard. Never falls back to the general pasteboard.
+     struct TestPasteboard(Pasteboard);
+ 
+@@ -353,10 +362,7 @@ mod tests {
+     #[test]
+     fn image_and_text_replace_each_other() {
+         let clipboard = TestPasteboard::unique();
+-        let image = Image::from_bytes(
+-            ImageFormat::PNG,
+-            include_bytes!("../../gpui/examples/image/app-icon.png").to_vec(),
+-        );
++        let image = Image::from_bytes(ImageFormat::PNG, PNG.to_vec());
+         clipboard.write(ClipboardItem::new_string("before".into()));
+         clipboard.write(ClipboardItem::new_image(&image));
+         let result = clipboard.read().expect("missing clipboard image");
+@@ -571,22 +577,13 @@ mod tests {
+     fn test_read_image() {
+         let pasteboard = TestPasteboard::unique();
+ 
+-        // Smallest valid PNG: 1x1 transparent pixel
+-        let png_bytes: &[u8] = &[
+-            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+-            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+-            0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78,
+-            0x9C, 0x62, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01, 0xE5, 0x27, 0xDE, 0xFC, 0x00, 0x00,
+-            0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+-        ];
+-
+         // SAFETY: NSPasteboardTypePNG is AppKit's initialized, immutable type constant.
+         unsafe {
+             let ns_png_type = NSPasteboardTypePNG;
+             let types_array = NSArray::from_slice(&[ns_png_type]);
+             pasteboard.0.inner.declareTypes_owner(&types_array, None);
+ 
+-            let data = NSData::with_bytes(png_bytes);
++            let data = NSData::with_bytes(PNG);
+             pasteboard.0.inner.setData_forType(Some(&data), ns_png_type);
+         }
+ 
+@@ -597,7 +594,7 @@ mod tests {
+         match &item.entries[0] {
+             ClipboardEntry::Image(img) => {
+                 assert_eq!(img.format, ImageFormat::PNG);
+-                assert_eq!(img.bytes, png_bytes);
++                assert_eq!(img.bytes, PNG);
+             }
+             other => panic!("expected Image, got {:?}", other),
+         }
+diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
+index dedce72..5bf4c98 100644
+--- a/gpui_platform_macos/src/window/native_views.rs
++++ b/gpui_platform_macos/src/window/native_views.rs
+@@ -1827,6 +1827,7 @@ mod tests {
+         let mut stacking = Stacking {
+             gpui_view: gpui_view.as_ptr(),
+             front_to_back: vec![front.as_ptr(), back.as_ptr()],
++            above: Vec::new(),
+             attached: vec![hidden.as_ptr(), back.as_ptr(), front.as_ptr()],
+             current: back_to_front
+                 .iter()
