@@ -1,6 +1,6 @@
 [package]
 name = "parallax"
-description = "Run one GPUI app on Android, iOS, the web, macOS, Windows and Linux, with touch, widgets, motion, native UI and accessibility."
+description = "The application framework for Rust: one app on Android, iOS, the web, macOS, Windows and Linux. Widgets, motion, native views, device services and accessibility."
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

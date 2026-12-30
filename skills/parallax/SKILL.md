@@ -1,11 +1,11 @@
 ---
 name: parallax
-description: Build, theme, animate and ship apps with Parallax, a Rust UI framework (GPUI is its engine) that runs one app on Android, iOS, the web, macOS, Windows and Linux. Use when a task mentions Parallax, `parallax` or `cargo parallax`, a Rust or GPUI app on mobile or the web, making or restyling a custom widget, animation, WGSL shaders, glass, HDR, themes or OS looks, putting an OS view (map, video, web page, camera, SwiftUI or Kotlin view) inside a GPUI app (inlays), putting a Parallax view inside a SwiftUI, UIKit, Compose or Android app (native islands) or a website (web islands), or native OS dialogs and pickers, or making the app part of the phone and the PC (notifications, push, widgets, Live Activities, the tray, `on_app_opened`) and shipping it (`cargo parallax new`, `doctor`, `package`, `publish`). Teaches how to make a widget and an inlay step by step, then covers the rules, the CLI and where to look things up.
+description: Build, theme, animate and ship apps with Parallax, a Rust application framework (GPUI is its engine) that runs one app on Android, iOS, the web, macOS, Windows and Linux. Use when a task mentions Parallax, `parallax` or `cargo parallax`, a Rust or GPUI app on mobile or the web, making or restyling a custom widget, animation, WGSL shaders, glass, HDR, themes or OS looks, putting an OS view (map, video, web page, camera, SwiftUI or Kotlin view) inside a GPUI app (inlays), putting a Parallax view inside a SwiftUI, UIKit, Compose or Android app (native islands) or a website (web islands), or native OS dialogs and pickers, or making the app part of the phone and the PC (notifications, push, widgets, Live Activities, the tray, `on_app_opened`) and shipping it (`cargo parallax new`, `doctor`, `package`, `publish`). Teaches how to make a widget and an inlay step by step, then covers the rules, the CLI and where to look things up.
 ---
 
 # Parallax
 
-A UI framework in Rust: one app on Android, iOS, the web, macOS, Windows and Linux. GPUI is the engine inside. Version
+An application framework in Rust: one app on Android, iOS, the web, macOS, Windows and Linux. GPUI is the engine inside. Version
 line 0.11.
 
 It is made for *making* interface; it is not a box of finished widgets. The ready-made ones are built from the same

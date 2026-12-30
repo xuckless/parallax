@@ -1,6 +1,6 @@
 [package]
 name = "cargo-parallax"
-description = "cargo parallax: build, run and sign GPUI apps for Android, iOS, the web, macOS, Linux and Windows from parallax.toml."
+description = "cargo parallax: build, run, sign and publish Parallax apps for Android, iOS, the web, macOS, Linux and Windows from parallax.toml."
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

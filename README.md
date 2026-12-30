@@ -6,9 +6,10 @@
 <p align="center"><img src="assets/brand/hero-animated.svg" alt="Platform marks fold into the Parallax mark" width="100%"></p>
 <p align="center"><sub>Apple, Android, Windows, Linux and WebAssembly marks belong to their owners; shown to name the platforms Parallax runs on; no affiliation or endorsement.</sub></p>
 
-**A UI framework in Rust. One app on Android, iOS, web, macOS, Windows and Linux.** Parallax is built on
-[GPUI](https://gpui.rs) and has each platform's touch, scroll and text-input feel. Make the widgets your product needs, and set the operating system's own
-views into your pages where nothing else will do.
+**The application framework for Rust. One app on Android, iOS, web, macOS, Windows and Linux.** Parallax covers the whole app: the
+interface and its motion, files, sound, notifications, payments and sign-in, and the command that builds, signs and publishes it. It draws with
+[GPUI](https://gpui.rs) and has each platform's touch, scroll and text-input feel. Make the widgets your product needs, and set the operating
+system's own views into your pages where nothing else will do.
 
 ## Make it yours
 
@@ -46,6 +47,8 @@ around it that a full app needs:
   corners ([rounded clipping](docs/rounded-clipping.md)).
 - **Native where it counts.** The OS's own alerts, menus, pickers and share sheets ([system UI](guide/system.md)), and
   its maps, players, pages and controls as [inlays](guide/inlays.md). Sign-in with [passkeys](guide/passkeys.md).
+- **The rest of the app.** Files, sound, the microphone, notifications, push, purchases, location, background work, the tray, storage and
+  sign-in, each a crate you add when you need it ([phone and PC](guide/phone-and-pc.md)).
 - **Accessible.** Screen readers work on every target.
 - **One CLI.** `cargo parallax run android`, `ios`, `web` or this desktop; [`upgrade`](docs/cli-upgrade.md) moves an app
   to a new release line.

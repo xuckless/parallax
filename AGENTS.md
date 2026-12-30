@@ -5,7 +5,7 @@
 For anyone, agent or human, changing *this repo*. Building an app with Parallax? You only need the
 [skill](skills/parallax/SKILL.md).
 
-**Parallax is a UI framework.** You write an app once, in Rust, and it runs on Android, iOS, the web, macOS, Windows and
+**Parallax is an application framework.** You write an app once, in Rust, and it runs on Android, iOS, the web, macOS, Windows and
 Linux: our own widgets, layout, motion and theming, the operating system's own views and services where only the real
 thing will do, one command to every target. GPUI is the engine inside, as our patched fork (`parallax-gpui*`).
 [What is ours and what is GPUI's](docs/rules/gaps.md).
