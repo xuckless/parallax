@@ -63,4 +63,4 @@ cx.spawn(async move |cx| {
 
 | parallax-microphone | parallax | Rust |
 |---|---|---|
-| 0.11.x | 0.11.x | 1.100.0 |
+| 0.12.x | 0.12.x | 1.100.0 |

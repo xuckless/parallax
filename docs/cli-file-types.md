@@ -25,5 +25,5 @@ needs their identifiers in `LSItemContentTypes`, which is not written yet.
 operating-system drag of real files, on macOS, Windows and Wayland. iOS, Android, X11 and the web have no such drag in GPUI.
 
 ---
-*Last updated: 2026-12-16 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-16 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

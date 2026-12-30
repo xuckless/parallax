@@ -71,5 +71,5 @@ Harness page: `cargo run -p widget-harness -- --icons` (every icon with its name
 colour, keylines, morph scrubber). Credits: [NOTICE](../NOTICE).
 
 ---
-*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

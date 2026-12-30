@@ -74,5 +74,5 @@ line height go through `text_px` ([lib.rs](../examples/hello/src/lib.rs)), and `
 `text scale <f>` and redraws every window. Android: `adb shell settings put system font_scale 1.3`.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

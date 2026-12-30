@@ -70,5 +70,5 @@ The browser's viewer in an `<iframe>`: [web.rs](../plugins/inlay-pdf/src/web.rs)
 a viewer gives `loading_failed`; Safari on iOS shows the first page.
 
 ---
-*Last updated: 2026-12-14 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-14 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

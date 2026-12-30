@@ -56,5 +56,5 @@ display", the GPU process exits), and ANGLE's SwiftShader alone gives WebGPU an 
 CI only compiles `parallax-3d` and its example, in each target's job ([ci.md](ci.md)); the rest is by hand.
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

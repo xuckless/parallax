@@ -6,9 +6,9 @@ Apple Pay and Google Pay buttons in a Parallax app. On [`parallax-inlay`](https:
 
 ```toml
 [dependencies]
-parallax = "0.11"
-parallax-inlay = "0.11"
-parallax-inlay-pay-button = "0.11"
+parallax = "0.12"
+parallax-inlay = "0.12"
+parallax-inlay-pay-button = "0.12"
 ```
 
 ```rust

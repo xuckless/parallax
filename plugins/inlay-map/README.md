@@ -6,9 +6,9 @@ Maps in a Parallax app: MapKit, Google Maps, MapLibre. On [`parallax-inlay`](htt
 
 ```toml
 [dependencies]
-parallax = "0.11"
-parallax-inlay = "0.11"
-parallax-inlay-map = "0.11"
+parallax = "0.12"
+parallax-inlay = "0.12"
+parallax-inlay-map = "0.12"
 ```
 
 ```rust

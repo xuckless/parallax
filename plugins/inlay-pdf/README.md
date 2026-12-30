@@ -6,9 +6,9 @@ PDF pages in a Parallax app: PDFKit, Android's PdfRenderer, PDFium. On [`paralla
 
 ```toml
 [dependencies]
-parallax = "0.11"
-parallax-inlay = "0.11"
-parallax-inlay-pdf = "0.11"
+parallax = "0.12"
+parallax-inlay = "0.12"
+parallax-inlay-pdf = "0.12"
 ```
 
 ```rust

@@ -70,5 +70,5 @@ headless Chromium, Android 16 emulator). iOS: iPhone 17 simulator (iOS 26.5) on 
 macOS, Windows and real phones are not measured. The first build of all dependencies took 100 to 200 seconds.
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

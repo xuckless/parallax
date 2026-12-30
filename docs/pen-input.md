@@ -39,5 +39,5 @@ scroll). iPad and Windows are compiled, not tried; no real pen has been.
 No platform tells an app the eraser from the tip. Desktop Linux and macOS tablets are not read ([known gaps](known-gaps.md)).
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

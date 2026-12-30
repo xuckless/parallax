@@ -7,8 +7,19 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+## [0.12.0] - unreleased
+
+Sounds, the microphone, files that stay picked, forms, and windows you move by any area. GPUI moved to `8033604`: most apps change
+nothing but the version ([Migration](#migration-to-0120)).
+
 ### Added
 
+- `WindowDragArea`: a box that moves the window as a title bar does, on macOS, Windows, Wayland and X11, by mouse, pen or finger. A
+  button, a field or anything else in it that takes presses keeps them; a double click on the bare area does what the system's title
+  bar does. The app checks no OS and keeps no state ([docs](docs/widgets-scaffold-chrome.md#moving-the-window-by-your-own-area)).
+- `Scaffold::background_moves_window`: the page's bare background moves the window too. Off by default.
+- `Window::press_taken`, `Window::click_taken` and `Window::take_press`: whether an element in front took the press, and how a custom
+  element says that it did.
 - [parallax-audio-playback](plugins/audio-playback/README.md) (new): short sounds that mix, and one player for long files and
   streams, on Windows, Linux, macOS, iOS, Android and the web.
 - [parallax-microphone](plugins/microphone/README.md) (new): the microphone as samples or a WAV recording, with its permission, on the same six.
@@ -27,16 +38,34 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   no longer gets the services and permissions of a crate that only its desktop dependencies use. If yours relied on that, depend on the
   plugin on Android too.
 - A text field no longer reads the clipboard to know whether it can paste, for which iOS showed its paste notice.
+- GPUI is zed-industries/gpui `8033604` (2026-12-29), 247 patches on top. With it: iPhones with a 120 Hz screen draw at 120 Hz; a
+  window's icon shows on Wayland where the compositor supports it; a save dialog on Windows keeps the file's extension.
+- A tap or a pan leaves nothing hovered, and neither does a mouse outside the window.
+- `Window::titlebar_double_click` works on Windows and Linux too: GNOME's setting, else maximize and restore.
+- When the system takes a press to move or resize the window or to open its menu, GPUI gets a release far outside of the window (a
+  finger: a cancel), so nothing stays pressed.
 
 ### Fixed
 
 - iOS: Return in a single-line text field submits it (`TextFieldEvent::Submit`) instead of typing a space.
 - Glass dialogs and toasts no longer flash an over-saturated rectangle as they open and close.
 - Android 9: long-running tasks and background location no longer crash as their service starts.
-
 - An app bar on glass no longer flashes grey as content starts or stops scrolling under it: its tint fades in and out in its own colour.
 - Ghost buttons (an app bar's back button, a calendar's arrows, a toast's close button) no longer flash grey as the pointer comes and goes.
 - A shimmering skeleton's light band no longer has grey edges in the light theme.
+- Windows and Linux: a button without focus on an app's own title bar gets its click instead of moving the window. On Windows a finger
+  moves the window by such a bar.
+- X11: a window moves without a window manager's help, and a quick press no longer leaves it stuck to the pointer.
+- A segmented control and selectable text on a title bar no longer move the window.
+
+### Migration to 0.12.0
+
+[docs/migrations/0.12.md](docs/migrations/0.12.md); `cargo parallax upgrade` raises the versions and prints the short form. What breaks is
+GPUI's; Parallax's own API only grew:
+
+- `PathPromptOptions` has a new field: add `starting_directory: None`.
+- `Window::draw` returns nothing: drop the `.clear(cx)` after it.
+- A `PlatformWindow` of your own: `on_hit_test_window_control`'s callback takes the point to test.
 
 ## [0.11.3] - 2026-12-30
 

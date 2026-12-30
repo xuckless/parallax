@@ -34,5 +34,5 @@ Touch: it has touch code of its own (long press selects, handles, an edit menu);
 touch target, the soft keyboard over the caret, scrolling against the page behind.
 
 ---
-*Last updated: 2026-12-15 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-15 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -2,7 +2,7 @@
 
 Up: [SKILL.md](../SKILL.md) · See also: [start](start.md), [guide](../../../guide/phone-and-pc.md), [surfaces](../../../guide/os-surfaces.md), [ready-made parts](../../../guide/ready-made-parts.md), [ship](../../../guide/start-translate-publish.md)
 
-**One crate per thing the OS offers**, each a plugin on the same line as `parallax` (`parallax-notifications = "0.11"`),
+**One crate per thing the OS offers**, each a plugin on the same line as `parallax` (`parallax-notifications = "0.12"`),
 each answering `Task<Result<_, Error>>` and `Error::NotAvailable` where the OS has none. Never write Swift or Kotlin
 for these. Pick by task:
 
@@ -14,6 +14,7 @@ for these. Pick by task:
 | sign in, charge, ask for a rating, check the person | `-web-sign-in`, `-device-account-sign-in`, `-in-app-purchases`, `-store-review`, `-biometric-unlock` |
 | show on the lock screen, Dynamic Island or home screen | `-live-activities`, `-home-screen-widgets` (parts: `-os-surfaces`) |
 | live in the tray, start at login, update itself, hear a global shortcut | `-tray-icon`, `-desktop-app-lifecycle`, `-desktop-app-updater`, `-global-keyboard-shortcuts`, `-media-keys` |
+| play sounds, hear the microphone, keep files the person picks | `-audio-playback`, `-microphone`, `-picked-files` |
 | keep settings and secrets, know the device | `-app-storage`, `-device-and-network-info`; also `-screen-control`, `-print` |
 
 **One way in.** Whatever opens the app arrives in `parallax::on_app_opened(cx, |opened, cx| ..)`, set once in `launch`:

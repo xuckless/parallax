@@ -59,5 +59,5 @@ Earlier patches: [patch-list.md](patch-list.md), [patch-list-motion.md](patch-li
 | [0251](../patches/0251-android-gl-rgba-atlas.patch) | Android on OpenGL ES: the colour atlas is RGBA, as on WebGL2, so images, colour emoji and live images draw (GL ES refuses BGRA bytes for wgpu's RGBA8 texture) |
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

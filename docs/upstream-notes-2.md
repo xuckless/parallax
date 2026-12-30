@@ -65,5 +65,5 @@ the upstream commit, when upstream surprises you ([AGENTS.md](../AGENTS.md), Wor
 | 2026-12-30 | gpui #814, #1241 (`8033604`) | Windows hit-tests a title bar at the point Windows asks about, not at the last mouse position, and tracks the client and the title bar area apart. A pen that leaves ends tracking whatever the area (`end_mouse_tracking`, 0021). |
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -20,5 +20,5 @@ From the first pass by hand, in a Windows 11 VM without a GPU (2026-12-16). Fix 
 - An MSIX installs only signed, and needs `[windows] publisher` in parallax.toml.
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

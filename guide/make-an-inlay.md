@@ -36,8 +36,8 @@ my-app/
 ```toml
 # Cargo.toml
 [dependencies]
-parallax = "0.11"
-parallax-inlay = "0.11"
+parallax = "0.12"
+parallax-inlay = "0.12"
 
 [package.metadata.parallax.apple]
 sources = "apple"
@@ -191,5 +191,5 @@ Reference: [spec format](../docs/inlay-specs.md), [what it generates](../docs/in
 Next: [Native islands](native-islands.md), the other direction. Up: [Inlays](inlays.md).
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

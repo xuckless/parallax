@@ -62,5 +62,5 @@ crate behind the facade (`--manifest-path` for a plugin outside the workspace: e
 [facade.md](facade.md#the-check)). Run it by hand, after its `--test` rows.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

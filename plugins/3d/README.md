@@ -10,8 +10,8 @@ built-in lit cube, or show a glTF model (`Model`, `Scene`) with a light, its sha
 
 ```toml
 [dependencies]
-parallax = "0.11"
-parallax-3d = "0.11"
+parallax = "0.12"
+parallax-3d = "0.12"
 ```
 
 ```rust

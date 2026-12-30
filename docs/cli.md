@@ -39,5 +39,5 @@ them as the usage text; change both together.
 What CI runs of the CLI: [ci.md](ci.md).
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

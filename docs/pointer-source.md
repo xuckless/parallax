@@ -49,5 +49,5 @@ widget holding its offer asks. The click or fling a finger's end makes already f
 ([0213-gestures-for-every-finger.patch](../patches/0213-gestures-for-every-finger.patch)).
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

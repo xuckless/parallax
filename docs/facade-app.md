@@ -62,5 +62,5 @@ For slots (a drawer, a tab bar) return your own `Scaffold`, or a [`NavigationShe
 from a view opened with `run` and `Root`: `app` and `app_fixed` make the view a Scaffold's body, so it would sit inside another.
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -9,8 +9,8 @@ keeps the plugin contract (docs/plugins.md): it depends on the `parallax` facade
 
 ```toml
 [dependencies]
-parallax = "0.11"
-parallax-system = "0.11"
+parallax = "0.12"
+parallax-system = "0.12"
 ```
 
 ```rust

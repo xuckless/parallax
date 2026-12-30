@@ -62,5 +62,6 @@ a newer one takes over. The seek bar needs both a duration and a position.
 
 | parallax-media-keys | parallax | Rust |
 |---|---|---|
+| 0.12.x | 0.12.x | 1.100.0 |
 | 0.11.x | 0.11.x | 1.100.0 |
 | 0.10.x | 0.10.x | 1.100.0 |

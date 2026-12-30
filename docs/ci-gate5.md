@@ -26,5 +26,5 @@ The emulator's options and image (`EMULATOR_OPTIONS`, `AVD_*`) are workflow-leve
 the version in `Cargo.lock` (`cargo parallax` refuses another).
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-27 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

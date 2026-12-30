@@ -53,7 +53,7 @@ gestures.
 ## Styles that ease
 
 If you know CSS, this is `transition`. Write how the element looks now; when that changes, it eases. From the
-`parallax-style` crate (`parallax-style = "0.11"`):
+`parallax-style` crate (`parallax-style = "0.12"`):
 
 ```rust
 use parallax_style::transition::{Props, TransitionExt};
@@ -142,5 +142,5 @@ API: [docs.rs/parallax-motion](https://docs.rs/parallax-motion), [api/parallax-m
 Next: [Glass](glass.md). Up: [Guide](README.md).
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

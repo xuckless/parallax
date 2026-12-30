@@ -53,7 +53,7 @@ Rating { id: "stars".into(), value: self.stars, on_change: Rc::new(move |stars, 
     this.update(cx, |this, cx| { this.stars = stars; cx.notify() })) }
 ```
 
-It needs `parallax-style = "0.11"` for `.transition(..)`. Painting by hand, a clip is `ContentMask::rect(bounds)`.
+It needs `parallax-style = "0.12"` for `.transition(..)`. Painting by hand, a clip is `ContentMask::rect(bounds)`.
 
 A complete one with its own state, a timer, a shader, touch, keys and a screen-reader action: the hold-to-delete button
 in [make-a-widget](../../../guide/make-a-widget.md). Read it before writing a widget that a finger holds or drags.

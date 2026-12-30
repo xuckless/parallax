@@ -22,7 +22,7 @@ use an [inlay](inlays.md).
 `parallax-looks` is a dependency of its own, not part of the facade:
 
 ```toml
-parallax-looks = "0.11"
+parallax-looks = "0.12"
 ```
 
 ```rust
@@ -76,5 +76,5 @@ Reference: [looks](../docs/looks.md), [system colours](../docs/system-colors.md)
 Next: [Glass](glass.md). Up: [Theming](theming.md).
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

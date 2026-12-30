@@ -67,7 +67,7 @@ around it that a full app needs:
 ## Quick start
 
 ```sh
-cargo install cargo-parallax --version "^0.11"
+cargo install cargo-parallax --version "^0.12"
 cargo parallax new myapp && cd myapp
 cargo parallax run                  # this desktop; add android, ios or web
 ```
@@ -98,7 +98,7 @@ Android and the web start the same view with `parallax::android_app!` and from `
 - **Docs site:** https://parallaxrs.dev/ and the [guide](guide/README.md): short pages, live demos
 - **For AI agents:** [SKILL.md](skills/parallax/SKILL.md), [llms.txt](guide/llms.txt)
 - **API:** [docs.rs/parallax](https://docs.rs/parallax), [api/](api/) snapshots
-- [Install and first app](guide/install.md), [Make a widget](guide/make-a-widget.md), [Inlays](guide/inlays.md), [Motion](guide/motion.md), [Moving to 0.11](docs/migrations/0.11.md)
+- [Install and first app](guide/install.md), [Make a widget](guide/make-a-widget.md), [Inlays](guide/inlays.md), [Motion](guide/motion.md), [Moving to 0.12](docs/migrations/0.12.md)
 - [Changelog](CHANGELOG.md), [Known gaps](docs/known-gaps.md), [Internals](docs/README.md), [Contributing rules](AGENTS.md)
 
 ## Status

@@ -58,5 +58,5 @@ A spring moves by the frames it is drawn in, each at most a long one. A test tha
 the frames between.
 
 ---
-*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

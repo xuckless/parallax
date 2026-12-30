@@ -21,8 +21,8 @@ map or a switch, you want an [inlay](inlays.md): [Which way round?](which-way-ro
 ## Ask something
 
 ```toml
-parallax = "0.11"
-parallax-system = "0.11"
+parallax = "0.12"
+parallax-system = "0.12"
 ```
 
 ```rust
@@ -59,5 +59,5 @@ Write your own: `cargo parallax new --plugin <name>`.
 Next: [Passkeys](passkeys.md). Up: [Which way round?](which-way-round.md).
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

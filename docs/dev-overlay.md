@@ -39,5 +39,5 @@ for the frames and one for the tree. One factor on the clock is the idea of Flut
 ([ledger](../third_party/flutter/PORTED.md)). All of it is `cfg(debug_assertions)`: a release build has none of it.
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

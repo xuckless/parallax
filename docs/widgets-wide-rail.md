@@ -44,5 +44,5 @@ Keyboard, tree and selection are the tab bar's: a vertical tab list, Up and Down
 | Arrangement (centre, bottom) | `arrangement` | `groupAlignment` | — | — | not ported: top |
 
 ---
-*Last updated: 2026-12-10 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

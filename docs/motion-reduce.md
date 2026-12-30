@@ -29,5 +29,5 @@ the two stay together. What never rests runs on (a held pointer, a spinner), and
 tooltip's delay and a stepper's repeat keep their times.
 
 ---
-*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

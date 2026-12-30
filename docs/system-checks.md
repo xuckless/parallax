@@ -66,5 +66,5 @@ stay in the container, and the shared network namespace makes it skip every disp
 sockets are taken). Not in CI.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

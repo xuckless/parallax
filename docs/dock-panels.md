@@ -23,5 +23,5 @@ Touch: the tabs drag and drop with a pointer and a press-drag; there is no long 
 strip a closed bottom dock keeps, is as tall as a control or the touch target; a tab is at most a tooltip wide and its title ends in an ellipsis. To check on phones: dragging a tab, the dock toggle buttons, the ellipsis menu as a sheet.
 
 ---
-*Last updated: 2026-12-15 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-15 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

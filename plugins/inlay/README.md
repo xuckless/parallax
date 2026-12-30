@@ -8,9 +8,9 @@ measuring, lifecycle); the views come from plugins on it.
 
 ```toml
 [dependencies]
-parallax = "0.11"
-parallax-inlay = "0.11"
-parallax-inlay-controls = "0.11"
+parallax = "0.12"
+parallax-inlay = "0.12"
+parallax-inlay-controls = "0.12"
 ```
 
 ```rust

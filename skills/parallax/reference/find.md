@@ -1,6 +1,6 @@
 # Find exact names, examples and docs
 
-Up: [SKILL.md](../SKILL.md) · See also: [crates](crates.md), [widgets](../app/widgets.md), [moving to 0.11](../../../docs/migrations/0.11.md)
+Up: [SKILL.md](../SKILL.md) · See also: [crates](crates.md), [widgets](../app/widgets.md), [moving to 0.12](../../../docs/migrations/0.12.md)
 
 - Exact public API: `api/parallax.txt`, `api/parallax-widgets.txt`, `api/parallax-motion.txt`, `api/parallax-router.txt`,
   `api/parallax-platform.txt`, `api/parallax-icons.txt`, `api/parallax-looks.txt`, `api/parallax-system.txt`,
@@ -15,8 +15,8 @@ Up: [SKILL.md](../SKILL.md) · See also: [crates](crates.md), [widgets](../app/w
   `examples/router` (pages, links), `examples/widgets` (every widget), `examples/motion`, `examples/inlay-wheel` (an app's own inlay), `examples/native-islands`
   (Parallax in a SwiftUI and a Compose app), `examples/demo` (a whole product-like app), `examples/native-view`,
   `examples/services-demo`, `examples/plugin-hello`, `plugins/3d/example`, `plugins/animated-svg/example`.
-- Upgrading: `cargo parallax upgrade`, then [migrations/0.11.md](../../../docs/migrations/0.11.md) (from 0.8:
-  [0.9](../../../docs/migrations/0.9.md) first).
+- Upgrading: `cargo parallax upgrade`, then [migrations/0.12.md](../../../docs/migrations/0.12.md) (from an older
+  line the ones between first).
 - Internals (contributors only): [docs index](../../../docs/README.md); rules: [AGENTS.md](../../../AGENTS.md).
 - Each guide page that shows a widget has a runnable snippet: a block marked `rust demo=<id>` with the signature
   `fn demo_<id>(window: &mut Window, cx: &mut App) -> impl IntoElement`.

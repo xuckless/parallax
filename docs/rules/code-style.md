@@ -26,6 +26,9 @@ Hard rules:
   because the OS calls back with an id, a connection or a window and not with who asked: the inlay engine
   (`plugins/inlay/src/engine.rs`), its Wayland connection (`plugins/inlay/src/linux/hub.rs`) and the owners of a
   window's media controls on Windows (`plugins/inlay-video/src/windows.rs`).
+  Two more (0.12.0), both in `plugins/audio-playback` and made by the first sound: the one audio output of a desktop app
+  (`SharedOutput`, `src/desktop.rs`) and the page's one `AudioContext` (`SharedAudio`, `src/web.rs`). Sounds mix in one
+  output, opening one per sound is slow and browsers cap them, and a browser wakes it only on a press anywhere in the page.
 - **No hidden behaviour.** No action at a distance: no `Drop` side effects beyond freeing resources (closing the OS
   window a platform window owns counts as freeing it, as upstream's macOS and iOS windows do; on Android that finishes
   the Activity),
@@ -57,5 +60,5 @@ Hard rules:
 - Looks and motion are judged by eye, in the running app, by the owner ([widget harness](../widget-harness.md)).
 
 ---
-*Last updated: 2026-12-14 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

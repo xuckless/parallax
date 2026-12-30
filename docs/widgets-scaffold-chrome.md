@@ -76,5 +76,5 @@ default.
 | full screen, phones, web | nothing | nothing |
 
 ---
-*Last updated: 2026-12-30 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

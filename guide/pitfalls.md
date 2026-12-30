@@ -36,11 +36,8 @@ each. A line goes when its fix ships. What Parallax leaves open on purpose is in
 
 - **The page won't scroll past a demo.** An island marked `touch="demo"` or `pointer-input="island-only"` keeps every
   touch. Leave both off: the default, `shared-with-page`, gives the page every vertical drag the view doesn't use.
-- **The page won't scroll past a scrolling list in an island.** Our own scroll containers (`VirtualList` and the
-  others) still take every vertical drag over them, even at their ends. Until 0.11 fixes it, keep a scrolling island
-  shorter than the screen, or give the page room around it to swipe.
 - **A pinch zooms the page, not the view.** A view that pinches needs `pointer-input="island-only"`.
 
 ---
-*Last updated: 2026-12-16 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

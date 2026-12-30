@@ -80,5 +80,5 @@ Without any font the first text drawn panics. `load_web_fallback_font` adds the 
 `cx.text_system().add_fonts(vec![include_bytes!("../fonts/MyFont.ttf").as_slice().into()])`.
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

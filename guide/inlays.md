@@ -24,8 +24,8 @@ the switch flips like every other switch on their phone, and the video has the c
 Add the engine and the family you need:
 
 ```toml
-parallax-inlay = "0.11"
-parallax-inlay-controls = "0.11"
+parallax-inlay = "0.12"
+parallax-inlay-controls = "0.12"
 ```
 
 ```rust
@@ -102,5 +102,5 @@ Reference: [how inlays work](../docs/inlay.md), [media on Apple](../docs/inlay-m
 Next: [Make your own inlay](make-an-inlay.md). Up: [Which way round?](which-way-round.md).
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -78,5 +78,5 @@ not ship it, so `pgo` records with an instrumented build. See
 [rustc's chapter](https://doc.rust-lang.org/rustc/profile-guided-optimization.html).
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-26 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -7,9 +7,9 @@ Video in a Parallax app: AVPlayer, Media3, Media Foundation, GStreamer. On
 
 ```toml
 [dependencies]
-parallax = "0.11"
-parallax-inlay = "0.11"
-parallax-inlay-video = "0.11"
+parallax = "0.12"
+parallax-inlay = "0.12"
+parallax-inlay-video = "0.12"
 ```
 
 ```rust

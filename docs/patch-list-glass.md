@@ -34,7 +34,14 @@ Earlier patches: [patch-list-native-views.md](patch-list-native-views.md). How t
 | [0301](../patches/0301-web-clipboard-write-images.patch) | Web: copying an image writes it to the clipboard as PNG, with the text beside it |
 | [0302](../patches/0302-macos-lib-tests-compile.patch) | macOS: the fork crate's lib tests compile again: the dev-dependencies vendoring drops, and test fixes after 0160 and 0184. Run inside `build/parallax-gpui/` |
 | [0303](../patches/0303-clipboard-has-text.patch) | `App::clipboard_has_text`: whether there is text to paste, asked of the OS without reading the clipboard (iOS shows its paste notice for a read) |
+| [0304](../patches/0304-press-taken.patch) | `Window::press_taken`, `click_taken` and `take_press`: whether an element in front took the press ([widgets-scaffold-chrome.md](widgets-scaffold-chrome.md)) |
+| [0305](../patches/0305-press-given-to-system.patch) | A press given to the window system (move, resize, window menu) ends for GPUI, and the pointer counts as outside until it moves in the window again (needs 0304) |
+| [0306](../patches/0306-titlebar-double-click-everywhere.patch) | `Window::titlebar_double_click` on Linux (GNOME's setting) and Windows |
+| [0307](../patches/0307-x11-window-move.patch) | X11: a window move without a window manager's help, for a finger too, and never one that starts late |
+| [0308](../patches/0308-windows-drag-area-content.patch) | Windows: what lies on a drag area gets its clicks; a caption press ends for GPUI (needs 0304) |
+| [0309](../patches/0309-windows-touch-window-move.patch) | Windows: a finger or a pen can move the window |
+| [0310](../patches/0310-macos-window-move-guards.patch) | macOS: guards round our own window move (needs 0298) |
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

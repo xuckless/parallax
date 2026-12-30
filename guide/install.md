@@ -7,7 +7,7 @@ browser. Per-target SDKs are on [Platforms](platforms.md).
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-cargo install cargo-parallax --version "^0.11"
+cargo install cargo-parallax --version "^0.12"
 cargo parallax new myapp && cd myapp
 ```
 
@@ -30,7 +30,7 @@ targets = ["aarch64-linux-android", "x86_64-linux-android", "aarch64-apple-ios",
 crate-type = ["cdylib"]   # the Android .so and the web .wasm
 
 [dependencies]
-parallax = "0.11"
+parallax = "0.12"
 log = "0.4"
 ```
 
@@ -89,5 +89,5 @@ also takes screenshots and serves AI agents over MCP. Both are for debug builds.
 Next: [Make your own widget](make-a-widget.md), [Widgets](widgets.md), [Platforms](platforms.md).
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

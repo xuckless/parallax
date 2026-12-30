@@ -35,5 +35,5 @@ Up: [AGENTS.md](../../AGENTS.md) · See also: [writing a patch](../patches.md), 
     `parallax-gpui*` crates (rule 11).
 
 ---
-*Last updated: 2026-12-12 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-12 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

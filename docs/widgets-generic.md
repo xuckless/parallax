@@ -79,5 +79,5 @@ over an explicit `Entity<*State>` stay for programmatic control and harness reco
 Their colours: [one family](widgets-button-group.md#the-generic-widgets-one-family-of-colours). See [widgets-toggles.md](widgets-toggles.md), [widgets-choice.md](widgets-choice.md), the guide's [toggles page](../guide/widgets-toggles.md) (demo `controlled`).
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

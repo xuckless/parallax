@@ -6,7 +6,7 @@ description: Build, theme, animate and ship apps with Parallax, a Rust applicati
 # Parallax
 
 An application framework in Rust: one app on Android, iOS, the web, macOS, Windows and Linux. GPUI is the engine inside. Version
-line 0.11.
+line 0.12.
 
 It is made for *making* interface; it is not a box of finished widgets. The ready-made ones are built from the same
 public parts you have. When a design asks for something we don't ship, build it; don't settle for the nearest match.
@@ -48,7 +48,7 @@ As MCP tools: `cargo parallax inspect --mcp`. What can't be told on a target is 
 
 ## Rules for every app
 
-1. **Depend on `parallax = "0.11"` only**, plus `parallax-looks` and the plugins you use. Never `gpui`, `parallax-gpui*`,
+1. **Depend on `parallax = "0.12"` only**, plus `parallax-looks` and the plugins you use. Never `gpui`, `parallax-gpui*`,
    `parallax-widgets` or `parallax-motion`: they are inside, as `parallax::gpui`, `parallax::widgets`, ….
 2. **Build with the CLI**: `cargo parallax run [android|ios|web]`, no target for this desktop. Plain `cargo run` builds no
    Swift or Kotlin. `upgrade` moves every parallax requirement to the CLI's line; `doctor --json` and `build --json`
@@ -91,7 +91,7 @@ As MCP tools: `cargo parallax inspect --mcp`. What can't be told on a target is 
 | use a table, chart, palette, dock, code editor, diff or rich text | [app/services](app/services.md) | [ready-made parts](../../guide/ready-made-parts.md) |
 | start, translate, package, publish | [app/services](app/services.md) | [start to store](../../guide/start-translate-publish.md) |
 | know a crate, an exact name, an example | [reference/crates](reference/crates.md), [reference/find](reference/find.md) | [API stability](../../guide/stability.md) |
-| move an app from 0.10 | | [what changed](../../docs/migrations/0.11.md), `cargo parallax upgrade` |
+| move an app from 0.11 | | [what changed](../../docs/migrations/0.12.md), `cargo parallax upgrade` |
 | fix something that isn't working (emulator, Windows, islands on phones) | | [things that trip people up](../../guide/pitfalls.md) |
 | follow the brand | | [brand](../../guide/brand.md) |
 
@@ -100,5 +100,5 @@ file is under `https://github.com/xuckless/parallax/blob/main/`. Changing Parall
 [AGENTS.md](../../AGENTS.md) instead.
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

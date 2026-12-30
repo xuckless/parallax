@@ -66,5 +66,5 @@ Its `ROLES` column comes from accesskit_macos and is unverified until that run.
 Not in CI: run each target by hand.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

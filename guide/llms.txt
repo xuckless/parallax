@@ -84,7 +84,7 @@
 
 - [Internals](https://parallaxrs.dev/docs/internals.html): how the code works, for contributors
 - [CHANGELOG](https://github.com/xuckless/parallax/blob/main/CHANGELOG.md)
-- [Migrating to 0.11](https://github.com/xuckless/parallax/blob/main/docs/migrations/0.11.md): what changed since 0.10; older lines are beside it
+- [Migrating to 0.12](https://github.com/xuckless/parallax/blob/main/docs/migrations/0.12.md): what changed since 0.11; older lines are beside it
 - [llms-full.txt](https://parallaxrs.dev/llms-full.txt): every page above in one file
 
 <!-- For the site build: llms-full.txt is the guide pages concatenated in the order of the lists above, each separated

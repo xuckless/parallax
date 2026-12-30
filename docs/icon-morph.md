@@ -36,5 +36,5 @@ about the time of an icon that has moved: 12.3 µs against 11.1 µs; an icon at 
 
 
 ---
-*Last updated: 2026-12-29 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-29 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

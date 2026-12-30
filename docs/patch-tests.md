@@ -62,5 +62,5 @@ gpui_renderer_d3d11's `native_views.rs` ([native-view-windows.md](native-view-wi
 Not in CI: run the script by hand after a change to a patch and at every sync.
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

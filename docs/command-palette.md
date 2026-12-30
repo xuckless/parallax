@@ -22,5 +22,5 @@ Touch: no touch code of its own; rows react to hover and click, so a tap confirm
 soft keyboard. Rows are as tall as a list's, and at least the touch target.
 
 ---
-*Last updated: 2026-12-23 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-23 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

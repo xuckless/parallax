@@ -24,7 +24,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # once; then ru
 ## 2. cargo-parallax
 
 ```sh
-cargo install cargo-parallax --version "^0.11"   # the published CLI: the same line as your `parallax`
+cargo install cargo-parallax --version "^0.12"   # the published CLI: the same line as your `parallax`
 cargo install --path crates/cli                 # or this checkout's, from the repo root
 ```
 
@@ -38,7 +38,7 @@ and `open_window`; only the entry point differs:
 
 | Piece | What it is for |
 |---|---|
-| `parallax = "0.11"` in `[dependencies]` | the only Parallax dependency: GPUI (`parallax::gpui`), widgets, motion, entry points, `parallax::prelude` ([facade.md](facade.md)) |
+| `parallax = "0.12"` in `[dependencies]` | the only Parallax dependency: GPUI (`parallax::gpui`), widgets, motion, entry points, `parallax::prelude` ([facade.md](facade.md)) |
 | `[lib] crate-type = ["cdylib"]` | Android loads the `.so`, the web the `.wasm`; desktop and iOS run the bin |
 | `src/app.rs`, `mod app;` in main.rs and lib.rs | the app: `launch`, `open_window`, the views |
 | `src/main.rs`: `parallax::run(\|cx\| { launch(cx); open_window(cx) })` | desktop and iOS |
@@ -80,5 +80,5 @@ How touch reaches your app: [touch-and-mouse.md](touch-and-mouse.md). Native vie
 GPUI): [native-views-guide.md](native-views-guide.md). Who Parallax ports from: [credits.md](credits.md).
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -2,7 +2,7 @@
 
 > **AI agents: read SKILL.md first** — https://parallaxrs.dev/skill.md (repo: skills/parallax/SKILL.md).
 
-**In short:** within a release line (0.11.1, 0.11.2, …) an update never breaks your code. Only a new line can, and it
+**In short:** within a release line (0.12.1, 0.12.2, …) an update never breaks your code. Only a new line can, and it
 comes with a page that shows each change before and after.
 
 ## The story
@@ -32,9 +32,10 @@ From 0.4.0 it holds for every app that depends on `parallax` only.
 
 | Line | Rust | Min iOS | Min Android |
 |---|---|---|---|
+| 0.12.x | 1.100.0 | 17 | API 28 |
 | 0.11.x | 1.100.0 | 17 | API 28 |
 
-Upgrading from 0.10: `cargo parallax upgrade`, then [what changes](../docs/migrations/0.11.md); older lines: [migration guides](../docs/migrations/). Every release: [CHANGELOG](../CHANGELOG.md).
+Upgrading from 0.11: `cargo parallax upgrade`, then [what changes](../docs/migrations/0.12.md); older lines: [migration guides](../docs/migrations/). Every release: [CHANGELOG](../CHANGELOG.md).
 The pinned GPUI fork per line: [docs/compatibility.md](../docs/compatibility.md).
 
 Plugins (`parallax-inlay`, `parallax-system` and your own) depend on `parallax = "0.N"` only and keep a table of which plugin
@@ -43,5 +44,5 @@ release fits which line: [docs/plugins.md](../docs/plugins.md).
 Next: [Internals](internals.md). Up: [The facade](facade.md).
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

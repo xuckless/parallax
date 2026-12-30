@@ -12,7 +12,7 @@ A device of your own can't do this: its textures are strangers to GPUI's, and on
 them. Here both draw on one device and one queue, so your commands run before the window's that read them.
 
 ```rust
-// Cargo.toml: parallax = { version = "0.11", features = ["gpu-textures"] }
+// Cargo.toml: parallax = { version = "0.12", features = ["gpu-textures"] }
 use parallax::gpu_textures::{GpuRing, gpu_share, wgpu};
 use parallax::gpui::{LiveImage, LiveImageTexels, live_image};
 
@@ -68,5 +68,5 @@ Android. Fork patches [0247](../patches/0247-gpu-textures.patch) (core, wgpu) an
 [0248](../patches/0248-metal-gpu-textures.patch) (Metal); open ends: [known gaps](known-gaps.md#live-images).
 
 ---
-*Last updated: 2026-12-26 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

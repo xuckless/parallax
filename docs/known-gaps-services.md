@@ -11,5 +11,5 @@ What is open there. The rest: [known-gaps.md](known-gaps.md).
 - iOS: images and files on the clipboard are unchecked with other apps on a real iPhone (patch 0300).
 
 ---
-*Last updated: 2026-12-30 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.12.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
