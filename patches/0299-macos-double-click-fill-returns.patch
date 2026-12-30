@@ -1,0 +1,170 @@
+gpui_platform_macos: a second double click on the title bar puts a filled window back.
+
+What: `titlebar_double_click` with macOS's "Fill" setting remembers the frame the window had, and on a window that fills
+its screen goes back to it, animated (one opened filled goes to the middle of the screen). New file
+`window/window_fill.rs`; the other settings are as before. Needs 0298 (the lines beside it).
+
+Why: `_zoomFill:` only fills. On macOS 27.3 the window stayed filled however often its title bar was double-clicked, where
+`zoom:` (the "Zoom" setting) goes back and forth.
+
+Tests: `window_fill::tests`, what counts as filled.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
+index d129686..792fce6 100644
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
+@@ -81,6 +81,7 @@ mod native_views;
+ mod prompt_buttons;
+ mod touch;
+ mod touch_recognizer;
++mod window_fill;
+ mod window_move;
+ 
+ const WINDOW_STATE_IVAR: &CStr = c"windowState";
+@@ -725,6 +726,8 @@ struct MacWindowState {
+     last_left_mouse_down_event: Option<Retained<AnyObject>>,
+     /// Who moves the window after `start_window_move` (window_move.rs).
+     window_move: window_move::WindowMove,
++    /// Where the window was before a double click on its title bar filled the screen (window_fill.rs).
++    frame_before_fill: Option<NSRect>,
+     synthetic_drag_counter: usize,
+     traffic_light_position: Option<Point<Pixels>>,
+     native_titlebar_visible: bool,
+@@ -1259,6 +1262,7 @@ impl MacWindow {
+                     last_key_equivalent: None,
+                     last_left_mouse_down_event: None,
+                     window_move: window_move::WindowMove::default(),
++                    frame_before_fill: None,
+                     synthetic_drag_counter: 0,
+                     traffic_light_position: titlebar
+                         .as_ref()
+@@ -2642,6 +2646,7 @@ impl PlatformWindow for MacWindow {
+         }
+         let window = this.native_window;
+         let closed = this.closed.clone();
++        let state = self.0.clone();
+         this.foreground_executor
+             .spawn(async move {
+                 if_window_not_closed(closed, || {
+@@ -2673,15 +2678,7 @@ impl PlatformWindow for MacWindow {
+                             }
+                             "Fill" => {
+                                 if is_resizable {
+-                                    // Unlike `zoom:`, AppKit's private Fill action honors the system's
+-                                    // "Tiled windows have margins" setting.
+-                                    let responds_to_zoom_fill: Bool =
+-                                        msg_send![window, respondsToSelector: sel!(_zoomFill:)];
+-                                    if responds_to_zoom_fill == Bool::YES {
+-                                        let _: () = msg_send![window, _zoomFill: ptr::null_mut::<AnyObject>()];
+-                                    } else {
+-                                        let _: () = msg_send![window, zoom: ptr::null_mut::<AnyObject>()];
+-                                    }
++                                    window_fill::fill_or_restore(&state);
+                                 }
+                             }
+                             _ => {
+diff --git a/gpui_platform_macos/src/window/window_fill.rs b/gpui_platform_macos/src/window/window_fill.rs
+new file mode 100644
+index 0000000..6a37145
+--- /dev/null
++++ b/gpui_platform_macos/src/window/window_fill.rs
+@@ -0,0 +1,97 @@
++//! A double click on the title bar with macOS's "Fill" setting: AppKit's `_zoomFill:` fills the screen, and on a
++//! window that fills it already does nothing. The second double click puts back the frame it had, as `zoom:` does.
++
++use super::MacWindowState;
++use objc2::{msg_send, runtime::Bool, sel};
++use objc2_foundation::{NSPoint, NSRect, NSSize};
++use parking_lot::Mutex;
++use std::{ptr, rc::Rc};
++
++/// How far inside the screen's free area a window that fills it may stay on each side: the margins of "Tiled windows
++/// have margins", and what a resize increment rounds off.
++const MARGIN: f64 = 12.;
++
++/// How much of the free area's width and height `middle` takes.
++const SHARE: f64 = 0.7;
++
++fn fills(frame: NSRect, free: NSRect) -> bool {
++    let sides = |r: NSRect| {
++        [
++            r.origin.x,
++            r.origin.y,
++            r.origin.x + r.size.width,
++            r.origin.y + r.size.height,
++        ]
++    };
++    (sides(frame).into_iter().zip(sides(free))).all(|(a, b)| (a - b).abs() <= MARGIN)
++}
++
++/// The middle of the screen's free area, for a window that was opened filling it.
++fn middle(free: NSRect) -> NSRect {
++    let size = NSSize::new(free.size.width * SHARE, free.size.height * SHARE);
++    let at = |start: f64, room: f64, side: f64| start + (room - side) / 2.;
++    let origin = NSPoint::new(
++        at(free.origin.x, free.size.width, size.width),
++        at(free.origin.y, free.size.height, size.height),
++    );
++    NSRect::new(origin, size)
++}
++
++/// Fills the screen, or puts the window back where it was before it did. The state is not locked while AppKit resizes
++/// the window: it calls back into it before it returns.
++///
++/// # Safety
++///
++/// On the main thread, with the window open.
++pub(super) unsafe fn fill_or_restore(window_state: &Rc<Mutex<MacWindowState>>) {
++    let (window, before) = {
++        let lock = window_state.lock();
++        (lock.native_window, lock.frame_before_fill)
++    };
++    // SAFETY: by this function's contract, `window` is a live NSWindow and this is the main thread.
++    unsafe {
++        let frame: NSRect = msg_send![window, frame];
++        let screen = window_state.lock().native_window().screen();
++        let free = screen.map(|screen| screen.visibleFrame());
++        match free.filter(|free| fills(frame, *free)) {
++            Some(free) => {
++                let back = before.unwrap_or_else(|| middle(free));
++                let _: () =
++                    msg_send![window, setFrame: back, display: Bool::YES, animate: Bool::YES];
++            }
++            None => {
++                window_state.lock().frame_before_fill = Some(frame);
++                let fills: Bool = msg_send![window, respondsToSelector: sel!(_zoomFill:)];
++                // Unlike `zoom:`, AppKit's private Fill action honors the system's "Tiled windows have margins"
++                // setting.
++                if fills.as_bool() {
++                    let _: () = msg_send![window, _zoomFill: ptr::null_mut::<objc2::runtime::AnyObject>()];
++                } else {
++                    let _: () = msg_send![window, zoom: ptr::null_mut::<objc2::runtime::AnyObject>()];
++                }
++            }
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_window_fills_its_screen_with_or_without_margins() {
++        let rect = |x, y, w, h| NSRect::new(NSPoint::new(x, y), NSSize::new(w, h));
++        let free = rect(0., 0., 1512., 949.);
++        // name, frame, fills
++        let rows = [
++            ("edge to edge", free, true),
++            ("tiled with margins", rect(8., 8., 1496., 933.), true),
++            ("half the screen", rect(0., 0., 756., 949.), false),
++            ("a window of its own size", rect(160., 90., 1180., 760.), false),
++        ];
++        for (name, frame, expected) in rows {
++            assert_eq!(fills(frame, free), expected, "{name}");
++        }
++        assert!(!fills(middle(free), free));
++    }
++}

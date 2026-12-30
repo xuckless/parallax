@@ -28,6 +28,8 @@ Earlier patches: [patch-list-native-views.md](patch-list-native-views.md). How t
 | [0295](../patches/0295-d3d11-digest-every-shader-file.patch) | Direct3D 11: the shader build runs again when any `.hlsl` file changes, not only the first |
 | [0296](../patches/0296-text-scale-read-once.patch) | `App::text_scale_factor` asks the platform once and again after a change, which redraws every window ([os-settings.md](os-settings.md)) |
 | [0297](../patches/0297-backdrop-group-by-element.patch) | Two glass groups with the same bounds stay two when each is inside an element with an id of its own ([material-groups.md](material-groups.md); needs 0158) |
+| [0298](../patches/0298-macos-window-move-refused.patch) | macOS: `Window::start_window_move` moves the window itself when the window server drops AppKit's move, as macOS 27.3 can while a program taps the mouse events |
+| [0299](../patches/0299-macos-double-click-fill-returns.patch) | macOS: with the "Fill" setting, a second double click on the title bar puts the window back where it was (needs 0298) |
 
 ---
 *Last updated: 2026-12-27 · Audited for Parallax 0.11.x*

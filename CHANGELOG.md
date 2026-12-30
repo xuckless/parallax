@@ -5,6 +5,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [api-stability.md](docs/api-stability.md).
 
+## [Unreleased]
+
+### Fixed
+
+- macOS: a window with an app-drawn title bar could not be dragged when the window server refused the move, as macOS 27.3 can while
+  another program taps the mouse events. The window now follows the pointer itself.
+- macOS: with "Double-click a window's title bar to: Fill", a second double click puts the window back where it was.
+
 ## [0.11.2] - 2026-12-29
 
 Apps built for 0.11.1 compile unchanged (two type names aside, under "In code") and look different: the neutral look was drawn anew.
