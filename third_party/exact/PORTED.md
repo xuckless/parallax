@@ -19,3 +19,4 @@ Sync rule: Exact is pre-1.0 and changes daily; diff each row's source path when 
 | `host/linux/web/src/keys.rs` | `dab9715` | `plugins/inlay-web-view/src/linux/keys.rs` | port | Exact's key names (GPUI's here) |
 | `packages/maps/android/Maps.kt` (the key check, the touch claim, the idle listener, markers by id) | `dab9715` | `plugins/inlay-map/android/kotlin/io/github/xuckless/parallax/map/MapViewInlay.kt` | port | badges and image markers, `selected`, parts for its test driver, the hatch |
 | `packages/maps/web/index.js` (markers by id, moves told once at rest) | `dab9715` | `plugins/inlay-map/src/web.rs` | port (JavaScript → Rust) | its tile renderer (MapLibre's), badges and image markers, zoom buttons, plain tiles |
+| `host/linux/web/src/api.rs` (its `api!` macro) | `dab9715` | `plugins/audio-playback/src/linux.rs` (`system_library!`) | port (copied from `plugins/inlay`) | nothing of the macro |
