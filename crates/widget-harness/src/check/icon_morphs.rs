@@ -516,7 +516,7 @@ fn cost() -> anyhow::Result<()> {
                 cx.global_mut::<Many>().shift = 1. + turn as f32;
                 window.refresh();
                 let start = Instant::now();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
                 start.elapsed()
             })?;
             best = best.min(took);

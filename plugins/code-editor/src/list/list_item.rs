@@ -342,7 +342,7 @@ mod tests {
             let nodes = std::rc::Rc::clone(&nodes);
             move |_, _| AccessibilityProbe { nodes }
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
 
         let nodes = nodes.borrow();
         assert_eq!(nodes.len(), 2);

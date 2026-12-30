@@ -58,7 +58,7 @@ impl Render for Harness {
 }
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 fn harness(

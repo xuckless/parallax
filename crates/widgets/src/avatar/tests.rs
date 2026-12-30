@@ -76,7 +76,7 @@ fn open(cx: &mut TestAppContext, build: Build) -> VisualTestContext {
     cx.update(init_with_theme);
     let (_, mut cx) = cx.add_window_view(move |_, _| Harness { build });
     cx.simulate_a11y_activation();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx
 }
 

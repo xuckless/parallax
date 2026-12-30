@@ -107,7 +107,7 @@ fn recorded(dialog: Dialog, events: Events) -> Dialog {
 
 fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked_with_frame();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 /// Lets motion finish, a frame at a time (a spring advances at most one long frame per frame); a fit-content sheet
@@ -289,14 +289,14 @@ fn focus_moves_in_stays_in_and_returns(cx: &mut TestAppContext) {
     let (ref mut cx, opener, _) = harness(cx, recorded);
     cx.update(|window, cx| {
         opener.focus(window, cx);
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     crate::button::tests::press(cx, "enter");
     settle(cx);
     assert!(shown(cx), "Enter on the opener opens it");
     assert!(cx.update(|window, cx| crate::focus_trap::active_focus_trap(window, cx).is_some()));
     let focus_label = |cx: &mut VisualTestContext| {
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let update = cx.a11y_tree_updates().pop().expect("a tree update");
         update
             .nodes
@@ -347,7 +347,7 @@ fn only_the_topmost_dialog_is_modal(cx: &mut TestAppContext) {
     });
     settle(cx);
     let modal = |cx: &mut VisualTestContext| {
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let update = cx.a11y_tree_updates().pop().expect("a tree update");
         update
             .nodes

@@ -378,8 +378,8 @@ mod tests {
                 content_hovered,
             }
         });
-        window.update(|window, cx| window.draw(cx).clear(cx));
-        window.update(|window, cx| window.draw(cx).clear(cx));
+        window.update(|window, cx| window.draw(cx));
+        window.update(|window, cx| window.draw(cx));
 
         window.simulate_mouse_move(
             gpui::point(px(20.), px(110.)),
@@ -434,7 +434,7 @@ mod tests {
         cx.update(init_with_theme);
         let (view, ref mut window) = cx.add_window_view(|_, _| ClosedHarness { open: false });
         window.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             assert_eq!(
                 window.run_next_frame_callbacks(cx),
                 0,
@@ -446,7 +446,7 @@ mod tests {
             harness.open = true;
             cx.notify();
         });
-        window.update(|window, cx| window.draw(cx).clear(cx));
+        window.update(|window, cx| window.draw(cx));
         assert_eq!(
             window
                 .debug_bounds("popup-content")
@@ -514,8 +514,8 @@ mod tests {
                 top,
                 content_height,
             });
-            window.update(|window, cx| window.draw(cx).clear(cx));
-            window.update(|window, cx| window.draw(cx).clear(cx));
+            window.update(|window, cx| window.draw(cx));
+            window.update(|window, cx| window.draw(cx));
             let content = window.debug_bounds("popup-content").expect("content drawn");
             assert_eq!(content.top(), px(content_top), "{name}");
             assert_eq!(content.size.height, px(height), "{name}");
@@ -541,8 +541,8 @@ mod tests {
         // (keyboard height, expected content top)
         for (height, top) in [(0., 640.), (400., 400.), (0., 640.)] {
             window.simulate_insets_change(keyboard(height));
-            window.update(|window, cx| window.draw(cx).clear(cx));
-            window.update(|window, cx| window.draw(cx).clear(cx));
+            window.update(|window, cx| window.draw(cx));
+            window.update(|window, cx| window.draw(cx));
             let content = window.debug_bounds("popup-content").expect("content drawn");
             assert_eq!(content.top(), px(top), "keyboard {height}");
         }
@@ -578,8 +578,8 @@ mod tests {
     fn trigger_capture_enables_deferred_content_on_the_next_frame(cx: &mut gpui::TestAppContext) {
         cx.update(init_with_theme);
         let (_, ref mut window) = cx.add_window_view(|_, _| Harness);
-        window.update(|window, cx| window.draw(cx).clear(cx));
-        window.update(|window, cx| window.draw(cx).clear(cx));
+        window.update(|window, cx| window.draw(cx));
+        window.update(|window, cx| window.draw(cx));
 
         assert_eq!(
             window

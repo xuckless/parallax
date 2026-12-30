@@ -289,7 +289,7 @@ fn harness(
 
 fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked_with_frame();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 fn settle(cx: &mut VisualTestContext) {
@@ -310,7 +310,7 @@ fn center(cx: &mut VisualTestContext, selector: &'static str) -> Point<Pixels> {
 fn focus_trigger(cx: &mut VisualTestContext, trigger: &FocusHandle) {
     cx.update(|window, cx| {
         trigger.focus(window, cx);
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 }
 
@@ -505,7 +505,7 @@ fn the_context_menu_opens_by_right_click_long_press_and_shift_f10(cx: &mut TestA
 
     cx.update(|window, cx| {
         region_focus.focus(window, cx);
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     cx.simulate_keystrokes("shift-f10");
     settle(cx);
@@ -1366,7 +1366,7 @@ fn the_innermost_context_menu_with_rows_opens(cx: &mut TestAppContext) {
             ("Shift+F10", &|cx| {
                 cx.update(|window, cx| {
                     inner_focus.focus(window, cx);
-                    window.draw(cx).clear(cx);
+                    window.draw(cx);
                 });
                 cx.simulate_keystrokes("shift-f10");
                 settle(cx);
@@ -1487,7 +1487,7 @@ fn the_keyboard_opens_a_context_menu_at_the_start_corner(cx: &mut TestAppContext
         cx.update(|_, cx| direction.set_global(cx));
         cx.update(|window, cx| {
             region_focus.focus(window, cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.simulate_keystrokes(key);
         settle(cx);
@@ -1914,7 +1914,7 @@ fn a_checked_row_shows_the_pill_and_the_menu_grows_from_its_anchor(cx: &mut Test
                 MenuOpen::InPlace
             };
             theme.set(cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         click(cx, "long-button");
         let menu = bounds_of(cx, "menu-level-0");

@@ -682,7 +682,7 @@ fn harness(
 }
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 fn click(cx: &mut VisualTestContext, at: Point<Pixels>) {

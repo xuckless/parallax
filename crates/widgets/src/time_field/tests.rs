@@ -472,12 +472,12 @@ fn fields(cx: &mut TestAppContext) -> (Entity<Fields>, VisualTestContext) {
         }
     });
     cx.simulate_a11y_activation();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     (view, cx)
 }
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 fn tree(cx: &mut VisualTestContext) -> HashMap<NodeId, Node> {
@@ -835,7 +835,7 @@ fn the_stepper_steps_the_selected_segment(cx: &mut TestAppContext) {
             let mut theme = cx.theme().clone();
             theme.parts.stepper.enabled = on;
             theme.set(cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         let nodes = tree(cx);
         let found = |label: &str| {
@@ -916,7 +916,7 @@ fn the_stepper_part_takes_its_style(cx: &mut TestAppContext) {
             .clone()
             .part(FieldPart::Stepper, |s| s.w(px(30.)));
         theme.set(cx);
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     let stepper = cx.debug_bounds("start-stepper").expect("the stepper");
     assert_eq!(stepper.size.width, px(30.));

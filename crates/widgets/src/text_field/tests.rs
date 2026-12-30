@@ -998,7 +998,7 @@ fn the_label_floats_on_focus_or_text_and_the_notch_widens_it(cx: &mut TestAppCon
             if !focused {
                 window.blur(cx);
             }
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         let field = field(&form, cx);
         if !text.is_empty() {
@@ -1007,8 +1007,8 @@ fn the_label_floats_on_focus_or_text_and_the_notch_widens_it(cx: &mut TestAppCon
         cx.run_until_parked_with_frame();
         cx.advance_clock(std::time::Duration::from_millis(600));
         cx.run_until_parked_with_frame();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
+        cx.update(|window, cx| window.draw(cx));
         let label = cx.debug_bounds("floating-label");
         assert_eq!(label.is_some(), floated.is_some(), "{name}");
         let Some(label) = label else { continue };
@@ -1049,13 +1049,13 @@ fn the_label_asks_for_frames_while_it_floats(cx: &mut TestAppContext) {
         };
         theme.set(cx);
         window.blur(cx);
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     let field = field(&form, cx);
     cx.update(|window, cx| {
         let focus = field.read(cx).focus_handle.clone();
         window.focus(&focus, cx);
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     assert!(
         field.read_with(cx, |f, _| f.floated.motion.is_animating()),

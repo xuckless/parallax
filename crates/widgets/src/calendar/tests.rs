@@ -54,7 +54,7 @@ impl Render for EventHarness {
 }
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 /// A drawn calendar showing `value`'s month, focused, with its harness.

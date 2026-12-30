@@ -276,7 +276,7 @@ struct Fixture {
 
 impl Fixture {
     fn draw(&mut self) {
-        self.cx.update(|window, cx| window.draw(cx).clear(cx));
+        self.cx.update(|window, cx| window.draw(cx));
     }
 
     fn value(&mut self) -> SliderValue {
@@ -290,7 +290,7 @@ impl Fixture {
     fn focus(&mut self) {
         self.cx.update(|window, cx| {
             window.focus_next(cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
     }
 
@@ -1097,10 +1097,10 @@ fn the_app_can_focus_a_slider_through_its_handle(cx: &mut TestAppContext) {
         focus: cx.focus_handle(),
     });
     cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         let focus = view.read(cx).focus.clone();
         window.focus(&focus, cx);
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     press(cx, "right");
     let value = view.read_with(cx, |view, cx| view.state.read(cx).value());

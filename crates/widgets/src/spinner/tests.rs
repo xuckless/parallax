@@ -30,14 +30,14 @@ fn harness(cx: &mut TestAppContext, build: impl Fn() -> AnyElement + 'static) ->
     let (_, mut cx) = cx.add_window_view(move |_, _| Host(build.clone()));
     cx.simulate_resize(size(px(200.), px(200.)));
     cx.simulate_a11y_activation();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx
 }
 
 /// Frames the window still asks for after a draw.
 fn frames_asked(cx: &mut VisualTestContext) -> usize {
     cx.advance_clock(Duration::from_millis(16));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx.update(|window, cx| window.run_next_frame_callbacks(cx))
 }
 
@@ -226,7 +226,7 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
             }
         });
         value.set(1.);
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         crate::test_support::pass(cx, 500);
         frames_asked(cx);
         assert_eq!(frames_asked(cx) > 0, moving, "long value transition {long}");

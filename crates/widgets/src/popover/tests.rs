@@ -20,7 +20,7 @@ use crate::{
 const SETTLE: Duration = Duration::from_millis(400);
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 /// Lets a running open or close motion finish, then draws.

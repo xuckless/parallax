@@ -69,7 +69,7 @@ mod tests {
                 host.width = width;
                 cx.notify();
             });
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.draw(cx));
             let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
             assert_eq!(frames, asked, "{name}");
         }

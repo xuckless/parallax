@@ -98,7 +98,7 @@ fn open(cx: &mut TestAppContext, build: Build) -> (VisualTestContext, Rc<Counter
         move |_, _| Harness { counters, build }
     });
     cx.simulate_a11y_activation();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     (cx, counters)
 }
 
@@ -106,7 +106,7 @@ pub(crate) fn frames(cx: &mut VisualTestContext, ms: u64) {
     for _ in 0..ms / 16 {
         cx.advance_clock(Duration::from_millis(16));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
     }
 }
 
@@ -155,10 +155,10 @@ fn drag(
     for step in 1..=steps {
         let at = from + by * (step as f32 / steps as f32);
         touch(cx, TouchPhase::Moved, at);
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
     }
     touch(cx, TouchPhase::Ended, from + by);
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 /// What screen readers get: a named list, section headings, a clickable row as a button with its value, a switch
@@ -362,7 +362,7 @@ fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
         cx.simulate_mouse_move(at, None, Modifiers::default());
         frames(cx, 300);
         cx.update(|window, cx| window.run_next_frame_callbacks(cx));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames > 0, moving, "slow highlight {slow}");
     }
@@ -420,7 +420,7 @@ fn the_selected_row_shows_the_pill(cx: &mut TestAppContext) {
             let mut theme = cx.theme().clone();
             theme.parts.pill.enabled = on;
             theme.set(cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         let pill = cx
             .debug_bounds("selection-pill")

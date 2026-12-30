@@ -62,7 +62,7 @@ fn open(cx: &mut TestAppContext, build: Build) -> (VisualTestContext, Rc<Cell<us
         move |_, _| Harness { presses, build }
     });
     cx.simulate_a11y_activation();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     (cx, presses)
 }
 
@@ -151,7 +151,7 @@ fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
         let (ref mut cx, _) = open(cx, build);
         if hover {
             cx.simulate_mouse_move(point(px(100.), px(40.)), None, Modifiers::default());
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.draw(cx));
         }
         let (w, h) = size(cx, "Lisbon trip");
         if let Some(width) = width {
@@ -174,10 +174,10 @@ fn root_part_and_state_styles_and_motion_take_effect(cx: &mut TestAppContext) {
         cx.simulate_mouse_move(point(px(100.), px(40.)), None, Modifiers::default());
         for _ in 0..20 {
             cx.advance_clock(Duration::from_millis(16));
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.draw(cx));
         }
         cx.update(|window, cx| window.run_next_frame_callbacks(cx));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames > 0, moving, "slow highlight {slow}");
     }

@@ -89,6 +89,7 @@ pub(crate) fn pick(
         files: !folder,
         directories: folder,
         multiple: pick.multiple,
+        starting_directory: None,
         prompt: None,
     };
     // NSOpenPanel. Its grant goes with the path, so a URL made from the path can be bookmarked.

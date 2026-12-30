@@ -37,7 +37,7 @@ fn each_half_does_its_own_thing(cx: &mut TestAppContext) {
         let cx = &mut open_still(cx, split(count.clone()));
         let at = cx.debug_bounds(half).expect(half).center();
         cx.simulate_click(at, Modifiers::default());
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         assert_eq!(count.get(), clicks, "{name}: clicks");
         assert_eq!(
             cx.debug_bounds("menu-item:Open in New Window").is_some(),
@@ -81,7 +81,7 @@ fn the_arrow_sits_at_the_end(cx: &mut TestAppContext) {
                 false => LayoutDirection::Ltr,
             }
             .set_global(cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         let main = cx.debug_bounds("split-button-main").expect("main");
         let arrow = cx.debug_bounds("split-button-arrow").expect("arrow");

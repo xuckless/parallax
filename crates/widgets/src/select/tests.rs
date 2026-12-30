@@ -82,7 +82,7 @@ impl Render for Harness {
 }
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 fn settle(cx: &mut VisualTestContext) {
@@ -997,7 +997,7 @@ fn the_chosen_option_shows_the_pill_and_the_list_grows_from_its_anchor(cx: &mut 
                 MenuOpen::InPlace
             };
             theme.set(cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.simulate_a11y_activation();
         press(cx, "down");

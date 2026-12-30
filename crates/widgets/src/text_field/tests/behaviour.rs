@@ -442,7 +442,7 @@ fn motions_rest_when_nothing_changes(cx: &mut TestAppContext) {
                 let mut theme = cx.theme().clone();
                 theme.parts.field.label = LabelPlacement::Floating { notch: false };
                 theme.set(cx);
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             });
         }
         let field = field(&form, cx);

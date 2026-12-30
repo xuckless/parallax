@@ -1535,7 +1535,7 @@ mod tests {
             }
         });
         cx.simulate_a11y_activation();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         Opened {
             cx,
             state,
@@ -1724,7 +1724,7 @@ mod tests {
             touch_phase: TouchPhase::Moved,
             ..Default::default()
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         assert_eq!(
             state.read_with(cx, |state, _| state.sticky_section()),
             Some(1)

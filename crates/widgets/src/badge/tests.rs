@@ -34,7 +34,7 @@ fn harness(cx: &mut TestAppContext, build: impl Fn() -> AnyElement + 'static) ->
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..30 {
         cx.advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
     }
 }
 
@@ -223,10 +223,10 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
             }
         });
         count.set(2);
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         crate::test_support::pass(cx, 300);
         cx.update(|window, cx| window.run_next_frame_callbacks(cx));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames > 0, moving, "long fade {long}");
     }

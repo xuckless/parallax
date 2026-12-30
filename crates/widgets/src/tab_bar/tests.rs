@@ -383,9 +383,9 @@ fn root_part_state_and_motion_take_effect(cx: &mut TestAppContext) {
         settle(cx);
         let at = Tree::last(cx).bounds("bar-item-3").center();
         cx.simulate_click(at, Modifiers::none());
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         cx.advance_clock(Duration::from_millis(300));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let pill = cx.debug_bounds("tab-bar-indicator").expect("a pill");
         assert_eq!(
             (pill.center().x - at.x).abs() < px(1.),

@@ -27,13 +27,13 @@ fn harness(cx: &mut TestAppContext, build: impl Fn() -> AnyElement + 'static) ->
     let (_, mut cx) = cx.add_window_view(move |_, _| Host(build.clone()));
     cx.simulate_resize(size(px(400.), px(200.)));
     cx.simulate_a11y_activation();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx
 }
 
 fn frames_asked(cx: &mut VisualTestContext) -> usize {
     cx.advance_clock(Duration::from_millis(16));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx.update(|window, cx| window.run_next_frame_callbacks(cx))
 }
 
@@ -202,7 +202,7 @@ fn the_indicator_fills_from_the_start_edge(cx: &mut TestAppContext) {
             };
             direction.set_global(cx);
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let indicator = bounds(cx, "progress-indicator");
         assert_eq!(
             (indicator.left(), indicator.right()),
@@ -256,7 +256,7 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
                 .into_any_element()
         });
         cx.update(|_, cx| cx.set_reduce_motion(true));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         assert_eq!(
             bounds(cx, "progress-track").size.height,
             track,
@@ -289,7 +289,7 @@ fn root_part_and_motion_overrides_take_effect(cx: &mut TestAppContext) {
             }
         });
         value.set(80.);
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         crate::test_support::pass(cx, 500);
         frames_asked(cx);
         assert_eq!(frames_asked(cx) > 0, moving, "long value transition {long}");

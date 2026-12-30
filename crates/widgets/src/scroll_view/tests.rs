@@ -65,7 +65,7 @@ fn open(
         let refreshes = refreshes.clone();
         move |_, _| Harness { refreshes, build }
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     (cx, refreshes)
 }
 
@@ -74,7 +74,7 @@ fn frames(cx: &mut VisualTestContext, ms: u64) {
     for _ in 0..ms / 16 {
         cx.advance_clock(Duration::from_millis(16));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
     }
 }
 
@@ -96,10 +96,10 @@ fn pan(cx: &mut VisualTestContext, source: ScrollSource, precise: bool, deltas: 
     cx.simulate_event(event(0., TouchPhase::Started));
     for &dy in deltas {
         cx.simulate_event(event(dy, TouchPhase::Moved));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
     }
     cx.simulate_event(event(0., TouchPhase::Ended));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 /// The refresh button's busy state as screen readers see it.
@@ -265,7 +265,7 @@ fn keys_scroll_and_refresh(cx: &mut TestAppContext) {
 fn screen_readers_get_a_refresh_button(cx: &mut TestAppContext) {
     let (ref mut cx, refreshes) = open(cx, RefreshStyle::Material, |view| view);
     cx.simulate_a11y_activation();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let roles: Vec<(Option<String>, A11yRole)> = nodes(cx)
         .into_iter()
         .map(|(_, node)| (node.label().map(str::to_owned), node.role()))
@@ -294,9 +294,9 @@ fn reduce_motion_lands_at_once(cx: &mut TestAppContext) {
             build: |view| view,
         }
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     press_refresh(cx);
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
     assert_eq!(frames, 0, "nothing animates under reduced motion");
 }

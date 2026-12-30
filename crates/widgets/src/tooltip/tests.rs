@@ -75,7 +75,7 @@ fn harness(
 
 fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 fn wait(cx: &mut VisualTestContext, ms: u64) {

@@ -35,7 +35,7 @@ const STEPS: [(&str, Step); 7] = [
         for _ in 0..SETTLE.as_millis() / 16 {
             cx.advance_clock(Duration::from_millis(16));
             cx.run_until_parked_with_frame();
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.draw(cx));
         }
     }),
     ("click", |cx, args| {
@@ -68,7 +68,7 @@ const STEPS: [(&str, Step); 7] = [
     // The status node shows the line.
     ("result", |cx, args| {
         cx.run_until_parked_with_frame();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         Tree::last(cx).check(
             &json!({"id": "system-status", "name": text(args)}),
             "result",

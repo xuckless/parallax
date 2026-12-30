@@ -40,7 +40,7 @@ pub(crate) fn act(
         target_node: target,
         data,
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 /// gpui-base's `semantic_root_styles_follow_{checkbox,switch,radio}_priority` and the parts'

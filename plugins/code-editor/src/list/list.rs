@@ -1025,7 +1025,7 @@ mod measurement_tests {
         let (view, ref mut cx) = cx.add_window_view(|window, cx| {
             BounceList(cx.new(|cx| ListState::new(Delegate { counts: vec![40] }, window, cx)))
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let state = view.read_with(cx, |view, _| view.0.clone());
         let wheel = |cx: &mut parallax::gpui::VisualTestContext, dy| {
             cx.simulate_event(parallax::gpui::ScrollEvent {
@@ -1045,11 +1045,11 @@ mod measurement_tests {
                 ..Default::default()
             });
         }
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let end = state.read_with(cx, |state, _| state.scroll_handle.offset().y);
         assert!(end < px(0.));
         cx.advance_clock(std::time::Duration::from_millis(200));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         wheel(cx, 2.);
         assert!(state.read_with(cx, |state, _| state.scroll_handle.offset().y) > end);
     }
@@ -1117,7 +1117,7 @@ mod measurement_tests {
                     height,
                 }
             });
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.draw(cx));
             assert_eq!(height.get(), px(200.), "a long list stops at max_h");
 
             view.update(cx, |view, cx| {
@@ -1127,7 +1127,7 @@ mod measurement_tests {
                     cx.notify();
                 })
             });
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.draw(cx));
             assert_eq!(height.get(), expected_short);
 
             if hold {
@@ -1137,7 +1137,7 @@ mod measurement_tests {
                         cx.notify();
                     })
                 });
-                cx.update(|window, cx| window.draw(cx).clear(cx));
+                cx.update(|window, cx| window.draw(cx));
                 assert_eq!(height.get(), px(36.), "reset releases the held height");
             }
         }

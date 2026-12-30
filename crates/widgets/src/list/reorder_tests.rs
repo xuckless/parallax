@@ -62,7 +62,7 @@ fn open(cx: &mut TestAppContext, build: Build) -> (VisualTestContext, Moves) {
         }
     });
     cx.simulate_a11y_activation();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     (cx, moves)
 }
 
@@ -70,7 +70,7 @@ fn frames(cx: &mut VisualTestContext, ms: u64) {
     for _ in 0..ms / 16 {
         cx.advance_clock(Duration::from_millis(16));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
     }
 }
 
@@ -116,7 +116,7 @@ fn dragging_the_grip_moves_a_row(cx: &mut TestAppContext) {
                 for step in 1..=6 {
                     let at = from + (to - from) * (step as f32 / 6.);
                     cx.simulate_mouse_move(at, Some(MouseButton::Left), Modifiers::default());
-                    cx.update(|window, cx| window.draw(cx).clear(cx));
+                    cx.update(|window, cx| window.draw(cx));
                 }
                 cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
             }
@@ -125,7 +125,7 @@ fn dragging_the_grip_moves_a_row(cx: &mut TestAppContext) {
                 for step in 1..=6 {
                     let at = from + (to - from) * (step as f32 / 6.);
                     touch(cx, TouchPhase::Moved, at);
-                    cx.update(|window, cx| window.draw(cx).clear(cx));
+                    cx.update(|window, cx| window.draw(cx));
                 }
                 touch(cx, TouchPhase::Ended, to);
             }
@@ -173,11 +173,11 @@ fn a_reorder_motion_override_takes_effect(cx: &mut TestAppContext) {
         let to = from + point(px(0.), px(height * 1.3));
         cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
         cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
         frames(cx, 800);
         cx.update(|window, cx| window.run_next_frame_callbacks(cx));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames > 0, moving, "slow landing {slow}");
     }

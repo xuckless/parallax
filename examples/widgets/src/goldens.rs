@@ -71,7 +71,7 @@ fn render(look: usize, appearance: Appearance) -> Image {
     for _ in 0..FRAMES {
         cx.advance_clock(std::time::Duration::from_millis(16));
         cx.run_until_parked();
-        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx))
             .expect("the window draws");
     }
     let shot = cx

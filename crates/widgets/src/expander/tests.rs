@@ -122,7 +122,7 @@ fn the_header_and_switch_report_the_next_state(cx: &mut TestAppContext) {
             key => {
                 cx.simulate_click(header.center(), Modifiers::default());
                 seen.set(None);
-                cx.update(|window, cx| window.draw(cx).clear(cx));
+                cx.update(|window, cx| window.draw(cx));
                 crate::button::tests::press(cx, key);
             }
         }

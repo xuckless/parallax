@@ -509,7 +509,7 @@ mod tests {
         });
         cx.update(|window, _| window.activate_window());
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         (cx, container, controls, background, background_focuses)
     }
 
@@ -519,7 +519,7 @@ mod tests {
         expected: &FocusHandle,
     ) {
         cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             assert_eq!(window.focused(cx).as_ref(), Some(expected));
             assert!(container.contains_focused(window, cx));
         });
@@ -530,7 +530,7 @@ mod tests {
         let (ref mut cx, container, controls, _, background_focuses) = trap_harness(cx, 2);
         cx.update(|window, cx| {
             controls[1].focus(window, cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
 
         cx.dispatch_action(Tab);
@@ -545,7 +545,7 @@ mod tests {
         let (ref mut cx, container, controls, _, background_focuses) = trap_harness(cx, 2);
         cx.update(|window, cx| {
             controls[0].focus(window, cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
 
         cx.dispatch_action(TabPrev);
@@ -560,7 +560,7 @@ mod tests {
         let (ref mut cx, container, _, _, background_focuses) = trap_harness(cx, 0);
         cx.update(|window, cx| {
             container.focus(window, cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
 
         cx.dispatch_action(Tab);
@@ -575,7 +575,7 @@ mod tests {
         let (ref mut cx, container, controls, background, _) = trap_harness(cx, 2);
         cx.update(|window, cx| {
             controls[0].focus(window, cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         // A tab order in which the second stop is its own neighbor never
         // returns to the first. Popped from the end: first, second, second.
@@ -601,7 +601,7 @@ mod tests {
         let (ref mut cx, _, _, background, background_focuses) = trap_harness(cx, 2);
         cx.update(|window, cx| {
             background[0].focus(window, cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         // Prove that the observers used by the containment regressions really
         // receive native focus notifications when a background control is used.
@@ -609,12 +609,12 @@ mod tests {
 
         cx.dispatch_action(Tab);
         cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             assert_eq!(window.focused(cx), Some(background[1].clone()));
         });
         cx.dispatch_action(TabPrev);
         cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             assert_eq!(window.focused(cx), Some(background[0].clone()));
         });
         assert_eq!(background_focuses.get(), 3);
@@ -743,7 +743,7 @@ mod tests {
                 let index = depth - 1;
                 cx.update(|window, cx| {
                     controls[index][1].focus(window, cx);
-                    window.draw(cx).clear(cx);
+                    window.draw(cx);
                 });
                 cx.dispatch_action(Tab);
                 assert_trapped_focus(cx, &containers[index], &controls[index][0]);
@@ -787,7 +787,7 @@ mod tests {
             }
         });
         let viewport = cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             window.viewport_size()
         });
         let bounds = bar.get().expect("bar painted");
@@ -909,7 +909,7 @@ mod tests {
                 Root::new(content, window, cx)
             });
             cx.update(|window, _| window.activate_window());
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.draw(cx));
             let content = view.read_with(cx, |root, _| root.view.clone());
             let content: Entity<DropdownInTrap> = content.downcast().expect("the trap view");
             let focus = content.read_with(cx, |this, cx| match this.kind {
@@ -918,17 +918,17 @@ mod tests {
                 Dropdown::Combobox => this.combobox.focus_handle(cx),
             });
             cx.update(|window, cx| window.focus(&focus, cx));
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.draw(cx));
             crate::button::tests::press(cx, "down");
             cx.run_until_parked();
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.draw(cx));
             crate::button::tests::press(cx, key);
             cx.run_until_parked();
             let (container, background) = content.read_with(cx, |this, _| {
                 (this.container.clone(), this.background.clone())
             });
             cx.update(|window, cx| {
-                window.draw(cx).clear(cx);
+                window.draw(cx);
                 assert!(
                     container.contains_focused(window, cx),
                     "{kind:?} {key}: focus left the trap"

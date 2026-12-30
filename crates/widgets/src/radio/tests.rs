@@ -71,7 +71,7 @@ struct Fixture {
 
 impl Fixture {
     fn draw(&mut self) {
-        self.cx.update(|window, cx| window.draw(cx).clear(cx));
+        self.cx.update(|window, cx| window.draw(cx));
     }
 
     /// A key; Tab and Shift-Tab move focus as GPUI's `focus_next` and `focus_prev` (as gpui-base's tests do).
@@ -127,9 +127,9 @@ fn fixture(cx: &mut TestAppContext, axis: Axis, checked: Option<usize>) -> Fixtu
         }
     });
     cx.update(|window, cx| {
-        window.draw(cx).clear(cx);
+        window.draw(cx);
         window.focus_next(cx);
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     Fixture { cx, view, reports }
 }
@@ -263,7 +263,7 @@ fn standalone(
             reports,
         }
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     (cx, reports)
 }
 
@@ -389,7 +389,7 @@ fn group_owned(
         axis,
         reports: Rc::default(),
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     (cx, view)
 }
 
@@ -409,7 +409,7 @@ fn the_group_owns_the_selected_index_and_hears_each_change(cx: &mut TestAppConte
     );
     // Vertical: radio 0 at the top, 48 px each.
     cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let reports = view.read_with(cx, |this, _| this.reports.clone());
     assert_eq!(&*reports.borrow(), &[("own", 0), ("group", 0)]);
     assert_eq!(checked(cx), [true, false, false]);
@@ -450,7 +450,7 @@ fn a_horizontal_group_mirrors_its_row_in_right_to_left(cx: &mut TestAppContext) 
         };
         cx.update(|window, cx| {
             direction.set_global(cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         let x = |cx: &mut VisualTestContext, ix: usize| {
             cx.debug_bounds(["radio-0", "radio-1", "radio-2"][ix])
@@ -518,7 +518,7 @@ fn styles_refine_the_root_and_parts(cx: &mut TestAppContext) {
     for (row, checked, configure, selector, height) in rows {
         cx.update(init_with_theme);
         let (_, ref mut cx) = cx.add_window_view(move |_, _| Restyled { checked, configure });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let bounds = cx.debug_bounds(selector).expect(selector);
         assert_eq!(bounds.size.height, px(height), "{row}");
         cx.simulate_a11y_activation();

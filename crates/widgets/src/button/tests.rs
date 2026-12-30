@@ -62,7 +62,7 @@ fn harness(cx: &mut TestAppContext, disabled: bool) -> (VisualTestContext, Count
             keyboard_events,
         }
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     (cx, counters)
 }
 
@@ -77,7 +77,7 @@ pub(crate) fn press(cx: &mut VisualTestContext, key: &str) {
         prefer_character_input: false,
     });
     cx.simulate_event(KeyUpEvent { keystroke });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 pub(crate) fn touch(
@@ -94,7 +94,7 @@ pub(crate) fn touch(
 pub(crate) fn tap(cx: &mut VisualTestContext, position: gpui::Point<gpui::Pixels>) {
     touch(cx, TouchPhase::Started, position);
     touch(cx, TouchPhase::Ended, position);
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 #[gpui::test]
@@ -125,7 +125,7 @@ fn enter_and_space_use_one_native_keyboard_click_each(cx: &mut TestAppContext) {
     button_clicks.set(0);
     cx.update(|window, cx| {
         assert!(window.focused(cx).is_some());
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
 
     for key in ["enter", "space"] {
@@ -200,9 +200,9 @@ fn disabling_focused_button_preserves_bidirectional_traversal(cx: &mut TestAppCo
             cx.add_window_view(|window, cx| Root::new(controls.clone(), window, cx));
         cx.update(|window, cx| {
             window.activate_window();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             handles[0].focus(window, cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         press(cx, "tab");
         cx.update(|window, cx| {
@@ -230,7 +230,7 @@ fn disabling_focused_button_preserves_bidirectional_traversal(cx: &mut TestAppCo
             this.disabled = false;
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         press(cx, key);
         cx.update(|window, cx| {
             assert_eq!(window.focused(cx).as_ref(), Some(&handles[1]));
@@ -262,7 +262,7 @@ fn sized(
 ) -> (gpui::Bounds<gpui::Pixels>, gpui::Bounds<gpui::Pixels>) {
     cx.update(init_with_theme);
     let (_, ref mut cx) = cx.add_window_view(move |_, _| Sized { explicit });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     (
         cx.debug_bounds("button").expect("button bounds"),
         cx.debug_bounds("label").expect("label bounds"),
@@ -302,7 +302,7 @@ impl Render for IconOnly {
 fn an_icon_only_button_is_a_square_of_its_control_height(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
     let (_, ref mut cx) = cx.add_window_view(|_, _| IconOnly);
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let height = cx.update(|_, cx| cx.theme().size.control(crate::ControlSize::Medium).height);
     let surface = cx.debug_bounds("button-surface").expect("surface drawn");
     assert_eq!(surface.size.height, height, "{surface:?}");
@@ -623,7 +623,7 @@ fn accessibility_role_label_and_disabled_action_surface(cx: &mut TestAppContext)
     cx.update(init_with_theme);
     let (view, ref mut cx) = cx.add_window_view(|_, _| A11yProbe { expanded: false });
     cx.simulate_a11y_activation();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let rows = [
         ("Save", false, true, None, None),
         ("Delete", true, false, None, None),
@@ -651,7 +651,7 @@ fn accessibility_role_label_and_disabled_action_surface(cx: &mut TestAppContext)
         probe.expanded = true;
         cx.notify();
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let nodes = cx.a11y_tree_updates().pop().expect("a tree update").nodes;
     let more = nodes
         .iter()
@@ -689,7 +689,7 @@ fn app_hover_handler_hears_the_mouse_but_not_a_tap(cx: &mut TestAppContext) {
         let seen = seen.clone();
         move |_, _| HoverHarness { seen }
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 
     tap(cx, point(px(150.), px(150.)));
     assert_eq!(&*seen.borrow(), &[] as &[bool], "a tap is not a hover");
@@ -703,7 +703,7 @@ fn app_hover_handler_hears_the_mouse_but_not_a_tap(cx: &mut TestAppContext) {
     ];
     for (x, expected) in rows {
         cx.simulate_mouse_move(point(px(x), px(150.)), None, Modifiers::default());
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         assert_eq!(&*seen.borrow(), expected, "mouse at {x}");
     }
 }
@@ -747,7 +747,7 @@ fn a_loading_button_is_inert_but_keeps_focus(cx: &mut TestAppContext) {
             focus: None,
         }
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let focus = view.read_with(cx, |view, _| view.focus.clone().expect("rendered"));
     cx.update(|window, cx| window.focus(&focus, cx));
 
@@ -779,7 +779,7 @@ impl Render for Tall {
 fn a_tall_label_grows_the_button(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
     let (_, ref mut cx) = cx.add_window_view(|_, _| Tall);
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let height = cx.debug_bounds("tall").expect("drawn").size.height;
     assert!(height >= px(80.), "{height:?}");
 }
@@ -813,13 +813,13 @@ fn a_motion_override_takes_effect(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
     for (long, animating) in [(false, false), (true, true)] {
         let (_, ref mut cx) = cx.add_window_view(move |_, _| Moving { long });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         cx.simulate_mouse_move(point(px(150.), px(150.)), None, Modifiers::default());
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         cx.advance_clock(Duration::from_millis(300));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         cx.update(|window, cx| window.run_next_frame_callbacks(cx));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let frames = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         assert_eq!(frames > 0, animating, "long hover {long}");
     }
@@ -839,14 +839,14 @@ fn ink_runs_frames_only_when_the_look_asks_for_it(cx: &mut TestAppContext) {
             let mut theme = cx.theme().clone();
             theme.parts.ink.kind = kind;
             theme.set(cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.simulate_mouse_down(
             point(px(10.), px(10.)),
             gpui::MouseButton::Left,
             Modifiers::default(),
         );
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let asked = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         if frames {
             assert!(asked > 0, "{name}: moving");
@@ -877,18 +877,18 @@ fn the_ring_animates_in_only_when_the_look_asks(cx: &mut TestAppContext) {
                 animate,
             };
             theme.set(cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.update(|window, cx| window.focus_next(cx));
         cx.simulate_keystrokes("f1");
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         // The ring's frames end with its motion: the frames asked while it moves, over those asked once it rests.
         let moving = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         cx.advance_clock(Duration::from_millis(600));
         cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let rest = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let rest = rest + cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         let delta = moving.saturating_sub(rest);
         // The first row is what the harness asks for with no ring moving.

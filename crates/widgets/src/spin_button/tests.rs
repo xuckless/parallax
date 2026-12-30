@@ -241,7 +241,7 @@ fn harness(
         }
     });
     cx.simulate_a11y_activation();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let state = slot.borrow().clone().expect("the state");
     (cx, state, seen)
 }
@@ -260,7 +260,7 @@ fn steppers_keys_and_typing_change_the_value(cx: &mut TestAppContext) {
 
     let entry = cx.debug_bounds("spin-button-entry").expect("entry");
     cx.simulate_click(entry.center(), Modifiers::default());
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     for (key, value) in [
         ("up", 4.),
         ("pageup", 9.),
@@ -294,7 +294,7 @@ fn a_step_starts_from_typed_text(cx: &mut TestAppContext) {
     let (ref mut cx, state, seen) = harness(cx);
     let entry = cx.debug_bounds("spin-button-entry").expect("entry");
     cx.simulate_click(entry.center(), Modifiers::default());
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx.simulate_keystrokes("backspace 7");
     crate::button::tests::press(cx, "up");
     assert_eq!(state.read_with(cx, |s, _| s.value()), 8.);
@@ -318,12 +318,12 @@ fn leaving_untouched_text_commits_nothing(cx: &mut TestAppContext) {
     let field = state.read_with(cx, |s, cx| s.field.read(cx).focus_handle(cx));
     cx.update(|window, cx| {
         window.focus(&field, cx);
-        window.draw(cx).clear(cx)
+        window.draw(cx)
     });
     cx.update(|window, cx| {
         let elsewhere = cx.focus_handle();
         window.focus(&elsewhere, cx);
-        window.draw(cx).clear(cx)
+        window.draw(cx)
     });
     cx.run_until_parked();
     assert_eq!(state.read_with(cx, |s, _| s.value()), 4.4);
@@ -344,7 +344,7 @@ fn it_is_a_spin_button(cx: &mut TestAppContext) {
     let focused = state.read_with(cx, |s, cx| s.field.read(cx).focus_handle(cx));
     cx.update(|window, cx| {
         window.focus(&focused, cx);
-        window.draw(cx).clear(cx)
+        window.draw(cx)
     });
     let update = cx.a11y_tree_updates().pop().expect("a tree update");
     let focus = update.nodes.iter().find(|(id, _)| *id == update.focus);

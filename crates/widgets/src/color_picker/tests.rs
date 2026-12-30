@@ -295,7 +295,7 @@ struct Fixture {
 
 impl Fixture {
     fn draw(&mut self) {
-        self.cx.update(|window, cx| window.draw(cx).clear(cx));
+        self.cx.update(|window, cx| window.draw(cx));
     }
 
     fn hex(&mut self) -> SharedString {
@@ -329,7 +329,7 @@ impl Fixture {
     fn focus_first(&mut self) {
         self.cx.update(|window, cx| {
             window.focus_next(cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
     }
 }

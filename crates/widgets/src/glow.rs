@@ -368,7 +368,7 @@ mod tests {
         let frames = |cx: &mut gpui::VisualTestContext| {
             cx.advance_clock(std::time::Duration::from_millis(16));
             cx.update(|window, cx| {
-                window.draw(cx).clear(cx);
+                window.draw(cx);
                 window.run_next_frame_callbacks(cx)
             })
         };

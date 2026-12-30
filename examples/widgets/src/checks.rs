@@ -44,7 +44,7 @@ const STEPS: [(&str, Step); 7] = [
         for _ in 0..SETTLE.as_millis() / 16 {
             cx.advance_clock(Duration::from_millis(16));
             cx.run_until_parked_with_frame();
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.draw(cx));
         }
     }),
     // A screenshot named by its argument (scripts/looks-checks.py takes it on a target, the goldens test renders
@@ -54,7 +54,7 @@ const STEPS: [(&str, Step); 7] = [
         let still = (0..SETTLE.as_millis() / 16).any(|_| {
             cx.advance_clock(Duration::from_millis(16));
             cx.run_until_parked_with_frame();
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.draw(cx));
             cx.update(|window, cx| window.run_next_frame_callbacks(cx)) == 0
         });
         assert!(
@@ -192,7 +192,7 @@ fn frames(cx: &mut VisualTestContext, length: Duration) -> (usize, usize) {
         .map(|_| {
             cx.advance_clock(Duration::from_millis(16));
             cx.run_until_parked_with_frame();
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.draw(cx));
             let asked = cx.update(|window, cx| window.run_next_frame_callbacks(cx));
             (asked, cx.update(|window, cx| window.simulate_present(cx)))
         })

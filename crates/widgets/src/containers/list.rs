@@ -671,7 +671,7 @@ mod tests {
             let state = cx.new(|cx| ContainerState::new(ListModel::new(0, 0, 0.), cx));
             Harness(state)
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
     }
 
     /// Stepping an empty list is a no-op, not `clamp(0, -1)`.
@@ -705,7 +705,7 @@ mod tests {
             "the model starts on row 4"
         );
         let (_, ref mut cx) = cx.add_window_view(move |_, _| Shrinking(state));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let selected = probe.read_with(cx, |s, _| s.model.selected);
         assert_eq!(selected, 1, "the selection moves to the last remaining row");
     }

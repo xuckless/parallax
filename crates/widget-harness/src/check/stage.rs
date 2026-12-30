@@ -385,7 +385,7 @@ impl Stage {
             });
             self.cx.run_until_parked();
             let mut app = self.cx.clone();
-            app.update_window(self.window, |_, window, cx| window.draw(cx).clear(cx))?;
+            app.update_window(self.window, |_, window, cx| window.draw(cx))?;
         }
         Ok(())
     }

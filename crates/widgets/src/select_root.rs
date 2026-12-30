@@ -536,7 +536,7 @@ mod tests {
         let (state, mut cx) = cx.add_window_view(move |_, cx| SelectHarness::new(disabled, cx));
         cx.update(|window, cx| {
             state.focus_handle(cx).focus(window, cx);
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         (cx, state)
     }
@@ -577,7 +577,7 @@ mod tests {
         cx.update(|window, cx| {
             assert!(state.read(cx).open);
             assert!(state.read(cx).content_focus_handle.is_focused(window));
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.simulate_keystrokes("space");
         assert_eq!(
@@ -599,14 +599,14 @@ mod tests {
                 state.search_input = Some(input.clone());
                 cx.notify();
             });
-            window.draw(cx).clear(cx);
+            window.draw(cx);
             input
         });
         cx.simulate_keystrokes("space");
         cx.update(|window, cx| {
             assert!(state.read(cx).open);
             assert!(input.focus_handle(cx).is_focused(window));
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         cx.simulate_keystrokes("t w o space w o r d s");
         assert_eq!(input.read_with(cx, |input, _| input.value()), "two words");
@@ -717,7 +717,7 @@ mod tests {
     fn confirm_is_consumed_when_opening_and_accepting(cx: &mut TestAppContext) {
         let (ref mut cx, state) = harness(cx, false);
         cx.simulate_keystrokes("enter");
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         cx.simulate_keystrokes("enter");
         state.read_with(cx, |state, _| {
             assert!(state.open);

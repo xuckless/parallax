@@ -192,7 +192,7 @@ fn open(
 }
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 fn frames(cx: &mut VisualTestContext, ms: u64) {

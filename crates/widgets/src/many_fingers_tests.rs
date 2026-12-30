@@ -216,7 +216,7 @@ fn play(cx: &mut VisualTestContext, lanes: &[Lane], keep: impl Fn(&Lane) -> bool
             }
             cx.advance_clock(Duration::from_millis(16));
             cx.run_until_parked();
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.update(|window, cx| window.draw(cx));
         }
     }
     frames(cx, 500);
@@ -282,7 +282,7 @@ fn open_pair(
 }
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 /// A box-local point in instance `i`'s place.

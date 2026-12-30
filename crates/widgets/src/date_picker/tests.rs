@@ -34,7 +34,7 @@ impl Render for PickerHarness {
 }
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 /// Lets the popover's open or close motion finish, then draws.

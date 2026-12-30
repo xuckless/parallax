@@ -138,14 +138,14 @@ fn harness(
     });
     cx.simulate_resize(size(px(400.), px(300.)));
     cx.simulate_a11y_activation();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
+    cx.update(|window, cx| window.draw(cx));
     let state = slot.borrow().clone().expect("the state");
     (cx, state, seen)
 }
 
 fn draw(cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 /// Keys and a mouse drag past half a page move a page and report it; the pages lay out side by side.

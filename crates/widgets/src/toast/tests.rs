@@ -43,7 +43,7 @@ fn harness(cx: &mut TestAppContext) -> (VisualTestContext, FocusHandle) {
     cx.update(|window, _| window.activate_window());
     cx.update(|window, cx| {
         focus.focus(window, cx);
-        window.draw(cx).clear(cx);
+        window.draw(cx);
     });
     (cx, focus)
 }
@@ -53,7 +53,7 @@ fn frames(cx: &mut VisualTestContext, ms: u64) {
     for _ in 0..ms / 16 {
         cx.advance_clock(Duration::from_millis(16));
         cx.run_until_parked_with_frame();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
     }
 }
 
@@ -351,7 +351,7 @@ fn close_centre(cx: &mut VisualTestContext) -> Point<Pixels> {
 fn touch(cx: &mut VisualTestContext, phase: TouchPhase, position: Point<Pixels>) {
     cx.simulate_event(TouchEvent::new(TouchId(7), phase, position));
     cx.run_until_parked_with_frame();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 /// Flutter's dismissible_test.dart by touch and by mouse, swiping down at the bottom: a drag past 40 % dismisses,
@@ -388,7 +388,7 @@ fn a_swipe_dismisses_by_dismissibles_rule(cx: &mut TestAppContext) {
                     }
                     PointerDevice::Touch | PointerDevice::Pen => touch(cx, TouchPhase::Moved, at),
                 }
-                cx.update(|window, cx| window.draw(cx).clear(cx));
+                cx.update(|window, cx| window.draw(cx));
             }
             let end = start + point(px(0.), px(distance));
             match device {
@@ -531,7 +531,7 @@ fn asked_frames(cx: &mut VisualTestContext) {
         if cx.update(|window, cx| window.run_next_frame_callbacks(cx)) == 0 {
             return;
         }
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
     }
 }
 
@@ -653,7 +653,7 @@ fn a_press_on_a_toast_stays_on_the_toast(cx: &mut TestAppContext) {
         cx.simulate_resize(size(px(800.), px(600.)));
         cx.update(|window, cx| {
             window.activate_window();
-            window.draw(cx).clear(cx);
+            window.draw(cx);
         });
         show(cx, Toast::new("Saved").id("a"));
         let at = at(cx);

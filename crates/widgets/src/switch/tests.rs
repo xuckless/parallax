@@ -75,7 +75,7 @@ fn harness(
             parent_clicks,
         }
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     (cx, reports, parent_clicks)
 }
 
@@ -169,10 +169,10 @@ fn the_thumb_moves_with_the_theme_motion(cx: &mut TestAppContext) {
             reports: Reports::default(),
             parent_clicks: Rc::default(),
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         let origin = cx.debug_bounds("switch-thumb").expect("thumb").origin.x;
         cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         crate::test_support::pass(cx, ms);
         let moved = cx.debug_bounds("switch-thumb").expect("thumb").origin.x;
         let from_track = moved - (origin - px(2.));
@@ -222,7 +222,7 @@ fn dragging_the_thumb_past_halfway_flips_the_switch(cx: &mut TestAppContext) {
                 touch(cx, TouchPhase::Ended, last);
             }
         }
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         assert_eq!(&*reports.borrow(), expected, "{input} {xs:?}");
         assert_eq!(*parent_clicks.borrow(), parent, "{input} {xs:?}");
     }
@@ -288,7 +288,7 @@ fn laid(
         side,
         size,
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx
 }
 
@@ -369,7 +369,7 @@ fn restyled(
 ) -> (VisualTestContext, gpui::Entity<Restyled>) {
     cx.update(init_with_theme);
     let (view, mut cx) = cx.add_window_view(move |_, _| Restyled { checked, configure });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     (cx, view)
 }
 
@@ -447,7 +447,7 @@ fn the_thumb_motion_can_be_overridden(cx: &mut TestAppContext) {
             view.checked = true;
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         crate::test_support::pass(cx, 400);
         let left = cx.debug_bounds("switch-thumb").expect("thumb").origin.x - track;
         assert_eq!(left < px(18.), moving, "{left:?}");

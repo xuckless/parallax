@@ -65,7 +65,7 @@ impl Twin {
         // Two draws: the first lays out and lets the parts hook report, the second paints the bounds overlay from it.
         for _ in 0..2 {
             cx.run_until_parked();
-            cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))?;
+            cx.update_window(handle.into(), |_, window, cx| window.draw(cx))?;
         }
         rgba(cx.capture_screenshot(handle.into())?)
     }
@@ -99,7 +99,7 @@ pub fn glass_shot(path: &str, scale: f32) -> anyhow::Result<()> {
     let began = std::time::Instant::now();
     loop {
         cx.run_until_parked();
-        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))?;
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx))?;
         let ready = cx.update(|cx| window.read(cx).map(|p| p.ready()).unwrap_or(false));
         if ready && began.elapsed().as_secs_f32() > 1.5 {
             break;
@@ -109,7 +109,7 @@ pub fn glass_shot(path: &str, scale: f32) -> anyhow::Result<()> {
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))?;
+    cx.update_window(window.into(), |_, window, cx| window.draw(cx))?;
     rgba(cx.capture_screenshot(window.into())?)?.save(path)?;
     Ok(())
 }

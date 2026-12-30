@@ -31,7 +31,7 @@ fn harness(cx: &mut TestAppContext, build: impl Fn() -> AnyElement + 'static) ->
     let (_, mut cx) = cx.add_window_view(move |_, _| Host(build.clone()));
     cx.simulate_resize(size(px(400.), px(300.)));
     cx.simulate_a11y_activation();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     cx
 }
 

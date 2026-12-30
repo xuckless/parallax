@@ -32,6 +32,7 @@ pub(crate) fn pick(
         files: !folder,
         directories: folder,
         multiple: pick.multiple,
+        starting_directory: None,
         prompt: None,
     };
     let kind = match folder {

@@ -366,7 +366,7 @@ mod tests {
             cx.update(|window, cx| {
                 state.update(cx, |_, cx| cx.notify());
                 window.refresh();
-                window.draw(cx).clear(cx);
+                window.draw(cx);
             });
         }
     }

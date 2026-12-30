@@ -61,7 +61,7 @@ fn harness(
             parent_clicks,
         }
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     (cx, changes, parent_clicks)
 }
 
@@ -153,7 +153,7 @@ fn accessibility_exposes_role_label_and_all_toggle_states(cx: &mut TestAppContex
     cx.update(init_with_theme);
     let (_, ref mut cx) = cx.add_window_view(|_, _| Probe);
     cx.simulate_a11y_activation();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let rows = [
         ("unchecked", Toggled::False, true, false),
         ("checked", Toggled::True, true, false),
@@ -222,7 +222,7 @@ impl Render for Sized {
 fn the_hit_area_is_at_least_the_touch_target(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
     let (_, ref mut cx) = cx.add_window_view(|_, _| Sized);
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     let bounds = cx.debug_bounds("checkbox").expect("checkbox bounds");
     assert!(bounds.size.width >= px(48.), "{bounds:?}");
     assert!(bounds.size.height >= px(48.), "{bounds:?}");
@@ -253,7 +253,7 @@ fn styled(
 ) -> (VisualTestContext, Entity<Restyled>) {
     cx.update(init_with_theme);
     let (view, mut cx) = cx.add_window_view(move |_, _| Restyled { state, configure });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
     (cx, view)
 }
 
@@ -323,7 +323,7 @@ fn the_check_motion_can_be_overridden(cx: &mut TestAppContext) {
             view.state = CheckboxState::Unchecked;
             cx.notify();
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         crate::test_support::pass(cx, 400);
         assert_eq!(cx.debug_bounds("checkbox-mark").is_some(), still_drawn);
     }

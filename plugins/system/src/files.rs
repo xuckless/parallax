@@ -243,6 +243,7 @@ pub(crate) mod os {
             files: true,
             directories: false,
             multiple,
+            starting_directory: None,
             prompt: None,
         };
         let chosen = cx.prompt_for_paths_filtered(options, filters);

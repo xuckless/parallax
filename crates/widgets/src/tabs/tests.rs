@@ -91,12 +91,12 @@ fn open(
 /// Draws until layout-dependent pieces (the indicator) have settled.
 pub(crate) fn settle(cx: &mut VisualTestContext) {
     for _ in 0..3 {
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
         crate::test_support::pass(cx, 250);
         cx.update(|window, cx| window.run_next_frame_callbacks(cx));
         cx.run_until_parked();
     }
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.update(|window, cx| window.draw(cx));
 }
 
 /// gpui-base's tab keyboard tests and APG's activation modes, through the window: (name, activation, right to
@@ -323,8 +323,8 @@ fn the_indicator_follows_the_selection_on_its_motion(cx: &mut TestAppContext) {
         assert!(under(cx, "t-tab-0"), "{name}: under the first tab");
         let at = Tree::last(cx).bounds("t-tab-3").center();
         cx.simulate_click(at, Modifiers::none());
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx));
+        cx.update(|window, cx| window.draw(cx));
         crate::test_support::pass(cx, 300);
         assert_eq!(!under(cx, "t-tab-3"), moving, "{name}: moving after 300 ms");
         if !moving {
