@@ -26,6 +26,7 @@ gpui_platform_web       crates/gpui_platform_web
 gpui_platform_windows   crates/gpui_platform_windows
 gpui_refineable         crates/refineable
 gpui_renderer_d3d11     crates/gpui_renderer_d3d11
+gpui_renderer_metal     crates/gpui_renderer_metal
 gpui_renderer_wgpu      crates/gpui_renderer_wgpu
 gpui_scheduler          crates/gpui_scheduler
 gpui_shared_string      crates/gpui_shared_string
