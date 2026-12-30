@@ -30,7 +30,8 @@ workspace version (the sparse crates.io index; yanked versions skipped, a crate 
 The current crate's JSON is built in the workspace, so its `[patch]` to `build/` applies; the baseline's in a scratch
 crate under `target/api/baseline/` that depends on exactly the published version. A break while the workspace still
 has the published line's version fails: bump `[workspace.package] version` to the next 0.N line in the same change
-(then breaks pass), or keep the old API with a `#[deprecated]` shim.
+(then breaks pass), or keep the old API with a `#[deprecated]` shim. Once the version is a new 0.N, the plain call checks
+nothing ("0 checks"): `--release-type minor` lists what broke all the same.
 
 `--fork` checks `parallax-gpui` in `build/` against the newest published fork and prints the sync's verdict:
 `patch` (exit 0, nothing broke: the sync ships as the current line's next 0.N.x) or `line` (exit 1, the broken items

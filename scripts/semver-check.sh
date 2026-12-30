@@ -6,6 +6,8 @@
 # Usage: scripts/semver-check.sh          each API_CRATES row (api/tools.env; `crate@target`: for that target) against
 #                                         its newest published version at or below the workspace's; fails on a break the version number does not
 #                                         allow (a break opens the next 0.N line). A crate never published is skipped.
+#        scripts/semver-check.sh --release-type minor   the same, and any break fails: on a new 0.N line the plain call
+#                                         allows them all and so reads nothing.
 #        scripts/semver-check.sh --fork   parallax-gpui in build/ (scripts/apply-patches.sh) against the newest
 #                                         published fork: the sync verdict, `patch` (exit 0) or `line` (exit 1, the
 #                                         broken items listed above it). sync-upstream.sh runs it.
@@ -112,7 +114,7 @@ for row in "${crates[@]}"; do
   echo "semver-check: $crate $current against $baseline"
   baseline_json "$crate" "$baseline" "$work/json/$crate-baseline.json" "$target"
   rustdoc_json Cargo.toml "$crate" "$work/json/$crate-current.json" "$target"
-  semver "$crate" "$work/json/$crate-baseline.json" "$work/json/$crate-current.json" || failed+=("$crate")
+  semver "$crate" "$work/json/$crate-baseline.json" "$work/json/$crate-current.json" "$@" || failed+=("$crate")
 done
 if ((${#failed[@]})); then
   echo "semver-check: breaking changes in ${failed[*]} need the next 0.N line: bump [workspace.package] version (docs/api-checks.md)" >&2
