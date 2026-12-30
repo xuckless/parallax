@@ -1,0 +1,5 @@
+GPUI's manifest change for patches/0302-macos-lib-tests-compile.patch, which patch-paths.sh cannot translate.
+None: zed-industries/gpui's crates/gpui_platform_macos/Cargo.toml already has both dev-dependencies (`gpui` and
+`gpui_renderer_metal` with `test-support`); only the vendored package drops them.
+sync-fork.sh translates the patch with --fork and appends this file's diff (none)
+(docs/patch-translation.md). Change it only when the patch's Cargo.toml hunk changes.
