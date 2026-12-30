@@ -17,7 +17,9 @@ the CLI first: `cargo install cargo-parallax`. Run it in the app's directory ([u
 
 Left alone, and named in the output: path and git dependencies, requirements newer than the CLI, requirements that do
 not parse, and any other `parallax-*` crate, which is someone else's and has its own versions. Not looked at: `[patch]`,
-and the forks `parallax-gpui*` and `parallax-accesskit*`, which have their own versions too.
+and the forks `parallax-gpui*` and `parallax-accesskit*`, which have their own versions too. An app that pins a fork
+exactly raises that pin by hand first ([compatibility.md](compatibility.md) has the versions): with the old pin, step 3
+stops at a version conflict, and step 4 prints nothing.
 
 ---
 *Last updated: 2026-12-26 · Audited for Parallax 0.12.x*
