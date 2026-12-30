@@ -37,7 +37,7 @@ final class OpenedFiles {
     return copy.getAbsolutePath();
   }
 
-  private static String displayName(Context context, Uri uri) {
+  static String displayName(Context context, Uri uri) {
     try (Cursor cursor = context.getContentResolver().query(uri, null, null, null, null)) {
       if (cursor != null && cursor.moveToFirst()) {
         int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);

@@ -1,0 +1,8 @@
+        <!-- parallax-android: the content URIs of the images and files the app copies to the clipboard
+             (java/.../ClipboardFileProvider.java), placed inside the app's <application> by cargo-parallax; Gradle
+             fills ${applicationId}. -->
+        <provider
+            android:name="io.github.xuckless.parallax.ClipboardFileProvider"
+            android:authorities="${applicationId}.parallax.clipboard"
+            android:exported="false"
+            android:grantUriPermissions="true" />

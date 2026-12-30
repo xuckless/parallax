@@ -2,6 +2,7 @@
 //! Stubs are marked "Not yet on Android" (a no-op or [`Error::NotYet`]) and listed in `docs/android-stubs.md`.
 
 use std::{
+    cell::RefCell,
     ffi::OsString,
     path::{Path, PathBuf},
     rc::Rc,
@@ -20,10 +21,7 @@ use gpui::{
 };
 
 use gpui_wgpu::CosmicTextSystem;
-use jni::{
-    JNIEnv,
-    objects::{JObject, JString, JValue},
-};
+use jni::{JNIEnv, objects::JObject};
 
 use crate::{
     Error,
@@ -40,6 +38,8 @@ pub(crate) struct AndroidPlatform {
     background_executor: BackgroundExecutor,
     foreground_executor: ForegroundExecutor,
     text_system: Arc<dyn PlatformTextSystem>,
+    /// The last clip read, under its stamp (src/clipboard.rs).
+    pub(crate) clipboard: RefCell<Option<(i64, Option<ClipboardItem>)>>,
 }
 
 impl AndroidPlatform {
@@ -61,13 +61,14 @@ impl AndroidPlatform {
             background_executor: foreground_executor.background_executor(),
             foreground_executor,
             text_system,
+            clipboard: RefCell::new(None),
         })
     }
 
     /// Runs `f` with the newest Activity's Java `PlatformPlugin` (the clipboard is the system's, not one Activity's,
     /// so any live one serves) in its own local frame; `None` with no live Activity. A Java exception becomes an
     /// error and is cleared.
-    fn platform_plugin<T>(
+    pub(crate) fn platform_plugin<T>(
         &self,
         f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>,
     ) -> Result<Option<T>, Error> {
@@ -411,58 +412,18 @@ impl Platform for AndroidPlatform {
         true // Android hides scrollbars when idle
     }
 
-    // Plain text, as Flutter's Android clipboard: `PlatformPlugin.getClipboardData` with no format (its
-    // channel's default, plain text) (docs/android-clipboard.md).
+    // Text, images and files (src/clipboard.rs, docs/android-clipboard.md).
     fn read_clipboard(&self, kind: ClipboardKind) -> Option<ClipboardItem> {
         let ClipboardKind::Standard = kind;
-        let read = self.platform_plugin(|env, plugin| {
-            let format = JObject::null();
-            let text = env
-                .call_method(
-                    plugin,
-                    "getClipboardData",
-                    "(Lio/github/xuckless/parallax/PlatformChannel$ClipboardContentFormat;)Ljava/lang/CharSequence;",
-                    &[JValue::Object(&format)],
-                )?
-                .l()?;
-            if text.is_null() {
-                return Ok(None);
-            }
-            let text = env
-                .call_method(&text, "toString", "()Ljava/lang/String;", &[])?
-                .l()?;
-            if text.is_null() {
-                return Ok(None);
-            }
-            Ok(Some(String::from(env.get_string(&JString::from(text))?)))
-        });
-        match read {
-            Ok(text) => text.flatten().map(ClipboardItem::new_string),
-            Err(error) => {
-                log::error!("parallax: cannot read the clipboard: {error}");
-                None
-            }
-        }
+        self.read_primary_clip().unwrap_or_else(|error| {
+            log::error!("parallax: cannot read the clipboard: {error}");
+            None
+        })
     }
 
-    // `PlatformPlugin.setClipboardData`: the item's text; GPUI's metadata and images do not reach Android's
-    // clipboard (docs/android-clipboard.md).
     fn write_clipboard(&self, kind: ClipboardKind, item: ClipboardItem) {
         let ClipboardKind::Standard = kind;
-        let Some(text) = item.text() else {
-            return log::warn!("parallax: only text reaches the Android clipboard");
-        };
-        let written = self.platform_plugin(|env, plugin| {
-            let text = env.new_string(text)?;
-            env.call_method(
-                plugin,
-                "setClipboardData",
-                "(Ljava/lang/String;)V",
-                &[JValue::Object(&text)],
-            )?;
-            Ok(())
-        });
-        if let Err(error) = written {
+        if let Err(error) = self.write_primary_clip(&item) {
             log::error!("parallax: cannot write the clipboard: {error}");
         }
     }
