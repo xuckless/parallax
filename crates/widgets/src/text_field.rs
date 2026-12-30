@@ -30,8 +30,8 @@ use gpui::{
     AnyElement, App, ClipboardItem, Context, CursorStyle, DefiniteLength, ElementId, Entity,
     EntityInputHandler, EventEmitter, FocusHandle, Hsla, Length, MouseButton, MouseDownEvent,
     Pixels, Point, ScrollHandle, SharedString, StyleRefinement, Styled, Subscription,
-    TextInputConfiguration, TouchDragKind, UTF16Selection, Window, WindowId, div, point,
-    prelude::*, px,
+    TextInputAction, TextInputConfiguration, TouchDragKind, UTF16Selection, Window, WindowId, div,
+    point, prelude::*, px,
 };
 use parallax_ext::text_field_a11y::TextFieldA11yExt as _;
 
@@ -48,6 +48,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::animate::Tracked;
 use crate::hit_reach::hit_reach;
+use crate::layout::FormLink;
 use crate::part_draw::{RingPlace, focus_ring};
 use crate::part_style::{Pointer, PointerStyle, apply_part, bare};
 use crate::part_tokens::LabelPlacement;
@@ -149,6 +150,8 @@ pub struct TextField {
     /// The error message while invalid; shown in the description's place.
     error: Option<SharedString>,
     required: bool,
+    /// The form row the field is drawn in, and what the form makes of the keyboard's action key ([`crate::FormState`]).
+    form_row: Option<(FormLink, Option<TextInputAction>)>,
     /// What the platform's keyboard and autofill are told about this field; `secure` also draws it masked.
     configuration: TextInputConfiguration,
     editing: Editing,
@@ -247,6 +250,7 @@ impl TextField {
             description: None,
             error: None,
             required: false,
+            form_row: None,
             configuration: TextInputConfiguration::default(),
             editing: Editing::Editable,
             lines: LineMode::Single,
@@ -543,6 +547,39 @@ impl TextField {
         cx.notify();
     }
 
+    /// The form row the field is drawn in: its ids and state go on the field's node, its error turns the field red
+    /// (the row draws the message), and `action` replaces the configured action key.
+    pub(crate) fn join_form(
+        &mut self,
+        link: FormLink,
+        action: Option<TextInputAction>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let row = Some((link, action));
+        if self.form_row != row {
+            self.form_row = row;
+            window.notify_text_input_changed(&self.focus_handle);
+            cx.notify();
+        }
+    }
+
+    /// Scrolls the views around the field so it shows above the keyboard.
+    pub(crate) fn reveal_on_screen(&mut self, cx: &mut Context<Self>) {
+        self.reveal = Reveal::OnScreen;
+        cx.notify();
+    }
+
+    /// Whether Enter submits rather than breaks the line.
+    pub(crate) fn is_single_line(&self) -> bool {
+        self.line_mode() == LineMode::Single
+    }
+
+    /// Invalid by its own message or by its form row's.
+    fn is_invalid(&self) -> bool {
+        self.error.is_some() || self.form_row.as_ref().is_some_and(|(link, _)| link.invalid)
+    }
+
     /// Changes the helper text.
     pub fn set_description(&mut self, description: Option<SharedString>, cx: &mut Context<Self>) {
         self.description = description;
@@ -606,7 +643,7 @@ impl TextField {
                 State::FocusVisible,
                 focused && window.last_input_was_keyboard(),
             ),
-            (State::Invalid, self.error.is_some()),
+            (State::Invalid, self.is_invalid()),
             (State::ReadOnly, self.editing == Editing::ReadOnly),
             (State::Disabled, self.editing == Editing::Disabled),
         ]
@@ -1429,6 +1466,13 @@ impl EntityInputHandler for TextField {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // UIKit's software keyboard sends its action key as a line break, not as Enter.
+        let action_key = new_text == "\n" && matches!(self.form_row, Some((_, Some(_))));
+        if action_key {
+            window.notify_text_input_changed(&self.focus_handle);
+            cx.emit(TextFieldEvent::Submit);
+            return;
+        }
         self.edit(range_utf16, new_text, Mark::Commit, window, cx);
     }
 
@@ -1483,7 +1527,11 @@ impl EntityInputHandler for TextField {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> TextInputConfiguration {
-        self.configuration.clone()
+        let mut configuration = self.configuration.clone();
+        if let Some((_, Some(action))) = &self.form_row {
+            configuration.input_action = *action;
+        }
+        configuration
     }
 
     fn character_index_for_point(
@@ -1527,11 +1575,11 @@ impl Render for TextField {
         let editing = self.editing;
         let states = self.states(window);
         // Outline: the danger colour while invalid, else the input border. The focus ring goes round it.
-        let outline = match self.error.is_some() {
+        let outline = match self.is_invalid() {
             true => look.danger,
             false => look.border,
         };
-        let transition = match self.error.is_some() {
+        let transition = match self.is_invalid() {
             true => motion.error.clone(),
             false => motion.focus_ring.clone(),
         };
@@ -1582,6 +1630,10 @@ impl Render for TextField {
         let field = field.text_field_a11y(self, lines, editing, window, cx);
         let field = match &self.a11y_override {
             Some(a11y_override) => a11y_override(field),
+            None => field,
+        };
+        let field = match &self.form_row {
+            Some((link, _)) => link.clone().apply(field),
             None => field,
         };
         let field = if editing.selects() {
@@ -1652,7 +1704,7 @@ impl Render for TextField {
             .when(floating, |this| this.relative())
             .children(self.label.clone().filter(|_| floating).map(|label| {
                 let frame = label::label_frame(float, text_size, height, look.border_width);
-                let colour = match (self.error.is_some(), focused) {
+                let colour = match (self.is_invalid(), focused) {
                     (true, _) => look.danger,
                     (false, true) => look.focus_ring,
                     (false, false) => look.placeholder,
