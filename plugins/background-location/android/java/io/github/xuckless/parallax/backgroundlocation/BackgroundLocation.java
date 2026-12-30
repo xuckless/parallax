@@ -132,7 +132,11 @@ public final class BackgroundLocation {
                     open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
                     builder.setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE));
                 }
-                startForeground(481757, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    startForeground(481757, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+                } else {
+                    startForeground(481757, builder.build());
+                }
                 LocationManager manager = (LocationManager) getSystemService(LOCATION_SERVICE);
                 manager.removeUpdates(this);
                 String provider = options.optBoolean("precise", true) && manager.isProviderEnabled(LocationManager.GPS_PROVIDER)

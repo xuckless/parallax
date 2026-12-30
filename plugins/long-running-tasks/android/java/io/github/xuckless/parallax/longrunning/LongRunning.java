@@ -121,7 +121,11 @@ public final class LongRunning {
                         PendingIntent.getService(this, id.hashCode(), stop, PendingIntent.FLAG_IMMUTABLE)).build());
                 jobs.put(id, builder);
                 // dataSync: the type Google Play wants a reason for (docs/services-phone.md).
-                startForeground(id.hashCode(), builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    startForeground(id.hashCode(), builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+                } else {
+                    startForeground(id.hashCode(), builder.build());
+                }
             } catch (Exception e) {
                 // ForegroundServiceStartNotAllowedException and its kin: not started from where Android allows.
                 stopSelf();
