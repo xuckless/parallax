@@ -23,7 +23,7 @@ Scaffold::new("home")
 | body (children) | anything | scrolls by default; `.fixed()` for full-height layouts (a `Split`, a navigation shell), which scroll their own parts |
 | `bottom_bar` | a `TabBar` or `BottomAppBar` | they pad themselves by the safe area; left out while the keyboard covers it. A [floating tab bar](widgets-tab-bar.md) lies over the body, which leaves it room, and moves to the side of a wide window; give the bar itself, not one inside another element |
 | `drawer` | a [`NavigationDrawer`](widgets-navigation-drawer.md), built each render | a `Dialog` start-edge sheet, edge to edge as Material's `Drawer` (no close button, no side or bottom padding): scrim, focus trap, Escape, back; read app state through an entity |
-| `title_bar_child` | a title, a search field | in the desktop title bar's drag region, when the Scaffold draws one |
+| `title_bar_child` | a title, a search field | in the desktop title bar's drag area, when the Scaffold draws one |
 | toasts | `Toasts::show` | Root's toast host, unchanged |
 
 ## Insets and the keyboard
@@ -60,8 +60,8 @@ mirrors the edge. Not yet: dragging an open drawer closed (the scrim, Escape and
 `WindowChrome::Native` (default) leaves the title bar to the OS; `Client` has the Scaffold draw gpui-kit's bar and, on a
 client-decorated window, libadwaita's frame, shadow and resize band: [widgets-scaffold-chrome.md](widgets-scaffold-chrome.md).
 
-A double click zooms the window (macOS: runs the title bar's double-click action) only where it lands on the bar itself:
-one on a `title_bar_child` (a button, a menu trigger, a title) belongs to that child and zooms nothing.
+The bar ([`WindowDragArea`](widgets-scaffold-chrome.md#moving-the-window-by-your-own-area)) moves the window, and a double click runs the system's title bar action, wherever no `title_bar_child` takes the
+press (a button does, a plain title does not). `background_moves_window(true)` gives the bare background the same rule.
 
 ## Tokens (`theme.layout.scaffold`)
 
@@ -80,5 +80,5 @@ Instance setters (`drawer_width`, `body_margin`) win over the theme, the theme o
 See it: `cargo run -p widgets -- --page scaffold` ([examples-widgets.md](examples-widgets.md)).
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

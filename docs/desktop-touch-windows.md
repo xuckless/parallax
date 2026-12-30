@@ -19,7 +19,7 @@ as second reference ([PORTED.md](../third_party/flutter/PORTED.md)).
 | `POINTER_FLAG_CANCELED`, or the pointer's capture lost (`WM_POINTERCAPTURECHANGED`) | `TouchEvent` Cancelled, where it last was |
 | Mouse messages Windows makes from touch or pen (`MI_WP_SIGNATURE`) | nothing: the touch already came, so a tap fires once |
 | Mouse, touchpad | unchanged: `WM_MOUSE*` and Direct Manipulation (`EnableMouseInPointer` stays off) |
-| Touch on a title bar (non-client) | unchanged: Windows' mouse copies still move the window. A custom title bar (`hide_title_bar`, GPUI's drag area) is client area: its first touch is a touch, so it may not move the window |
+| Touch on a title bar (non-client) | unchanged: Windows' mouse copies still move the window. A custom title bar (`hide_title_bar`, GPUI's drag area) is client area: its first touch is a touch, so it may not move the window; a [`WindowDragArea`](widgets-scaffold-chrome.md#moving-the-window-by-your-own-area) does |
 
 Taps become clicks through GPUI's recognizer (`ClickEvent::Touch`, [core-patches.md](core-patches.md)), and
 `Window::pointer_source()` names the device ([pointer-source.md](pointer-source.md)).
@@ -79,5 +79,5 @@ message Windows promotes a row in `PROMOTED_MOUSE_MESSAGES`. When winit's next s
 `WM_POINTER` arms and port the fixes.
 
 ---
-*Last updated: 2026-12-27 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

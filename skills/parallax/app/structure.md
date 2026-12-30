@@ -15,6 +15,10 @@ holds (one at least); never compute columns from the window ([widgets-grid.md](.
 each destination's content scrolls itself. Mount it in `Root` from `parallax::run`, not inside `parallax::app`
 ([widgets-navigation-shell.md](../../../docs/widgets-navigation-shell.md)).
 
+**Moving the window**: `WindowDragArea::new("top")` around your own title bar moves the window on every desktop and leaves buttons and
+fields in it their presses; never call `start_window_move` or check the OS. The `Scaffold`'s own bar is one already;
+`.background_moves_window(true)` adds its bare background ([window chrome](../../../docs/widgets-scaffold-chrome.md)).
+
 **Tab bar**: give a `Scaffold` a `TabBar` as `.bottom_bar(..)`. By itself it floats over the page as smoked glass, icons only, the
 chosen icon filled, at the bottom of a narrow window and at the side of one from 600 px; don't add padding for it, the Scaffold
 leaves the room (elsewhere `bar.over(|room, _, _| page)`). `.shrink_on_scroll(&scroll)`, `.labels(true)`, `badge`, `dot()`;

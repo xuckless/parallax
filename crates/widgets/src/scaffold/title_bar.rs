@@ -6,28 +6,28 @@
 // and `window_options`' `app_owns_titlebar_drag`; `window_button_layout` (the desktop's layout on Linux, else minimize,
 // maximize and close at the end) and `supported_buttons`; the controls drawn only while the window is client-decorated
 // on Linux, as `WindowControlArea`s on Windows and never on macOS or the web; Linux's press and click handlers;
-// double click zooms (Linux) or runs the title bar's double-click action (macOS); a press that no control took moves
-// the window on the first drag (`should_move`), the right button opens the window menu on Linux.
+// moving the window, its double click and its menu are window_drag_area.rs's.
 // Changed: the bar paints the theme's ground or bar material, per look (the gradient and border colours are gpui-kit's theme's); the button
-// icons are parallax-icons' (`minus`, `maximize`, `minimize`, `x`); `should_move` is an enum; on Linux the bar is
+// icons are parallax-icons' (`minus`, `maximize`, `minimize`, `x`); on Linux the bar is
 // libadwaita's header bar (its height and side padding, `ScaffoldTokens`) with its round window controls (values from
 // libadwaita `_header-bar.scss` and `_buttons.scss` @ 1.10.0, third_party/libadwaita/PORTED.md).
 // Dropped: per-button corner radii, the fullscreen inset, the button-layout change subscription, `on_close_window`,
 // test support, the text-selection hand-off (parallax-widgets has no global selection).
 
 //! The window's own title bar, drawn by the [`crate::Scaffold`] when the window is client-decorated (Linux without
-//! server decorations) or its chrome is [`WindowChrome::Client`]: a drag region, the window controls and, on macOS,
+//! server decorations) or its chrome is [`WindowChrome::Client`]: a drag area, the window controls and, on macOS,
 //! room for the traffic lights. See docs/widgets-scaffold.md.
 
 use gpui::{
-    AnyElement, App, Bounds, Decorations, ElementId, InteractiveElement as _, IntoElement,
-    MouseButton, ParentElement as _, Pixels, StatefulInteractiveElement as _, Styled as _,
-    TitlebarOptions, Window, WindowButton, WindowButtonLayout, WindowControlArea, WindowOptions,
-    div, point, prelude::FluentBuilder as _, px,
+    AnyElement, App, Decorations, ElementId, InteractiveElement as _, IntoElement, MouseButton,
+    ParentElement as _, Pixels, StatefulInteractiveElement as _, Styled as _, TitlebarOptions,
+    Window, WindowButton, WindowButtonLayout, WindowControlArea, WindowOptions, div, point,
+    prelude::FluentBuilder as _, px,
 };
 
 use crate::{
-    ActiveTheme as _, scaffold::ScaffoldTokens, theme_tokens::MaterialExt as _, window_corner_radii,
+    ActiveTheme as _, WindowDragArea, scaffold::ScaffoldTokens, theme_tokens::MaterialExt as _,
+    window_corner_radii,
 };
 
 /// Who draws a desktop window's title bar. `parallax::app` picks one per target from a visible table; a window opened
@@ -83,13 +83,6 @@ pub enum TitleBarFill {
     Ground,
     /// The bar material (`theme.material.bar`), as libadwaita's header bar.
     Bar,
-}
-
-/// Where a press on the bar is: one that no control took moves the window on its first drag.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Press {
-    Idle,
-    MovesWindow,
 }
 
 /// The window buttons on each side: the desktop's layout on Linux, else minimize, maximize and close at the end
@@ -227,9 +220,8 @@ fn controls(
     )
 }
 
-/// The title bar strip: its fill (`tokens.title_bar_fill`), a drag region, the window controls; `children` sit in the
-/// drag region.
-/// Its press state is keyed by the scaffold's `id`, so two scaffolds' bars never share it.
+/// The title bar strip: its fill (`tokens.title_bar_fill`), the window controls and `children`, all in one
+/// [`WindowDragArea`] known by the scaffold's `id`, so two scaffolds' bars never share its state.
 pub(crate) fn title_bar(
     id: &ElementId,
     tokens: &ScaffoldTokens,
@@ -237,10 +229,6 @@ pub(crate) fn title_bar(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let press = window.use_keyed_state((id.clone(), "title-bar"), cx, |_, _| Press::Idle);
-    let children_bounds = window.use_keyed_state((id.clone(), "title-bar-children"), cx, |_, _| {
-        Vec::<Bounds<Pixels>>::new()
-    });
     let layout = button_layout(cx);
     let start = controls(layout.left, tokens, window, cx);
     let end = controls(layout.right, tokens, window, cx);
@@ -258,8 +246,7 @@ pub(crate) fn title_bar(
     };
     // The bar's material and border follow the window's top corners.
     let corners = window_corner_radii(window, cx);
-    div()
-        .id("scaffold-title-bar")
+    WindowDragArea::new((id.clone(), "title-bar"))
         .when_some(fill, |this, fill| {
             this.material(fill)
                 .rounded_tl(corners.top_left)
@@ -274,72 +261,15 @@ pub(crate) fn title_bar(
         .when(is_linux, |this| this.pr(tokens.title_bar_padding))
         .border_b(tokens.title_bar_border_width)
         .border_color(border)
-        // A double click on the bar itself (gpui-kit's `on_double_click` is a click of count 2); one that lands on a
-        // `title_bar_child` (a button, a menu trigger) belongs to that control, so the click's position is checked
-        // against the children's bounds.
-        .on_click({
-            let children_bounds = children_bounds.clone();
-            move |event, window, cx| {
-                let on_child = event.mouse_position().is_some_and(|position| {
-                    children_bounds
-                        .read(cx)
-                        .iter()
-                        .any(|bounds| bounds.contains(&position))
-                });
-                match (event.click_count() == 2 && !on_child, is_linux, is_macos) {
-                    (true, true, _) => window.zoom_window(),
-                    (true, false, true) => window.titlebar_double_click(),
-                    (true, false, false) | (false, _, _) => {}
-                }
-            }
-        })
-        .on_mouse_down_out(window.listener_for(&press, |press, _, _, _| *press = Press::Idle))
-        .on_mouse_down(
-            MouseButton::Left,
-            // A control that took the press (a button, a focusable select) prevents the default; its click must not
-            // turn into a window move on the smallest motion.
-            window.listener_for(&press, |press, _, window, _| {
-                *press = match window.default_prevented() {
-                    true => Press::Idle,
-                    false => Press::MovesWindow,
-                };
-            }),
-        )
-        .on_mouse_up(
-            MouseButton::Left,
-            window.listener_for(&press, |press, _, _, _| *press = Press::Idle),
-        )
-        .on_mouse_move(window.listener_for(
-            &press,
-            |press, event: &gpui::MouseMoveEvent, window, _| {
-                let moves =
-                    *press == Press::MovesWindow && event.pressed_button == Some(MouseButton::Left);
-                *press = Press::Idle;
-                if moves {
-                    window.start_window_move();
-                }
-            },
-        ))
         .children(start)
         .child(
             div()
-                .on_children_prepainted({
-                    let children_bounds = children_bounds.clone();
-                    move |bounds, _, cx| children_bounds.update(cx, |stored, _| *stored = bounds)
-                })
-                .id("scaffold-title-bar-drag")
                 .flex()
                 .flex_row()
                 .items_center()
                 .h_full()
                 .flex_1()
                 .min_w_0()
-                .window_control_area(WindowControlArea::Drag)
-                .when(is_linux, |this| {
-                    this.on_mouse_down(MouseButton::Right, |event, window, _| {
-                        window.show_window_menu(event.position)
-                    })
-                })
                 .children(children),
         )
         .children(end)
