@@ -33,8 +33,8 @@ a directory holding a `Cargo.toml`; a test refuses one under `templates/`) and w
 ## `[package.metadata.parallax]`
 
 Read by [plugin.rs](../crates/cli/src/plugin.rs) from every package the app reaches through normal dependencies
-(dev and build dependencies are skipped; the app itself counts and may declare every key), each after the plugins it
-depends on. A table with an `android`, `apple`, `ios` or `macos` key is a plugin's, and then unknown keys are errors;
+(dev and build dependencies are skipped, and so is one the built target does not have, such as another platform's
+`[target.'cfg(..)'.dependencies]`; the app itself counts and may declare every key), each after the plugins it depends on. A table with an `android`, `apple`, `ios` or `macos` key is a plugin's, and then unknown keys are errors;
 one with none belongs to another tool (the name is generic) and is ignored, so a misspelt platform alone declares
 nothing. Paths are relative to the crate's `Cargo.toml` and must exist.
 

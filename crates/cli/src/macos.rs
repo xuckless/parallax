@@ -147,7 +147,8 @@ fn bundle(
     let bin = bin.as_str();
 
     let archs = &config.macos.archs;
-    let plugins = plugin::plugins(&cargo_app.metadata, &cargo_app.package)?;
+    let triples: Vec<&str> = archs.iter().map(|arch| arch.rust_target).collect();
+    let plugins = cargo_app.plugins(&triples)?;
     let mut native = plugin::apple(&plugins, &plugin::MACOS, &plugin::plist_keys(INFO_PLIST))?;
     for (key, value) in crate::file_types::plist(&config.file_types, &config.id) {
         native.set_info_plist(key, value);

@@ -901,7 +901,7 @@ fn pick_device(online: &[String], requested: Option<&str>) -> Result<String, Cli
 
 fn app_crate(config: &Config, cargo_app: &App) -> Result<AppCrate, CliError> {
     let package = &cargo_app.package;
-    let plugins = plugin::plugins(&cargo_app.metadata, package)?;
+    let plugins = cargo_app.plugins(&ABIS.map(|abi| abi.rust_target))?;
     // parallax-android declares its Java as a plugin; one that does not (before 0.4) is named by its version.
     match plugins.iter().find(|p| p.name == ANDROID_CRATE) {
         Some(android)

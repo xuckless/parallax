@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 use serde::Deserialize;
 
 use crate::error::CliError;
+use crate::plugin::{self, Plugin};
 
 pub const CARGO_FIX: &str = "Install Rust from https://rustup.rs";
 
@@ -180,18 +181,29 @@ pub struct App {
     pub package: MetaPackage,
 }
 
-impl App {
-    pub fn find(app_dir: &Path) -> Result<App, CliError> {
-        let manifest = app_dir.join("Cargo.toml");
+impl Metadata {
+    /// Of `manifest`'s workspace, with the dependencies of every target, or of `triples` alone.
+    fn read(manifest: &Path, triples: &[&str]) -> Result<Metadata, CliError> {
         let out = capture(
             Command::new(cargo())
                 .args(["metadata", "--format-version", "1", "--manifest-path"])
-                .arg(&manifest),
+                .arg(manifest)
+                .args(
+                    triples
+                        .iter()
+                        .flat_map(|triple| ["--filter-platform", triple]),
+                ),
             "cargo metadata",
             CARGO_FIX,
         )?;
-        let metadata: Metadata =
-            serde_json::from_slice(&out).map_err(|e| CliError::Metadata(e.to_string()))?;
+        serde_json::from_slice(&out).map_err(|e| CliError::Metadata(e.to_string()))
+    }
+}
+
+impl App {
+    pub fn find(app_dir: &Path) -> Result<App, CliError> {
+        let manifest = app_dir.join("Cargo.toml");
+        let metadata = Metadata::read(&manifest, &[])?;
         // Both sides canonical: on Windows that is a `\\?\` path, which cargo metadata does not write.
         let canonical = manifest.canonicalize().map_err(|source| CliError::Io {
             path: manifest.clone(),
@@ -212,6 +224,11 @@ impl App {
             metadata,
             package,
         })
+    }
+
+    /// The plugins the app is built with for `triples`: one that only another target's dependencies reach adds nothing.
+    pub fn plugins(&self, triples: &[&str]) -> Result<Vec<Plugin>, CliError> {
+        plugin::plugins(&Metadata::read(&self.manifest, triples)?, &self.package)
     }
 
     /// `cargo build` of the app crate: `kind` picks its target (`--lib`, or `--bin <name>`), one `--target` per

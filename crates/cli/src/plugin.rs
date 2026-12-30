@@ -198,8 +198,8 @@ pub struct Plugin {
 }
 
 /// Every package `app` reaches through normal dependencies (dev and build ones are not linked into it), itself
-/// included, that has a `[package.metadata.parallax]`, each after the plugins it depends on. Platform-gated
-/// dependencies count on every target: a plugin's native code is declared per platform already.
+/// included, that has a `[package.metadata.parallax]`, each after the plugins it depends on. Which platform-gated
+/// dependencies count is `metadata`'s: [`App::plugins`](crate::cargo::App::plugins) reads it for the built target.
 pub fn plugins(metadata: &Metadata, app: &MetaPackage) -> Result<Vec<Plugin>, CliError> {
     let nodes: BTreeMap<&str, &[crate::cargo::NodeDep]> = metadata
         .resolve

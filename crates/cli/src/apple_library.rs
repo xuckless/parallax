@@ -67,7 +67,12 @@ pub fn command(
     let binary = format!("lib{}.dylib", app.package.cdylib()?);
     let (swift, header) = (app.facade(SWIFT)?, app.facade(HEADER)?);
 
-    let plugins = plugin::plugins(&app.metadata, &app.package)?;
+    let triples: Vec<&str> = library
+        .sdks
+        .iter()
+        .flat_map(|sdk| sdk.archs.iter().map(|(triple, _)| *triple))
+        .collect();
+    let plugins = app.plugins(&triples)?;
     let native = plugin::apple(&plugins, library.os, &plugin::plist_keys(INFO_PLIST))?;
     let package = app.generated(library.directory);
     template::clear(&package)?;

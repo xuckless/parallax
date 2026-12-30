@@ -263,7 +263,7 @@ pub fn command(
     let arch = std::env::consts::ARCH;
     let (triple, clang_arch) = rust_target(row, arch).ok_or(CliError::UnsupportedIosHost(arch))?;
     // Plugins' Swift and Objective-C, compiled and linked into the app's binary, which is what Xcode bundles.
-    let plugins = plugin::plugins(&cargo_app.metadata, &cargo_app.package)?;
+    let plugins = cargo_app.plugins(&[triple])?;
     let mut native = plugin::apple(&plugins, &plugin::IOS, &plugin::plist_keys(INFO_PLIST))?;
     // The tracking prompt's text, which only plugins' and the app's Info.plist can hold.
     if config.privacy.tracking && !native.has_plist_key("NSUserTrackingUsageDescription") {
