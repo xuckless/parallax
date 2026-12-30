@@ -73,7 +73,6 @@ system_library! {
     gst_element_query_duration: unsafe extern "C" fn(Ptr, c_int, *mut i64) -> c_int;
     gst_bus_set_sync_handler: unsafe extern "C" fn(Ptr, Option<unsafe extern "C" fn(Ptr, Ptr, Ptr) -> c_int>, Ptr, Option<unsafe extern "C" fn(Ptr)>);
     gst_message_parse_error: unsafe extern "C" fn(Ptr, *mut *mut GError, *mut *mut c_char);
-    gst_message_parse_warning: unsafe extern "C" fn(Ptr, *mut *mut GError, *mut *mut c_char);
     gst_message_parse_buffering: unsafe extern "C" fn(Ptr, *mut c_int);
     gst_mini_object_unref: unsafe extern "C" fn(Ptr);
     gst_filename_to_uri: unsafe extern "C" fn(Text, *mut *mut GError) -> *mut c_char;
@@ -98,6 +97,7 @@ struct GError {
 /// `GstMessage`'s type: past the 64 bytes of its `GstMiniObject`.
 const MESSAGE_TYPE: usize = 64;
 const STATE_NULL: c_int = 1;
+const STATE_READY: c_int = 2;
 const STATE_PAUSED: c_int = 3;
 const STATE_PLAYING: c_int = 4;
 /// `GstStateChangeReturn`.
@@ -117,12 +117,12 @@ const RATE: u32 = 48_000;
 const CHANNELS: u16 = 2;
 /// 10 ms of samples.
 const CHUNK: usize = 960;
-/// The mixer's sinks, the first that opens; a short buffer, for little delay. Not `autoaudiosink`: with no output at all
-/// it plays into nothing and says it plays.
-const SINKS: [&str; 3] = [
-    "pulsesink buffer-time=60000 latency-time=10000",
-    "alsasink buffer-time=60000 latency-time=10000",
-    "pipewiresink",
+/// The outputs, the first that opens, and what gives each one the mixer's little delay. Not `autoaudiosink` or the
+/// playbin's own choice: with no output at all they play into nothing and say they play.
+const SINKS: [(&str, &str); 3] = [
+    ("pulsesink", "buffer-time=60000 latency-time=10000"),
+    ("alsasink", "buffer-time=60000 latency-time=10000"),
+    ("pipewiresink", ""),
 ];
 /// The longest a short sound may take to decode.
 const DECODE_LIMIT: Duration = Duration::from_secs(30);
@@ -190,6 +190,8 @@ fn classify(domain: &[u8], code: c_int, why: String, network: bool) -> Error {
         // Busy, or cannot open to write: the output.
         (b"gst-resource-error-quark", 4 | 6 | 7) => Error::NoOutput,
         (b"gst-resource-error-quark", _) if network => Error::Network(why),
+        // "Failed": a sound server that does not answer.
+        (b"gst-resource-error-quark", 1) => Error::NoOutput,
         (b"gst-resource-error-quark", 3) => Error::NotFound,
         _ => Error::Os(why),
     }
@@ -244,6 +246,30 @@ impl Element {
         }
     }
 
+    /// Gives the element to the pipeline whose property `name` holds one, and which changes its state from then on.
+    fn give(self, pipeline: &Element, name: &CStr) {
+        // Dropped as a child is, which leaves the state alone.
+        let given = Child(std::mem::ManuallyDrop::new(self).0.as_ptr());
+        // SAFETY: a live element, whose reference the property takes for itself, then the end.
+        unsafe {
+            (opened().g_object_set)(
+                pipeline.0.as_ptr(),
+                name.as_ptr(),
+                given.0,
+                std::ptr::null::<c_char>(),
+            )
+        };
+    }
+
+    /// The first output that opens.
+    fn output() -> Result<Self, Error> {
+        SINKS
+            .iter()
+            .filter_map(|(sink, _)| Self::launch(sink).ok())
+            .find(|sink| sink.state(STATE_READY) != CHANGE_FAILED)
+            .ok_or(Error::NoOutput)
+    }
+
     fn state(&self, state: c_int) -> c_int {
         // SAFETY: a live element.
         unsafe { (opened().gst_element_set_state)(self.0.as_ptr(), state) }
@@ -275,19 +301,6 @@ impl Element {
                         let mut error = std::ptr::null_mut();
                         (gst.gst_message_parse_error)(message, &mut error, std::ptr::null_mut());
                         Some(Heard::Failed(taken(gst, error, listener.network)))
-                    }
-                    // `autoaudiosink` found no output, and would play into nothing.
-                    0x4 => {
-                        let mut warning = std::ptr::null_mut();
-                        (gst.gst_message_parse_warning)(
-                            message,
-                            &mut warning,
-                            std::ptr::null_mut(),
-                        );
-                        match taken(gst, warning, false) {
-                            Error::NotFound => Some(Heard::Failed(Error::NoOutput)),
-                            _ => None,
-                        }
                     }
                     0x20 => {
                         let mut percent = 0;
@@ -384,6 +397,9 @@ pub(crate) struct Engine {
     play: Element,
     _memory: Option<File>,
     speed: f32,
+    /// Where the last seek goes. Until it is there the pipeline knows no position.
+    aim: Duration,
+    seeking: Arc<AtomicBool>,
 }
 
 impl desktop::Engine for Engine {
@@ -411,26 +427,20 @@ impl desktop::Engine for Engine {
         };
         // Keeps the pitch at another speed; without the plugin the pitch follows the speed.
         if let Ok(scale) = Element::launch("scaletempo") {
-            // Held as a child is: its state is the playbin's to change.
-            let scale = std::mem::ManuallyDrop::new(scale);
-            let scale = Child(scale.0.as_ptr());
-            // SAFETY: `audio-filter` holds an element and takes its own reference, then the end.
-            unsafe {
-                (opened().g_object_set)(
-                    play.0.as_ptr(),
-                    c"audio-filter".as_ptr(),
-                    scale.0,
-                    std::ptr::null::<c_char>(),
-                )
-            };
+            scale.give(&play, c"audio-filter");
         }
+        Element::output()?.give(&play, c"audio-sink");
         set_text(play.0.as_ptr(), c"uri", &uri)?;
         let live = Arc::new(AtomicBool::new(false));
-        let (heard, buffers) = (orders.clone(), live.clone());
+        let seeking = Arc::new(AtomicBool::new(false));
+        let (heard, buffers, sought) = (orders.clone(), live.clone(), seeking.clone());
         play.listen(network, move |said| {
             // A live stream is never paused for its buffer.
             if matches!(said, Heard::Stalled(_)) && buffers.load(Ordering::Relaxed) {
                 return;
+            }
+            if matches!(said, Heard::Loaded) {
+                sought.store(false, Ordering::Relaxed);
             }
             // Failing: the player is gone.
             heard.send(Order::Heard(said)).ok();
@@ -444,6 +454,8 @@ impl desktop::Engine for Engine {
             play,
             _memory: memory,
             speed: 1.0,
+            aim: Duration::ZERO,
+            seeking,
         })
     }
 
@@ -457,6 +469,8 @@ impl desktop::Engine for Engine {
 
     fn seek(&mut self, to: Duration) -> Result<(), Error> {
         let to_nanos = i64::try_from(to.as_nanos()).unwrap_or(i64::MAX);
+        self.aim = to;
+        self.seeking.store(true, Ordering::Relaxed);
         // SAFETY: a live element.
         let done = unsafe {
             (opened().gst_element_seek)(
@@ -471,7 +485,10 @@ impl desktop::Engine for Engine {
             )
         };
         match done {
-            0 => Err(Error::Os(format!("this source cannot go to {to:?}"))),
+            0 => {
+                self.seeking.store(false, Ordering::Relaxed);
+                Err(Error::Os(format!("this source cannot go to {to:?}")))
+            }
             _ => Ok(()),
         }
     }
@@ -496,7 +513,10 @@ impl desktop::Engine for Engine {
     }
 
     fn position(&self) -> Option<Duration> {
-        self.play.time(opened().gst_element_query_position)
+        match self.seeking.load(Ordering::Relaxed) {
+            true => Some(self.aim),
+            false => self.play.time(opened().gst_element_query_position),
+        }
     }
 
     fn duration(&self) -> Option<Duration> {
@@ -590,9 +610,9 @@ impl desktop::Output for Output {
     const TICK: Duration = Duration::from_millis(5);
 
     fn open() -> Result<Self, Error> {
-        for sink in SINKS {
+        for (sink, delay) in SINKS {
             let Ok(pipeline) = Element::launch(&format!(
-                "appsrc name=from format=time caps=\"audio/x-raw,format=F32LE,rate={RATE},channels={CHANNELS},layout=interleaved\" ! {sink}"
+                "appsrc name=from format=time caps=\"audio/x-raw,format=F32LE,rate={RATE},channels={CHANNELS},layout=interleaved\" ! {sink} {delay}"
             )) else {
                 continue;
             };
