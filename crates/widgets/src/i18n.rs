@@ -14,12 +14,14 @@
 //! Right to left follows the language on every target: [`crate::LayoutDirection`] is the language's, and the navigators'
 //! too, until the app or the platform (Android's own report) sets it.
 
+mod form_text;
 mod format;
 mod reloaded;
 mod text;
 
 use std::cell::RefCell;
 
+pub(crate) use form_text::FormText;
 use gpui::{App, Global};
 pub use reloaded::ReloadedStrings;
 #[cfg(debug_assertions)]

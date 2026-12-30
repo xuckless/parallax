@@ -1,6 +1,6 @@
 //! A form's state: which fields were touched and changed, their validators, when their errors show, submitting, and
 //! the phone keyboard's Next and Done. Opt in per form: hold a [`FormState`] over the app's [`TextField`]s and draw
-//! its rows ([`FormState::row`]) in a [`Form`](super::Form). How to use it: docs/widgets-form.md.
+//! its rows ([`FormState::row`]) in a [`Form`](super::Form). How to use it: docs/widgets-form-state.md.
 //!
 //! The rules are React Hook Form's (`mode` with `reValidateMode: onChange`; rules other than required pass an empty
 //! value; a failed submit focuses the first field with an error), Flutter's `textInputAction` (next, then done,
@@ -16,22 +16,26 @@ use gpui::{
 use unicode_segmentation::UnicodeSegmentation as _;
 
 use super::{FormControl, FormLink, FormRow};
-use crate::i18n::{Text, text};
+use crate::i18n::FormText;
 use crate::text_field::{Editing, TextField, TextFieldEvent};
 
-type Now = Rc<dyn Fn(&str, &FormValues) -> Option<SharedString>>;
+type Now = Rc<dyn Fn(&str, &FormValues<'_>) -> Option<SharedString>>;
 type Later = Rc<dyn Fn(SharedString, &mut App) -> Task<Option<SharedString>>>;
 
-/// Every field's value, by name: what a check across fields reads.
-#[derive(Debug)]
-pub struct FormValues(Vec<(SharedString, SharedString)>);
+/// Every field's value, by name: what a check across fields reads. A view of the fields, not a copy.
+#[derive(Clone, Copy)]
+pub struct FormValues<'a> {
+    fields: &'a [Field],
+    cx: &'a App,
+}
 
-impl FormValues {
+impl<'a> FormValues<'a> {
     /// The value of the field `name`; empty when the form has no such field.
-    pub fn get(&self, name: &str) -> &str {
-        self.0
+    pub fn get(&self, name: &str) -> &'a str {
+        self.fields
             .iter()
-            .find_map(|(field, value)| (field.as_ref() == name).then_some(value.as_ref()))
+            .find(|field| field.name.as_ref() == name)
+            .map(|field| field.field.read(self.cx).text())
             .unwrap_or_default()
     }
 }
@@ -55,7 +59,7 @@ impl Validator {
     }
 
     /// A check that also reads the other fields.
-    pub fn across(check: impl Fn(&str, &FormValues) -> Option<SharedString> + 'static) -> Self {
+    pub fn across(check: impl Fn(&str, &FormValues<'_>) -> Option<SharedString> + 'static) -> Self {
         Self(Rule::Now(Rc::new(check)))
     }
 
@@ -76,7 +80,7 @@ impl Validator {
     pub fn min_length(characters: usize) -> Self {
         Self::new(move |value| {
             let short = !value.is_empty() && value.graphemes(true).count() < characters;
-            short.then(|| counted(Text::FieldTooShort, characters))
+            short.then(|| counted(FormText::TooShort, characters))
         })
     }
 
@@ -84,14 +88,14 @@ impl Validator {
     pub fn max_length(characters: usize) -> Self {
         Self::new(move |value| {
             let long = value.graphemes(true).count() > characters;
-            long.then(|| counted(Text::FieldTooLong, characters))
+            long.then(|| counted(FormText::TooLong, characters))
         })
     }
 
     /// An email address; an empty value passes.
     pub fn email() -> Self {
         Self::new(|value| {
-            (!value.is_empty() && !is_email(value)).then(|| text(Text::FieldInvalidEmail).into())
+            (!value.is_empty() && !is_email(value)).then(|| FormText::InvalidEmail.text().into())
         })
     }
 
@@ -99,13 +103,13 @@ impl Validator {
     pub fn matches(other: impl Into<SharedString>) -> Self {
         let other = other.into();
         Self::across(move |value, values| {
-            (value != values.get(&other)).then(|| text(Text::FieldNoMatch).into())
+            (value != values.get(&other)).then(|| FormText::NoMatch.text().into())
         })
     }
 }
 
-fn counted(message: Text, count: usize) -> SharedString {
-    text(message).replace("{count}", &count.to_string()).into()
+fn counted(message: FormText, count: usize) -> SharedString {
+    message.text().replace("{count}", &count.to_string()).into()
 }
 
 /// The HTML standard's "valid email address", also letting through non-ASCII characters (internationalised mail).
@@ -222,7 +226,8 @@ enum Outcome {
     Answered(Option<SharedString>),
 }
 
-/// An asynchronous check of one value.
+/// An answer about one value from outside the synchronous validators: an asynchronous check's, or the app's
+/// ([`FormState::set_error`]). It counts while the field has that value.
 struct Check {
     value: SharedString,
     outcome: Outcome,
@@ -321,7 +326,7 @@ impl FormState {
     /// The value of the field `name`.
     pub fn value(&self, name: &str, cx: &App) -> Option<SharedString> {
         let ix = self.position(name)?;
-        Some(self.text(ix, cx))
+        Some(self.text(ix, cx).to_owned().into())
     }
 
     /// The state of the field `name`.
@@ -330,7 +335,7 @@ impl FormState {
         let field = &self.fields[ix];
         Some(FieldStatus {
             touched: field.touched,
-            changed: self.text(ix, cx) != field.initial,
+            changed: self.text(ix, cx) != field.initial.as_ref(),
             error: self.error(ix, cx),
         })
     }
@@ -342,7 +347,7 @@ impl FormState {
             touched: self.fields.iter().any(|field| field.touched),
             changed: fields
                 .clone()
-                .any(|ix| self.text(ix, cx) != self.fields[ix].initial),
+                .any(|ix| self.text(ix, cx) != self.fields[ix].initial.as_ref()),
             valid: fields
                 .into_iter()
                 .all(|ix| self.error(ix, cx).is_none() && !self.running(ix, cx)),
@@ -370,14 +375,53 @@ impl FormState {
         cx.notify();
     }
 
+    /// Shows `message` as the error of the field `name`: a server's answer to a submit ("This name is taken"). It
+    /// holds back a submit, as any error does, until the person edits the field.
+    pub fn set_error(
+        &mut self,
+        name: &str,
+        message: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ix) = self.position(name) else {
+            return log::error!("parallax: the form has no field `{name}`");
+        };
+        let value = self.text(ix, cx).to_owned().into();
+        let field = &mut self.fields[ix];
+        field.shown = true;
+        field.check = Some(Check {
+            value,
+            outcome: Outcome::Answered(Some(message.into())),
+        });
+        cx.notify();
+    }
+
+    /// Back to how the form began: the values the fields joined with, nothing touched, no error showing, no check or
+    /// submit on its way.
+    pub fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.phase = FormPhase::Editing;
+        for field in &mut self.fields {
+            field.touched = false;
+            field.shown = false;
+            field.check = None;
+            let initial = field.initial.clone();
+            field.field.update(cx, |field, cx| {
+                if field.text() != initial.as_ref() {
+                    field.set_text(&initial, window, cx);
+                }
+            });
+        }
+        cx.notify();
+    }
+
     fn position(&self, name: &str) -> Option<usize> {
         self.fields
             .iter()
             .position(|field| field.name.as_ref() == name)
     }
 
-    fn text(&self, ix: usize, cx: &App) -> SharedString {
-        self.fields[ix].field.read(cx).text().to_owned().into()
+    fn text<'a>(&self, ix: usize, cx: &'a App) -> &'a str {
+        self.fields[ix].field.read(cx).text()
     }
 
     /// A disabled field is not checked (HTML's barred from constraint validation).
@@ -390,18 +434,17 @@ impl FormState {
         if self.disabled(ix, cx) {
             return None;
         }
-        let values = FormValues(
-            (0..self.fields.len())
-                .map(|ix| (self.fields[ix].name.clone(), self.text(ix, cx)))
-                .collect(),
-        );
+        let values = FormValues {
+            fields: &self.fields,
+            cx,
+        };
         let value = self.text(ix, cx);
         self.fields[ix]
             .validators
             .iter()
             .find_map(|validator| match &validator.0 {
-                Rule::Required => value.is_empty().then(|| text(Text::FieldRequired).into()),
-                Rule::Now(check) => check(&value, &values),
+                Rule::Required => value.is_empty().then(|| FormText::Required.text().into()),
+                Rule::Now(check) => check(value, &values),
                 Rule::Later(_) => None,
             })
     }
@@ -409,7 +452,8 @@ impl FormState {
     /// The asynchronous check of the value the field has now.
     fn check(&self, ix: usize, cx: &App) -> Option<&Outcome> {
         let check = self.fields[ix].check.as_ref()?;
-        (check.value == self.text(ix, cx) && !self.disabled(ix, cx)).then_some(&check.outcome)
+        (check.value.as_ref() == self.text(ix, cx) && !self.disabled(ix, cx))
+            .then_some(&check.outcome)
     }
 
     fn running(&self, ix: usize, cx: &App) -> bool {
@@ -440,7 +484,7 @@ impl FormState {
             self.fields[ix].check = None;
             return;
         }
-        let value = self.text(ix, cx);
+        let value: SharedString = self.text(ix, cx).to_owned().into();
         let asked = value.clone();
         let task = cx.spawn_in(window, async move |form, cx| {
             let mut message = None;

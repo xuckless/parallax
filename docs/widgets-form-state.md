@@ -44,6 +44,8 @@ Form::new("sign-up")
   them, and a shown error follows the value on every change.
 - **State:** `status(cx)` has `touched`, `changed`, `valid` and `phase` (`Editing`, `Checking`, `Submitting`);
   `field_status(name, cx)` has a field's `touched`, `changed` and `error`. A disabled field is not checked.
+- **A server's answer:** `set_error(name, message, cx)` before `finish(cx)` shows it on the field until the next edit.
+  `reset(window, cx)` puts back the values the fields joined with and forgets the rest.
 - **A failed submit** focuses the first field with an error, scrolls to it and announces the error.
 - **Keyboard** (iOS and Android, single-line fields): `NextDone` shows Next, and Done on the last; Done closes the
   keyboard, and with `NextDoneSubmits` also submits. Fields of several lines keep Return as a new line, desktops keep

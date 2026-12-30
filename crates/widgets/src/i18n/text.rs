@@ -189,20 +189,10 @@ pub enum Text {
     DiffViewer,
     /// "Diff for {count} files": the diff viewer.
     DiffViewerFiles,
-    /// "Enter a value": a form field left empty.
-    FieldRequired,
-    /// "Use at least {count} characters".
-    FieldTooShort,
-    /// "Use at most {count} characters".
-    FieldTooLong,
-    /// "Enter a valid email address".
-    FieldInvalidEmail,
-    /// "The values do not match": a field that must repeat another.
-    FieldNoMatch,
 }
 
 impl Text {
-    const ALL: [Text; 96] = [
+    const ALL: [Text; 91] = [
         Text::Alpha,
         Text::Open,
         Text::High,
@@ -294,11 +284,6 @@ impl Text {
         Text::DiffNoNewline,
         Text::DiffViewer,
         Text::DiffViewerFiles,
-        Text::FieldRequired,
-        Text::FieldTooShort,
-        Text::FieldTooLong,
-        Text::FieldInvalidEmail,
-        Text::FieldNoMatch,
     ];
 
     /// The English text.
@@ -395,11 +380,6 @@ impl Text {
             Text::DiffNoNewline => "No newline at end of file",
             Text::DiffViewer => "Diff for {name}",
             Text::DiffViewerFiles => "Diff for {count} files",
-            Text::FieldRequired => "Enter a value",
-            Text::FieldTooShort => "Use at least {count} characters",
-            Text::FieldTooLong => "Use at most {count} characters",
-            Text::FieldInvalidEmail => "Enter a valid email address",
-            Text::FieldNoMatch => "The values do not match",
         }
     }
 
@@ -415,7 +395,7 @@ impl Text {
 }
 
 /// One table per language, in the order of [`Text::ALL`].
-const TABLES: &[(&str, [&str; 96])] = &[
+const TABLES: &[(&str, [&str; 91])] = &[
     #[cfg(feature = "language-de")]
     (
         "de",
@@ -511,11 +491,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "Kein Zeilenumbruch am Dateiende",
             "Diff für {name}",
             "Diff für {count} Dateien",
-            "Bitte ausfüllen",
-            "Mindestlänge in Zeichen: {count}",
-            "Höchstlänge in Zeichen: {count}",
-            "Gib eine gültige E-Mail-Adresse ein",
-            "Die Eingaben stimmen nicht überein",
         ],
     ),
     #[cfg(feature = "language-es")]
@@ -613,11 +588,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "Sin salto de línea al final del archivo",
             "Diferencias de {name}",
             "Diferencias de {count} archivos",
-            "Introduce un valor",
-            "Mínimo de caracteres: {count}",
-            "Máximo de caracteres: {count}",
-            "Introduce una dirección de correo válida",
-            "Los valores no coinciden",
         ],
     ),
     #[cfg(feature = "language-fa")]
@@ -715,11 +685,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "در پایان فایل خط جدید وجود ندارد",
             "تفاوت‌ها برای {name}",
             "تفاوت‌ها برای {count} فایل",
-            "مقداری وارد کنید",
-            "حداقل تعداد نویسه: {count}",
-            "حداکثر تعداد نویسه: {count}",
-            "یک نشانی ایمیل معتبر وارد کنید",
-            "مقادیر یکسان نیستند",
         ],
     ),
     #[cfg(feature = "language-fr")]
@@ -817,11 +782,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "Pas de saut de ligne en fin de fichier",
             "Différences pour {name}",
             "Différences pour {count} fichiers",
-            "Saisissez une valeur",
-            "Nombre minimal de caractères : {count}",
-            "Nombre maximal de caractères : {count}",
-            "Saisissez une adresse e-mail valide",
-            "Les valeurs ne correspondent pas",
         ],
     ),
     #[cfg(feature = "language-hi")]
@@ -919,11 +879,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "फ़ाइल के अंत में नई पंक्ति नहीं",
             "{name} के लिए अंतर",
             "{count} फ़ाइलों के लिए अंतर",
-            "कोई मान दर्ज करें",
-            "कम से कम वर्ण: {count}",
-            "अधिकतम वर्ण: {count}",
-            "मान्य ईमेल पता दर्ज करें",
-            "मान मेल नहीं खाते",
         ],
     ),
     #[cfg(feature = "language-id")]
@@ -1021,11 +976,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "Tidak ada baris baru di akhir file",
             "Diff untuk {name}",
             "Diff untuk {count} file",
-            "Masukkan nilai",
-            "Jumlah karakter minimal: {count}",
-            "Jumlah karakter maksimal: {count}",
-            "Masukkan alamat email yang valid",
-            "Nilai tidak cocok",
         ],
     ),
     #[cfg(feature = "language-it")]
@@ -1123,11 +1073,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "Nessuna nuova riga alla fine del file",
             "Differenze per {name}",
             "Differenze per {count} file",
-            "Inserisci un valore",
-            "Numero minimo di caratteri: {count}",
-            "Numero massimo di caratteri: {count}",
-            "Inserisci un indirizzo email valido",
-            "I valori non corrispondono",
         ],
     ),
     #[cfg(feature = "language-ja")]
@@ -1225,11 +1170,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "ファイル末尾に改行がありません",
             "{name} の差分",
             "{count} 個のファイルの差分",
-            "値を入力してください",
-            "最小文字数: {count}",
-            "最大文字数: {count}",
-            "有効なメールアドレスを入力してください",
-            "値が一致しません",
         ],
     ),
     #[cfg(feature = "language-ko")]
@@ -1327,11 +1267,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "파일 끝에 줄바꿈이 없습니다",
             "{name} diff",
             "{count}개 파일 diff",
-            "값을 입력하세요",
-            "최소 글자 수: {count}",
-            "최대 글자 수: {count}",
-            "올바른 이메일 주소를 입력하세요",
-            "값이 일치하지 않습니다",
         ],
     ),
     #[cfg(feature = "language-nl")]
@@ -1429,11 +1364,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "Geen nieuwe regel aan het einde van het bestand",
             "Diff voor {name}",
             "Diff voor {count} bestanden",
-            "Vul een waarde in",
-            "Minimaal aantal tekens: {count}",
-            "Maximaal aantal tekens: {count}",
-            "Vul een geldig e-mailadres in",
-            "De waarden komen niet overeen",
         ],
     ),
     #[cfg(feature = "language-pl")]
@@ -1531,11 +1461,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "Brak znaku nowego wiersza na końcu pliku",
             "Różnice dla {name}",
             "Różnice dla {count} plików",
-            "Wpisz wartość",
-            "Minimalna liczba znaków: {count}",
-            "Maksymalna liczba znaków: {count}",
-            "Wpisz prawidłowy adres e-mail",
-            "Wartości nie są zgodne",
         ],
     ),
     #[cfg(feature = "language-pt")]
@@ -1633,11 +1558,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "Sem quebra de linha no fim do arquivo",
             "Diferenças de {name}",
             "Diferenças de {count} arquivos",
-            "Introduza um valor",
-            "Mínimo de caracteres: {count}",
-            "Máximo de caracteres: {count}",
-            "Introduza um endereço de e-mail válido",
-            "Os valores não coincidem",
         ],
     ),
     #[cfg(feature = "language-ru")]
@@ -1735,11 +1655,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "Нет перевода строки в конце файла",
             "Различия для {name}",
             "Различия для файлов: {count}",
-            "Введите значение",
-            "Минимальное число символов: {count}",
-            "Максимальное число символов: {count}",
-            "Введите действительный адрес эл. почты",
-            "Значения не совпадают",
         ],
     ),
     #[cfg(feature = "language-sv")]
@@ -1837,11 +1752,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "Ingen radbrytning i slutet av filen",
             "Diff för {name}",
             "Diff för {count} filer",
-            "Ange ett värde",
-            "Minsta antal tecken: {count}",
-            "Högsta antal tecken: {count}",
-            "Ange en giltig e-postadress",
-            "Värdena matchar inte",
         ],
     ),
     #[cfg(feature = "language-th")]
@@ -1939,11 +1849,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "ไม่มีการขึ้นบรรทัดใหม่ที่ท้ายไฟล์",
             "ส่วนต่างของ {name}",
             "ส่วนต่างของ {count} ไฟล์",
-            "กรอกค่า",
-            "จำนวนอักขระขั้นต่ำ: {count}",
-            "จำนวนอักขระสูงสุด: {count}",
-            "กรอกที่อยู่อีเมลที่ถูกต้อง",
-            "ค่าไม่ตรงกัน",
         ],
     ),
     #[cfg(feature = "language-tr")]
@@ -2041,11 +1946,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "Dosya sonunda yeni satır yok",
             "{name} için fark",
             "{count} dosya için fark",
-            "Bir değer girin",
-            "En az karakter sayısı: {count}",
-            "En fazla karakter sayısı: {count}",
-            "Geçerli bir e-posta adresi girin",
-            "Değerler eşleşmiyor",
         ],
     ),
     #[cfg(feature = "language-vi")]
@@ -2143,11 +2043,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "Không có dòng mới ở cuối tệp",
             "Khác biệt cho {name}",
             "Khác biệt cho {count} tệp",
-            "Nhập một giá trị",
-            "Số ký tự tối thiểu: {count}",
-            "Số ký tự tối đa: {count}",
-            "Nhập địa chỉ email hợp lệ",
-            "Các giá trị không khớp",
         ],
     ),
     #[cfg(feature = "language-zh")]
@@ -2245,11 +2140,6 @@ const TABLES: &[(&str, [&str; 96])] = &[
             "文件末尾没有换行符",
             "{name} 的差异",
             "{count} 个文件的差异",
-            "请输入内容",
-            "最少字符数：{count}",
-            "最多字符数：{count}",
-            "请输入有效的邮箱地址",
-            "两次输入不一致",
         ],
     ),
 ];
