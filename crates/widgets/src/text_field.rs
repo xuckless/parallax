@@ -1467,8 +1467,7 @@ impl EntityInputHandler for TextField {
         cx: &mut Context<Self>,
     ) {
         // UIKit's software keyboard sends its action key as a line break, not as Enter.
-        let action_key = new_text == "\n" && matches!(self.form_row, Some((_, Some(_))));
-        if action_key {
+        if new_text == "\n" && self.is_single_line() {
             window.notify_text_input_changed(&self.focus_handle);
             cx.emit(TextFieldEvent::Submit);
             return;
