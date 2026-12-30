@@ -6,6 +6,7 @@
 
 mod divider;
 mod form;
+mod form_state;
 mod grid;
 mod section;
 mod split;
@@ -13,6 +14,10 @@ mod stack;
 
 pub use divider::Divider;
 pub use form::{Form, FormControl, FormLink, FormRow, FormTokens, LabelAlign};
+pub use form_state::{
+    FieldStatus, FormEvent, FormPhase, FormState, FormStatus, FormValues, KeyboardActions,
+    ShowErrors, Validator,
+};
 pub use grid::AutoGrid;
 pub use section::Section;
 pub use split::Split;

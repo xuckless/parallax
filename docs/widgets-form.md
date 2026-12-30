@@ -20,6 +20,9 @@ the row draws the message). `FormRow::new` takes any element: the other [generic
 the app's own; a group node around it carries the link. An app control implements `FormControl` with
 `FormLink::apply` on its focusable node.
 
+**Touched and changed state, validators, submitting, the phone keyboard's Next and Done:** opt in per form with
+`FormState` ([form state](widgets-form-state.md)).
+
 ## Layout
 
 The form is a [`SizeClassLayout`](widgets-adaptive.md): it reads its own width, not the window's, so a form in a
