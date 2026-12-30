@@ -1,7 +1,8 @@
 gpui: a press given to the window system ends for GPUI.
 
 What: when a listener asks for a window move, a resize or the window menu, the dispatch that called it ends with a release
-outside of the window (a touch: a cancel) and lets go of the pointer capture. Needs 0304 (window/press.rs).
+outside of the window (a touch: a cancel), lets go of the pointer capture and has the pointer outside until it moves in
+the window again, so that a window that follows it hovers nothing. Needs 0304 (window/press.rs).
 
 Why: the system keeps the real release. Every element that saw the press went on believing the button was down: an
 `active` look stayed, hover listeners and tooltips slept until the next click, and an app's own drag state had to guess.
@@ -10,10 +11,10 @@ Windows' caption buttons end a lost press the same way (`handle_capture_changed_
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 7475749..c91b260 100644
+index e7209d3..066b9b1 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -3225,6 +3225,7 @@ impl Window {
+@@ -3174,6 +3174,7 @@ impl Window {
      /// Start an interactive window resize operation if this window is resizable.
      pub fn start_window_resize(&self, edge: ResizeEdge) {
          if self.is_resizable {
@@ -21,7 +22,7 @@ index 7475749..c91b260 100644
              self.platform_window.start_window_resize(edge);
          }
      }
-@@ -3783,13 +3784,16 @@ impl Window {
+@@ -3733,13 +3734,16 @@ impl Window {
      /// Opens the native window menu at a position relative to the client area on Windows,
      /// Wayland and X11.
      pub fn show_window_menu(&self, position: Point<Pixels>) {
@@ -39,7 +40,7 @@ index 7475749..c91b260 100644
          self.platform_window.start_window_move()
      }
  
-@@ -7797,10 +7801,12 @@ impl Window {
+@@ -7761,10 +7765,12 @@ impl Window {
          #[cfg(feature = "profiler")]
          self.window_profiler.end_input(caused_invalidation);
  
@@ -55,14 +56,16 @@ index 7475749..c91b260 100644
  
      fn promote_external_drag_to_platform(&mut self, event: &PlatformInput, cx: &mut App) {
 diff --git a/gpui/src/window/press.rs b/gpui/src/window/press.rs
-index 81839e1..0739f25 100644
+index 81839e1..e508663 100644
 --- a/gpui/src/window/press.rs
 +++ b/gpui/src/window/press.rs
-@@ -4,7 +4,8 @@
+@@ -3,8 +3,9 @@
+ //! A press moves the window only where nothing took it. Elements that take presses say so as the press bubbles past
  //! them, and an area around them asks when it gets there ([`Window::press_taken`]).
  
- use super::{Window, WindowControlArea};
+-use super::{Window, WindowControlArea};
 -use crate::MouseButton;
++use super::{HitTest, Window, WindowControlArea};
 +use crate::{App, MouseButton, MouseUpEvent, PlatformInput, TouchEvent, TouchPhase, point, px};
 +use std::cell::Cell;
  
@@ -78,7 +81,7 @@ index 81839e1..0739f25 100644
  }
  
  impl Window {
-@@ -76,4 +80,35 @@ impl Window {
+@@ -76,4 +80,41 @@ impl Window {
              self.press.owner = PressOwner::DragArea;
          }
      }
@@ -111,6 +114,12 @@ index 81839e1..0739f25 100644
 +            }),
 +        };
 +        self.dispatch_event(end, cx);
++        if event.touch_event().is_none() {
++            // The system has the pointer too. A window that follows it reports positions, and those hover nothing until
++            // the pointer moves in the window or enters it again.
++            self.pointer.leave();
++            self.mouse_hit_test = HitTest::default();
++        }
 +        self.refresh();
 +    }
  }

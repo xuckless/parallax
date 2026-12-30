@@ -10,7 +10,7 @@ dropped. Windows' move loop follows the mouse only. Dragging to an edge to snap 
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
-index c7e374a..4b27120 100644
+index 51d1f7c..4018bae 100644
 --- a/gpui_platform_windows/src/window.rs
 +++ b/gpui_platform_windows/src/window.rs
 @@ -3,6 +3,7 @@
@@ -38,7 +38,7 @@ index c7e374a..4b27120 100644
          })
      }
  
-@@ -1721,7 +1725,7 @@ impl PlatformWindow for WindowsWindow {
+@@ -1725,7 +1729,7 @@ impl PlatformWindow for WindowsWindow {
      }
  
      fn start_window_move(&self) {
@@ -48,7 +48,7 @@ index c7e374a..4b27120 100644
          }
      }
 diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
-index d85fcc1..fc3779e 100644
+index 960f902..4cc5026 100644
 --- a/gpui_platform_windows/src/window/events.rs
 +++ b/gpui_platform_windows/src/window/events.rs
 @@ -34,6 +34,7 @@ use crate::messages::{
@@ -57,9 +57,9 @@ index d85fcc1..fc3779e 100644
  use crate::util::{HiLoWord, logical_point};
 +use crate::window::touch_move::Contact;
  use crate::window::{
-     CaptionButton, CaptionButtonPress, WindowsWindowInner, WindowsWindowState,
+     CaptionButton, CaptionButtonPress, MouseArea, WindowsWindowInner, WindowsWindowState,
      is_window_presentable, start_file_drag,
-@@ -543,7 +544,15 @@ impl WindowsWindowInner {
+@@ -544,7 +545,15 @@ impl WindowsWindowInner {
              let inputs = self.state.pointer_contacts.borrow_mut().input(sample);
              for input in inputs {
                  match input {
@@ -76,7 +76,7 @@ index d85fcc1..fc3779e 100644
                      PointerInput::PenHover(event) => self.dispatch_pen_hover(event),
                      PointerInput::Hover => {
                          // WM_MOUSEMOVE's LPARAM: client x and y, signed, in its low and high words.
-@@ -607,7 +616,9 @@ impl WindowsWindowInner {
+@@ -608,7 +617,9 @@ impl WindowsWindowInner {
              .pointer_contacts
              .borrow_mut()
              .capture_lost(pointer_id)?;

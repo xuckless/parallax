@@ -13,7 +13,7 @@ had to be compared by hand for a double click. Only the dispatch knows; no exten
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index 4edb8ac..cbf188f 100644
+index 887a22f..109f16e 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
 @@ -13,7 +13,7 @@ use crate::{
@@ -45,7 +45,7 @@ index 4edb8ac..cbf188f 100644
      }
  
      /// Bind the given callback to the mouse pressure event, during the bubble phase
-@@ -2931,6 +2933,21 @@ impl Interactivity {
+@@ -2933,6 +2935,21 @@ impl Interactivity {
                  .drag_drop
                  .as_ref()
                  .is_some_and(|drag| drag.drag_listener.is_some());
@@ -67,7 +67,7 @@ index 4edb8ac..cbf188f 100644
          let touch_listeners = mem::take(&mut self.touch_listeners);
          // Touch pinches need an id: later fingers and phases find the element by it.
          let pinch_owner = global_id.filter(|_| self.has_pinch_listeners()).cloned();
-@@ -3487,6 +3504,22 @@ impl Interactivity {
+@@ -3489,6 +3506,22 @@ impl Interactivity {
                  });
              }
          }
@@ -91,10 +91,10 @@ index 4edb8ac..cbf188f 100644
  
      fn paint_keyboard_listeners(&mut self, window: &mut Window, _cx: &mut App) {
 diff --git a/gpui/src/elements/text.rs b/gpui/src/elements/text.rs
-index 06cd702..202c8c4 100644
+index d6ee87f..4bb6a95 100644
 --- a/gpui/src/elements/text.rs
 +++ b/gpui/src/elements/text.rs
-@@ -1290,12 +1290,16 @@ impl Element for InteractiveText {
+@@ -1310,12 +1310,16 @@ impl Element for InteractiveText {
                          let hitbox = hitbox.clone();
                          let text_layout = text_layout.clone();
                          let mouse_down = interactive_state.mouse_down_index.clone();
@@ -112,18 +112,18 @@ index 06cd702..202c8c4 100644
                                  window.refresh();
                              }
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index eb3060d..7475749 100644
+index 97f5175..e7209d3 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -29,6 +29,7 @@ pub(crate) use scroll_pan::{ScrollUnderWay, ScrollerId};
- pub use native_view_style::{
+@@ -30,6 +30,7 @@ pub use native_view_style::{
      DragAxes, NativeViewPointerInput, NativeViewScrollGroup, NativeViewStacking, NativeViewStyle, PaintNativeViewStyle,
  };
+ mod pointer;
 +pub(crate) mod press;
  mod prompts;
  mod replay;
  mod style;
-@@ -562,6 +563,8 @@ pub(crate) struct ElementMouseListener<
+@@ -489,6 +490,8 @@ pub(crate) struct ElementMouseListener<
      hitbox: Option<Hitbox>,
      /// The event type the callback takes, so an element can ask which events it handles.
      pub(crate) event_type: TypeId,
@@ -132,7 +132,7 @@ index eb3060d..7475749 100644
      callback: F,
  }
  
-@@ -572,6 +575,7 @@ impl ElementMouseListener {
+@@ -499,6 +502,7 @@ impl ElementMouseListener {
          Box::new(ElementMouseListener {
              hitbox: None,
              event_type: TypeId::of::<E>(),
@@ -140,7 +140,7 @@ index eb3060d..7475749 100644
              callback: move |event: &dyn Any,
                              phase,
                              hitbox: &Hitbox,
-@@ -583,6 +587,11 @@ impl ElementMouseListener {
+@@ -510,6 +514,11 @@ impl ElementMouseListener {
              },
          })
      }
@@ -152,7 +152,7 @@ index eb3060d..7475749 100644
  }
  
  impl AnyMouseListener {
-@@ -1569,6 +1578,7 @@ pub struct Window {
+@@ -1496,6 +1505,7 @@ pub struct Window {
      /// The hitbox that has captured the pointer, if any.
      /// While captured, mouse events route to this hitbox regardless of hit testing.
      captured_hitbox: Option<HitboxId>,
@@ -160,7 +160,7 @@ index eb3060d..7475749 100644
      #[cfg(any(feature = "inspector", debug_assertions))]
      inspector: Option<Entity<Inspector>>,
      #[cfg(feature = "profiler")]
-@@ -2907,6 +2917,7 @@ impl Window {
+@@ -2856,6 +2866,7 @@ impl Window {
              client_inset: None,
              image_cache_stack: Vec::new(),
              captured_hitbox: None,
@@ -168,7 +168,7 @@ index eb3060d..7475749 100644
              #[cfg(any(feature = "inspector", debug_assertions))]
              inspector: None,
              #[cfg(feature = "profiler")]
-@@ -4423,7 +4434,10 @@ impl Window {
+@@ -4381,7 +4392,10 @@ impl Window {
              return;
          };
          match (route, decided) {
@@ -180,7 +180,7 @@ index eb3060d..7475749 100644
              (
                  TouchRoute::Gestures { pinch, .. },
                  TouchRoute::Gestures {
-@@ -7596,6 +7610,7 @@ impl Window {
+@@ -7551,6 +7565,7 @@ impl Window {
              self.refresh();
          }
  
