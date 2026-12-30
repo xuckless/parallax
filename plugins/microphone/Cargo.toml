@@ -1,0 +1,71 @@
+[package]
+name = "parallax-microphone"
+description = "The microphone in a Parallax app: sound as it comes, or a recording into a WAV file."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license = "Apache-2.0"
+repository.workspace = true
+readme = "README.md"
+keywords = ["parallax", "gpui", "microphone", "audio", "recording"]
+categories = ["multimedia::audio", "gui"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The facade only (docs/plugins.md); scripts/check-facade-deps.sh checks it.
+parallax = { path = "../../crates/parallax", version = "0.11.2" }
+parallax-permissions = { path = "../permissions", version = "0.11.2" }
+futures-channel = "0.3"
+thiserror.workspace = true
+
+# cpal (Apache-2.0) reads the microphone on every native target; ringbuf (MIT OR Apache-2.0) carries the sound from its
+# thread to the file's writer without a lock. On Linux cpal is ALSA: the build needs libasound2-dev (alsa-lib-devel).
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+cpal = "0.18.2"
+ringbuf = "0.5"
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+    "AudioBuffer",
+    "AudioContext",
+    "AudioDestinationNode",
+    "AudioNode",
+    "AudioProcessingEvent",
+    "AudioWorklet",
+    "AudioWorkletNode",
+    "AudioWorkletNodeOptions",
+    "BaseAudioContext",
+    "Blob",
+    "BlobPropertyBag",
+    "ChannelCountMode",
+    "MediaDevices",
+    "MediaStream",
+    "MediaStreamAudioSourceNode",
+    "MediaStreamConstraints",
+    "MediaStreamTrack",
+    "MessageEvent",
+    "MessagePort",
+    "Navigator",
+    "Permissions",
+    "ScriptProcessorNode",
+    "Url",
+    "Window",
+    "Worklet",
+] }
+
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
+[package.metadata.parallax.android]
+java = "android/java"
+proguard = "android/proguard-rules.pro"
+permissions = ["android.permission.RECORD_AUDIO"]
+
+[package.metadata.parallax.apple]
+sources = "apple"
+frameworks = ["AVFoundation"]
+# The reason the person reads in the question; the build fails without it.
+requires_info_plist = ["NSMicrophoneUsageDescription"]
