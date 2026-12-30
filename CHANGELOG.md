@@ -34,12 +34,19 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - Glass dialogs and toasts no longer flash an over-saturated rectangle as they open and close.
 - Android 9: long-running tasks and background location no longer crash as their service starts.
 
-- macOS: a window with an app-drawn title bar could not be dragged when the window server refused the move, as macOS 27.3 can while
-  another program taps the mouse events. The window now follows the pointer itself.
-- macOS: with "Double-click a window's title bar to: Fill", a second double click puts the window back where it was.
 - An app bar on glass no longer flashes grey as content starts or stops scrolling under it: its tint fades in and out in its own colour.
 - Ghost buttons (an app bar's back button, a calendar's arrows, a toast's close button) no longer flash grey as the pointer comes and goes.
 - A shimmering skeleton's light band no longer has grey edges in the light theme.
+
+## [0.11.3] - 2026-12-30
+
+Apps built for 0.11.2 compile unchanged.
+
+### Fixed
+
+- macOS: a window with an app-drawn title bar could not be dragged when the window server refused the move, as macOS 27.3 can while
+  another program taps the mouse events. The window now follows the pointer itself.
+- macOS: with "Double-click a window's title bar to: Fill", a second double click puts the window back where it was.
 
 ## [0.11.2] - 2026-12-29
 
