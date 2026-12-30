@@ -66,4 +66,6 @@ unicode-segmentation = "1"
 # the way every plugin declares its native code (docs/plugins.md): cargo-parallax compiles them into the app.
 [package.metadata.parallax.android]
 java = "java"
+# The clipboard's FileProvider (docs/android-clipboard.md).
+application = "application.xml"
 proguard = "proguard-rules.pro"

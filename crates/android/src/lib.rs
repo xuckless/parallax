@@ -19,6 +19,8 @@ mod accessibility;
 mod activity_window;
 #[cfg(any(target_os = "android", test))]
 mod backend;
+#[cfg(target_os = "android")]
+mod clipboard;
 #[cfg(any(target_os = "android", test))]
 #[cfg_attr(
     not(target_os = "android"),
@@ -244,6 +246,9 @@ pub enum Error {
     /// Only one of these (named) is open at a time.
     #[error("{0} is already open")]
     Busy(&'static str),
+    /// An image or a file did not cross the clipboard: why (too large, unreadable, too slow).
+    #[error("the clipboard refused: {0}")]
+    ClipboardRefused(String),
     /// The document provider failed: its message.
     #[error("the document provider failed: {0}")]
     Documents(String),

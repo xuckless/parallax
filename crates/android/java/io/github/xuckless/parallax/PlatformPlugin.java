@@ -11,12 +11,14 @@
 // setFrameworkHandlesBack, popSystemNavigator, getClipboardData, setClipboardData and share are kept. The
 // constructors take the Activity and its delegate (no PlatformChannel: GPUI's haptics and its
 // window closing arrive through ParallaxSurfaceView.nativeFrameworkCalls; Rust calls
-// setFrameworkHandlesBack, popSystemNavigator, the two clipboard methods and share over JNI,
+// setFrameworkHandlesBack, popSystemNavigator, the clipboard methods and share over JNI,
 // synchronously, on the main thread, as GPUI's clipboard calls are). Dropped: PlatformChannel and
 // mPlatformMessageHandler; destroy; system sounds, system chrome and
 // overlays, orientation, app switcher description, clipboardHasStrings (GPUI has no such query),
 // the OnBackPressedDispatcherOwner branch; androidx annotations; io.flutter.Log
-// (→ android.util.Log); io.flutter.Build.API_LEVELS (→ Build.VERSION_CODES). The bridge:
+// (→ android.util.Log); io.flutter.Build.API_LEVELS (→ Build.VERSION_CODES). Added: getClipboardStamp,
+// getClipboardEntries and setClipboardEntries, for images and files (ClipboardFiles), and setClipboardData deletes
+// what an earlier write staged. Rust reads through getClipboardEntries; getClipboardData stays for its tests. The bridge:
 // docs/haptics.md, docs/android-clipboard.md, docs/android-multi-window.md. Ledger:
 // third_party/flutter/PORTED.md.
 
@@ -35,6 +37,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.util.Collections;
 
 /** Android implementation of the platform plugin. */
 public class PlatformPlugin {
@@ -132,7 +135,6 @@ public class PlatformPlugin {
     activity.finish();
   }
 
-  // Called by Rust over JNI (parallax-android's Platform::read_from_clipboard), with a null format.
   /* package */ CharSequence getClipboardData(PlatformChannel.ClipboardContentFormat format) {
     ClipboardManager clipboard =
         (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -205,6 +207,20 @@ public class PlatformPlugin {
         (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
     ClipData clip = ClipData.newPlainText("text label?", text);
     clipboard.setPrimaryClip(clip);
+    ClipboardFiles.clearWritten(activity, Collections.emptySet());
+  }
+
+  // Called by Rust over JNI (parallax-android's src/clipboard.rs), as the two below.
+  /* package */ long getClipboardStamp() {
+    return ClipboardFiles.stamp(activity);
+  }
+
+  /* package */ String[] getClipboardEntries() {
+    return ClipboardFiles.read(activity);
+  }
+
+  /* package */ String setClipboardEntries(String[] kinds, Object[] values) {
+    return ClipboardFiles.write(activity, kinds, values);
   }
 
   // Called by Rust over JNI (parallax-android's share_text: the text field toolbar's Share).

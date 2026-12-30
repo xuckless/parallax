@@ -1,35 +1,47 @@
 # Android clipboard
 
 GPUI's `cx.read_clipboard(ClipboardKind::Standard)` and `cx.write_clipboard(ClipboardKind::Standard, item)`
-reach Android's `ClipboardManager` through Flutter's own clipboard code, ported into
-[PlatformPlugin.java](../crates/android/java/io/github/xuckless/parallax/PlatformPlugin.java)
-(`getClipboardData`, `setClipboardData`; ledger: [PORTED.md](../third_party/flutter/PORTED.md)). Rules:
-[AGENTS.md](../AGENTS.md) (port before write).
+carry text, images and files to and from Android's `ClipboardManager`:
+[ClipboardFiles.java](../crates/android/java/io/github/xuckless/parallax/ClipboardFiles.java), after Expo's clipboard
+module, with Flutter's text path in
+[PlatformPlugin.java](../crates/android/java/io/github/xuckless/parallax/PlatformPlugin.java). Ledgers:
+[Flutter](../third_party/flutter/PORTED.md), [Expo](../third_party/expo/PORTED.md),
+[AndroidX](../third_party/androidx/PORTED.md). Rules: [AGENTS.md](../AGENTS.md) (port before write).
 
 ## How it works
 
-- **The bridge.** `ParallaxActivity.onCreate` builds the Activity's `PlatformPlugin` and passes it to
-  `nativeActivityCreated`; Rust keeps a JNI global reference in that Activity's window
-  (`ActivityWindow::platform_plugin`, [activity_window.rs](../crates/android/src/activity_window.rs)), freed when
-  the Activity is destroyed.
-- **The calls.** `Platform::read_clipboard` and `write_clipboard`
-  ([platform.rs](../crates/android/src/platform.rs)) call the newest live Activity's plugin synchronously, on the
-  main thread, as GPUI expects: the clipboard is the system's, so any Activity serves. A Java exception is logged and
-  cleared; reading then gives `None`.
-- **Plain text only**, as Flutter on Android: a read is the primary clip's first item as text (a `content:` URI is
-  coerced to text, Flutter's rule); a write is `ClipData.newPlainText` of `ClipboardItem::text()`. GPUI's metadata
-  and image entries do not reach Android (an image-only item is logged and dropped).
+- **The bridge.** Rust ([clipboard.rs](../crates/android/src/clipboard.rs)) calls the newest live Activity's
+  `PlatformPlugin` synchronously, on the main thread, as GPUI expects.
+- **Reading.** The clip's items in order: an item's text is a `String` entry; its `content:` URI is an `Image` entry
+  when the provider calls it `image/*`, else a file, copied into the app's cache under its own name and given as
+  `ExternalPaths` (neighbouring files share one). Other URI schemes are logged and left out. GPUI's `text()` of an
+  item with files and no text is their paths, as on desktop.
+- **Writing.** Text alone is plain text, as Flutter. With images or files, every entry is one item of the clip:
+  images and copies of the files go out as content URIs of the app's own
+  [ClipboardFileProvider](../crates/android/java/io/github/xuckless/parallax/ClipboardFileProvider.java), with their
+  MIME types; Android grants the pasting app read access. GPUI's metadata does not reach Android.
+- **The last read is kept** until the clip changes (its timestamp), so asking on every frame copies nothing.
 
-Not ported: Flutter's `clipboardHasStrings` (GPUI has no "can paste" query) and `ClipboardContentFormat.fromValue`
-(Rust passes no format, the channel's default). Android 12+ shows its "pasted from" toast on a read; Android 10+
-refuses reads from an app without focus (the read is `None`).
+## Limits
+
+- 64 MiB of images and files for one read or write. A read waits 3 s for other apps' providers, then gives the text
+  alone. Both are logged as `Error::ClipboardRefused`; a refused write leaves the clipboard as it was.
+- A read's file copies (`cache/parallax-clipboard/in`) are deleted by a later read after 24 hours: move a file you
+  keep. What a write staged (`out`) is deleted by the next write.
+- A write copies on the main thread.
+- The provider comes from the crate's [application.xml](../crates/android/application.xml), which cargo-parallax puts
+  in the app. A host app that builds its own manifest ([native islands](native-islands-android.md)) declares it too,
+  or writing images and files is refused.
+- Android 12+ shows its "pasted from" notice on a read of another app's clip; Android 10+ refuses reads from an app
+  without focus (the read is `None`).
 
 ## Check it
 
 In hello on an emulator (`cargo parallax run android`): type into the field, long-press a word, tap **Copy** in the
-toolbar, move the caret and tap **Paste**: the word is inserted. `adb logcat -s parallax PlatformPlugin` shows any
-read or write error.
+toolbar, move the caret and tap **Paste**: the word is inserted. For images and files, copy one in another app and log
+`read_clipboard`; write an `Image` and paste it into a chat or notes app. `adb logcat -s parallax PlatformPlugin`
+shows any read or write error.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.11.x*
+*Last updated: 2026-12-30 · Audited for Parallax 0.11.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
