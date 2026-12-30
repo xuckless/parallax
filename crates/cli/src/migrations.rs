@@ -111,4 +111,16 @@ pub const MIGRATIONS: &[((u64, u64), &str)] = &[
         (0, 11),
         "Web pens are touches with `PointerDevice::Pen`, not a mouse: a stroke drawn from mouse events listens with `on_touch`; an exhaustive `match` on `PlatformInput` gains `PenHover`",
     ),
+    (
+        (0, 12),
+        "GPUI: a `PathPromptOptions` literal takes `starting_directory: None`",
+    ),
+    (
+        (0, 12),
+        "GPUI tests: `Window::draw` returns nothing: `window.draw(cx).clear(cx)` is `window.draw(cx)`",
+    ),
+    (
+        (0, 12),
+        "a tap or a pan no longer leaves `on_hover` at `true`",
+    ),
 ];
