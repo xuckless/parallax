@@ -1,7 +1,8 @@
 // One long sound on Media3's ExoPlayer. Built with the application's context, so it outlives an Activity. What keeps the
 // process alive in the background is parallax-media-keys' service, not this class.
-// The pause when the app leaves the screen and the restart behind a live window follow plugins/inlay-video's
-// VideoPlayerInlay.kt (expo/expo packages/expo-video, MIT, third_party/expo/LICENSE).
+// The pause when the app leaves the screen and the restart behind a live window are ported, through plugins/inlay-video's
+// VideoPlayerInlay.kt, from expo/expo packages/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
+// @ 02524120d4116268ccdc11a55ebe8ca1ca7c4476. Copyright 2023-present 650 Industries. MIT, see third_party/expo/LICENSE.
 package io.github.xuckless.parallax.audio;
 
 import android.content.Context;

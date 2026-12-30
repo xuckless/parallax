@@ -112,6 +112,9 @@ For app developers, start here:
 | [services-desktop.md](services-desktop.md) | The 0.10 desktop crates: tray icon, app lifecycle, updater, global shortcuts, media keys; what each depends on and adds to an app |
 | [services-every-app.md](services-every-app.md) | The 0.10 crates every app can add: app storage (settings, folders, secrets), device and network info |
 | [services-accounts.md](services-accounts.md) | The 0.10 crates about the person: web sign-in, device account sign-in, purchases, biometric unlock, store review, screen control, print |
+| [parallax-audio-playback](../plugins/audio-playback/README.md) | Short sounds and one player for long files and streams; what plays on each target, interruptions, limits |
+| [parallax-microphone](../plugins/microphone/README.md) | The microphone as samples or a WAV recording, its permission, limits |
+| [parallax-picked-files](../plugins/picked-files/README.md) | Files and folders the person picks and the app keeps: what a saved access is on each target, entitlements, limits |
 | [services-phone.md](services-phone.md) | The 0.10 crates that reach people: permissions, notifications, push |
 | [cli-file-types.md](cli-file-types.md) | `[[app.file_types]]`: the files the app opens, per target, arriving as `AppOpened { by: File }`; dragging files out |
 | [services-opened.md](services-opened.md) | The 0.10 crates that let the OS open the app with something: shared content, voice assistant actions, system search, the app's file types |
@@ -307,6 +310,7 @@ How the code works:
 | [android-text-input.md](android-text-input.md) | Android text input: ported TextInputPlugin/InputConnectionAdaptor, the Java↔GPUI sync protocol, configuration tables, limits |
 | [android-dialogs.md](android-dialogs.md) | Android `prompt`, `open_url` and file prompts: the ported DialogModule, UrlLauncher and FilePicker, the alert button table, cache copies and save write-back, emulator results |
 | [android-clipboard.md](android-clipboard.md) | Android clipboard: GPUI's clipboard calls → the ported PlatformPlugin clipboard methods over JNI, plain text only |
+| [android-clipboard.md](android-clipboard.md) | Android clipboard: text, images and files both ways, the app's clipboard FileProvider, limits |
 | [android-autofill.md](android-autofill.md) | Android autofill: GPUI's hint → Flutter's `Configuration.Autofill`, the field id, AutofillManager calls, filled values through the merge path, the hint table |
 | [android-emoji.md](android-emoji.md) | Android colour emoji: fonts.xml emoji faces drawn by Android over JNI, one glyph per cluster, metrics, emoji-picker cost |
 | [android-lifecycle.md](android-lifecycle.md) | Android lifecycle: Activity callbacks → state machine → upstream lifecycle, memory and window hooks; onDestroy choice; several live Activities |
@@ -316,6 +320,7 @@ How the code works:
 | [known-gaps.md](known-gaps.md) | What the finished phases left open on purpose: deferred pointer, Android, desktop and web work, upstream behaviour kept, hardware-bound checks |
 | [known-gaps-windows.md](known-gaps-windows.md) | What the first Windows pass by hand (a VM without a GPU) left open or unchecked: real hardware, ZoomView's spill |
 | [known-gaps-widgets.md](known-gaps-widgets.md) | What widgets still get wrong |
+| [known-gaps-services.md](known-gaps-services.md) | What is open in sound, the microphone, picked files and the clipboard |
 | [known-flaky.md](known-flaky.md) | Checks that failed on runner, emulator or timing trouble, with runs and follow-ups; known product issues a check row found |
 | [traces-desktop.md](traces-desktop.md) | Desktop trace fixtures: the folders the replay reads, what a Windows, Wayland, X11 or macOS harness must write, the device column, the Weston headless harness for Wayland and X11, checking a harness |
 | [traces.md](traces.md) | Touch traces: hello's trace pad recorder, record-traces.sh on the Android emulator, headless Chromium (CDP) and the iOS simulator (idb), the replay test and its tolerance |
@@ -348,6 +353,7 @@ How the code works:
 | [widgets-grid.md](widgets-grid.md) | `AutoGrid::min_col`: as many equal columns as the grid's own width holds (CSS `repeat(auto-fit, minmax(min, 1fr))`, css-grid-1 §7.2.3.2), the `grid_gap` token |
 | [widgets-fluid.md](widgets-fluid.md) | Fluid controls: each generic widget hugs or fills (`Width`, `.max_w`, derived minimums), `flex_none` on hugging controls, ellipsis on long labels, the label-only generic `Button`, one first baseline (Capsize trim, `Text::cap_trimmed`), why not Taffy baseline alignment |
 | [widgets-form.md](widgets-form.md) | `Form` / `FormRow`: labels in a measured, capped column beside the controls or above them by the form's own size class (gpui-kit Form, SwiftUI `LabeledContent`), label centred on the control's first row, React Spectrum's help/error rule, label and message as `labelled_by` / `described_by` relations, `FormControl` |
+| [widgets-form-state.md](widgets-form-state.md) | `FormState`: checks (asynchronous too), touched and changed fields, when errors show, Next and Done on a phone's keyboard |
 | [widgets-sizing.md](widgets-sizing.md) | `Sizing`: the few numbers every widget size derives from, by input (touch 44, mouse 32) and by screen width; `Theme::sync_window`, a user's zoom |
 | [widgets-space.md](widgets-space.md) | Spacing tokens: `Space::{Inline … Page}` (T over powers of φ on the u grid), density from the behaviour row (Flutter's `VisualDensity`), proximity by construction, overriding |
 | [widgets-scaffold.md](widgets-scaffold.md) | The page shell: ground and base text, slots (app bar, body, bottom bar, drawer), safe-area and keyboard insets, tap outside to blur, the drawer's edge swipe (Flutter `DrawerController`), the desktop title bar (gpui-kit `TitleBar`), `ScaffoldTokens` |

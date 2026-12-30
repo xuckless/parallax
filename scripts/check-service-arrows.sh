@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails when one of the 0.10 service crates depends on another that asks the person, a store or Apple for more than it
+# Fails when one of the service crates (0.10 and later) depends on another that asks the person, a store or Apple for more than it
 # does (drafts/plans/0-10-crates.md, rule 4): a crate is added to an app only for what it does, so no service may drag
 # another one in. The only arrows are the ones in `allowed` below. Reads `cargo metadata`; every dependency kind counts.
 # Usage: scripts/check-service-arrows.sh [--manifest-path PATH/Cargo.toml]   (default: this workspace)
@@ -9,7 +9,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# Every service crate (the 27 of 0.10.0, and parallax-os-surfaces, which two of them share) and the services it may
+# Every service crate (the 27 of 0.10.0, parallax-os-surfaces, which two of them share, and the three of 0.11.3) and the services it may
 # depend on. To allow an arrow, add the name to its row.
 allowed='{
   "parallax-permissions": [],
@@ -39,6 +39,9 @@ allowed='{
   "parallax-store-review": [],
   "parallax-screen-control": [],
   "parallax-media-keys": [],
+  "parallax-audio-playback": [],
+  "parallax-microphone": ["parallax-permissions"],
+  "parallax-picked-files": [],
   "parallax-print": []
 }'
 

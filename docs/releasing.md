@@ -41,7 +41,7 @@ Checks and verdicts: [api-checks.md](api-checks.md).
 5. **Parallax crates**, in dependency order: `parallax-web`, `parallax-ios`, `parallax-android`, `parallax-motion`, `parallax-router`,
    `parallax-platform`, `parallax-ext`, `parallax-icons`, `parallax-widgets`, `parallax-inspect`, `parallax`, the plugins (`parallax-system`,
    `parallax-looks`, `parallax-3d`, `parallax-style`, `parallax-animated-svg`, `parallax-passkeys`, `parallax-inlay`, then the `parallax-inlay-*`
-   kinds), the old names `parallax-native-ui` and `parallax-presets`, `parallax-inlay-code-generator`, then
+   kinds, and the service crates: `parallax-permissions` before those that ask it, `parallax-microphone` among them), the old names `parallax-native-ui` and `parallax-presets`, `parallax-inlay-code-generator`, then
    `cargo-parallax`. crates.io takes about five new names at once, then one every 10 minutes: wait and go on
    (`cargo publish -p <crate>`; a `cargo package` of each first, as [ci-local.md](ci-local.md) does).
 6. **Tag, release and branch**: tag `v0.N.x` on the commit crates.io published from (`.cargo_vcs_info.json` in the

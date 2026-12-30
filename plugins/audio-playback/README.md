@@ -2,8 +2,8 @@
 
 > **AI agents: read SKILL.md first** — https://parallaxrs.dev/skill.md (repo: skills/parallax/SKILL.md).
 
-Sound in a Parallax app. `ShortSound` is a click or an alert: decoded once, kept in memory, played over itself and over
-other sound. `AudioPlayer` is one long sound, a file or a stream; dropping it stops it.
+Sound in a Parallax app. `ShortSound` is a click or an alert: kept in memory, played with little delay, over itself and
+over other sound. `AudioPlayer` is one long sound, a file or a stream; dropping it stops it. Use both on the main thread.
 
 | Target | Long sounds | Short sounds |
 |---|---|---|
@@ -14,7 +14,8 @@ other sound. `AudioPlayer` is one long sound, a file or a stream; dropping it st
 | Web | `<audio>` | Web Audio |
 
 `ShortSound` reads WAV, OGG Vorbis and MP3. `AudioPlayer` plays what the OS reads: on Linux what the installed
-GStreamer plugins decode, and Windows without Microsoft's Web Media Extensions may not read OGG.
+GStreamer plugins decode, and Windows without Microsoft's Web Media Extensions may not read OGG. From bytes, Apple reads
+WAV, AIFF, CAF, FLAC, M4A, AMR, AAC and MP3.
 
 ## A click
 
@@ -57,23 +58,35 @@ player.play()?;
 controls.set_playback(Playback::Playing { position: Some(player.position()) })?;
 ```
 
+`open` answers as soon as the player exists, in `Loading`; a source that does not play is `PlayerEvent::Failed`.
+
+## Interruptions
+
+A call or another app's sound pauses the player: `StateChanged(Paused)`. When it is over, `InterruptionEnded { may_resume }`
+says whether playing on is welcome; call `play` then. After a short one (a navigation prompt) Android goes on by itself.
+`OutputLost`: the headphones went, and the player paused. Desktops and browsers send neither.
+
+Without `play_in_background` a phone pauses the player when the app goes to the background, and the app starts it again.
+
 ## What the app must set
 
 | Target | |
 |---|---|
-| iOS | To play on in the background: `UIBackgroundModes` with `audio` in the app's Info.plist. The crate never declares it |
+| iOS | To play on in the background: `UIBackgroundModes` with `audio` in the app's Info.plist. The crate never declares it. An `http:` address needs an App Transport Security exception |
 | Android | Internet permissions come with the crate. To play on in the background: `PlayerOptions::play_in_background` and the playback service of `parallax-media-keys` |
-| Linux | GStreamer 1.24 or later with its `base` and `good` plugins (MP3, WAV, OGG Vorbis, the output); other formats need their own plugins. Without GStreamer every call that opens a sound answers `Error::NotAvailable` and the log says why |
+| Linux | GStreamer 1.24 or later with its `base` and `good` plugins (MP3, WAV, OGG Vorbis, the output); other formats need their own plugins. Without GStreamer every call that opens a sound answers `Error::NotAvailable` and the log says why; without a sound server or device, `Error::NoOutput` |
 | Windows | Nothing. Windows N needs its media feature pack |
-| Web | Sound starts from a click (`Error::NeedsPress` otherwise) |
+| Web | Sound starts from a click: otherwise the player sends `PlayerEvent::NeedsPress` and `ShortSound::play` answers `Error::NeedsPress`. `AudioSource::File` is `NotAvailable`: use `Bytes` or `Url` |
 
 ## Limits
 
-- Windows and Linux ignore `PlayerOptions`: a desktop app plays in the background and beside other sound. They never
-  send `Interrupted` or `OutputLost`.
-- At most 32 short sounds at once; the oldest stops.
-- The first `ShortSound::play` waits for the output to open. The output closes after 5 seconds of silence.
-- Speed is kept between 0.25 and 4.0. On Linux the pitch holds only with GStreamer's `scaletempo` plugin.
+- Desktops and browsers ignore `PlayerOptions`: they play in the background and beside other sound.
+- At most 32 short sounds at once on Windows and Linux; the oldest stops. Their output closes after 5 seconds of silence.
+- Short sounds follow a phone's silent mode. Android cuts one at about 1 MB decoded (some 5 seconds of stereo).
+- Speed is kept between 0.25 and 4.0. Apple may ignore more than 2 for some sources. On Linux the pitch holds only with
+  GStreamer's `scaletempo` plugin.
+- Safari on an iPhone ignores the volume.
+- The iPhone's audio session is this crate's own: an app that also plays `parallax-inlay-video` may see one end the other's.
 
 ## Compatibility
 

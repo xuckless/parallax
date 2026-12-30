@@ -20,7 +20,7 @@ The 0.10 crates the desktops have: tray icon, app lifecycle, updater, global sho
 
 ## Media keys
 
-[parallax-media-keys](../plugins/media-keys/): `start_media_controls` answers a `MediaControls` with `set_now_playing` and `set_playback`; presses (`MediaKey`) arrive on the main thread. Windows' overlay, the Mac's and iPhone's now-playing and MPRIS all come from the souvlaki dependency (the port that lived in `parallax-inlay-video` is gone; it uses this crate). Android and the web answer `NotAvailable` until their media sessions are written.
+[parallax-media-keys](../plugins/media-keys/): `start_media_controls` answers a `MediaControls` with `set_now_playing` and `set_playback`; presses (`MediaKey`) arrive on the main thread. Windows' overlay, the Mac's and iPhone's now-playing and MPRIS all come from the souvlaki dependency (the port that lived in `parallax-inlay-video` is gone; it uses this crate). Android uses a media session and a playback service, the web `navigator.mediaSession`. Sound itself is [parallax-audio-playback](../plugins/audio-playback/README.md).
 
 ---
 *Last updated: 2026-12-15 · Audited for Parallax 0.11.x*

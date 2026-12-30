@@ -35,7 +35,7 @@ cx.spawn(async move |cx| {
 | Mac | cpal (CoreAudio) | `AVCaptureDevice` | |
 | Android | cpal (AAudio) | `RECORD_AUDIO`, asked at run time | the default microphone |
 | Windows | cpal (WASAPI) | none to ask; the privacy setting answers `Blocked` | |
-| Linux | cpal (ALSA) | none: `Allowed` | building needs `libasound2-dev` (`alsa-lib-devel`) |
+| Linux | the system's GStreamer, opened at run time | none: `Allowed` | GStreamer 1.24 or later with its `base` and `good` plugins, else `NotAvailable`; nothing is needed to build |
 | Web | getUserMedia, AudioWorklet (else ScriptProcessorNode) | `navigator.permissions`, getUserMedia | HTTPS or localhost; ask from a click |
 
 ## What the app sets
@@ -51,9 +51,10 @@ cx.spawn(async move |cx| {
 - The default microphone only; there is no list of devices.
 - Another sample rate than the device's is resampled (windowed sinc, `src/convert.rs`).
 - Pause drops the sound but keeps the microphone open, so the OS's recording mark stays.
-- A microphone that goes away ends the sound: the next `pause`, `resume` or `finish` says so, and the file keeps what was
-  recorded. An iPhone moves to another microphone instead.
-- A WAV file ends at 4 GB (`TooLong`). Its header is refreshed about once a second, so a crash loses little.
+- A microphone that goes away ends the sound: `pause` and `resume` say so, and `finish` answers with what was recorded
+  until then and the reason in `RecordedSound::ended_early`. An iPhone moves to another microphone instead.
+- A full disk and 4 GB (`TooLong`), a WAV file's end, are reasons too. The file's header is
+  refreshed about once a second, so a crash loses little.
 - On the web the recording is in memory, and the path given is ignored.
 - Recording in the background is not covered: an iPhone needs the `audio` background mode, and Android gives a
   background app silence unless it runs a microphone foreground service.

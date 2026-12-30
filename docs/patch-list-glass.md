@@ -30,6 +30,10 @@ Earlier patches: [patch-list-native-views.md](patch-list-native-views.md). How t
 | [0297](../patches/0297-backdrop-group-by-element.patch) | Two glass groups with the same bounds stay two when each is inside an element with an id of its own ([material-groups.md](material-groups.md); needs 0158) |
 | [0298](../patches/0298-macos-window-move-refused.patch) | macOS: `Window::start_window_move` moves the window itself when the window server drops AppKit's move, as macOS 27.3 can while a program taps the mouse events |
 | [0299](../patches/0299-macos-double-click-fill-returns.patch) | macOS: with the "Fill" setting, a second double click on the title bar puts the window back where it was (needs 0298) |
+| [0300](../patches/0300-ios-clipboard-images-files.patch) | iOS: `ClipboardItem`'s images and files are read from and written to `UIPasteboard`, files with their contents, so other apps can open them |
+| [0301](../patches/0301-web-clipboard-write-images.patch) | Web: copying an image writes it to the clipboard as PNG, with the text beside it |
+| [0302](../patches/0302-macos-lib-tests-compile.patch) | macOS: the fork crate's lib tests compile again: the dev-dependencies vendoring drops, and test fixes after 0160 and 0184. Run inside `build/parallax-gpui/` |
+| [0303](../patches/0303-clipboard-has-text.patch) | `App::clipboard_has_text`: whether there is text to paste, asked of the OS without reading the clipboard (iOS shows its paste notice for a read) |
 
 ---
 *Last updated: 2026-12-27 · Audited for Parallax 0.11.x*

@@ -81,7 +81,10 @@ Where a crate does nothing, it answers `NotAvailable`; it never fails the build.
 | `parallax-desktop-app-lifecycle` | one copy, start at login, window bounds, link scheme | nothing | desktops |
 | `parallax-desktop-app-updater` | check, download, verify, install | signed releases | desktops |
 | `parallax-global-keyboard-shortcuts` | shortcuts while another app is in front | nothing | Windows, Mac, Linux |
-| `parallax-media-keys` | now playing and the media keys | nothing | iPhone, Mac, Windows, Linux |
+| `parallax-media-keys` | now playing and the media keys | Android: the Play Console declaration | iPhone, Android, Mac, Windows, Linux, web |
+| `parallax-audio-playback` | clicks and alerts; long files and streams | Linux: GStreamer | all |
+| `parallax-microphone` | the microphone as samples or a WAV file | iPhone, Mac: a usage text; Linux: GStreamer | all |
+| `parallax-picked-files` | files and folders the person picks, kept after a restart | sandboxed Mac: entitlements | all |
 
 The docs say how each works and what it was ported from: [every app](../docs/services-every-app.md),
 [reaching people](../docs/services-phone.md), [working while closed](../docs/services-background.md),

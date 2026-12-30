@@ -7,7 +7,32 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Added
+
+- [parallax-audio-playback](plugins/audio-playback/README.md) (new): short sounds that mix, and one player for long files and
+  streams, on Windows, Linux, macOS, iOS, Android and the web.
+- [parallax-microphone](plugins/microphone/README.md) (new): the microphone as samples or a WAV recording, with its permission, on the same six.
+- [parallax-picked-files](plugins/picked-files/README.md) (new): files and folders the person picks and the app keeps across restarts
+  (read, write, list, make, delete), on the same six.
+- `parallax-media-keys` works on Android (media session, media notification, playback service) and in browsers
+  (`navigator.mediaSession`). New: `MediaControlsConfig::android_small_icon` and `Error::NotAllowedInBackground`.
+- Forms: an opt-in `FormState` with touched and changed fields, checks (asynchronous too), a server's answer on a field, focus on the
+  first error, and Next and Done on phone keyboards ([docs](docs/widgets-form-state.md)).
+- iOS and Android: the clipboard carries images and files, both ways, not only text. Web: copying an image writes it to the clipboard.
+- `App::clipboard_has_text`: whether there is text to paste, without reading the clipboard.
+
+### Changed
+
+- `cargo parallax` puts a plugin's native code into an app only for the targets whose dependencies reach the plugin. An Android app
+  no longer gets the services and permissions of a crate that only its desktop dependencies use. If yours relied on that, depend on the
+  plugin on Android too.
+- A text field no longer reads the clipboard to know whether it can paste, for which iOS showed its paste notice.
+
 ### Fixed
+
+- iOS: Return in a single-line text field submits it (`TextFieldEvent::Submit`) instead of typing a space.
+- Glass dialogs and toasts no longer flash an over-saturated rectangle as they open and close.
+- Android 9: long-running tasks and background location no longer crash as their service starts.
 
 - macOS: a window with an app-drawn title bar could not be dragged when the window server refused the move, as macOS 27.3 can while
   another program taps the mouse events. The window now follows the pointer itself.
