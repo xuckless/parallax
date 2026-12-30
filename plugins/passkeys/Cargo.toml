@@ -18,7 +18,7 @@ workspace = true
 
 [dependencies]
 # The facade only (docs/plugins.md); scripts/check-facade-deps.sh checks it.
-parallax = { path = "../../crates/parallax", version = "0.11.2" }
+parallax = { path = "../../crates/parallax", version = "0.11.3" }
 futures-channel = "0.3"
 futures-util = { version = "0.3", default-features = false }
 thiserror.workspace = true

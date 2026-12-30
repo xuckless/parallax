@@ -7,6 +7,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-30
+
+Apps built for 0.11.2 compile unchanged.
+
 ### Fixed
 
 - macOS: a window with an app-drawn title bar could not be dragged when the window server refused the move, as macOS 27.3 can while

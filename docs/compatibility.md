@@ -6,6 +6,7 @@ exact `parallax-gpui*` pin and one Rust toolchain. Rules: [api-stability.md](api
 
 | Line | Fork `parallax-gpui*` | Upstream commit | Rust | Min iOS | Min Android |
 |---|---|---|---|---|---|
+| 0.11.3 | `0.3.1-parallax.0.gpui.20261226.4.gdae5f99` | zed-industries/gpui `dae5f99` (2026-12-26) | 1.100.0 | 17 | API 28 |
 | 0.11.2 | `0.3.1-parallax.0.gpui.20261226.3.gdae5f99` | zed-industries/gpui `dae5f99` (2026-12-26) | 1.100.0 | 17 | API 28 |
 | 0.11.1 | `0.3.1-parallax.0.gpui.20261226.2.gdae5f99` | zed-industries/gpui `dae5f99` (2026-12-26) | 1.100.0 | 17 | API 28 |
 | 0.11.0 | `0.3.1-parallax.0.gpui.20261226.1.gdae5f99` | zed-industries/gpui `dae5f99` (2026-12-26) | 1.100.0 | 17 | API 28 |
