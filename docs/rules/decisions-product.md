@@ -6,7 +6,7 @@ Settled: do not reopen without the owner.
 
 | Topic | Decision |
 |---|---|
-| What Parallax is | A real UI framework: everything an app's interface needs, in Rust, on every target. GPUI is the engine inside it, not the product (owner, 2026-12-14). |
+| What Parallax is | An application framework: everything an app needs, interface and services, in Rust, on every target. GPUI is the engine inside it, not the product (owner, 2026-12-14; "application", not "UI", 2026-12-30). |
 | Widgets | Our own come first: one neutral look, the same everywhere, every size, colour and spring a field (instance, then theme, then derived default). Each state change morphs or travels, never jumps. Ported from GPUI Kit's behaviour, checked against Flutter, React Aria and Radix. |
 | OS looks | `parallax-looks` stays as it is: fixes only, no new looks and no pixel chase (owner, 2026-12-11). Where the real thing matters, the app shows the real thing. |
 | Inlays, islands, system | An *inlay* is the OS's view inside Parallax, an *island* is Parallax inside someone else's app or page, the *system* is what the OS shows by itself. Users write their own Swift and Kotlin. On Windows controls are our widgets: no WinUI 3 hosting (owner, 2026-12-11). |

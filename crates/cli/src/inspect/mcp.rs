@@ -16,7 +16,7 @@ use super::{DEFAULT_LOG_LINES, DEFAULT_WAIT_MS, failure_json};
 use crate::error::CliError;
 
 /// What the agent is told once, before any tool.
-const INSTRUCTIONS: &str = "Sees and drives one running app made with Parallax, a Rust UI framework that draws its own \
+const INSTRUCTIONS: &str = "Sees and drives one running app made with Parallax, a Rust application framework that draws its own \
 widgets: there is no DOM and no native view tree, so these tools are the way in. The app must run already, started with \
 `cargo parallax run <target> --inspect` (a debug build). The loop: inspect_tree to see what is there, act (tap, type, \
 key, scroll, drag), then inspect_tree or wait_for to check what it did. Every act is a real input event and returns once \
