@@ -1,0 +1,11 @@
+GPUI's manifest change for patches/0215-metal-live-images.patch, which patch-paths.sh cannot translate.
+sync-fork.sh translates the patch with --fork and appends this file's diff
+(docs/patch-translation.md). Change it only when the patch's Cargo.toml hunk changes.
+diff --git a/crates/gpui_renderer_metal/Cargo.toml b/crates/gpui_renderer_metal/Cargo.toml
+--- a/crates/gpui_renderer_metal/Cargo.toml
++++ b/crates/gpui_renderer_metal/Cargo.toml
+@@ -38,3 +38,3 @@ gpui.workspace = true
+ objc2.workspace = true
+-objc2-core-foundation = { workspace = true, features = ["std", "CFCGTypes"] }
++objc2-core-foundation = { workspace = true, features = ["std", "CFCGTypes", "CFString"] }
+ objc2-core-graphics = { workspace = true, features = ["CGColorSpace"] }

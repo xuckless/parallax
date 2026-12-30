@@ -2,7 +2,7 @@ iOS: GPUI inside an app someone else wrote.
 
 What: `IosPlatform::set_runs_inside_host_app()`, before `run`, says the host app owns `UIApplicationMain`, its delegates and its windows:
 - `Platform::run` hears the app's phases from UIApplication's notifications, makes a display link of its own, launches
-  and returns, the shape `Application::run_embedded` asks for.
+  and returns (the link asks for the screen's full rate, as GPUI's own does since #1213), the shape `Application::run_embedded` asks for.
 - A window gets no `UIWindow`. Its window handle now gives `ui_view_controller` (in every app), which the host adds as a
   child of its own; UIKit sizes it and gives it safe area, traits and keyboard. It draws its first frame at the bounds
   it is opened with, finds its screen, scene and key state through the view, and leaves the host when it closes.
@@ -55,7 +55,7 @@ index b07d89f..70cd5ca 100644
  pub use window::set_status_bar_style;
  pub(crate) use window::*;
 diff --git a/gpui_platform_ios/src/ios/application.rs b/gpui_platform_ios/src/ios/application.rs
-index a2e4f53..4cbd6bc 100644
+index 4eecec0..71ebf20 100644
 --- a/gpui_platform_ios/src/ios/application.rs
 +++ b/gpui_platform_ios/src/ios/application.rs
 @@ -1,4 +1,9 @@
@@ -66,7 +66,7 @@ index a2e4f53..4cbd6bc 100644
 +    platform::IosPlatformState,
 +    window::IosWindowState,
 +};
- use gpui::{AppLifecyclePhase, WindowVisibility};
+ use gpui::{AnyWindowHandle, AppLifecyclePhase, WindowVisibility};
  use gpui_platform_apple::main_thread_marker;
  use objc2::{
 @@ -33,8 +38,11 @@ pub(super) struct IosApplicationState {
@@ -116,8 +116,8 @@ index a2e4f53..4cbd6bc 100644
 +        embedded::update_frames(self);
      }
  
-     pub(super) fn with_windows(&self, mut callback: impl FnMut(&IosWindowState)) {
-@@ -127,11 +140,11 @@ impl IosApplicationState {
+     pub(super) fn active_window(&self) -> Option<AnyWindowHandle> {
+@@ -136,11 +149,11 @@ impl IosApplicationState {
          }
      }
  
@@ -131,12 +131,21 @@ index a2e4f53..4cbd6bc 100644
          match phase {
              AppLifecyclePhase::Foreground => self.with_windows(|window| {
                  window.notify_visibility_change(WindowVisibility::Visible);
+@@ -444,7 +457,7 @@ define_class!(
+ 
+ /// Asks for the screen's full rate. Without a range, iOS runs a display link at 60 Hz on
+ /// 120 Hz iPhones, even if the app's `Info.plist` sets `CADisableMinimumFrameDurationOnPhone`.
+-fn preferred_frame_rate_range(screen_maximum: f32) -> CAFrameRateRange {
++pub(super) fn preferred_frame_rate_range(screen_maximum: f32) -> CAFrameRateRange {
+     // Apple recommends 80 to 120 Hz for content that needs the full rate of a 120 Hz screen.
+     let minimum = screen_maximum.min(80.);
+     CAFrameRateRange::new(minimum, screen_maximum, screen_maximum)
 diff --git a/gpui_platform_ios/src/ios/embedded.rs b/gpui_platform_ios/src/ios/embedded.rs
 new file mode 100644
-index 0000000..1afa946
+index 0000000..eeeea6c
 --- /dev/null
 +++ b/gpui_platform_ios/src/ios/embedded.rs
-@@ -0,0 +1,214 @@
+@@ -0,0 +1,219 @@
 +//! GPUI inside an app someone else wrote: the host app owns `UIApplicationMain`, its delegates and its windows, and
 +//! GPUI's windows are views it places (`IosPlatform::set_runs_inside_host_app`). Kept out of upstream's files behind
 +//! small hooks.
@@ -152,7 +161,7 @@ index 0000000..1afa946
 +//! Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 +
 +use super::{
-+    application::IosApplicationState,
++    application::{IosApplicationState, preferred_frame_rate_range},
 +    platform::{IosPlatform, IosPlatformState},
 +};
 +use gpui::{AppLifecyclePhase, ForegroundExecutor, WindowVisibility};
@@ -167,7 +176,7 @@ index 0000000..1afa946
 +    UIApplication, UIApplicationDidBecomeActiveNotification,
 +    UIApplicationDidEnterBackgroundNotification, UIApplicationDidReceiveMemoryWarningNotification,
 +    UIApplicationState, UIApplicationWillEnterForegroundNotification,
-+    UIApplicationWillResignActiveNotification, UIApplicationWillTerminateNotification,
++    UIApplicationWillResignActiveNotification, UIApplicationWillTerminateNotification, UIScreen,
 +};
 +use std::{
 +    ffi::c_void,
@@ -259,6 +268,11 @@ index 0000000..1afa946
 +        let display_link =
 +            CADisplayLink::displayLinkWithTarget_selector(&frames, sel!(renderFrame:));
 +        display_link.setPaused(true);
++        #[allow(deprecated)] // No window yet, so no scene to ask.
++        let screen = UIScreen::mainScreen(main_thread);
++        display_link.setPreferredFrameRateRange(preferred_frame_rate_range(
++            screen.maximumFramesPerSecond() as f32,
++        ));
 +        display_link.addToRunLoop_forMode(&NSRunLoop::mainRunLoop(), NSRunLoopCommonModes);
 +        display_link
 +    };
@@ -352,7 +366,7 @@ index 0000000..1afa946
 +    }
 +}
 diff --git a/gpui_platform_ios/src/ios/platform.rs b/gpui_platform_ios/src/ios/platform.rs
-index 5ba1209..093c145 100644
+index 2b4ae4f..3ed8879 100644
 --- a/gpui_platform_ios/src/ios/platform.rs
 +++ b/gpui_platform_ios/src/ios/platform.rs
 @@ -48,11 +48,11 @@ use std::{
@@ -370,7 +384,7 @@ index 5ba1209..093c145 100644
      thermal_observer: RefCell<Option<ProcessInfoObserver>>,
      power_mode_observer: RefCell<Option<ProcessInfoObserver>>,
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index b176be2..1abe360 100644
+index ee665b4..8c3a306 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
 @@ -9,13 +9,17 @@
@@ -399,7 +413,7 @@ index b176be2..1abe360 100644
          }
  
          #[unsafe(method(handleBackGesture:))]
-@@ -367,8 +372,8 @@ pub(crate) struct IosWindowState {
+@@ -368,8 +373,8 @@ pub(crate) struct IosWindowState {
      platform: Weak<IosPlatformState>,
      keyboard_observers:
          RefCell<Vec<Retained<objc2::runtime::ProtocolObject<dyn NSObjectProtocol>>>>,
@@ -410,7 +424,7 @@ index b176be2..1abe360 100644
      /// The UIViewController
      view_controller: Retained<ViewController>,
      /// The Metal-backed UIView
-@@ -457,17 +462,23 @@ impl IosWindow {
+@@ -458,17 +463,23 @@ impl IosWindow {
          // Create UIWindow
          let window_scene = platform.application.window_scene();
          let window_scene = window_scene.as_deref();
@@ -437,7 +451,7 @@ index b176be2..1abe360 100644
          };
  
          let metal_frame = CGRect::new(CGPoint::ZERO, screen_bounds_cg.size);
-@@ -556,10 +567,12 @@ impl IosWindow {
+@@ -557,10 +568,12 @@ impl IosWindow {
              // On the host, so an edge swipe over a native view goes back too.
              host.addGestureRecognizer(&back_recognizer);
          }
@@ -453,7 +467,7 @@ index b176be2..1abe360 100644
  
          // Create a transparent text input view for keyboard handling.
          // Uses our custom GPUITextInputView which implements UIKeyInput
-@@ -576,17 +589,23 @@ impl IosWindow {
+@@ -577,18 +590,24 @@ impl IosWindow {
          keyboard_animation_view.setHidden(true);
          view.addSubview(&keyboard_animation_view);
          let status_bar = status_bar::StatusBarTap::new(&view, main_thread);
@@ -465,6 +479,7 @@ index b176be2..1abe360 100644
 +        };
  
          let state = IosWindowState {
+             handle,
              platform: Rc::downgrade(platform),
              keyboard_observers: RefCell::default(),
 -            display_id: Cell::new(IosDisplay::from_screen(window.screen()).id()),
@@ -480,7 +495,7 @@ index b176be2..1abe360 100644
              scale_factor: Cell::new(scale_factor),
              input_handler: CallbackSlot::default(),
              request_frame_callback: CallbackSlot::default(),
-@@ -643,8 +662,11 @@ impl IosWindow {
+@@ -645,8 +664,11 @@ impl IosWindow {
  
  impl IosWindowState {
      pub(super) fn attach_to_scene(&self, scene: &UIWindowScene) {
@@ -494,7 +509,16 @@ index b176be2..1abe360 100644
          self.handle_layout_change();
      }
  
-@@ -713,6 +735,7 @@ impl IosWindowState {
+@@ -655,7 +677,7 @@ impl IosWindowState {
+     }
+ 
+     pub(super) fn is_key_window(&self) -> bool {
+-        self.window.isKeyWindow()
++        self.ui_window().is_some_and(|window| window.isKeyWindow())
+     }
+ 
+     fn register_keyboard_observers(self: &Rc<Self>) {
+@@ -723,6 +745,7 @@ impl IosWindowState {
                  is_local: number(UIKeyboardIsLocalUserInfoKey).map(|local| local.boolValue()),
              }
          };
@@ -502,7 +526,7 @@ index b176be2..1abe360 100644
          let action = self
              .keyboard_inset
              .borrow_mut()
-@@ -734,7 +757,7 @@ impl IosWindowState {
+@@ -744,7 +767,7 @@ impl IosWindowState {
  
      /// Where the view sits on its screen, for the keyboard's frame (which is in the screen's coordinate space).
      fn keyboard_geometry(&self) -> ViewGeometry {
@@ -511,7 +535,7 @@ index b176be2..1abe360 100644
          let coordinate_space = screen.coordinateSpace();
          // SAFETY: UICoordinateSpace's `convertRect:toCoordinateSpace:`, which UIView implements.
          let view_in_screen: CGRect = unsafe {
-@@ -1071,6 +1094,7 @@ impl IosWindowState {
+@@ -1081,6 +1104,7 @@ impl IosWindowState {
  
      /// One display-link frame; `target_time` is its vsync target (`CADisplayLink.targetTimestamp`).
      pub(super) fn request_frame(&self, target_time: f64) {
@@ -519,7 +543,7 @@ index b176be2..1abe360 100644
          self.step_keyboard_animation(target_time);
          self.request_frame_callback.with(|callback| {
              let force_render = self.force_next_frame.replace(false);
-@@ -1180,6 +1204,7 @@ impl IosWindowState {
+@@ -1190,6 +1214,7 @@ impl IosWindowState {
      }
  
      pub(crate) fn notify_visibility_change(&self, visibility: WindowVisibility) {
@@ -527,7 +551,7 @@ index b176be2..1abe360 100644
          if self.visibility.replace(visibility) != visibility {
              self.visibility_callback
                  .with(|callback| callback(visibility));
-@@ -1189,7 +1214,7 @@ impl IosWindowState {
+@@ -1199,7 +1224,7 @@ impl IosWindowState {
      fn handle_layout_change(&self) {
          self.follow_root();
          let view_bounds = self.view.bounds();
@@ -536,7 +560,7 @@ index b176be2..1abe360 100644
          if self.display_id.replace(display.id()) != display.id() {
              self.display_changed_callback.with(|callback| callback());
          }
-@@ -1284,6 +1309,7 @@ impl Drop for IosWindow {
+@@ -1294,6 +1319,7 @@ impl Drop for IosWindow {
          *self.view.ivars().0.borrow_mut() = Weak::new();
          self.text_input_view.set_window(Weak::new());
          self.text_input_view.removeFromSuperview();
@@ -544,7 +568,7 @@ index b176be2..1abe360 100644
      }
  }
  
-@@ -1294,7 +1320,10 @@ impl HasWindowHandle for IosWindow {
+@@ -1304,7 +1330,10 @@ impl HasWindowHandle for IosWindow {
      {
          let view = NonNull::new(Retained::as_ptr(&self.view).cast_mut().cast::<c_void>())
              .ok_or(raw_window_handle::HandleError::Unavailable)?;
@@ -556,7 +580,7 @@ index b176be2..1abe360 100644
          Ok(unsafe { raw_window_handle::WindowHandle::borrow_raw(handle.into()) })
      }
  }
-@@ -1342,7 +1371,7 @@ impl PlatformWindow for IosWindow {
+@@ -1352,7 +1381,7 @@ impl PlatformWindow for IosWindow {
      }
  
      fn display(&self) -> Option<Rc<dyn PlatformDisplay>> {
@@ -565,7 +589,7 @@ index b176be2..1abe360 100644
      }
  
      fn on_display_changed(&self, callback: Box<dyn FnMut()>) {
-@@ -1385,15 +1414,19 @@ impl PlatformWindow for IosWindow {
+@@ -1395,11 +1424,15 @@ impl PlatformWindow for IosWindow {
          detail: Option<&str>,
          answers: &[PromptButton],
      ) -> Option<futures::channel::oneshot::Receiver<usize>> {
@@ -583,12 +607,7 @@ index b176be2..1abe360 100644
      }
  
      fn is_active(&self) -> bool {
--        self.window.isKeyWindow()
-+        self.ui_window().is_some_and(|window| window.isKeyWindow())
-     }
- 
-     fn is_hovered(&self) -> bool {
-@@ -1539,7 +1572,7 @@ impl PlatformWindow for IosWindow {
+@@ -1549,7 +1582,7 @@ impl PlatformWindow for IosWindow {
  
      fn hdr_headroom(&self) -> f32 {
          // Read live: it follows the screen's brightness and the system's EDR budget.

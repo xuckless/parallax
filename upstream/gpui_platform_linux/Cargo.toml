@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui_platform_linux"
-version = "0.3.1-gpui.20261226.gdae5f99"
+version = "0.3.1-gpui.20261229.g8033604"
 build = false
 publish = true
 autolib = false
@@ -41,9 +41,11 @@ resolver = "2"
 
 [features]
 default = [
+    "keyring",
     "wayland",
     "x11",
 ]
+keyring = ["dep:oo7"]
 test-support = [
     "gpui/test-support",
     "gpui_renderer_wgpu?/test-support",
@@ -207,19 +209,19 @@ version = "0.14.3"
 version = "0.3.34"
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "illumos"))'.dependencies.gpui]
-version = "=0.3.1-gpui.20261226.gdae5f99"
+version = "=0.3.1-gpui.20261229.g8033604"
 default-features = false
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "illumos"))'.dependencies.gpui_renderer_wgpu]
-version = "=0.3.1-gpui.20261226.gdae5f99"
+version = "=0.3.1-gpui.20261229.g8033604"
 features = ["font-kit"]
 optional = true
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "illumos"))'.dependencies.gpui_util]
-version = "=0.3.1-gpui.20261226.gdae5f99"
+version = "=0.3.1-gpui.20261229.g8033604"
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "illumos"))'.dependencies.http_client]
-version = "=0.3.1-gpui.20261226.gdae5f99"
+version = "=0.3.1-gpui.20261229.g8033604"
 package = "gpui_http_client"
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "illumos"))'.dependencies.libc]
@@ -239,6 +241,7 @@ features = [
     "async-std",
     "native_crypto",
 ]
+optional = true
 default-features = false
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "illumos"))'.dependencies.parking_lot]

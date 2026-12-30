@@ -10,7 +10,7 @@ app, Nohac/rasterra; written anew, the shape is winit's `OwnedDisplayHandle`).
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index 84d3f17..8338ee8 100644
+index c5cbc5b..cd52d60 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
 @@ -2,6 +2,7 @@ mod app_menu;
@@ -105,10 +105,10 @@ index 0000000..ac549ba
 +    }
 +}
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 51bfe8d..9e49684 100644
+index 3777a74..bfd9380 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -9663,6 +9663,17 @@ impl HasWindowHandle for Window {
+@@ -9631,6 +9631,17 @@ impl HasWindowHandle for Window {
      }
  }
  
@@ -127,11 +127,11 @@ index 51bfe8d..9e49684 100644
      fn display_handle(
          &self,
 diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
-index 94554cc..f9afaaa 100644
+index 0af1959..119216c 100644
 --- a/gpui_platform_linux/src/linux/wayland/window.rs
 +++ b/gpui_platform_linux/src/linux/wayland/window.rs
 @@ -11,7 +11,7 @@ use futures::channel::oneshot::Receiver;
- use gpui_util::collections::FxHashMap;
+ use gpui_util::{ResultExt as _, collections::FxHashMap};
  
  use raw_window_handle as rwh;
 -use wayland_backend::client::ObjectId;
@@ -139,7 +139,7 @@ index 94554cc..f9afaaa 100644
  use wayland_client::WEnum;
  use wayland_client::{
      Proxy,
-@@ -43,7 +43,7 @@ use crate::linux::{
+@@ -45,7 +45,7 @@ use crate::linux::{
  };
  use gpui::{
      AnyWindowHandle, Bounds, Capslock, Corners, Decorations, DevicePixels, ExternalDragPayload,
@@ -148,7 +148,7 @@ index 94554cc..f9afaaa 100644
      PlatformFrameSignal, PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton,
      PromptLevel, RequestFrameOptions, ResizeEdge, Scene, Size, Tiling, WindowAppearance,
      WindowBackgroundAppearance, WindowBounds, WindowControls, WindowDecorations, WindowKind,
-@@ -1719,7 +1719,25 @@ impl rwh::HasDisplayHandle for WaylandWindow {
+@@ -1728,7 +1728,25 @@ impl rwh::HasDisplayHandle for WaylandWindow {
      }
  }
  

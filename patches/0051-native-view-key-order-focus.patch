@@ -30,10 +30,10 @@ dropped. Key dispatch and focus are GPUI's own, so this is a core patch (rule 12
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index b930bca..22b053b 100644
+index f75ac37..b9f6225 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -1338,6 +1338,8 @@ pub struct Window {
+@@ -1265,6 +1265,8 @@ pub struct Window {
      next_hitbox_id: HitboxId,
      native_views: Vec<std::rc::Weak<NativeViewState>>,
      next_native_view_id: NativeViewId,
@@ -42,7 +42,7 @@ index b930bca..22b053b 100644
      next_tooltip_id: TooltipId,
      tooltip_bounds: Option<TooltipBounds>,
      pub(crate) next_frame_callbacks: Rc<RefCell<Vec<FrameCallback>>>,
-@@ -1654,6 +1656,15 @@ impl PendingInputTimeout {
+@@ -1581,6 +1583,15 @@ impl PendingInputTimeout {
      }
  }
  
@@ -58,7 +58,7 @@ index b930bca..22b053b 100644
  #[derive(Default, Debug)]
  struct PendingInput {
      keystrokes: SmallVec<[Keystroke; 1]>,
-@@ -2574,6 +2585,7 @@ impl Window {
+@@ -2523,6 +2534,7 @@ impl Window {
              next_hitbox_id: HitboxId::FIRST,
              native_views: Vec::new(),
              next_native_view_id: NativeViewId::FIRST,
@@ -66,7 +66,7 @@ index b930bca..22b053b 100644
              next_tooltip_id: TooltipId::default(),
              tooltip_bounds: None,
              dirty_views: FxHashSet::default(),
-@@ -4170,6 +4182,7 @@ impl Window {
+@@ -4129,6 +4141,7 @@ impl Window {
              self.refresh();
          }
          self.can_use_subpixel_rendering = can_use_subpixel_rendering(self.platform_window.as_ref());
@@ -74,16 +74,16 @@ index b930bca..22b053b 100644
          // A field that focus left (blur, another element) ends its IME composition before this
          // draw drops its input handler, so its marked text becomes plain text and no stale composing
          // range reaches the next input session; the platform then ends its IME's side. A tap's
-@@ -7146,7 +7159,7 @@ impl Window {
+@@ -7110,7 +7123,7 @@ impl Window {
                  touch_owner: Some(owner.clone()),
              };
-             self.mouse_position = event.position;
+             self.pointer.move_to(event.position);
 -            cx.propagate_event = true;
 +            cx.propagate();
              self.dispatch_mouse_event(&event, cx);
          }
-         self.mouse_position = mouse_position;
-@@ -7482,11 +7495,29 @@ impl Window {
+         self.pointer = pointer;
+@@ -7451,11 +7464,29 @@ impl Window {
                  InputPreference::KeyBindings,
                  dispatch_path,
                  self.context_stack(),
@@ -113,7 +113,7 @@ index b930bca..22b053b 100644
          let input_preference = self.input_preference(event, cx);
  
          cx.propagate();
-@@ -7503,6 +7534,7 @@ impl Window {
+@@ -7472,6 +7503,7 @@ impl Window {
                  input_preference,
                  dispatch_path,
                  self.context_stack(),
@@ -121,7 +121,7 @@ index b930bca..22b053b 100644
                  cx,
              );
              return;
-@@ -7589,6 +7621,7 @@ impl Window {
+@@ -7558,6 +7590,7 @@ impl Window {
              input_preference,
              dispatch_path,
              match_result.context_stack,
@@ -129,7 +129,7 @@ index b930bca..22b053b 100644
              cx,
          );
          self.pending_input_changed(cx);
-@@ -7649,11 +7682,18 @@ impl Window {
+@@ -7618,11 +7651,18 @@ impl Window {
          input_preference: InputPreference,
          dispatch_path: SmallVec<[DispatchNodeId; 32]>,
          context_stack: Vec<KeyContext>,
@@ -151,7 +151,7 @@ index b930bca..22b053b 100644
          }
  
          self.dispatch_modifiers_changed_event(event, &dispatch_path, cx);
-@@ -11946,7 +11986,12 @@ mod tests {
+@@ -11985,7 +12025,12 @@ mod tests {
          // (name, override set before the window opens, finger travel, events seen). The row
          // without an override runs first: an override stays for the rest of the app.
          let rows: [(&str, Option<GestureTuning>, f32, &[(&str, bool)]); 4] = [
@@ -165,7 +165,7 @@ index b930bca..22b053b 100644
              (
                  "override 8 px (Android's ViewConfiguration): 12 px pans",
                  Some(tuning(8.)),
-@@ -11986,7 +12031,12 @@ mod tests {
+@@ -12025,7 +12070,12 @@ mod tests {
          // (name, touch slop set on the open window after the touch starts, finger travel,
          // events seen). Each row opens its own window with the default tuning.
          let rows: [(&str, Option<f32>, f32, &[(&str, bool)]); 3] = [

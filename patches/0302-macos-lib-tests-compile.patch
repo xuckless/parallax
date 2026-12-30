@@ -17,11 +17,11 @@ Test: on macOS, in `build/parallax-gpui/`, `cargo test -p parallax-gpui-macos --
 Upstream: GPUI's own manifest already has both dev-dependencies; the test fixes follow our patches (patch rule 14).
 
 diff --git a/gpui_platform_macos/Cargo.toml b/gpui_platform_macos/Cargo.toml
-index 19b0e85..137bba4 100644
+index a2a6416..d19424d 100644
 --- a/gpui_platform_macos/Cargo.toml
 +++ b/gpui_platform_macos/Cargo.toml
 @@ -72,6 +72,13 @@ harness = false
- version = "=0.3.1-gpui.20261226.gdae5f99"
+ version = "=0.3.1-gpui.20261229.g8033604"
  default-features = false
  
 +[target.'cfg(target_os = "macos")'.dev-dependencies.gpui]

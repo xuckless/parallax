@@ -1,22 +1,22 @@
 {
 "files": {
-"Cargo.lock": "4cb47e07768060d9e5761d3cd109eea8b519cb7e34e709dd77f85837678e69e3",
-"Cargo.toml": "dea4db6f0f4b2a58f7ebbe22ffc5e3b68caafd77431addb2bd843a7ad664b940",
-"Cargo.toml.orig": "2284c85e01e3a2109b19d93a44430523e11f4bb369f217bc0d92bf9e2ec0f539",
+"Cargo.lock": "2c9bf56114c494cadfc06ca864f2a404f08b8e20d5a8e15912422a6e323c7ee5",
+"Cargo.toml": "8b6532fae01f041ee147966cda9162aa0b6d42a91f39615a22dc0594470da1c7",
+"Cargo.toml.orig": "8a4fe5d12adb1c43da046b5ce3623fa50c9d5554f655c01a45f15f6200c51abc",
 "LICENSE-APACHE": "752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a",
 "README.md": "0e6f670a77cfe8b9107287284409d66afcf881542f90e5ed2f4909f67da10164",
 "examples/ios.rs": "4cb8d51f2bbe041da2d866105fe62dcc28f599de50fd494cf4817e7471ce0b25",
-"examples/ios/app/Info.plist": "a8eb5cfebc52915435f57d2cf77af7c40213220feafb44958ecba7b109db2d69",
+"examples/ios/app/Info.plist": "cb2bdb093b7cd730770bf1d7d17f527e4375ff142db92a27a07b52484d76b705",
 "examples/ios/build-simulator.sh": "383f7469bb0842a89d5508a88df9703268e253c0bb27ab5641357faf530d0514",
 "src/gpui_platform_ios.rs": "e871c7594ef49ff777bd07aca5f19f8be09dcb2473266be23aff26aaf3e9a9d7",
 "src/ios.rs": "1cdd6670a417528fe25755ecc9a0f48c0c0b93c04bef1f035aa31d6d25f8105f",
-"src/ios/application.rs": "7806625fd11b1145e69656134b2e55a3ea2303fba0bafc973e03d5f568c428f7",
+"src/ios/application.rs": "1e4ab6aa4038df52c58278cfe65cd25b28eeda039aaf56255f80d0a3f97d9c35",
 "src/ios/display.rs": "e35a431b19c26dbbdcb1b15cb9448122924c161b953a8d81e59222b6fa2a6ff0",
 "src/ios/events.rs": "0ddca3935f11ccd737f3a951ff3e270a239b28711ace34bcddb2160959e18c85",
-"src/ios/platform.rs": "83f191ddf796fa229e2a39baa73596c1fb1933f38fcccfdc34d8f28a1b16bebd",
+"src/ios/platform.rs": "4d93fb2f1589885bb77c58a2d280e50473cdb76404192a9252b18268f437e60a",
 "src/ios/text_input.rs": "2467725a8f81d93d4e472cb6dcf9b4c7c3c0e4f54e3f65644fa0d237a66aa890",
-"src/ios/window.rs": "3528a07f61fc9dda8973171696b85f51698f227137e441d5c7cd89af625868c8",
+"src/ios/window.rs": "f6ebd910fe0d7ce0d1950b3ef90c03ceb66fb331f38ede6e95e2f6b63d713df6",
 "tests/text_input.rs": "4fe86a20ead4bec0fcb0deca82c4ad458573d42c29e7879f6bd66692cc515fc2"
 },
-"package": "9863b9229bf3281f831d8930aa3b537d51af6daf927028f22335536ef4226e11"
+"package": "9ee4e8e9fb573cbee1ab6810b3356a704a4920d8ccfe77366cce1781d3d0b5a1"
 }

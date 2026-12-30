@@ -27,10 +27,10 @@ Test: `path_filter_builds_and_globs`, `dropdowns_get_all_supported_first` (core)
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/app.rs b/gpui/src/app.rs
-index fc80f35..02f8493 100644
+index 94a0035..e073d45 100644
 --- a/gpui/src/app.rs
 +++ b/gpui/src/app.rs
-@@ -2381,6 +2381,29 @@ impl App {
+@@ -2382,6 +2382,29 @@ impl App {
          self.platform.prompt_for_new_path(directory, suggested_name)
      }
  
@@ -61,7 +61,7 @@ index fc80f35..02f8493 100644
      pub fn reveal_path(&self, path: &Path) {
          self.platform.reveal_path(path)
 diff --git a/gpui/src/app/test_context.rs b/gpui/src/app/test_context.rs
-index 6c87991..d634cea 100644
+index b3ed581..6fa71ee 100644
 --- a/gpui/src/app/test_context.rs
 +++ b/gpui/src/app/test_context.rs
 @@ -785,7 +785,7 @@ mod tests {
@@ -73,7 +73,7 @@ index 6c87991..d634cea 100644
      use std::rc::Rc;
  
      struct StreamEmitter;
-@@ -1604,4 +1604,53 @@ mod tests {
+@@ -1610,4 +1610,54 @@ mod tests {
          let response = receiver.await.unwrap().unwrap();
          assert_eq!(response, None);
      }
@@ -112,6 +112,7 @@ index 6c87991..d634cea 100644
 +            files: true,
 +            directories: false,
 +            multiple: false,
++            starting_directory: None,
 +            prompt: None,
 +        };
 +        for (name, save, given, seen) in rows {
@@ -128,7 +129,7 @@ index 6c87991..d634cea 100644
 +    }
  }
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index 1e5bc70..bae25ed 100644
+index 20a6871..ee83899 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
 @@ -2,6 +2,7 @@ mod app_menu;
@@ -405,7 +406,7 @@ index 206c09b..5c86835 100644
      pub fn did_prompt_for_paths(&self) -> bool {
          !self.prompts.borrow().paths.is_empty()
 diff --git a/gpui_platform_apple/Cargo.toml b/gpui_platform_apple/Cargo.toml
-index 3faec5a..8ba12dd 100644
+index 5fa9e7e..d9c76a7 100644
 --- a/gpui_platform_apple/Cargo.toml
 +++ b/gpui_platform_apple/Cargo.toml
 @@ -191,6 +191,14 @@ features = [

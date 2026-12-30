@@ -25,10 +25,10 @@ over it. The hitbox and the element are GPUI's own types, so this is a core patc
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index 771fb7d..80ac279 100644
+index 1c94280..54aece3 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -1556,6 +1556,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1557,6 +1557,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
      ) -> Option<Box<dyn std::any::Any>> {
          None
      }
@@ -41,18 +41,18 @@ index 771fb7d..80ac279 100644
      /// content for `None`.
      fn set_focused_native_view(&self, _id: Option<crate::NativeViewId>) {}
 diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index 82512e9..8f73a0b 100644
+index 67d0f59..b4abd35 100644
 --- a/gpui/src/platform/test/window.rs
 +++ b/gpui/src/platform/test/window.rs
-@@ -37,6 +37,7 @@ pub(super) struct TestWindowState {
-     hit_test_window_control_callback: Option<Box<dyn FnMut() -> Option<WindowControlArea>>>,
+@@ -38,6 +38,7 @@ pub(super) struct TestWindowState {
+         Option<Box<dyn FnMut(Point<Pixels>) -> Option<WindowControlArea>>>,
      attached_native_views: Rc<Cell<usize>>,
      focused_native_view: Option<NativeViewId>,
 +    native_view_input: NativeViewInput,
      hit_test_native_view_callback: Option<Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>>,
      native_view_focused_callback: Option<Box<dyn FnMut(NativeViewId)>>,
      key_down_before_native_view_callback: Option<Box<dyn FnMut(KeyDownEvent) -> bool>>,
-@@ -194,6 +195,7 @@ impl TestWindow {
+@@ -195,6 +196,7 @@ impl TestWindow {
              appearance_change_callback: None,
              attached_native_views: Rc::new(Cell::new(0)),
              focused_native_view: None,
@@ -60,7 +60,7 @@ index 82512e9..8f73a0b 100644
              hit_test_native_view_callback: None,
              native_view_focused_callback: None,
              key_down_before_native_view_callback: None,
-@@ -719,6 +721,10 @@ impl PlatformWindow for TestWindow {
+@@ -723,6 +725,10 @@ impl PlatformWindow for TestWindow {
          Some(Box::new(Attachment(attached_native_views)))
      }
  
@@ -72,10 +72,10 @@ index 82512e9..8f73a0b 100644
          self.0.lock().focused_native_view = id;
      }
 diff --git a/gpui/src/platform/test/window/simulation.rs b/gpui/src/platform/test/window/simulation.rs
-index d380c1d..ec98123 100644
+index 54baa6d..80fe288 100644
 --- a/gpui/src/platform/test/window/simulation.rs
 +++ b/gpui/src/platform/test/window/simulation.rs
-@@ -279,6 +279,12 @@ impl TestWindow {
+@@ -287,6 +287,12 @@ impl TestWindow {
          self.0.lock().text_input_state_changes.clone()
      }
  
@@ -89,7 +89,7 @@ index d380c1d..ec98123 100644
      pub(crate) fn attached_native_view_count(&self) -> usize {
          self.0.lock().attached_native_views.get()
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 61550d6..238f9bb 100644
+index ba8c4e1..36573b7 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -4,6 +4,9 @@ mod focus;
@@ -99,10 +99,10 @@ index 61550d6..238f9bb 100644
 +mod native_view_input;
 +use native_view_input::Occlusion;
 +pub use native_view_input::NativeViewInput;
+ mod pointer;
  mod prompts;
  mod replay;
- mod style;
-@@ -766,6 +769,13 @@ pub enum HitboxBehavior {
+@@ -693,6 +696,13 @@ pub enum HitboxBehavior {
      /// inconsistent UI where clicks and moves interact with elements that are not considered to
      /// be hovered.
      BlockMouseExceptScroll,
@@ -116,7 +116,7 @@ index 61550d6..238f9bb 100644
  }
  
  /// An identifier for a tooltip.
-@@ -1120,9 +1130,11 @@ impl Frame {
+@@ -1047,9 +1057,11 @@ impl Frame {
      pub(crate) fn hit_test(&self, position: Point<Pixels>) -> HitTest {
          let mut set_hover_hitbox_count = false;
          let mut hit_test = HitTest::default();
@@ -129,7 +129,7 @@ index 61550d6..238f9bb 100644
                  hit_test.ids.push(hitbox.id);
                  if !set_hover_hitbox_count
                      && hitbox.behavior == HitboxBehavior::BlockMouseExceptScroll
-@@ -4295,7 +4307,10 @@ impl Window {
+@@ -4254,7 +4266,10 @@ impl Window {
          if self
              .rendered_frame
              .records
@@ -139,26 +139,26 @@ index 61550d6..238f9bb 100644
 +                self.platform_window.native_view_input().hitbox_behavior(true),
 +            )
          {
-             self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position);
+             self.mouse_hit_test = self.pointer_hit_test();
          }
-@@ -4536,7 +4551,8 @@ impl Window {
+@@ -4491,7 +4506,8 @@ impl Window {
          }
          self.prepaint_deferred_draws(overlay_deferred_start, cx);
  
 -        self.rendered_frame.records.prepare_native_view_hitboxes();
 +        let shown = self.platform_window.native_view_input().hitbox_behavior(true);
 +        self.rendered_frame.records.prepare_native_view_hitboxes(shown);
-         self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position);
+         self.mouse_hit_test = self.pointer_hit_test();
  
          // Now actually paint the elements.
-@@ -8712,7 +8728,8 @@ impl Window {
+@@ -8681,7 +8697,8 @@ impl Window {
          element.layout_as_root(space, self, cx);
          self.with_absolute_element_offset(origin, |window| element.prepaint(window, cx));
          self.prepaint_deferred_draws(0, cx);
 -        self.rendered_frame.records.prepare_native_view_hitboxes();
 +        let shown = self.platform_window.native_view_input().hitbox_behavior(true);
 +        self.rendered_frame.records.prepare_native_view_hitboxes(shown);
-         self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position);
+         self.mouse_hit_test = self.pointer_hit_test();
  
          self.invalidator.set_phase(DrawPhase::Paint);
 diff --git a/gpui/src/window/frame_records.rs b/gpui/src/window/frame_records.rs

@@ -38,7 +38,7 @@ API are one mechanism, and its test table checks them together.
 Upstream PR: not filed yet.
 
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index 877bc38..b44e43b 100644
+index 64a669d..55a73cc 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
 @@ -458,6 +458,18 @@ impl Interactivity {
@@ -60,7 +60,7 @@ index 877bc38..b44e43b 100644
      /// Bind the given callback to pinch gesture events during the capture phase.
      ///
      /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
-@@ -1680,6 +1692,15 @@ pub trait StatefulInteractiveElement: InteractiveElement {
+@@ -1681,6 +1693,15 @@ pub trait StatefulInteractiveElement: InteractiveElement {
          self
      }
  
@@ -76,7 +76,7 @@ index 877bc38..b44e43b 100644
      /// Bind the given callback to click events of this element.
      /// The fluent API equivalent to [`Interactivity::on_click`].
      ///
-@@ -1812,6 +1833,8 @@ pub trait StatefulInteractiveElement: InteractiveElement {
+@@ -1814,6 +1835,8 @@ pub trait StatefulInteractiveElement: InteractiveElement {
      }
  }
  
@@ -85,7 +85,7 @@ index 877bc38..b44e43b 100644
  pub(crate) type ClickListener = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
  
  /// Controls how [`StatefulInteractiveElement::on_hover`] responds to key presses while the mouse
-@@ -1962,6 +1985,7 @@ pub struct Interactivity {
+@@ -1964,6 +1987,7 @@ pub struct Interactivity {
      pub(crate) active_style: Option<ConditionalStyle>,
      pub(crate) group_active_style: Option<GroupStyle>,
      pub(crate) mouse_listeners: SmallVec<[Box<ElementMouseListener>; 1]>,
@@ -93,7 +93,7 @@ index 877bc38..b44e43b 100644
      pub(crate) click_listeners: Vec<ClickListener>,
      pub(crate) aux_click_listeners: Vec<ClickListener>,
      pub(crate) hover_listener: Option<Box<dyn Fn(&bool, &mut Window, &mut App)>>,
-@@ -2246,6 +2270,7 @@ impl Interactivity {
+@@ -2248,6 +2272,7 @@ impl Interactivity {
              || self.group_active_style.is_some()
              || self.hover_listener.is_some()
              || !self.mouse_listeners.is_empty()
@@ -101,7 +101,7 @@ index 877bc38..b44e43b 100644
              || !self.click_listeners.is_empty()
              || !self.aux_click_listeners.is_empty()
              || self.drag_drop.as_ref().is_some_and(|drag| {
-@@ -2585,11 +2610,60 @@ impl Interactivity {
+@@ -2587,11 +2612,60 @@ impl Interactivity {
  
      fn paint_mouse_listeners(
          &mut self,
@@ -162,7 +162,7 @@ index 877bc38..b44e43b 100644
          let is_focused = self
              .tracked_focus_handle
              .as_ref()
-@@ -2885,10 +2959,23 @@ impl Interactivity {
+@@ -2887,10 +2961,23 @@ impl Interactivity {
                              if let Some(mouse_down) = captured_mouse_down.take() {
                                  let btn = mouse_down.button;
  
@@ -190,7 +190,7 @@ index 877bc38..b44e43b 100644
  
                                  match btn {
                                      MouseButton::Left => {
-@@ -4172,8 +4259,9 @@ mod tests {
+@@ -4174,8 +4261,9 @@ mod tests {
          );
          cx.simulate_click(position, Modifiers::default());
          assert_eq!(clicks.get(), 1);
@@ -202,7 +202,7 @@ index 877bc38..b44e43b 100644
      }
  
      #[gpui::test]
-@@ -6845,4 +6933,263 @@ mod tests {
+@@ -6920,4 +7008,263 @@ mod tests {
          assert_eq!(bounds("cell-1").origin.x, px(100.));
          assert_eq!(bounds("cell-2").origin.x, px(300.));
      }
@@ -450,7 +450,7 @@ index 877bc38..b44e43b 100644
 +                    window.dispatch_event(input, cx);
 +                    // Draw between inputs, so each one meets the layout its handlers left.
 +                    undrawn = window.invalidator.is_dirty();
-+                    window.draw(cx).clear(cx);
++                    window.draw(cx);
 +                })
 +                .unwrap();
 +            }
@@ -479,10 +479,10 @@ index 969d84c..deab62f 100644
  /// A mouse down event from the platform
  #[derive(Clone, Debug, Default)]
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index d8aa27b..bb785e6 100644
+index c5ce382..832f945 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -61,7 +61,7 @@ use crate::{
+@@ -62,7 +62,7 @@ use crate::{
  use crate::{SystemWindowTab, SystemWindowTabController};
  
  use crate::gestures::{GestureTuning, RecognizedTouchGesture, TouchGestureRecognizer};
@@ -491,7 +491,7 @@ index d8aa27b..bb785e6 100644
  use anyhow::{Context as _, Result, anyhow};
  use derive_more::{Deref, DerefMut};
  use futures::channel::oneshot;
-@@ -528,6 +528,8 @@ pub(crate) struct ElementMouseListener<
+@@ -455,6 +455,8 @@ pub(crate) struct ElementMouseListener<
      F: ?Sized = dyn Fn(&dyn Any, DispatchPhase, &Hitbox, &mut Window, &mut App),
  > {
      hitbox: Option<Hitbox>,
@@ -500,7 +500,7 @@ index d8aa27b..bb785e6 100644
      callback: F,
  }
  
-@@ -537,6 +539,7 @@ impl ElementMouseListener {
+@@ -464,6 +466,7 @@ impl ElementMouseListener {
      ) -> Box<Self> {
          Box::new(ElementMouseListener {
              hitbox: None,
@@ -508,7 +508,7 @@ index d8aa27b..bb785e6 100644
              callback: move |event: &dyn Any,
                              phase,
                              hitbox: &Hitbox,
-@@ -1355,6 +1358,8 @@ pub struct Window {
+@@ -1282,6 +1285,8 @@ pub struct Window {
      touch_prediction_enabled: bool,
      /// `Some` only while a pointer event is being dispatched.
      pointer_source: Option<PointerSource>,
@@ -517,7 +517,7 @@ index d8aa27b..bb785e6 100644
      long_press_timer: Option<Task<()>>,
      long_press_capture: Option<EntityId>,
      refreshing: bool,
-@@ -1698,6 +1703,20 @@ fn default_bounds(
+@@ -1625,6 +1630,20 @@ fn default_bounds(
      window_bounds_ctor(Bounds::new(final_origin, base_size))
  }
  
@@ -538,7 +538,7 @@ index d8aa27b..bb785e6 100644
  /// The pointer behind each platform input: one arm per variant, so a new
  /// variant must pick its row. Keys carry no pointer. Gestures the core
  /// recognizes from touches are not platform input:
-@@ -2557,6 +2576,7 @@ impl Window {
+@@ -2506,6 +2525,7 @@ impl Window {
              ),
              touch_prediction_enabled: true,
              pointer_source: None,
@@ -546,7 +546,7 @@ index d8aa27b..bb785e6 100644
              long_press_timer: None,
              long_press_capture: None,
              refreshing: false,
-@@ -3904,6 +3924,41 @@ impl Window {
+@@ -3862,6 +3882,41 @@ impl Window {
          self.captured_hitbox
      }
  
@@ -588,16 +588,16 @@ index d8aa27b..bb785e6 100644
      /// Captures the current long press for the given entity.
      ///
      /// The capture is released when the gesture ends or is cancelled, or when
-@@ -6772,6 +6827,30 @@ impl Window {
+@@ -6736,6 +6791,30 @@ impl Window {
      /// dispatches whatever it resolves (scroll steps, synthesized taps)
      /// through the ordinary mouse-event path.
      fn dispatch_touch_event(&mut self, event: &TouchEvent, cx: &mut App) {
 +        if event.phase == TouchPhase::Started {
 +            self.touch_routes.insert(event.id, TouchRoute::Deciding);
 +            // Hit-tested where the touch starts; the mouse stays where it was.
-+            let mouse_position = mem::replace(&mut self.mouse_position, event.position);
++            let pointer = mem::replace(&mut self.pointer, Pointer::Inside(event.position));
 +            self.dispatch_mouse_event(event, cx);
-+            self.mouse_position = mouse_position;
++            self.pointer = pointer;
 +            self.decide_touch(event.id, TouchRoute::Gestures);
 +        }
 +        let claimed = match self.touch_routes.get(&event.id) {
@@ -619,7 +619,7 @@ index d8aa27b..bb785e6 100644
          let mut event = event.clone();
          if !self.touch_prediction_enabled {
              event.predicted_position = None;
-@@ -6797,20 +6876,26 @@ impl Window {
+@@ -6761,20 +6840,26 @@ impl Window {
          } else if self.touch_gestures.pending_long_press().is_none() {
              self.long_press_timer.take();
          }
@@ -646,7 +646,7 @@ index d8aa27b..bb785e6 100644
 +        if self.invalidator.is_dirty() {
              // Render sees no pointer source, as outside dispatch.
              let pointer_source = self.pointer_source.take();
-             self.draw(cx).clear(cx);
+             self.draw(cx);
              self.pointer_source = pointer_source;
          }
 -        if self.touch_gestures.has_momentum() {

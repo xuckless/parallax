@@ -10,7 +10,7 @@ diff --git a/crates/gpui_platform_ios/Cargo.toml b/crates/gpui_platform_ios/Carg
 --- a/crates/gpui_platform_ios/Cargo.toml
 +++ b/crates/gpui_platform_ios/Cargo.toml
 @@ -45,11 +45,15 @@
- gpui_platform_apple = { workspace = true, features = ["font-kit"] }
+ gpui_renderer_metal.workspace = true
  log.workspace = true
  objc2.workspace = true
 -objc2-foundation = { workspace = true, features = ["NSThread", "NSOperation", "NSUserActivity", "block2"] }
@@ -25,4 +25,4 @@ diff --git a/crates/gpui_platform_ios/Cargo.toml b/crates/gpui_platform_ios/Carg
 +    "UIPressesEvent",
      "UISelectionFeedbackGenerator",
  ] }
- objc2-quartz-core = { workspace = true, features = ["CADisplayLink"] }
+ objc2-quartz-core = { workspace = true, features = ["CADisplayLink", "CAFrameRateRange", "CAMetalLayer"] }

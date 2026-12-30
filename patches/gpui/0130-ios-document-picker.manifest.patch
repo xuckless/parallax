@@ -30,7 +30,7 @@ diff --git a/crates/gpui_platform_ios/Cargo.toml b/crates/gpui_platform_ios/Carg
      "UITextSelectionDisplayInteraction",
 +    "objc2-uniform-type-identifiers",
  ] }
- objc2-quartz-core = { workspace = true, features = ["CAAnimation", "CABase", "CADisplayLink"] }
+ objc2-quartz-core = { workspace = true, features = ["CAAnimation", "CABase", "CADisplayLink", "CAFrameRateRange", "CAMetalLayer"] }
  objc2-core-foundation = { workspace = true, default-features = true }
 +objc2-uniform-type-identifiers.workspace = true
  parking_lot.workspace = true

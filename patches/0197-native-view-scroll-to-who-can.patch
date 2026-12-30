@@ -21,10 +21,10 @@ says they moved.
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index 0a50e47..877baf4 100644
+index ea72336..a16fac9 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
-@@ -3671,6 +3671,7 @@ impl Interactivity {
+@@ -3673,6 +3673,7 @@ impl Interactivity {
                      if *scroll_offset != old_scroll_offset {
                          cx.notify(current_view);
                      }
@@ -33,10 +33,10 @@ index 0a50e47..877baf4 100644
                      // scroll's main axis takes it; one at its edge (or only overscrolling) leaves it to the views
                      // around it.
 diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
-index 93f00df..f0dfe81 100644
+index d784bf7..4d9a4eb 100644
 --- a/gpui/src/elements/list.rs
 +++ b/gpui/src/elements/list.rs
-@@ -979,12 +979,10 @@ impl StateInner {
+@@ -981,12 +981,10 @@ impl StateInner {
          }
  
          cx.notify(current_view);
@@ -93,10 +93,10 @@ index cc32802..2eec809 100644
  
      /// Who has the touch once GPUI heard an event of it.
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index 5675dd7..ee67c46 100644
+index cca2620..ff1ab5d 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -1642,6 +1642,27 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1643,6 +1643,27 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
          _callback: Box<dyn FnMut(Point<Pixels>) -> Option<crate::NativeViewId>>,
      ) {
      }
@@ -164,7 +164,7 @@ index 4f1e019..e617758 100644
      }
  }
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 4fec69a..34d7ee3 100644
+index 0cf2905..e47c4a9 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -13,6 +13,9 @@ mod native_view_input;
@@ -177,7 +177,7 @@ index 4fec69a..34d7ee3 100644
  mod native_view_style;
  mod native_view_touch;
  pub use native_view_style::{
-@@ -603,6 +606,8 @@ pub(crate) struct CursorStyleRequest {
+@@ -530,6 +533,8 @@ pub(crate) struct CursorStyleRequest {
  pub(crate) struct HitTest {
      pub(crate) ids: SmallVec<[HitboxId; 8]>,
      pub(crate) hover_hitbox_count: usize,
@@ -186,7 +186,7 @@ index 4fec69a..34d7ee3 100644
  }
  
  /// A type of window control area that corresponds to the platform window.
-@@ -796,6 +801,13 @@ pub enum HitboxBehavior {
+@@ -723,6 +728,13 @@ pub enum HitboxBehavior {
      /// reaches the window sets this (`NativeViewInputSupport::TouchesHandedOverByWindow`), so it occludes
      /// like a solid element while its element's listeners hear the input.
      BlockMouseExceptAncestors,
@@ -200,7 +200,7 @@ index 4fec69a..34d7ee3 100644
  }
  
  /// An identifier for a tooltip.
-@@ -1181,6 +1193,7 @@ impl Frame {
+@@ -1108,6 +1120,7 @@ impl Frame {
  
      pub(crate) fn hit_test(&self, position: Point<Pixels>) -> HitTest {
          let mut set_hover_hitbox_count = false;
@@ -208,7 +208,7 @@ index 4fec69a..34d7ee3 100644
          let mut hit_test = HitTest::default();
          let mut occlusion = Occlusion::None;
          self.records.hitboxes_rev(|hitbox| {
-@@ -1200,6 +1213,12 @@ impl Frame {
+@@ -1127,6 +1140,12 @@ impl Frame {
                      hit_test.hover_hitbox_count = hit_test.ids.len();
                      set_hover_hitbox_count = true;
                  }
@@ -221,7 +221,7 @@ index 4fec69a..34d7ee3 100644
                  if hitbox.behavior == HitboxBehavior::BlockMouse {
                      return ControlFlow::Break(());
                  }
-@@ -1209,6 +1228,10 @@ impl Frame {
+@@ -1136,6 +1155,10 @@ impl Frame {
          if !set_hover_hitbox_count {
              hit_test.hover_hitbox_count = hit_test.ids.len();
          }
@@ -232,7 +232,7 @@ index 4fec69a..34d7ee3 100644
          hit_test
      }
  
-@@ -1462,6 +1485,7 @@ pub struct Window {
+@@ -1389,6 +1412,7 @@ pub struct Window {
      touch_routes: FxHashMap<TouchId, TouchRoute>,
      /// The touches shared with a native view, each from its start to its end.
      native_view_touches: FxHashMap<TouchId, NativeViewTouch>,
@@ -240,7 +240,7 @@ index 4fec69a..34d7ee3 100644
      /// Which touches the element pinching now has (Flutter's arena for its scale recognizer).
      pinch: PinchArena,
      long_press_timer: Option<Task<()>>,
-@@ -2621,6 +2645,15 @@ impl Window {
+@@ -2570,6 +2594,15 @@ impl Window {
                      .flatten()
              })
          });
@@ -256,7 +256,7 @@ index 4fec69a..34d7ee3 100644
          platform_window.on_native_view_occluders({
              let mut cx = cx.to_async();
              Box::new(move || {
-@@ -2740,6 +2773,7 @@ impl Window {
+@@ -2689,6 +2722,7 @@ impl Window {
              pointer_source: None,
              touch_routes: FxHashMap::default(),
              native_view_touches: FxHashMap::default(),
@@ -264,7 +264,7 @@ index 4fec69a..34d7ee3 100644
              pinch: PinchArena::Idle,
              long_press_timer: None,
              long_press_capture: None,
-@@ -7308,7 +7342,9 @@ impl Window {
+@@ -7267,7 +7301,9 @@ impl Window {
              | PlatformInput::ModifiersChanged(_) => false,
          };
  
@@ -275,19 +275,19 @@ index 4fec69a..34d7ee3 100644
              self.dispatch_mouse_event(any_mouse_event, cx);
          } else if let Some(any_key_event) = event.keyboard_event() {
              self.dispatch_key_event(any_key_event, cx);
-@@ -7565,7 +7601,7 @@ impl Window {
+@@ -7529,7 +7565,7 @@ impl Window {
              RecognizedTouchGesture::Scroll(scroll_wheel) => {
-                 self.mouse_position = scroll_wheel.position;
+                 self.pointer.move_to(scroll_wheel.position);
                  cx.propagate();
 -                self.dispatch_mouse_event(&scroll_wheel, cx);
 +                self.dispatch_scroll(&scroll_wheel, cx);
              }
              RecognizedTouchGesture::Tap { down, up } => {
-                 self.mouse_position = up.position;
-@@ -7666,6 +7702,9 @@ impl Window {
+                 self.pointer.move_to(up.position);
+@@ -7635,6 +7671,9 @@ impl Window {
  
      fn dispatch_mouse_event(&mut self, event: &dyn Any, cx: &mut App) {
-         self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position());
+         self.mouse_hit_test = self.pointer_hit_test();
 +        if event.is::<TouchEvent>() || event.is::<crate::TouchDragEvent>() {
 +            self.mouse_hit_test.hover_hitbox_count = self.mouse_hit_test.touch_hitbox_count;
 +        }

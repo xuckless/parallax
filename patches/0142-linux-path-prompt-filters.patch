@@ -17,10 +17,10 @@ run by scripts/patch-test.sh in parallax-gpui-linux's lib tests.
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_linux/src/linux/platform.rs b/gpui_platform_linux/src/linux/platform.rs
-index e522f2a..e0b3d8b 100644
+index b8508d2..c6f11f0 100644
 --- a/gpui_platform_linux/src/linux/platform.rs
 +++ b/gpui_platform_linux/src/linux/platform.rs
-@@ -52,6 +52,78 @@ const CREDENTIAL_KEY_ATTRIBUTE: &str = "credential-key";
+@@ -54,6 +54,78 @@ const CREDENTIAL_KEY_ATTRIBUTE: &str = "credential-key";
  const FILE_PICKER_PORTAL_MISSING: &str =
      "Couldn't open file picker due to missing xdg-desktop-portal implementation.";
  
@@ -99,7 +99,7 @@ index e522f2a..e0b3d8b 100644
  #[derive(Default)]
  pub(crate) struct PlatformHandlers {
      pub(crate) open_urls: Option<Box<dyn FnMut(Vec<String>)>>,
-@@ -953,11 +1025,19 @@ impl Platform for LinuxPlatform {
+@@ -955,11 +1027,19 @@ impl Platform for LinuxPlatform {
      fn prompt_for_paths(
          &self,
          options: PathPromptOptions,
@@ -119,8 +119,8 @@ index e522f2a..e0b3d8b 100644
 +        let _ = (done_tx.send(Ok(None)), options, filters);
  
          #[cfg(any(feature = "wayland", feature = "x11"))]
-         let identifier = self.connection.borrow().window_identifier();
-@@ -978,6 +1058,7 @@ impl Platform for LinuxPlatform {
+         let (identifier, directory) = (
+@@ -988,6 +1068,7 @@ impl Platform for LinuxPlatform {
                      .accept_label(options.prompt.as_ref().map(gpui::SharedString::as_str))
                      .multiple(options.multiple)
                      .directory(options.directories)
@@ -128,7 +128,7 @@ index e522f2a..e0b3d8b 100644
                      .send()
                      .await
                  {
-@@ -1014,11 +1095,20 @@ impl Platform for LinuxPlatform {
+@@ -1024,11 +1105,20 @@ impl Platform for LinuxPlatform {
          &self,
          directory: &Path,
          suggested_name: Option<&str>,
@@ -150,7 +150,7 @@ index e522f2a..e0b3d8b 100644
  
          #[cfg(any(feature = "wayland", feature = "x11"))]
          let identifier = self.connection.borrow().window_identifier();
-@@ -1035,6 +1125,7 @@ impl Platform for LinuxPlatform {
+@@ -1045,6 +1135,7 @@ impl Platform for LinuxPlatform {
                              .identifier(identifier.await)
                              .modal(true)
                              .title("Save File")

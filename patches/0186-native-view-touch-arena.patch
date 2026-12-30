@@ -18,42 +18,10 @@ pinch's join, one call after the pan axes are known, `PanAxes::Never`, and the e
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index 288d1cd..0a50e47 100644
+index 18768a2..f501a1b 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
-@@ -5674,6 +5674,7 @@ mod tests {
-                         force: None,
-                         timestamp: None,
-                         device: PointerDevice::Touch,
-+                        also_given_to_native_view: None,
-                     }
-                     .to_platform_input(),
-                     cx,
-@@ -5701,6 +5702,7 @@ mod tests {
-                         force: None,
-                         timestamp: None,
-                         device: PointerDevice::Touch,
-+                        also_given_to_native_view: None,
-                     }
-                     .to_platform_input(),
-                     cx,
-@@ -5724,6 +5726,7 @@ mod tests {
-                         force: None,
-                         timestamp: None,
-                         device: PointerDevice::Touch,
-+                        also_given_to_native_view: None,
-                     }
-                     .to_platform_input(),
-                     cx,
-@@ -6109,6 +6112,7 @@ mod tests {
-                     device: PointerDevice::Touch,
-                     predicted_position: None,
-                     timestamp: None,
-+                    also_given_to_native_view: None,
-                 };
-                 window.dispatch_event(started.clone().to_platform_input(), cx);
-                 assert_eq!(*mouse_down_out_count.borrow(), 0);
-@@ -6169,6 +6173,7 @@ mod tests {
+@@ -5108,6 +5108,7 @@ mod tests {
                              force: None,
                              timestamp: None,
                              device: PointerDevice::Touch,
@@ -61,7 +29,47 @@ index 288d1cd..0a50e47 100644
                          }
                          .to_platform_input(),
                          cx,
-@@ -7480,6 +7485,7 @@ mod tests {
+@@ -5750,6 +5751,7 @@ mod tests {
+                         force: None,
+                         timestamp: None,
+                         device: PointerDevice::Touch,
++                        also_given_to_native_view: None,
+                     }
+                     .to_platform_input(),
+                     cx,
+@@ -5777,6 +5779,7 @@ mod tests {
+                         force: None,
+                         timestamp: None,
+                         device: PointerDevice::Touch,
++                        also_given_to_native_view: None,
+                     }
+                     .to_platform_input(),
+                     cx,
+@@ -5800,6 +5803,7 @@ mod tests {
+                         force: None,
+                         timestamp: None,
+                         device: PointerDevice::Touch,
++                        also_given_to_native_view: None,
+                     }
+                     .to_platform_input(),
+                     cx,
+@@ -6185,6 +6189,7 @@ mod tests {
+                     device: PointerDevice::Touch,
+                     predicted_position: None,
+                     timestamp: None,
++                    also_given_to_native_view: None,
+                 };
+                 window.dispatch_event(started.clone().to_platform_input(), cx);
+                 assert_eq!(*mouse_down_out_count.borrow(), 0);
+@@ -6245,6 +6250,7 @@ mod tests {
+                             force: None,
+                             timestamp: None,
+                             device: PointerDevice::Touch,
++                            also_given_to_native_view: None,
+                         }
+                         .to_platform_input(),
+                         cx,
+@@ -7556,6 +7562,7 @@ mod tests {
                  predicted_position: None,
                  force: None,
                  device: PointerDevice::Touch,
@@ -70,10 +78,10 @@ index 288d1cd..0a50e47 100644
              }
              .to_platform_input()
 diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
-index 623d5c1..050ce16 100644
+index 9bdad14..891b664 100644
 --- a/gpui/src/elements/list.rs
 +++ b/gpui/src/elements/list.rs
-@@ -2411,6 +2411,7 @@ mod test {
+@@ -2451,6 +2451,7 @@ mod test {
                  force: None,
                  device: PointerDevice::Touch,
                  timestamp: None,
@@ -236,7 +244,7 @@ index 1e434af..70e0e4f 100644
          }
      }
 diff --git a/gpui/src/input.rs b/gpui/src/input.rs
-index 515a19e..eb42da8 100644
+index 9670ee6..b2a4b4f 100644
 --- a/gpui/src/input.rs
 +++ b/gpui/src/input.rs
 @@ -606,6 +606,7 @@ mod tests {
@@ -338,7 +346,7 @@ index 54735c1..9aed59d 100644
      pub fn with_timestamp(mut self, timestamp: Option<Instant>) -> Self {
          self.timestamp = timestamp;
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index a097451..4fec69a 100644
+index 19d2ffb..0cf2905 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -14,6 +14,7 @@ pub mod native_view_placement;
@@ -349,7 +357,7 @@ index a097451..4fec69a 100644
  pub use native_view_style::{
      DragAxes, NativeViewPointerInput, NativeViewScrollGroup, NativeViewStacking, NativeViewStyle, PaintNativeViewStyle,
  };
-@@ -1459,6 +1460,8 @@ pub struct Window {
+@@ -1386,6 +1387,8 @@ pub struct Window {
      pointer_source: Option<PointerSource>,
      /// Where each touch in progress goes, decided when it started.
      touch_routes: FxHashMap<TouchId, TouchRoute>,
@@ -358,7 +366,7 @@ index a097451..4fec69a 100644
      /// Which touches the element pinching now has (Flutter's arena for its scale recognizer).
      pinch: PinchArena,
      long_press_timer: Option<Task<()>>,
-@@ -2736,6 +2739,7 @@ impl Window {
+@@ -2685,6 +2688,7 @@ impl Window {
              touch_prediction_enabled: true,
              pointer_source: None,
              touch_routes: FxHashMap::default(),
@@ -366,7 +374,7 @@ index a097451..4fec69a 100644
              pinch: PinchArena::Idle,
              long_press_timer: None,
              long_press_capture: None,
-@@ -4161,6 +4165,10 @@ impl Window {
+@@ -4119,6 +4123,10 @@ impl Window {
      /// with [`PinchEvent::touch_owner`] naming `owner`. `on_pinch` does this
      /// for you.
      pub fn join_pinch(&mut self, touch: TouchId, owner: &GlobalElementId) {
@@ -377,16 +385,16 @@ index a097451..4fec69a 100644
          self.decide_touch(
              touch,
              TouchRoute::Gestures {
-@@ -7305,7 +7313,7 @@ impl Window {
+@@ -7264,7 +7272,7 @@ impl Window {
          } else if let Some(any_key_event) = event.keyboard_event() {
              self.dispatch_key_event(any_key_event, cx);
          } else if let Some(touch_event) = event.touch_event() {
 -            self.dispatch_touch_event(touch_event, cx);
 +            self.dispatch_platform_touch(touch_event, cx);
          }
-         if let PlatformInput::LongPress(long_press) = &event {
-             match long_press.phase {
-@@ -7377,6 +7385,10 @@ impl Window {
+         // Exit listeners only run on hovered elements, so clear the hover after them.
+         if pointer_left && self.pointer.leave() {
+@@ -7341,6 +7349,10 @@ impl Window {
      fn dispatch_touch_event(&mut self, event: &TouchEvent, cx: &mut App) {
          if event.phase == TouchPhase::Started {
              self.touch_routes.insert(event.id, TouchRoute::Deciding);
@@ -395,9 +403,9 @@ index a097451..4fec69a 100644
 +                self.leave_touch_to_gestures(event.id);
 +            }
              // Hit-tested where the touch starts; the mouse stays where it was.
-             let mouse_position = mem::replace(&mut self.mouse_position, event.position);
+             let pointer = mem::replace(&mut self.pointer, Pointer::Inside(event.position));
              self.dispatch_mouse_event(event, cx);
-@@ -7450,6 +7462,11 @@ impl Window {
+@@ -7414,6 +7426,11 @@ impl Window {
          {
              recognized_gestures.push((event.device, hold));
          }
@@ -409,7 +417,7 @@ index a097451..4fec69a 100644
          if event.phase == crate::TouchPhase::Started
              && let Some(touch_drag) = self.touch_gestures.offer_touch_drag(event.id)
          {
-@@ -12082,6 +12099,7 @@ mod tests {
+@@ -12121,6 +12138,7 @@ mod tests {
              predicted_position: None,
              force: None,
              device: PointerDevice::Touch,
@@ -417,7 +425,7 @@ index a097451..4fec69a 100644
              timestamp: None,
          }
          .to_platform_input();
-@@ -12224,6 +12242,7 @@ mod tests {
+@@ -12263,6 +12281,7 @@ mod tests {
                  predicted_position: None,
                  force: None,
                  device,
@@ -425,7 +433,7 @@ index a097451..4fec69a 100644
                  timestamp: None,
              }
              .to_platform_input()
-@@ -13544,6 +13563,7 @@ mod tests {
+@@ -13583,6 +13602,7 @@ mod tests {
                          force: None,
                          timestamp: None,
                          device: PointerDevice::Touch,

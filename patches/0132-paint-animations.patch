@@ -29,7 +29,7 @@ still paints). All fail to build without this patch.
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 5999548..133e5a4 100644
+index 2a7b3a8..133beff 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -5,6 +5,7 @@ mod focus;
@@ -40,7 +40,7 @@ index 5999548..133e5a4 100644
  pub(crate) use paint_transform::DevicePaintTransform;
  pub use paint_transform::PaintTransform;
  mod paint_transform;
-@@ -1407,6 +1408,8 @@ pub struct Window {
+@@ -1334,6 +1335,8 @@ pub struct Window {
          SingleSubscriberSet<Box<dyn FnMut(WindowVisibility, &mut Window, &mut App) -> bool>>,
      hovered: Rc<Cell<bool>>,
      pub(crate) needs_present: Rc<Cell<bool>>,
@@ -49,7 +49,7 @@ index 5999548..133e5a4 100644
      /// The rendered scene's [`Scene::animation_frame_interval`]. While it is
      /// `Some`, the scene must keep being presented even when nothing is redrawn.
      scene_animation_interval: Rc<Cell<Option<Duration>>>,
-@@ -2677,6 +2680,7 @@ impl Window {
+@@ -2626,6 +2629,7 @@ impl Window {
              visibility_observers: SingleSubscriberSet::new(),
              hovered,
              needs_present,
@@ -57,7 +57,7 @@ index 5999548..133e5a4 100644
              scene_animation_interval,
              input_rate_tracker,
              #[cfg(feature = "profiler")]
-@@ -4328,6 +4332,7 @@ impl Window {
+@@ -4287,6 +4291,7 @@ impl Window {
          let full_refresh = self.refreshing;
          let prev_root = self.rendered_frame.records.begin_frame();
          self.rendered_frame.bounds_history.begin_frame();
@@ -65,7 +65,7 @@ index 5999548..133e5a4 100644
          self.rendered_frame.active_deferred_draws.clear();
          self.freed_records.clear();
          self.rendered_frame.dispatch_tree.deactivate();
-@@ -8909,6 +8914,7 @@ impl Window {
+@@ -8878,6 +8883,7 @@ impl Window {
  
          let prev_root = self.rendered_frame.records.begin_frame();
          self.rendered_frame.bounds_history.begin_frame();
@@ -143,7 +143,7 @@ index 0000000..e494265
 +mod tests;
 diff --git a/gpui/src/window/paint_animation/tests.rs b/gpui/src/window/paint_animation/tests.rs
 new file mode 100644
-index 0000000..b204ae8
+index 0000000..4967a7e
 --- /dev/null
 +++ b/gpui/src/window/paint_animation/tests.rs
 @@ -0,0 +1,185 @@
@@ -326,7 +326,7 @@ index 0000000..b204ae8
 +        .update(cx, |_, _, cx| cx.notify())
 +        .expect("notify the parent");
 +    cx.update_window(window.into(), |_, window, cx| {
-+        window.draw(cx).clear(cx);
++        window.draw(cx);
 +        assert_eq!(window.simulate_present(cx), 1);
 +    })
 +    .expect("draw the window");

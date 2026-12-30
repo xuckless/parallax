@@ -84,7 +84,7 @@ index eab8d07..cd4aa96 100644
      /// camera. A negative width or height, from the part's far edge, mirrors it. Nothing is copied.
      pub fn part(mut self, part: Bounds<f32>) -> Self {
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index a42d239..5808269 100644
+index 96a0fd8..9e19480 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
 @@ -1547,6 +1547,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
@@ -101,7 +101,7 @@ index a42d239..5808269 100644
      /// reports its GPU's tier; until then the window draws every backdrop as its fallback colour.
      fn gpu_tier(&self) -> GpuTier {
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index c6b2c3b..7e6e675 100644
+index 71d5cce..91b0282 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -4,6 +4,7 @@ mod live_images;
@@ -112,7 +112,7 @@ index c6b2c3b..7e6e675 100644
  mod image_atlas;
  mod native_view;
  mod paint_animation;
-@@ -1514,6 +1515,7 @@ pub struct Window {
+@@ -1441,6 +1442,7 @@ pub struct Window {
      pub(crate) bounds_observers: SingleSubscriberSet<AnyObserver>,
      appearance: WindowAppearance,
      pub(crate) appearance_observers: SingleSubscriberSet<AnyObserver>,
@@ -120,7 +120,7 @@ index c6b2c3b..7e6e675 100644
      pub(crate) button_layout_observers: SingleSubscriberSet<AnyObserver>,
      active: Rc<Cell<bool>>,
      visibility: WindowVisibility,
-@@ -2865,6 +2867,7 @@ impl Window {
+@@ -2814,6 +2816,7 @@ impl Window {
              bounds_observers: SingleSubscriberSet::new(),
              appearance,
              appearance_observers: SingleSubscriberSet::new(),
@@ -128,9 +128,9 @@ index c6b2c3b..7e6e675 100644
              button_layout_observers: SingleSubscriberSet::new(),
              active,
              visibility,
-@@ -4611,6 +4614,7 @@ impl Window {
-     #[profiling::function]
-     pub fn draw(&mut self, cx: &mut App) -> ArenaClearNeeded {
+@@ -4574,6 +4577,7 @@ impl Window {
+ 
+     fn draw_inner(&mut self, cx: &mut App) {
          self.touch_gestures.frame_drawn();
 +        self.tell_gpu_share_observers(cx);
          // Drain every draw in profiler builds so a previous frame's
@@ -219,10 +219,10 @@ index 0000000..144eb87
 +    }
 +}
 diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
-index 9ffe737..ea79520 100644
+index a61c405..0af3cf1 100644
 --- a/gpui_platform_linux/src/linux/wayland/window.rs
 +++ b/gpui_platform_linux/src/linux/wayland/window.rs
-@@ -2328,6 +2328,10 @@ impl PlatformWindow for WaylandWindow {
+@@ -2337,6 +2337,10 @@ impl PlatformWindow for WaylandWindow {
          state.client.update_ime_position(bounds);
      }
  

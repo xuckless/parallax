@@ -12,50 +12,10 @@ has no device field to tell a web pen by (0003). Retire when upstream carries pe
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index d620a08..9c273c6 100644
+index 4f78d5b..52ef564 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
-@@ -5705,6 +5705,9 @@ mod tests {
-                         timestamp: None,
-                         device: PointerDevice::Touch,
-                         also_given_to_native_view: None,
-+                        altitude: None,
-+                        azimuth: None,
-+                        twist: None,
-                     }
-                     .to_platform_input(),
-                     cx,
-@@ -5733,6 +5736,9 @@ mod tests {
-                         timestamp: None,
-                         device: PointerDevice::Touch,
-                         also_given_to_native_view: None,
-+                        altitude: None,
-+                        azimuth: None,
-+                        twist: None,
-                     }
-                     .to_platform_input(),
-                     cx,
-@@ -5757,6 +5763,9 @@ mod tests {
-                         timestamp: None,
-                         device: PointerDevice::Touch,
-                         also_given_to_native_view: None,
-+                        altitude: None,
-+                        azimuth: None,
-+                        twist: None,
-                     }
-                     .to_platform_input(),
-                     cx,
-@@ -6143,6 +6152,9 @@ mod tests {
-                     predicted_position: None,
-                     timestamp: None,
-                     also_given_to_native_view: None,
-+                    altitude: None,
-+                    azimuth: None,
-+                    twist: None,
-                 };
-                 window.dispatch_event(started.clone().to_platform_input(), cx);
-                 assert_eq!(*mouse_down_out_count.borrow(), 0);
-@@ -6204,6 +6216,9 @@ mod tests {
+@@ -5139,6 +5139,9 @@ mod tests {
                              timestamp: None,
                              device: PointerDevice::Touch,
                              also_given_to_native_view: None,
@@ -65,7 +25,57 @@ index d620a08..9c273c6 100644
                          }
                          .to_platform_input(),
                          cx,
-@@ -7517,6 +7532,9 @@ mod tests {
+@@ -5782,6 +5785,9 @@ mod tests {
+                         timestamp: None,
+                         device: PointerDevice::Touch,
+                         also_given_to_native_view: None,
++                        altitude: None,
++                        azimuth: None,
++                        twist: None,
+                     }
+                     .to_platform_input(),
+                     cx,
+@@ -5810,6 +5816,9 @@ mod tests {
+                         timestamp: None,
+                         device: PointerDevice::Touch,
+                         also_given_to_native_view: None,
++                        altitude: None,
++                        azimuth: None,
++                        twist: None,
+                     }
+                     .to_platform_input(),
+                     cx,
+@@ -5834,6 +5843,9 @@ mod tests {
+                         timestamp: None,
+                         device: PointerDevice::Touch,
+                         also_given_to_native_view: None,
++                        altitude: None,
++                        azimuth: None,
++                        twist: None,
+                     }
+                     .to_platform_input(),
+                     cx,
+@@ -6220,6 +6232,9 @@ mod tests {
+                     predicted_position: None,
+                     timestamp: None,
+                     also_given_to_native_view: None,
++                    altitude: None,
++                    azimuth: None,
++                    twist: None,
+                 };
+                 window.dispatch_event(started.clone().to_platform_input(), cx);
+                 assert_eq!(*mouse_down_out_count.borrow(), 0);
+@@ -6281,6 +6296,9 @@ mod tests {
+                             timestamp: None,
+                             device: PointerDevice::Touch,
+                             also_given_to_native_view: None,
++                            altitude: None,
++                            azimuth: None,
++                            twist: None,
+                         }
+                         .to_platform_input(),
+                         cx,
+@@ -7594,6 +7612,9 @@ mod tests {
                  device: PointerDevice::Touch,
                  also_given_to_native_view: None,
                  timestamp: None,
@@ -76,10 +86,10 @@ index d620a08..9c273c6 100644
              .to_platform_input()
          };
 diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
-index 4f72679..fc32446 100644
+index a24102a..2370d22 100644
 --- a/gpui/src/elements/list.rs
 +++ b/gpui/src/elements/list.rs
-@@ -2583,6 +2583,9 @@ mod test {
+@@ -2623,6 +2623,9 @@ mod test {
                  device: PointerDevice::Touch,
                  timestamp: None,
                  also_given_to_native_view: None,
@@ -118,7 +128,7 @@ index 89d490e..3a180ed 100644
      }
  
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index 8efd5c0..4bde4d2 100644
+index 6b20c1c..1333178 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
 @@ -69,6 +69,7 @@ mod material;
@@ -138,7 +148,7 @@ index 8efd5c0..4bde4d2 100644
  #[cfg(any(feature = "inspector", debug_assertions))]
  pub use inspector::{Inspector, InspectorElementPath, InspectorRenderer, inspector_reflection};
 diff --git a/gpui/src/input.rs b/gpui/src/input.rs
-index eb42da8..b213786 100644
+index b2a4b4f..9e00844 100644
 --- a/gpui/src/input.rs
 +++ b/gpui/src/input.rs
 @@ -608,6 +608,9 @@ mod tests {
@@ -334,7 +344,7 @@ index 0000000..7a8d04e
 +    (1f32.atan2(x.hypot(y)), y.atan2(x).rem_euclid(TAU))
 +}
 diff --git a/gpui/src/platform/test/window/simulation.rs b/gpui/src/platform/test/window/simulation.rs
-index ae72e32..a50a490 100644
+index 5260e2b..cf5854b 100644
 --- a/gpui/src/platform/test/window/simulation.rs
 +++ b/gpui/src/platform/test/window/simulation.rs
 @@ -40,6 +40,7 @@ impl TestWindowState {
@@ -345,7 +355,7 @@ index ae72e32..a50a490 100644
              | PlatformInput::Touch(_) => return,
          };
          self.mouse_position = position;
-@@ -275,6 +276,7 @@ impl TestWindow {
+@@ -283,6 +284,7 @@ impl TestWindow {
              | PlatformInput::LongPress(_)
              | PlatformInput::TouchDrag(_)
              | PlatformInput::BackGesture(_)
@@ -354,10 +364,10 @@ index ae72e32..a50a490 100644
          }
          let mut lock = self.0.lock();
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index ef37d5e..efdae1d 100644
+index 1170d8c..ab5b2d0 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -1968,6 +1968,7 @@ fn pointer_source(event: &PlatformInput) -> Option<PointerSource> {
+@@ -1897,6 +1897,7 @@ fn pointer_source(event: &PlatformInput) -> Option<PointerSource> {
          | PlatformInput::Pinch(_)
          | PlatformInput::FileDrop(_) => (PointerDevice::Mouse, false),
          PlatformInput::Touch(touch) => (touch.device, false),
@@ -365,7 +375,7 @@ index ef37d5e..efdae1d 100644
          // The platform recognized these from touches it does not name.
          PlatformInput::LongPress(_) | PlatformInput::TouchDrag(_) => (PointerDevice::Touch, true),
          PlatformInput::BackGesture(back) => match back.source {
-@@ -7474,6 +7475,7 @@ impl Window {
+@@ -7433,6 +7434,7 @@ impl Window {
              | PlatformInput::TouchDrag(_)
              | PlatformInput::BackGesture(_)
              | PlatformInput::StatusBarTap(_)
@@ -373,19 +383,19 @@ index ef37d5e..efdae1d 100644
              | PlatformInput::FileDrop(FileDropEvent::Exited | FileDropEvent::Ended) => {
                  self.last_input_modality
              }
-@@ -7600,6 +7602,11 @@ impl Window {
-                 self.mouse_position = back.start_position;
+@@ -7563,6 +7565,11 @@ impl Window {
+                 self.pointer.move_to(back.start_position);
                  PlatformInput::BackGesture(back)
              }
 +            // Listeners' hitboxes are tested at the mouse position.
 +            PlatformInput::PenHover(hover) => {
-+                self.mouse_position = hover.position;
++                self.pointer.move_to(hover.position);
 +                PlatformInput::PenHover(hover)
 +            }
              PlatformInput::MousePressure(_)
              | PlatformInput::Touch(_)
              | PlatformInput::StatusBarTap(_)
-@@ -7622,6 +7629,7 @@ impl Window {
+@@ -7585,6 +7592,7 @@ impl Window {
              | PlatformInput::KeyDown(_) => true,
              PlatformInput::MouseExited(_)
              | PlatformInput::FileDrop(_)
@@ -393,7 +403,7 @@ index ef37d5e..efdae1d 100644
              | PlatformInput::KeyUp(_)
              | PlatformInput::ModifiersChanged(_) => false,
          };
-@@ -12439,6 +12447,9 @@ mod tests {
+@@ -12482,6 +12490,9 @@ mod tests {
              device: PointerDevice::Touch,
              also_given_to_native_view: None,
              timestamp: None,
@@ -403,7 +413,7 @@ index ef37d5e..efdae1d 100644
          }
          .to_platform_input();
          let rows = [
-@@ -12582,6 +12593,9 @@ mod tests {
+@@ -12625,6 +12636,9 @@ mod tests {
                  device,
                  also_given_to_native_view: None,
                  timestamp: None,
@@ -413,7 +423,7 @@ index ef37d5e..efdae1d 100644
              }
              .to_platform_input()
          };
-@@ -13896,6 +13910,9 @@ mod tests {
+@@ -13939,6 +13953,9 @@ mod tests {
                          timestamp: None,
                          device: PointerDevice::Touch,
                          also_given_to_native_view: None,
@@ -424,10 +434,10 @@ index ef37d5e..efdae1d 100644
                      .to_platform_input(),
                      cx,
 diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
-index e77fb7d..04c785b 100644
+index 1b41c18..4972a8f 100644
 --- a/gpui_platform_ios/Cargo.toml
 +++ b/gpui_platform_ios/Cargo.toml
-@@ -167,6 +167,7 @@ features = [
+@@ -168,6 +168,7 @@ features = [
      "UIGeometry",
      "UIImage",
      "UIGestureRecognizer",
@@ -540,7 +550,7 @@ index 9a9cf82..4012b23 100644
  /// click arrives as an indirect-pointer touch.
  pub(crate) fn touch_device(touch: &UITouch) -> PointerDevice {
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 582804c..4e6e0b1 100644
+index c6aa1d7..1cc5cd9 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
 @@ -59,7 +59,7 @@ use objc2_ui_kit::{
@@ -565,7 +575,7 @@ index 582804c..4e6e0b1 100644
          #[unsafe(method(isAccessibilityElement))]
          fn is_accessibility_element(&self) -> bool {
              a11y::is_accessibility_element(self)
-@@ -430,6 +436,8 @@ pub(crate) struct IosWindowState {
+@@ -431,6 +437,8 @@ pub(crate) struct IosWindowState {
      keyboard_animation_view: Retained<UIView>,
      /// Current mouse position (from touch)
      mouse_position: Cell<Point<Pixels>>,
@@ -574,7 +584,7 @@ index 582804c..4e6e0b1 100644
      /// Current modifiers
      modifiers: Cell<Modifiers>,
      /// The hardware keyboard's keys down and modifier state (keyboard.rs).
-@@ -539,6 +547,18 @@ impl IosWindow {
+@@ -540,6 +548,18 @@ impl IosWindow {
          scroll_recognizer.setCancelsTouchesInView(false);
          view.addGestureRecognizer(&scroll_recognizer);
  
@@ -593,7 +603,7 @@ index 582804c..4e6e0b1 100644
          // The leading-edge swipe is iOS's back gesture. The delegate lets it
          // begin only when an element claims it; it then cancels the touches it
          // took over, so GPUI's own recognizer abandons any pan it had started.
-@@ -632,6 +652,7 @@ impl IosWindow {
+@@ -634,6 +654,7 @@ impl IosWindow {
              keyboard_inset: RefCell::default(),
              keyboard_animation_view,
              mouse_position: Cell::new(Point::default()),
@@ -601,7 +611,7 @@ index 582804c..4e6e0b1 100644
              modifiers: Cell::new(Modifiers::default()),
              key_responder: RefCell::default(),
              key_repeat_timer: RefCell::default(),
-@@ -907,11 +928,15 @@ impl IosWindowState {
+@@ -917,11 +938,15 @@ impl IosWindowState {
              .track(touch as *const UITouch as usize, phase);
          let position = touch_location_in_view(sample, &self.view);
          self.mouse_position.set(position);
@@ -617,7 +627,7 @@ index 582804c..4e6e0b1 100644
                      .with_device(touch_device(touch))
                      .with_timestamp(touch_sampled_at(sample))
                      .with_also_given_to_native_view(native_view),
-@@ -1028,6 +1053,15 @@ impl IosWindowState {
+@@ -1038,6 +1063,15 @@ impl IosWindowState {
              .with(|callback| callback(PlatformInput::Scroll(event)));
      }
  
@@ -712,7 +722,7 @@ index 939c861..bdfca04 100644
          assert_ne!(reused, concurrent);
      }
 diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
-index 7feaf4f..c56e861 100644
+index 110e1a4..f1ff15c 100644
 --- a/gpui_platform_web/src/events.rs
 +++ b/gpui_platform_web/src/events.rs
 @@ -4,8 +4,8 @@ use gpui::{
@@ -934,7 +944,7 @@ index 7feaf4f..c56e861 100644
              this.dispatch_input(PlatformInput::MouseExited(MouseExitEvent {
                  position,
                  pressed_button: current_pressed,
-@@ -1468,15 +1515,15 @@ pub(crate) fn predicted_pointer_position(
+@@ -1470,15 +1517,15 @@ pub(crate) fn predicted_pointer_position(
  }
  
  /// The samples the browser merged into the move `event`, oldest first and
@@ -953,7 +963,7 @@ index 7feaf4f..c56e861 100644
      let coalesced = js_sys::Reflect::get(event, &JsValue::from_str("getCoalescedEvents"))
          .ok()
          .and_then(|method| method.dyn_into::<js_sys::Function>().ok())
-@@ -1493,11 +1540,51 @@ pub(crate) fn earlier_samples(
+@@ -1495,11 +1542,51 @@ pub(crate) fn earlier_samples(
                  px((sample.client_x() - event.client_x()) as f32),
                  px((sample.client_y() - event.client_y()) as f32),
              );
@@ -1056,7 +1066,7 @@ index d2a1fd9..1b062e5 100644
                  ))
                  .is_some_and(|result| result.default_prevented)
 diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
-index afab924..dae0ea0 100644
+index 6e55a19..5fb753e 100644
 --- a/gpui_platform_web/src/window.rs
 +++ b/gpui_platform_web/src/window.rs
 @@ -71,6 +71,8 @@ pub(crate) struct WebWindowInner {
@@ -1334,7 +1344,7 @@ index 6c593e8..95f520c 100644
                  ],
              ),
 diff --git a/gpui_platform_windows/src/window/events.rs b/gpui_platform_windows/src/window/events.rs
-index 88812a9..5fa739a 100644
+index 4f0b9bb..f9af0cd 100644
 --- a/gpui_platform_windows/src/window/events.rs
 +++ b/gpui_platform_windows/src/window/events.rs
 @@ -50,6 +50,9 @@ const _: () = {
@@ -1347,7 +1357,7 @@ index 88812a9..5fa739a 100644
      assert!(pointer::WM_MOUSEMOVE == WM_MOUSEMOVE);
      assert!(pointer::WM_LBUTTONDOWN == WM_LBUTTONDOWN && pointer::WM_LBUTTONUP == WM_LBUTTONUP);
      assert!(pointer::WM_RBUTTONDOWN == WM_RBUTTONDOWN && pointer::WM_RBUTTONUP == WM_RBUTTONUP);
-@@ -447,14 +450,24 @@ impl WindowsWindowInner {
+@@ -448,14 +451,24 @@ impl WindowsWindowInner {
                  .map(|entries| {
                      entries
                          .iter()
@@ -1374,7 +1384,7 @@ index 88812a9..5fa739a 100644
                          .collect()
                  })
              }
-@@ -490,7 +503,7 @@ impl WindowsWindowInner {
+@@ -491,7 +504,7 @@ impl WindowsWindowInner {
          // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getpointerinfohistory
          // The information retrieved appears in reverse chronological order, with the most
          // recent entry in the first row of the returned array
@@ -1383,7 +1393,7 @@ index 88812a9..5fa739a 100644
              let mut device_rect = RECT::default();
              let mut display_rect = RECT::default();
              // SAFETY: `sourceDevice` comes from Windows' `POINTER_INFO`; both `RECT` out-params outlive the call.
-@@ -524,12 +537,14 @@ impl WindowsWindowInner {
+@@ -525,12 +538,14 @@ impl WindowsWindowInner {
                  pointer_flags: pointer_info.pointerFlags.0,
                  position: logical_point(x as f32, y as f32, scale_factor),
                  pressure: *pressure,
@@ -1398,7 +1408,7 @@ index 88812a9..5fa739a 100644
                      PointerInput::Hover => {
                          // WM_MOUSEMOVE's LPARAM: client x and y, signed, in its low and high words.
                          let (x, y) = (
-@@ -557,6 +572,14 @@ impl WindowsWindowInner {
+@@ -558,6 +573,14 @@ impl WindowsWindowInner {
          unsafe { ScreenToClient(handle, &mut cursor) }.ok().ok()?;
          unsafe { GetClientRect(handle, &mut client) }.ok()?;
          let cursor_in_client = unsafe { PtInRect(&client, cursor) }.as_bool();
@@ -1413,7 +1423,7 @@ index 88812a9..5fa739a 100644
          if pointer::pen_leave_is_mouse_leave(
              pointer_info.pointerType.0,
              pointer_info.pointerFlags.0,
-@@ -568,6 +591,14 @@ impl WindowsWindowInner {
+@@ -569,6 +592,14 @@ impl WindowsWindowInner {
          }
      }
  

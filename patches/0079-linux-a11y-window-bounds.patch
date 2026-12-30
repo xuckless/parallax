@@ -22,10 +22,10 @@ Ported from: accesskit_winit 0.34.2 src/platform_impl/unix.rs (`process_event`),
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index d6228ac..f87679b 100644
+index f5f0a7b..9fc9e43 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -1985,6 +1985,9 @@ impl Window {
+@@ -1919,6 +1919,9 @@ impl Window {
                      })
                  },
              });
@@ -35,19 +35,19 @@ index d6228ac..f87679b 100644
  
              // A11y can be activated at any time, and so we cannot compute a
              // correct `TreeUpdate` on-demand. When this happens, we return a
-@@ -3210,6 +3213,7 @@ impl Window {
+@@ -3159,6 +3162,7 @@ impl Window {
              }
          }
          self.viewport_size = self.platform_window.content_size();
 +        self.platform_window.a11y_update_window_bounds();
          cx.sync_window_update_display(self);
-         self.mouse_position = self.platform_window.mouse_position();
- 
+         self.pointer
+             .sync_position(self.platform_window.mouse_position());
 diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
-index 4a19961..75135b3 100644
+index 4c8f473..41744db 100644
 --- a/gpui_platform_linux/src/linux/wayland/window.rs
 +++ b/gpui_platform_linux/src/linux/wayland/window.rs
-@@ -2333,7 +2333,23 @@ impl PlatformWindow for WaylandWindow {
+@@ -2342,7 +2342,23 @@ impl PlatformWindow for WaylandWindow {
      }
  
      fn a11y_update_window_bounds(&self) {

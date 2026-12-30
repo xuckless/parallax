@@ -55,6 +55,14 @@ the upstream commit, when upstream surprises you ([AGENTS.md](../AGENTS.md), Wor
 | 2026-12-26 | gpui #852 (`dae5f99`) | iOS: only the window's back recognizer waits for a claim, every other one begins: patch 0135 is gone. |
 | 2026-12-26 | gpui #549 (`b3503fc`) | Windows: every `SC_KEYMENU` but Alt+Space's is swallowed, so a native menu bar no longer opened for UI Automation; `WM_SYSCHAR` too, so Alt with a letter did not either. Patch 0240 lets both through where the window has a menu bar. |
 | 2026-12-26 | gpui `dae5f99` | `cargo check --target x86_64-pc-windows-msvc -p parallax-gpui-wgpu` panics inside cargo 1.100.0 (`did not find features for`): the crate is not in that target's graph. Name only the crates that are. |
+| 2026-12-30 | gpui #1238, #951 (`8033604`) | Where the pointer is, is one enum (`window/pointer.rs`): outside the window nothing is hit-tested, and it leaves after every recognized touch gesture. A patch that set `mouse_position` aside for a touch sets `pointer` aside (0004, 0016). |
+| 2026-12-30 | gpui #1238 (`8033604`) | `on_hover_status_change(true)` moves the pointer to the platform's position. On iOS and Android hover follows activation and that position is the last touch, so coming back to the app hovered what was last tapped. Patch 0003 leaves the pointer out after a touch. |
+| 2026-12-30 | gpui #1229 (`8033604`) | `Window::draw` clears the element arena; the frame path calls `draw_inner` so that it presents first. What every frame must do belongs in `draw_inner` (0213's `frame_drawn`). |
+| 2026-12-30 | gpui #1231 (`8033604`) | The Linux keyring is a feature, on by default. Our `gpui_platform` row has `default-features = false`, so it names `keyring`; without it credentials fail only at run time. |
+| 2026-12-30 | gpui #1214, #1213 (`8033604`) | The iOS keyboard inset is the covered part of the view, as 0032 had it (0032 stays: docked and floating, Slide Over, the animation). GPUI's display link asks for the screen's full rate, and so does 0189's own. |
+| 2026-12-30 | gpui #885 (`8033604`) | `PathPromptOptions::starting_directory`: macOS, Windows and Linux follow it. Not yet used here: `parallax-system` and `parallax-picked-files` could offer it, and 0130 could set the document picker's `directoryURL`. |
+| 2026-12-30 | gpui #1207 (`8033604`) | Windows' save dialog makes the suggested name's extension the default while Windows hides extensions. A filter's default set after the name would undo it, so 0141 sets the filters first. |
+| 2026-12-30 | gpui #814, #1241 (`8033604`) | Windows hit-tests a title bar at the point Windows asks about, not at the last mouse position, and tracks the client and the title bar area apart. A pen that leaves ends tracking whatever the area (`end_mouse_tracking`, 0021). |
 
 ---
 *Last updated: 2026-12-26 · Audited for Parallax 0.11.x*

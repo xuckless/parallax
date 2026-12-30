@@ -40,10 +40,10 @@ Simulator (iPad): the menu bar shows `set_menus`' items (docs/os-dialogs.md).
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
-index 3840e77..c41a51a 100644
+index bc5fb40..18b927f 100644
 --- a/gpui_platform_ios/Cargo.toml
 +++ b/gpui_platform_ios/Cargo.toml
-@@ -164,13 +164,19 @@ features = [
+@@ -165,13 +165,19 @@ features = [
      "UINotificationFeedbackGenerator",
      "UISelectionFeedbackGenerator",
      "UIGeometry",
@@ -816,7 +816,7 @@ index 0000000..3332117
 +    }
 +}
 diff --git a/gpui_platform_ios/src/ios/application.rs b/gpui_platform_ios/src/ios/application.rs
-index 76c7be3..a2e4f53 100644
+index b890e8a..4eecec0 100644
 --- a/gpui_platform_ios/src/ios/application.rs
 +++ b/gpui_platform_ios/src/ios/application.rs
 @@ -5,16 +5,16 @@ use objc2::{
@@ -832,14 +832,14 @@ index 76c7be3..a2e4f53 100644
 +    NSDictionary, NSNumber, NSObject, NSObjectProtocol, NSRunLoop, NSRunLoopCommonModes, NSSet, NSString,
      NSUserActivity, NSUserActivityTypeBrowsingWeb,
  };
- use objc2_quartz_core::CADisplayLink;
+ use objc2_quartz_core::{CADisplayLink, CAFrameRateRange};
  use objc2_ui_kit::{
 -    UIApplication, UIApplicationDelegate, UIApplicationLaunchOptionsKey, UIOpenURLContext, UIScene,
 +    UIApplication, UIApplicationDelegate, UICommand, UIMenuBuilder, UIMenuSystem, UIResponder, UIApplicationLaunchOptionsKey, UIOpenURLContext, UIScene,
      UISceneConfiguration, UISceneConnectionOptions, UISceneDelegate, UISceneSession, UIWindowScene,
      UIWindowSceneDelegate,
  };
-@@ -202,7 +202,8 @@ impl SceneConnectionOptions {
+@@ -211,7 +211,8 @@ impl SceneConnectionOptions {
  }
  
  define_class!(
@@ -849,7 +849,7 @@ index 76c7be3..a2e4f53 100644
      #[thread_kind = MainThreadOnly]
      #[name = "GPUIIosAppDelegate"]
      #[ivars = Weak<IosPlatformState>]
-@@ -219,6 +220,35 @@ define_class!(
+@@ -228,6 +229,35 @@ define_class!(
              let this = this.set_ivars(platform);
              unsafe { msg_send![super(this), init] }
          }
@@ -886,7 +886,7 @@ index 76c7be3..a2e4f53 100644
  
      unsafe impl UIApplicationDelegate for AppDelegate {
 diff --git a/gpui_platform_ios/src/ios/platform.rs b/gpui_platform_ios/src/ios/platform.rs
-index 534bedf..5ba1209 100644
+index d89b796..2b4ae4f 100644
 --- a/gpui_platform_ios/src/ios/platform.rs
 +++ b/gpui_platform_ios/src/ios/platform.rs
 @@ -34,9 +34,9 @@ use objc2_ui_kit::{
@@ -921,7 +921,7 @@ index 534bedf..5ba1209 100644
          });
          let (sender, mut receiver) = mpsc::unbounded();
          let block = RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| {
-@@ -428,6 +433,17 @@ impl Platform for IosPlatform {
+@@ -426,6 +431,17 @@ impl Platform for IosPlatform {
          self.0.application.memory_warning.set(callback);
      }
  

@@ -142,7 +142,7 @@ dependencies = [
 
 [[package]]
 name = "gpui_http_client"
-version = "0.3.1-gpui.20261226.gdae5f99"
+version = "0.3.1-gpui.20261229.g8033604"
 dependencies = [
  "anyhow",
  "bytes",

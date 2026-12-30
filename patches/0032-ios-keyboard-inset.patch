@@ -33,10 +33,13 @@ Why: apps lay out above the keyboard from `WindowInsets::ime`; a wrong or jumpin
 keyboard or a field hidden behind a docked one. The observers and inset are private to gpui_ios, so neither a
 Parallax crate nor an extension trait can change them. cfg: the crate's own (iOS).
 
+GPUI #1214 (8033604) takes the covered part of the frame too, without docked or floating, Slide Over or the animation:
+this patch replaces its calculation, and drops its `covered_bottom_edge` with the three tests of it.
+
 Upstream PR: not filed yet.
 
 diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
-index 2413978..0af6cf3 100644
+index 79f6553..ef223af 100644
 --- a/gpui_platform_ios/Cargo.toml
 +++ b/gpui_platform_ios/Cargo.toml
 @@ -132,6 +132,8 @@ default-features = false
@@ -47,8 +50,8 @@ index 2413978..0af6cf3 100644
 +    "CABase",
      "CALayer",
      "CADisplayLink",
-     "CAMetalLayer",
-@@ -150,6 +152,7 @@ features = [
+     "CAFrameRateRange",
+@@ -151,6 +153,7 @@ features = [
      "UICommand",
      "UICornerConfiguration",
      "UICornerRadius",
@@ -71,10 +74,10 @@ index 7de9471..e3d1b02 100644
  mod window;
  
 diff --git a/gpui_platform_ios/src/ios/application.rs b/gpui_platform_ios/src/ios/application.rs
-index a767971..76c7be3 100644
+index ea691a4..b890e8a 100644
 --- a/gpui_platform_ios/src/ios/application.rs
 +++ b/gpui_platform_ios/src/ios/application.rs
-@@ -289,9 +289,12 @@ define_class!(
+@@ -298,9 +298,12 @@ define_class!(
          }
  
          #[unsafe(method(renderFrame:))]
@@ -1035,7 +1038,7 @@ index 0000000..351ab14
 +    }
 +}
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 1da6446..d494cfc 100644
+index cdd68f4..0601191 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
 @@ -11,6 +11,10 @@
@@ -1070,7 +1073,7 @@ index 1da6446..d494cfc 100644
  };
  use objc2_ui_kit::{
      UICornerConfiguration, UICornerRadius, UIEvent, UIGestureRecognizer,
-@@ -350,7 +358,13 @@ pub(crate) struct IosWindowState {
+@@ -351,7 +359,13 @@ pub(crate) struct IosWindowState {
      /// The window's back-gesture recognizer. The view answers for every recognizer attached
      /// to it, so this identifies the one whose begin depends on an element's claim.
      back_recognizer: Retained<UIScreenEdgePanGestureRecognizer>,
@@ -1084,7 +1087,7 @@ index 1da6446..d494cfc 100644
      /// Current mouse position (from touch)
      mouse_position: Cell<Point<Pixels>>,
      /// Current modifiers
-@@ -486,6 +500,10 @@ impl IosWindow {
+@@ -487,6 +501,10 @@ impl IosWindow {
          text_input_view.setUserInteractionEnabled(true);
          view.addSubview(&text_input_view);
  
@@ -1093,9 +1096,9 @@ index 1da6446..d494cfc 100644
 +        view.addSubview(&keyboard_animation_view);
 +
          let state = IosWindowState {
+             handle,
              platform: Rc::downgrade(platform),
-             keyboard_observers: RefCell::default(),
-@@ -516,6 +534,8 @@ impl IosWindow {
+@@ -518,6 +536,8 @@ impl IosWindow {
              back_gesture_start: Cell::new(None),
              back_recognizer,
              keyboard_height: Cell::new(0.),
@@ -1104,7 +1107,7 @@ index 1da6446..d494cfc 100644
              mouse_position: Cell::new(Point::default()),
              modifiers: Cell::new(Modifiers::default()),
              key_responder: RefCell::default(),
-@@ -550,50 +570,182 @@ impl IosWindowState {
+@@ -560,50 +580,182 @@ impl IosWindowState {
      }
  
      fn register_keyboard_observers(self: &Rc<Self>) {
@@ -1126,7 +1129,7 @@ index 1da6446..d494cfc 100644
 -                    };
 -                    let frame = frame_value.CGRectValue();
 -                    if let Some(window) = window.upgrade() {
--                        window.set_keyboard_height(frame.size.height as f32);
+-                        window.set_keyboard_height(window.keyboard_inset(frame));
 -                    }
 -                });
 -
@@ -1325,7 +1328,7 @@ index 1da6446..d494cfc 100644
          }
      }
  
-@@ -813,7 +965,9 @@ impl IosWindowState {
+@@ -823,7 +975,9 @@ impl IosWindowState {
          }
      }
  
@@ -1336,7 +1339,29 @@ index 1da6446..d494cfc 100644
          self.request_frame_callback.with(|callback| {
              let force_render = self.force_next_frame.replace(false);
              callback(RequestFrameOptions {
-@@ -980,6 +1134,16 @@ impl IosWindowState {
+@@ -887,21 +1041,6 @@ impl IosWindowState {
+         self.appearance_changed_callback.with(|callback| callback());
+     }
+ 
+-    /// How far a keyboard at `screen_frame`, in screen coordinates, reaches up from the
+-    /// bottom of the view.
+-    fn keyboard_inset(&self, screen_frame: CGRect) -> f32 {
+-        // Without a source window, UIKit converts from screen coordinates.
+-        let window_frame = self.window.convertRect_fromWindow(screen_frame, None);
+-        let frame = self
+-            .view
+-            .convertRect_fromView(window_frame, Some(&self.window));
+-        covered_bottom_edge(
+-            bounds_from_rect(self.view.bounds()),
+-            bounds_from_rect(frame),
+-        )
+-        .into()
+-    }
+-
+     fn set_keyboard_height(&self, height: f32) {
+         let height = height.max(0.);
+         if (self.keyboard_height.get() - height).abs() <= 0.5 {
+@@ -1005,6 +1144,16 @@ impl IosWindowState {
      }
  }
  
@@ -1353,3 +1378,63 @@ index 1da6446..d494cfc 100644
  /// A `UIPress`'s phase as keyboard.rs's.
  fn press_phase(phase: UIPressPhase) -> PressPhase {
      match phase {
+@@ -1023,23 +1172,6 @@ fn reports_corner_radii(view: &UIView) -> bool {
+     view.respondsToSelector(sel!(effectiveRadiusForCorner:))
+ }
+ 
+-fn bounds_from_rect(rect: CGRect) -> Bounds<Pixels> {
+-    Bounds {
+-        origin: Point::new(px(rect.origin.x as f32), px(rect.origin.y as f32)),
+-        size: size(px(rect.size.width as f32), px(rect.size.height as f32)),
+-    }
+-}
+-
+-/// The bottom inset that keeps a view's content above the keyboard, or zero if the keyboard
+-/// doesn't cover any of the view.
+-fn covered_bottom_edge(view: Bounds<Pixels>, keyboard: Bounds<Pixels>) -> Pixels {
+-    let covered = view.intersect(&keyboard);
+-    if covered.is_empty() {
+-        return Pixels::ZERO;
+-    }
+-    view.bottom() - covered.top()
+-}
+-
+ impl Drop for IosWindow {
+     fn drop(&mut self) {
+         if let Some(platform) = self.platform.upgrade() {
+@@ -1337,34 +1469,7 @@ impl PlatformWindow for IosWindow {
+ 
+ #[cfg(test)]
+ mod tests {
+-    use super::{CallbackSlot, covered_bottom_edge};
+-    use gpui::{Bounds, Pixels, point, px, size};
+-
+-    const VIEW: Bounds<Pixels> = Bounds {
+-        origin: point(px(0.), px(0.)),
+-        size: size(px(400.), px(800.)),
+-    };
+-
+-    #[test]
+-    fn docked_keyboard_insets_the_view_by_its_height() {
+-        let keyboard = Bounds::new(point(px(0.), px(500.)), size(px(400.), px(300.)));
+-        assert_eq!(covered_bottom_edge(VIEW, keyboard), px(300.));
+-    }
+-
+-    #[test]
+-    fn keyboard_outside_the_view_does_not_inset_it() {
+-        let below = Bounds::new(point(px(0.), px(800.)), size(px(400.), px(300.)));
+-        assert_eq!(covered_bottom_edge(VIEW, below), px(0.));
+-
+-        let beside = Bounds::new(point(px(400.), px(500.)), size(px(400.), px(300.)));
+-        assert_eq!(covered_bottom_edge(VIEW, beside), px(0.));
+-    }
+-
+-    #[test]
+-    fn only_the_covered_part_of_the_keyboard_insets_the_view() {
+-        let keyboard = Bounds::new(point(px(-200.), px(700.)), size(px(800.), px(300.)));
+-        assert_eq!(covered_bottom_edge(VIEW, keyboard), px(100.));
+-    }
++    use super::CallbackSlot;
+ 
+     #[test]
+     fn callback_is_unavailable_during_dispatch_and_restored_afterward() {

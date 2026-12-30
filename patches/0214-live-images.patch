@@ -39,7 +39,7 @@ Wayland (NVIDIA, Vulkan; XR24 and NV12 dmabufs) and in Chromium (WebGPU and WebG
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/Cargo.toml b/gpui/Cargo.toml
-index 6d616f0..0f67d3c 100644
+index 199625d..526e944 100644
 --- a/gpui/Cargo.toml
 +++ b/gpui/Cargo.toml
 @@ -663,6 +663,14 @@ features = [
@@ -240,7 +240,7 @@ index b8e54e5..070d55a 100644
                  for (element, backdrop) in scene.backdrops[range].iter().enumerate() {
                      let drawn = backdrop.bounds.intersect(&backdrop.content_mask.bounds);
 diff --git a/gpui/src/elements/img.rs b/gpui/src/elements/img.rs
-index 590f9e2..f496021 100644
+index 63424d3..35b7105 100644
 --- a/gpui/src/elements/img.rs
 +++ b/gpui/src/elements/img.rs
 @@ -236,44 +236,7 @@ impl Element for Img {
@@ -332,10 +332,10 @@ index 590f9e2..f496021 100644
      fn style(&mut self) -> &mut StyleRefinement {
          &mut self.interactivity.base_style
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index 6431c98..e2b84fc 100644
+index 95cffde..cb64a78 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
-@@ -2404,8 +2404,10 @@ impl Interactivity {
+@@ -2406,8 +2406,10 @@ impl Interactivity {
                          |window| {
                              let hitbox = if self.should_insert_hitbox(&style, window, cx) {
                                  let hitbox = window.insert_hitbox(bounds, self.hitbox_behavior);
@@ -511,7 +511,7 @@ index d8fe459..e7965e2 100644
  pub use svg::*;
  pub use text::*;
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index 8082e25..4311b62 100644
+index e0c064f..4d9b0dc 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
 @@ -61,6 +61,7 @@ mod inspector;
@@ -1782,7 +1782,7 @@ index d346d9f..cbed8ee 100644
  ///
  /// The view sits beneath the window's rendered content, so the renderer
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 3ccdb23..97c2301 100644
+index 8945b5a..29bea5f 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -1,5 +1,6 @@
@@ -1792,7 +1792,7 @@ index 3ccdb23..97c2301 100644
  mod dispatch;
  mod focus;
  mod frame_records;
-@@ -34,6 +35,7 @@ mod tab_stop;
+@@ -35,6 +36,7 @@ mod tab_stop;
  
  pub use a11y::announce::{Assertiveness, LIVE_MESSAGE_DURATION};
  pub use a11y::{A11ySubtreeBuilder, PASSWORD_MASKING_CHARACTER};
@@ -1800,7 +1800,7 @@ index 3ccdb23..97c2301 100644
  pub(crate) use focus::FocusGeneration;
  pub use focus::{FocusOutEvent, Focusable};
  pub use native_view::NativeView;
-@@ -932,6 +934,10 @@ pub(crate) struct Frame {
+@@ -859,6 +861,10 @@ pub(crate) struct Frame {
      pub(crate) deferred_draws: SlotMap<DeferredDrawId, DeferredDraw>,
      active_deferred_draws: Vec<DeferredDrawId>,
      painted_images: Vec<ImageTileKey>,
@@ -1811,7 +1811,7 @@ index 3ccdb23..97c2301 100644
      #[cfg(any(test, all(debug_assertions, feature = "test-support")))]
      pub(crate) debug_bounds: FxHashMap<String, Bounds<Pixels>>,
      #[cfg(any(feature = "inspector", debug_assertions))]
-@@ -1122,6 +1128,8 @@ impl Frame {
+@@ -1049,6 +1055,8 @@ impl Frame {
              deferred_draws: SlotMap::with_key(),
              active_deferred_draws: Vec::new(),
              painted_images: Vec::new(),
@@ -1820,7 +1820,7 @@ index 3ccdb23..97c2301 100644
  
              #[cfg(any(test, all(debug_assertions, feature = "test-support")))]
              debug_bounds: FxHashMap::default(),
-@@ -1446,6 +1454,8 @@ pub struct Window {
+@@ -1373,6 +1381,8 @@ pub struct Window {
      opened_at: Instant,
      next_hitbox_id: HitboxId,
      native_views: Vec<std::rc::Weak<NativeViewState>>,
@@ -1829,7 +1829,7 @@ index 3ccdb23..97c2301 100644
      next_native_view_id: NativeViewId,
      native_view_focus: NativeViewFocus,
      next_tooltip_id: TooltipId,
-@@ -2431,6 +2441,12 @@ impl Window {
+@@ -2365,6 +2375,12 @@ impl Window {
                          .update(&mut cx, |_, window, cx| {
                              window.advance_scene_animations(cx);
                              draw_outcome = Some(window.present());
@@ -1842,7 +1842,7 @@ index 3ccdb23..97c2301 100644
                          })
                          .with_context(|| {
                              format!("presenting frame for window {:?}", handle.window_id())
-@@ -2789,6 +2805,7 @@ impl Window {
+@@ -2738,6 +2754,7 @@ impl Window {
              next_frame_callbacks,
              next_hitbox_id: HitboxId::FIRST,
              native_views: Vec::new(),
@@ -1850,7 +1850,7 @@ index 3ccdb23..97c2301 100644
              next_native_view_id: NativeViewId::FIRST,
              native_view_focus: NativeViewFocus::default(),
              next_tooltip_id: TooltipId::default(),
-@@ -4493,19 +4510,7 @@ impl Window {
+@@ -4452,19 +4469,7 @@ impl Window {
          {
              self.platform_window.end_composition();
          }
@@ -1871,7 +1871,7 @@ index 3ccdb23..97c2301 100644
          let material_tier = crate::tier(
              self.platform_window.gpu_tier(),
              cx.reduce_transparency(),
-@@ -4608,6 +4613,7 @@ impl Window {
+@@ -4567,6 +4572,7 @@ impl Window {
                  .clear_dropping(&self.freed_records.layout_scopes);
          }
          self.text_system().finish_frame();
@@ -1879,7 +1879,7 @@ index 3ccdb23..97c2301 100644
          self.rendered_frame.scene.native_views_attached = self
              .native_views
              .iter()
-@@ -4627,6 +4633,9 @@ impl Window {
+@@ -4586,6 +4592,9 @@ impl Window {
          self.rendered_frame
              .records
              .collect_painted_images(&mut self.rendered_frame.painted_images);
@@ -1889,9 +1889,9 @@ index 3ccdb23..97c2301 100644
          self.rendered_frame
              .records
              .collect_window_control_hitboxes(&mut self.rendered_frame.window_control_hitboxes);
-@@ -4651,10 +4660,12 @@ impl Window {
+@@ -4610,10 +4619,12 @@ impl Window {
          {
-             self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position);
+             self.mouse_hit_test = self.pointer_hit_test();
          }
 +        self.watch_pictures_for_glass(cx);
  
@@ -1902,7 +1902,7 @@ index 3ccdb23..97c2301 100644
          self.image_atlas_cache.finish_frame(
              self.sprite_atlas.as_ref(),
              &self.rendered_frame.painted_images,
-@@ -4711,6 +4722,7 @@ impl Window {
+@@ -4670,6 +4681,7 @@ impl Window {
              self.refresh();
          }
          self.needs_present.set(true);
@@ -1910,8 +1910,8 @@ index 3ccdb23..97c2301 100644
  
          #[cfg(feature = "profiler")]
          {
-@@ -4727,6 +4739,23 @@ impl Window {
-         arena_scope.exit(&cx.element_arena)
+@@ -4682,6 +4694,23 @@ impl Window {
+         }
      }
  
 +    /// Tells the governor of material tiers what the last frame the GPU finished took.
@@ -1934,7 +1934,7 @@ index 3ccdb23..97c2301 100644
      fn sweep_freed_records(&mut self, prev_root: FrameRecordId) {
          self.rendered_frame
              .records
-@@ -4774,6 +4803,10 @@ impl Window {
+@@ -4729,6 +4758,10 @@ impl Window {
          let _foreground_turn = profiler::journal::foreground_turn();
          #[cfg(feature = "profiler")]
          let present_start = self.window_profiler.now();
@@ -1945,7 +1945,7 @@ index 3ccdb23..97c2301 100644
          let outcome = self.platform_window.draw(&self.rendered_frame.scene);
          match outcome {
              crate::DrawOutcome::Presented => {
-@@ -6010,8 +6043,9 @@ impl Window {
+@@ -5965,8 +5998,9 @@ impl Window {
      ) {
          let mut material = material;
          material.shape = shape.id;
@@ -1957,7 +1957,7 @@ index 3ccdb23..97c2301 100644
          }
          self.paint_backdrop(
              bounds,
-@@ -6113,7 +6147,7 @@ impl Window {
+@@ -6068,7 +6102,7 @@ impl Window {
          // Under a shader transform the parts' masks would clip to their bounding boxes, showing
          // the interior's square corners past rounded ones and cutting the antialiased edge, and
          // transformed parts skip the opaque prepass anyway: draw the quad whole.
@@ -1966,7 +1966,7 @@ index 3ccdb23..97c2301 100644
              .is_some_and(|transform| transform.transforms_in_shaders());
          if (has_background && is_rectangle) || transformed {
              self.rendered_frame.insert_primitive(quad);
-@@ -9327,11 +9361,14 @@ impl Window {
+@@ -9296,11 +9330,14 @@ impl Window {
  
          self.layout_engine.as_mut().unwrap().clear();
          self.text_system().finish_frame();
@@ -2431,7 +2431,7 @@ index c613a90..ced13a2 100644
              // subtree (its own content is laid out again by the OS, not scaled).
              Primitive::NativeView(native_view) => {
 diff --git a/gpui_renderer_wgpu/Cargo.toml b/gpui_renderer_wgpu/Cargo.toml
-index fb39971..f03926b 100644
+index 142669b..6b425c6 100644
 --- a/gpui_renderer_wgpu/Cargo.toml
 +++ b/gpui_renderer_wgpu/Cargo.toml
 @@ -107,6 +107,9 @@ features = [
@@ -2624,7 +2624,7 @@ index 0000000..d557c63
 +    return color * live.opacity * saturate(0.5 - distance);
 +}
 diff --git a/gpui_renderer_wgpu/src/wgpu_context.rs b/gpui_renderer_wgpu/src/wgpu_context.rs
-index f04e507..e6aedfe 100644
+index 6d96bc7..d32c85a 100644
 --- a/gpui_renderer_wgpu/src/wgpu_context.rs
 +++ b/gpui_renderer_wgpu/src/wgpu_context.rs
 @@ -435,6 +435,11 @@ impl WgpuContext {

@@ -30,10 +30,10 @@ and save through the pickers (docs/os-dialogs.md).
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
-index 1df9645..3840e77 100644
+index 16f8558..bc5fb40 100644
 --- a/gpui_platform_ios/Cargo.toml
 +++ b/gpui_platform_ios/Cargo.toml
-@@ -147,6 +147,7 @@ features = [
+@@ -148,6 +148,7 @@ features = [
      "block2",
      "objc2-quartz-core",
      "objc2-core-foundation",
@@ -41,7 +41,7 @@ index 1df9645..3840e77 100644
      "NSText",
      "UIAccessibility",
      "UIAlertController",
-@@ -156,6 +157,7 @@ features = [
+@@ -157,6 +158,7 @@ features = [
      "UICornerConfiguration",
      "UICornerRadius",
      "UIDevice",
@@ -49,7 +49,7 @@ index 1df9645..3840e77 100644
      "UIEvent",
      "UIFeedbackGenerator",
      "UIImpactFeedbackGenerator",
-@@ -171,6 +173,7 @@ features = [
+@@ -172,6 +174,7 @@ features = [
      "UIKeyConstants",
      "UIOpenURLContext",
      "UIPasteboard",
@@ -57,7 +57,7 @@ index 1df9645..3840e77 100644
      "UIPress",
      "UIPressesEvent",
      "UIResponder",
-@@ -194,6 +197,14 @@ features = [
+@@ -195,6 +198,14 @@ features = [
  ]
  default-features = false
  
@@ -86,10 +86,10 @@ index a4d6bb5..33beaf8 100644
  mod keyboard_inset;
 diff --git a/gpui_platform_ios/src/ios/document_picker.rs b/gpui_platform_ios/src/ios/document_picker.rs
 new file mode 100644
-index 0000000..6e991a8
+index 0000000..6452992
 --- /dev/null
 +++ b/gpui_platform_ios/src/ios/document_picker.rs
-@@ -0,0 +1,298 @@
+@@ -0,0 +1,299 @@
 +// Ported from expo/expo packages/expo-document-picker/ios/DocumentPickerModule.swift and DocumentPickingDelegate.swift
 +// @ 2868d361d10c (expo-document-picker@58.0.5), Copyright (c) 2015-present 650 Industries, Inc. (aka Expo), MIT, see
 +// LICENSE-EXPO; and tauri-apps/plugins-workspace plugins/dialog/ios/Sources/DialogPlugin.swift (`saveFileDialog`)
@@ -329,6 +329,7 @@ index 0000000..6e991a8
 +            files,
 +            directories,
 +            multiple,
++            starting_directory: None,
 +            prompt: None,
 +        }
 +    }
@@ -389,7 +390,7 @@ index 0000000..6e991a8
 +    }
 +}
 diff --git a/gpui_platform_ios/src/ios/platform.rs b/gpui_platform_ios/src/ios/platform.rs
-index 353dc0c..534bedf 100644
+index 3194a71..d89b796 100644
 --- a/gpui_platform_ios/src/ios/platform.rs
 +++ b/gpui_platform_ios/src/ios/platform.rs
 @@ -34,9 +34,9 @@ use objc2_ui_kit::{
@@ -453,7 +454,7 @@ index 353dc0c..534bedf 100644
              view_controller = presented;
          }
          Some(view_controller)
-@@ -324,31 +348,47 @@ impl Platform for IosPlatform {
+@@ -322,31 +346,47 @@ impl Platform for IosPlatform {
  
      fn prompt_for_paths(
          &self,

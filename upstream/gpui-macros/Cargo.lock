@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "gpui-macros"
-version = "0.3.1-gpui.20261226.gdae5f99"
+version = "0.3.1-gpui.20261229.g8033604"
 dependencies = [
  "heck",
  "proc-macro2",

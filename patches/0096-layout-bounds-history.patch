@@ -21,7 +21,7 @@ element again after it moves to another parent or another page; an id the app pi
 Upstream could take it as is (no platform code). Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 39264a3..d05aa03 100644
+index 1b516db..303aa7f 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -1,4 +1,5 @@
@@ -30,7 +30,7 @@ index 39264a3..d05aa03 100644
  mod dispatch;
  mod focus;
  mod frame_records;
-@@ -900,6 +901,8 @@ pub(crate) struct Frame {
+@@ -827,6 +828,8 @@ pub(crate) struct Frame {
      #[cfg(any(feature = "inspector", debug_assertions))]
      inspector_hitboxes: FxHashMap<HitboxId, crate::InspectorElementId>,
      tab_stops: TabStopMap,
@@ -39,7 +39,7 @@ index 39264a3..d05aa03 100644
  }
  
  #[cfg(test)]
-@@ -922,6 +925,7 @@ struct PrepaintCheckpoint {
+@@ -849,6 +852,7 @@ struct PrepaintCheckpoint {
      active_deferred_draws: usize,
      focus: Option<FocusId>,
      line_layout_index: LineLayoutIndex,
@@ -47,7 +47,7 @@ index 39264a3..d05aa03 100644
      a11y: Option<a11y::A11yCheckpoint>,
  }
  
-@@ -933,6 +937,7 @@ impl PrepaintCheckpoint {
+@@ -860,6 +864,7 @@ impl PrepaintCheckpoint {
              active_deferred_draws: window.rendered_frame.active_deferred_draws.len(),
              focus: window.rendered_frame.focus,
              line_layout_index: window.text_system.layout_index(),
@@ -55,7 +55,7 @@ index 39264a3..d05aa03 100644
              a11y: window
                  .a11y
                  .is_active()
-@@ -947,6 +952,7 @@ impl PrepaintCheckpoint {
+@@ -874,6 +879,7 @@ impl PrepaintCheckpoint {
              active_deferred_draws,
              focus,
              line_layout_index,
@@ -63,7 +63,7 @@ index 39264a3..d05aa03 100644
              a11y,
          } = self;
          if let Some(checkpoint) = a11y {
-@@ -961,6 +967,10 @@ impl PrepaintCheckpoint {
+@@ -888,6 +894,10 @@ impl PrepaintCheckpoint {
          }
  
          let freed = window.rendered_frame.records.rollback_checkpoint(records);
@@ -74,7 +74,7 @@ index 39264a3..d05aa03 100644
          window
              .rendered_frame
              .dispatch_tree
-@@ -1063,6 +1073,7 @@ impl Frame {
+@@ -990,6 +1000,7 @@ impl Frame {
              #[cfg(any(feature = "inspector", debug_assertions))]
              inspector_hitboxes: FxHashMap::default(),
              tab_stops: TabStopMap::default(),
@@ -82,7 +82,7 @@ index 39264a3..d05aa03 100644
          }
      }
  
-@@ -4250,6 +4261,7 @@ impl Window {
+@@ -4209,6 +4220,7 @@ impl Window {
  
          let full_refresh = self.refreshing;
          let prev_root = self.rendered_frame.records.begin_frame();
@@ -90,7 +90,7 @@ index 39264a3..d05aa03 100644
          self.rendered_frame.active_deferred_draws.clear();
          self.freed_records.clear();
          self.rendered_frame.dispatch_tree.deactivate();
-@@ -4274,6 +4286,7 @@ impl Window {
+@@ -4233,6 +4245,7 @@ impl Window {
          self.draw_roots(cx);
  
          self.sweep_freed_records(prev_root);
@@ -98,7 +98,7 @@ index 39264a3..d05aa03 100644
  
          self.dirty_views.clear();
          self.rendered_frame.window_active = self.active.get();
-@@ -4805,6 +4818,7 @@ impl Window {
+@@ -4760,6 +4773,7 @@ impl Window {
                      let parent_node = deferred_draw.parent_node;
                      cx.replay_accessed_entities(&deferred_draw.accessed_entities);
                      self.rendered_frame.records.mark_used(record_id);
@@ -106,7 +106,7 @@ index 39264a3..d05aa03 100644
                      self.attach_reused_prepaint_subtree(record_id, Some(parent_node));
                  }
              }
-@@ -4918,6 +4932,7 @@ impl Window {
+@@ -4873,6 +4887,7 @@ impl Window {
  
      pub(super) fn reuse_prepaint_record(&mut self, id: FrameRecordId) {
          self.rendered_frame.records.reuse_prepaint(id);
@@ -114,7 +114,7 @@ index 39264a3..d05aa03 100644
          let parent = self.rendered_frame.dispatch_tree.active_node_id();
          self.attach_reused_prepaint_subtree(id, parent);
      }
-@@ -8813,6 +8828,7 @@ impl Window {
+@@ -8782,6 +8797,7 @@ impl Window {
          self.rendered_frame.focus = None;
  
          let prev_root = self.rendered_frame.records.begin_frame();
@@ -122,7 +122,7 @@ index 39264a3..d05aa03 100644
          self.rendered_frame.active_deferred_draws.clear();
          self.freed_records.clear();
          self.rendered_frame.dispatch_tree.deactivate();
-@@ -8835,6 +8851,7 @@ impl Window {
+@@ -8804,6 +8820,7 @@ impl Window {
              .replay_tab_stops(&mut self.rendered_frame.tab_stops);
  
          self.sweep_freed_records(prev_root);
@@ -132,7 +132,7 @@ index 39264a3..d05aa03 100644
          self.text_system().finish_frame();
 diff --git a/gpui/src/window/bounds_history.rs b/gpui/src/window/bounds_history.rs
 new file mode 100644
-index 0000000..505048f
+index 0000000..ab7dc92
 --- /dev/null
 +++ b/gpui/src/window/bounds_history.rs
 @@ -0,0 +1,501 @@
@@ -364,7 +364,7 @@ index 0000000..505048f
 +                current.set(*frame);
 +                cx.update_window(window.into(), |_, window, cx| {
 +                    window.refresh();
-+                    window.draw(cx).clear(cx);
++                    window.draw(cx);
 +                    (
 +                        seen.borrow_mut().pop(),
 +                        window.previous_bounds(&ElementId::from("probe")),
@@ -510,7 +510,7 @@ index 0000000..505048f
 +                .update(cx, |_, _, cx| cx.notify())
 +                .expect("update parent");
 +            cx.update_window(window.into(), |_, window, cx| {
-+                window.draw(cx).clear(cx);
++                window.draw(cx);
 +                assert_eq!(
 +                    window.previous_bounds(&ElementId::from("cached")),
 +                    expected,

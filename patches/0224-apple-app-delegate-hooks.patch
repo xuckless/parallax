@@ -122,13 +122,13 @@ index d6e616d..9cb34e8 100644
  #[cfg(feature = "font-kit")]
  pub use text_system::AppleTextSystem;
 diff --git a/gpui_platform_ios/src/ios/application.rs b/gpui_platform_ios/src/ios/application.rs
-index 5b81dbb..201868a 100644
+index 253daf4..f21f5c5 100644
 --- a/gpui_platform_ios/src/ios/application.rs
 +++ b/gpui_platform_ios/src/ios/application.rs
 @@ -5,12 +5,13 @@ use super::{
      window::IosWindowState,
  };
- use gpui::{AppLifecyclePhase, WindowVisibility};
+ use gpui::{AnyWindowHandle, AppLifecyclePhase, WindowVisibility};
 -use gpui_platform_apple::main_thread_marker;
 +use block2::DynBlock;
 +use gpui_platform_apple::{AppDelegateHook, call_app_delegate_hook, main_thread_marker};
@@ -166,7 +166,7 @@ index 5b81dbb..201868a 100644
  #[derive(Default)]
  pub(super) struct IosApplicationState {
      running: Cell<bool>,
-@@ -204,6 +220,10 @@ extern_class!(
+@@ -213,6 +229,10 @@ extern_class!(
  impl SceneConnectionOptions {
      extern_methods!(
          // iOS 18 can return nil on an ordinary launch despite the SDK's nonnull annotation.
@@ -177,7 +177,7 @@ index 5b81dbb..201868a 100644
          #[unsafe(method(URLContexts))]
          #[unsafe(method_family = none)]
          fn url_contexts(&self) -> Option<Retained<NSSet<UIOpenURLContext>>>;
-@@ -298,6 +318,45 @@ define_class!(
+@@ -307,6 +327,45 @@ define_class!(
              configuration
          }
  
@@ -223,7 +223,7 @@ index 5b81dbb..201868a 100644
          #[unsafe(method(applicationDidReceiveMemoryWarning:))]
          fn did_receive_memory_warning(&self, _application: &UIApplication) {
              if let Some(platform) = self.ivars().upgrade() {
-@@ -324,7 +383,17 @@ define_class!(
+@@ -333,7 +392,17 @@ define_class!(
      struct SceneDelegate;
  
      unsafe impl NSObjectProtocol for SceneDelegate {}
@@ -242,7 +242,7 @@ index 5b81dbb..201868a 100644
  
      impl SceneDelegate {
          #[unsafe(method_id(init))]
-@@ -370,6 +439,13 @@ define_class!(
+@@ -379,6 +448,13 @@ define_class!(
              application.finish_launching();
              // UIKit can reconnect a scene without restarting the Rust application.
              application.with_windows(|window| window.attach_to_scene(scene));
@@ -257,7 +257,7 @@ index 5b81dbb..201868a 100644
                  application.open_urls(&contexts);
              }
 diff --git a/gpui_platform_macos/src/platform.rs b/gpui_platform_macos/src/platform.rs
-index 37d9ff3..34d4aac 100644
+index 1356d6b..c72ee65 100644
 --- a/gpui_platform_macos/src/platform.rs
 +++ b/gpui_platform_macos/src/platform.rs
 @@ -139,6 +139,20 @@ unsafe fn build_classes() {
@@ -281,7 +281,7 @@ index 37d9ff3..34d4aac 100644
  
              decl.add_method(
                  sel!(onKeyboardLayoutChange:),
-@@ -1620,6 +1634,35 @@ extern "C-unwind" fn on_system_wake(this: &AnyObject, _: Sel, _: *mut AnyObject)
+@@ -1626,6 +1640,35 @@ extern "C-unwind" fn on_system_wake(this: &AnyObject, _: Sel, _: *mut AnyObject)
      }
  }
  

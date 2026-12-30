@@ -12,7 +12,7 @@ app, Nohac/rasterra; written anew). Retire when upstream's mouse events carry a 
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
-index 4f3c2d0..02193a8 100644
+index 8300d16..22757f0 100644
 --- a/gpui/src/gpui.rs
 +++ b/gpui/src/gpui.rs
 @@ -57,6 +57,7 @@ mod gestures;
@@ -64,7 +64,7 @@ index 0000000..caa99e2
 +    }
 +}
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index d7ba3d3..84d3f17 100644
+index 5a5596e..c5cbc5b 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
 @@ -1459,6 +1459,13 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
@@ -82,10 +82,10 @@ index d7ba3d3..84d3f17 100644
      fn capslock(&self) -> Capslock;
      fn set_input_handler(&mut self, input_handler: PlatformInputHandler);
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 3b60ef0..51bfe8d 100644
+index 2cc25bb..3777a74 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -1890,11 +1890,13 @@ struct EventSource {
+@@ -1817,11 +1817,13 @@ struct EventSource {
      touch: Option<TouchId>,
      /// The touch recognizer's gesture behind it.
      gesture: Option<GestureId>,
@@ -101,7 +101,7 @@ index 3b60ef0..51bfe8d 100644
          Self {
              pointer: Some(PointerSource {
                  device: touch.device,
-@@ -1902,6 +1904,7 @@ impl EventSource {
+@@ -1829,6 +1831,7 @@ impl EventSource {
              }),
              touch: Some(touch.id),
              gesture: touch.gesture,
@@ -109,7 +109,7 @@ index 3b60ef0..51bfe8d 100644
          }
      }
  }
-@@ -4456,6 +4459,18 @@ impl Window {
+@@ -4414,6 +4417,18 @@ impl Window {
          self.event_source.pointer
      }
  
@@ -128,9 +128,9 @@ index 3b60ef0..51bfe8d 100644
      /// The finger (or pen) whose event is being dispatched: a touch itself, or
      /// a press, click, long press, touch drag, pinch or scroll made from one,
      /// up to the last step of the fling it left. `None` at any other time. A
-@@ -7356,14 +7371,18 @@ impl Window {
-         self.default_prevented = false;
+@@ -7312,14 +7327,18 @@ impl Window {
  
+         let mut pointer_left = false;
          // Restored afterwards, so a nested dispatch cannot leave a stale value.
 -        let outer_event_source = mem::replace(
 -            &mut self.event_source,
@@ -154,7 +154,7 @@ index 3b60ef0..51bfe8d 100644
  
          let event = match event {
              // Track the mouse position with our own state, since accessing the platform
-@@ -7693,8 +7712,8 @@ impl Window {
+@@ -7657,8 +7676,8 @@ impl Window {
          touch: TouchSource,
          cx: &mut App,
      ) {
@@ -162,10 +162,10 @@ index 3b60ef0..51bfe8d 100644
 -            mem::replace(&mut self.event_source, EventSource::recognized(touch));
 +        let event_source = EventSource::recognized(touch, self.event_source.time);
 +        let outer_event_source = mem::replace(&mut self.event_source, event_source);
-         let mouse_position = self.mouse_position;
+         let pointer = self.pointer;
          for change in changes {
              let event = PinchEvent {
-@@ -7722,8 +7741,8 @@ impl Window {
+@@ -7686,8 +7705,8 @@ impl Window {
          cx: &mut App,
      ) {
          // Timers (long press, momentum) dispatch outside `dispatch_event`.
@@ -175,12 +175,12 @@ index 3b60ef0..51bfe8d 100644
 +        let outer_event_source = mem::replace(&mut self.event_source, event_source);
          match gesture {
              RecognizedTouchGesture::Scroll(scroll_wheel) => {
-                 self.mouse_position = scroll_wheel.position;
+                 self.pointer.move_to(scroll_wheel.position);
 diff --git a/gpui_platform_linux/src/linux/wayland/client.rs b/gpui_platform_linux/src/linux/wayland/client.rs
-index 3908e3b..a8b7535 100644
+index 4f96692..365e3e6 100644
 --- a/gpui_platform_linux/src/linux/wayland/client.rs
 +++ b/gpui_platform_linux/src/linux/wayland/client.rs
-@@ -410,6 +410,8 @@ pub(crate) struct WaylandClientState {
+@@ -416,6 +416,8 @@ pub(crate) struct WaylandClientState {
      pub(super) modifiers: Modifiers,
      pub(super) capslock: Capslock,
      axis_source: AxisSource,
@@ -189,7 +189,7 @@ index 3908e3b..a8b7535 100644
      pub(super) mouse_location: Option<Point<Pixels>>,
      continuous_scroll_delta: Option<Point<Pixels>>,
      discrete_scroll_delta: Option<Point<f32>>,
-@@ -1216,6 +1218,7 @@ impl WaylandConnection {
+@@ -1222,6 +1224,7 @@ impl WaylandConnection {
              capslock: Capslock { on: false },
              scroll_event_received: false,
              axis_source: AxisSource::Wheel,
@@ -197,7 +197,7 @@ index 3908e3b..a8b7535 100644
              mouse_location: None,
              continuous_scroll_delta: None,
              discrete_scroll_delta: None,
-@@ -2709,6 +2712,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+@@ -2718,6 +2721,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                  }
              }
              wl_pointer::Event::Motion {
@@ -205,7 +205,7 @@ index 3908e3b..a8b7535 100644
                  surface_x,
                  surface_y,
                  ..
-@@ -2758,11 +2762,12 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+@@ -2767,11 +2771,12 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                          modifiers: state.modifiers,
                      });
                      drop(state);
@@ -219,7 +219,7 @@ index 3908e3b..a8b7535 100644
                  button,
                  state: WEnum::Value(button_state),
                  ..
-@@ -2836,7 +2841,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+@@ -2845,7 +2850,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                                  first_mouse: state.enter_token.take().is_some(),
                              });
                              drop(state);
@@ -228,7 +228,7 @@ index 3908e3b..a8b7535 100644
                          }
                      }
                      wl_pointer::ButtonState::Released => {
-@@ -2850,7 +2855,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+@@ -2859,7 +2864,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                                  click_count: state.click.current_count,
                              });
                              drop(state);
@@ -237,7 +237,7 @@ index 3908e3b..a8b7535 100644
                          }
                      }
                      _ => {}
-@@ -2864,10 +2869,11 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+@@ -2873,10 +2878,11 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                  state.axis_source = axis_source;
              }
              wl_pointer::Event::Axis {
@@ -250,7 +250,7 @@ index 3908e3b..a8b7535 100644
                  if state.axis_source == AxisSource::Wheel {
                      return;
                  }
-@@ -2952,6 +2958,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+@@ -2961,6 +2967,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                  }
              }
              wl_pointer::Event::Frame => {
@@ -258,7 +258,7 @@ index 3908e3b..a8b7535 100644
                  if state.scroll_event_received {
                      state.scroll_event_received = false;
                      let continuous = state.continuous_scroll_delta.take();
-@@ -2966,7 +2973,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+@@ -2975,7 +2982,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                                  source: ScrollSource::Pointer,
                              });
                              drop(state);
@@ -267,7 +267,7 @@ index 3908e3b..a8b7535 100644
                          }
                      } else if let Some(discrete) = discrete
                          && let Some(window) = state.mouse_focused_window.clone()
-@@ -2979,7 +2986,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+@@ -2988,7 +2995,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                              source: ScrollSource::Pointer,
                          });
                          drop(state);
@@ -277,22 +277,24 @@ index 3908e3b..a8b7535 100644
                  }
              }
 diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
-index 30a3210..94554cc 100644
+index e5709cf..0af1959 100644
 --- a/gpui_platform_linux/src/linux/wayland/window.rs
 +++ b/gpui_platform_linux/src/linux/wayland/window.rs
-@@ -31,7 +31,10 @@ use wayland_protocols::{
+@@ -31,8 +31,11 @@ use wayland_protocols::{
  use wayland_protocols_plasma::blur::client::org_kde_kwin_blur;
  use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
  
--use crate::linux::wayland::{display::WaylandDisplay, serial::SerialKind};
+-use crate::linux::wayland::{
+-    display::WaylandDisplay, serial::SerialKind, toplevel_icon::set_toplevel_icon,
 +use crate::linux::{
 +    clock::Clock,
-+    wayland::{display::WaylandDisplay, serial::SerialKind},
-+};
++    wayland::{
++        display::WaylandDisplay, serial::SerialKind, toplevel_icon::set_toplevel_icon,
++    },
+ };
  
  mod native_view;
- pub use native_view::{Committed, NativeViewBuffers};
-@@ -40,7 +43,7 @@ use crate::linux::{
+@@ -42,7 +45,7 @@ use crate::linux::{
  };
  use gpui::{
      AnyWindowHandle, Bounds, Capslock, Corners, Decorations, DevicePixels, ExternalDragPayload,
@@ -301,7 +303,7 @@ index 30a3210..94554cc 100644
      PlatformFrameSignal, PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton,
      PromptLevel, RequestFrameOptions, ResizeEdge, Scene, Size, Tiling, WindowAppearance,
      WindowBackgroundAppearance, WindowBounds, WindowControls, WindowDecorations, WindowKind,
-@@ -605,6 +608,7 @@ impl WaylandSurfaceState {
+@@ -614,6 +617,7 @@ impl WaylandSurfaceState {
  pub(crate) struct WaylandWindowStatePtr {
      state: Rc<RefCell<WaylandWindowState>>,
      callbacks: Rc<RefCell<Callbacks>>,
@@ -309,7 +311,7 @@ index 30a3210..94554cc 100644
      frame_loop: Rc<Cell<FrameLoop>>,
      frame_ping: Ping,
  }
-@@ -908,6 +912,7 @@ impl WaylandWindow {
+@@ -917,6 +921,7 @@ impl WaylandWindow {
                  parent,
              )?)),
              callbacks: Rc::new(RefCell::new(Callbacks::default())),
@@ -317,7 +319,7 @@ index 30a3210..94554cc 100644
              frame_loop: Rc::new(Cell::new(FrameLoop::Unconfigured)),
              frame_ping,
          });
-@@ -1567,6 +1572,12 @@ impl WaylandWindowStatePtr {
+@@ -1576,6 +1581,12 @@ impl WaylandWindowStatePtr {
          }
      }
  
@@ -330,7 +332,7 @@ index 30a3210..94554cc 100644
      pub(crate) fn handle_input(&self, input: PlatformInput) {
          // A touch's end still gets through, so a modal child opening mid-touch leaves no touch open.
          if self.is_blocked() && !crate::linux::reaches_blocked_window(&input) {
-@@ -1833,6 +1844,10 @@ impl PlatformWindow for WaylandWindow {
+@@ -1842,6 +1853,10 @@ impl PlatformWindow for WaylandWindow {
          }))
      }
  
@@ -342,10 +344,10 @@ index 30a3210..94554cc 100644
          self.borrow()
              .client
 diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
-index 97887f7..72119d0 100644
+index bdd8ae4..3a7de47 100644
 --- a/gpui_platform_linux/src/linux/x11/client.rs
 +++ b/gpui_platform_linux/src/linux/x11/client.rs
-@@ -1358,13 +1358,13 @@ impl X11Client {
+@@ -1345,13 +1345,13 @@ impl X11Client {
                          let current_count = state.current_count;
  
                          drop(state);
@@ -361,7 +363,7 @@ index 97887f7..72119d0 100644
                      }
                      Some(ButtonOrScroll::Scroll(direction)) => {
                          drop(state);
-@@ -1376,11 +1376,11 @@ impl X11Client {
+@@ -1363,11 +1363,11 @@ impl X11Client {
                              ScrollDirection::Left => Point::new(SCROLL_LINES, 0.0),
                              ScrollDirection::Right => Point::new(-SCROLL_LINES, 0.0),
                          };
@@ -375,7 +377,7 @@ index 97887f7..72119d0 100644
                      }
                      None => {
                          log::error!("Unknown x11 button: {}", event.detail);
-@@ -1398,12 +1398,12 @@ impl X11Client {
+@@ -1385,12 +1385,12 @@ impl X11Client {
                      Some(ButtonOrScroll::Button(button)) => {
                          let click_count = state.current_count;
                          drop(state);
@@ -390,7 +392,7 @@ index 97887f7..72119d0 100644
                      }
                      Some(ButtonOrScroll::Scroll(_)) => {}
                      None => {}
-@@ -1447,11 +1447,11 @@ impl X11Client {
+@@ -1434,11 +1434,11 @@ impl X11Client {
                  drop(state);
  
                  if event.valuator_mask[0] & 3 != 0 {
@@ -404,7 +406,7 @@ index 97887f7..72119d0 100644
                  }
  
                  state = self.0.borrow_mut();
-@@ -1459,11 +1459,11 @@ impl X11Client {
+@@ -1446,11 +1446,11 @@ impl X11Client {
                      let scroll_delta = get_scroll_delta_and_update_state(pointer, &event);
                      drop(state);
                      if let Some(scroll_delta) = scroll_delta {
@@ -418,7 +420,7 @@ index 97887f7..72119d0 100644
                      }
                  }
              }
-@@ -1487,11 +1487,11 @@ impl X11Client {
+@@ -1474,11 +1474,11 @@ impl X11Client {
                  drop(state);
  
                  let window = self.get_window(event.event)?;
@@ -566,7 +568,7 @@ index 4ac2099..1101754 100644
      }
  }
 diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
-index 1ec6220..90667ae 100644
+index f3b76b0..dbae49a 100644
 --- a/gpui_platform_web/src/events.rs
 +++ b/gpui_platform_web/src/events.rs
 @@ -212,7 +212,7 @@ impl WebWindowInner {
@@ -640,7 +642,7 @@ index 186f45b..01fc70f 100644
          self.inner.state.borrow().mouse_position
      }
 diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
-index 5182c0c..03fd157 100644
+index 62e2b77..35da203 100644
 --- a/gpui_platform_windows/src/window.rs
 +++ b/gpui_platform_windows/src/window.rs
 @@ -28,7 +28,8 @@ use windows::{
@@ -653,7 +655,7 @@ index 5182c0c..03fd157 100644
          },
          UI::{Controls::*, HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
      },
-@@ -1321,6 +1322,19 @@ impl PlatformWindow for WindowsWindow {
+@@ -1322,6 +1323,19 @@ impl PlatformWindow for WindowsWindow {
          Some(Rc::new(self.state.display.get()))
      }
  

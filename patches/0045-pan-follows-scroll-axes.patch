@@ -36,10 +36,10 @@ tables how containers combine; `gestures::tests::intervening_pan_resets_multi_ta
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/elements/interactivity.rs b/gpui/src/elements/interactivity.rs
-index 27837e4..d202024 100644
+index dd6ad4a..e0ecc4c 100644
 --- a/gpui/src/elements/interactivity.rs
 +++ b/gpui/src/elements/interactivity.rs
-@@ -2537,7 +2537,9 @@ impl Interactivity {
+@@ -2539,7 +2539,9 @@ impl Interactivity {
                                              }
  
                                              self.paint_mouse_listeners(
@@ -49,7 +49,7 @@ index 27837e4..d202024 100644
                                                  element_state,
                                                  window,
                                                  cx,
-@@ -2708,6 +2710,7 @@ impl Interactivity {
+@@ -2710,6 +2712,7 @@ impl Interactivity {
          &mut self,
          global_id: Option<&GlobalElementId>,
          hitbox: &Hitbox,
@@ -57,7 +57,7 @@ index 27837e4..d202024 100644
          element_state: Option<&mut InteractiveElementState>,
          window: &mut Window,
          cx: &mut App,
-@@ -2753,6 +2756,11 @@ impl Interactivity {
+@@ -2755,6 +2758,11 @@ impl Interactivity {
          } else if handles_gestures || pinch_owner.is_some() {
              let (hitbox, pinch_owner) = (hitbox.clone(), pinch_owner.clone());
              let overscroll_position = self.overscroll_position.clone();
@@ -69,7 +69,7 @@ index 27837e4..d202024 100644
              window.on_mouse_event(move |event: &TouchEvent, phase, window, _| {
                  if phase == DispatchPhase::Bubble
                      && event.phase == TouchPhase::Started
-@@ -2768,6 +2776,9 @@ impl Interactivity {
+@@ -2770,6 +2778,9 @@ impl Interactivity {
                      {
                          window.hold_scroll(event.id);
                      }
@@ -80,10 +80,10 @@ index 27837e4..d202024 100644
              })
          }
 diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
-index 4364b13..bd0114a 100644
+index f1ade5a..4a90979 100644
 --- a/gpui/src/elements/list.rs
 +++ b/gpui/src/elements/list.rs
-@@ -1667,6 +1667,20 @@ impl Element for List {
+@@ -1669,6 +1669,20 @@ impl Element for List {
          let viewport_size = bounds.size;
          let mut scroll_top = prepaint.layout.scroll_top;
          let hitbox_id = prepaint.hitbox.id;
@@ -104,7 +104,7 @@ index 4364b13..bd0114a 100644
          window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
              if phase == DispatchPhase::Bubble && hitbox_id.should_handle_scroll(window) {
                  list_state.0.borrow_mut().scroll(
-@@ -2268,6 +2282,87 @@ mod test {
+@@ -2308,6 +2322,87 @@ mod test {
          assert_eq!(offset.offset_in_item, px(0.));
      }
  
@@ -1183,10 +1183,10 @@ index 44680f0..a979e05 100644
  impl InputEvent for TouchDragEvent {
      fn to_platform_input(self) -> PlatformInput {
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 83a3094..0bb390d 100644
+index e4f77e9..1b404ea 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -1716,9 +1716,12 @@ enum TouchRoute {
+@@ -1643,9 +1643,12 @@ enum TouchRoute {
      /// and the pinches of the elements that joined it, deepest first
      /// ([`Window::join_pinch`]). `holds_scroll`: it landed on a scroll
      /// container its overscroll physics is moving ([`Window::hold_scroll`]).
@@ -1199,7 +1199,7 @@ index 83a3094..0bb390d 100644
      },
      /// The element that claimed it: every later phase goes to its touch
      /// listeners wherever it is drawn now, and no events are synthesized.
-@@ -3963,6 +3966,7 @@ impl Window {
+@@ -3921,6 +3924,7 @@ impl Window {
              TouchRoute::Gestures {
                  pinch: SmallVec::new(),
                  holds_scroll: false,
@@ -1207,7 +1207,7 @@ index 83a3094..0bb390d 100644
              },
          );
      }
-@@ -3978,6 +3982,24 @@ impl Window {
+@@ -3936,6 +3940,24 @@ impl Window {
          }
      }
  
@@ -1232,7 +1232,7 @@ index 83a3094..0bb390d 100644
      /// Adds a touch to `owner`'s pinch while the touch's
      /// [`TouchPhase::Started`] is dispatched, and leaves its taps and pans to
      /// the gesture recognizer as [`Window::leave_touch_to_gestures`] does,
-@@ -3994,6 +4016,7 @@ impl Window {
+@@ -3952,6 +3974,7 @@ impl Window {
              TouchRoute::Gestures {
                  pinch: smallvec::smallvec![owner.clone()],
                  holds_scroll: false,
@@ -1240,7 +1240,7 @@ index 83a3094..0bb390d 100644
              },
          );
      }
-@@ -4012,6 +4035,7 @@ impl Window {
+@@ -3970,6 +3993,7 @@ impl Window {
                  TouchRoute::Gestures {
                      pinch: joins,
                      holds_scroll: _,
@@ -1248,8 +1248,8 @@ index 83a3094..0bb390d 100644
                  },
              ) => pinch.extend(joins),
              (TouchRoute::Gestures { .. } | TouchRoute::Claimed(_), _) => {}
-@@ -6955,13 +6979,16 @@ impl Window {
-             self.mouse_position = mouse_position;
+@@ -6919,13 +6943,16 @@ impl Window {
+             self.pointer = pointer;
              self.leave_touch_to_gestures(event.id);
          }
 -        let (claimed, pinch, holds_scroll) = match self.touch_routes.get(&event.id) {
@@ -1269,7 +1269,7 @@ index 83a3094..0bb390d 100644
          };
          if claimed && event.phase != TouchPhase::Started {
              self.dispatch_mouse_event(event, cx);
-@@ -7010,6 +7037,9 @@ impl Window {
+@@ -6974,6 +7001,9 @@ impl Window {
          let mut recognized_gestures =
              self.touch_gestures
                  .handle_event(&event, cx.background_executor().now(), target);

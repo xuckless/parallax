@@ -28,7 +28,7 @@ own crate.
 Upstream PR: not filed yet.
 
 diff --git a/gpui/src/input.rs b/gpui/src/input.rs
-index 206f799..515a19e 100644
+index c680605..9670ee6 100644
 --- a/gpui/src/input.rs
 +++ b/gpui/src/input.rs
 @@ -322,9 +322,10 @@ impl<V: EntityInputHandler> InputHandler for ElementInputHandler<V> {
@@ -129,7 +129,7 @@ index 206f799..515a19e 100644
 +            cx.update_window(window, |_, window, cx| {
 +                let field = view.read(cx).field.clone();
 +                window.focus(&field, cx);
-+                window.draw(cx).clear(cx);
++                window.draw(cx);
 +            })
 +            .unwrap();
 +            view.update(cx, |view, _| view.marked = marked);
@@ -156,7 +156,7 @@ index 206f799..515a19e 100644
 +                        return;
 +                    }
 +                }
-+                window.draw(cx).clear(cx);
++                window.draw(cx);
 +            })
 +            .unwrap();
 +            let (marked, unmarks) =
@@ -289,10 +289,10 @@ index 206f799..515a19e 100644
          focus_handle: FocusHandle,
          configuration: TextInputConfiguration,
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index e0bb373..b17bb6f 100644
+index 47540e5..aad8cc2 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -1579,6 +1579,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1580,6 +1580,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
      /// element on web). Called only when the configuration changes, because
      /// reconfiguring a live input session can restart the IME connection.
      fn set_text_input_configuration(&mut self, _configuration: TextInputConfiguration) {}
@@ -305,7 +305,7 @@ index e0bb373..b17bb6f 100644
  
      /// Inform the operating system that the text input state has changed
      fn text_input_state_changed(&self, _change: TextInputStateChange) {}
-@@ -2612,6 +2618,19 @@ impl PlatformInputHandler {
+@@ -2613,6 +2619,19 @@ impl PlatformInputHandler {
          self.handler.unmark_text(window, cx);
      }
  
@@ -326,10 +326,10 @@ index e0bb373..b17bb6f 100644
          self.handler.replace_text_in_range(None, input, window, cx);
      }
 diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
-index a417c3c..40385dc 100644
+index 4a7aee3..7eff36f 100644
 --- a/gpui/src/platform/test/window.rs
 +++ b/gpui/src/platform/test/window.rs
-@@ -53,6 +53,7 @@ pub(super) struct TestWindowState {
+@@ -54,6 +54,7 @@ pub(super) struct TestWindowState {
      insets_callback: Option<Box<dyn FnMut(WindowInsets)>>,
      virtual_keyboard_requests: usize,
      virtual_keyboard_dismissals: usize,
@@ -337,7 +337,7 @@ index a417c3c..40385dc 100644
      moved_callback: Option<Box<dyn FnMut()>>,
      display_changed_callback: Option<Box<dyn FnMut()>>,
      appearance_change_callback: Option<Box<dyn FnMut()>>,
-@@ -185,6 +186,7 @@ impl TestWindow {
+@@ -186,6 +187,7 @@ impl TestWindow {
              insets_callback: None,
              virtual_keyboard_requests: 0,
              virtual_keyboard_dismissals: 0,
@@ -345,7 +345,7 @@ index a417c3c..40385dc 100644
              moved_callback: None,
              display_changed_callback: None,
              appearance_change_callback: None,
-@@ -470,6 +472,10 @@ impl PlatformWindow for TestWindow {
+@@ -471,6 +473,10 @@ impl PlatformWindow for TestWindow {
          self.0.lock().text_input_state_changes.push(change);
      }
  
@@ -357,10 +357,10 @@ index a417c3c..40385dc 100644
          &self,
          _level: crate::PromptLevel,
 diff --git a/gpui/src/platform/test/window/simulation.rs b/gpui/src/platform/test/window/simulation.rs
-index bdb9a8d..74564cb 100644
+index 2b2e824..4c1f3f2 100644
 --- a/gpui/src/platform/test/window/simulation.rs
 +++ b/gpui/src/platform/test/window/simulation.rs
-@@ -260,6 +260,11 @@ impl TestWindow {
+@@ -268,6 +268,11 @@ impl TestWindow {
          self.0.lock().virtual_keyboard_dismissals
      }
  
@@ -373,10 +373,10 @@ index bdb9a8d..74564cb 100644
      pub(crate) fn text_input_configurations(&self) -> Vec<TextInputConfiguration> {
          self.0.lock().text_input_configurations.clone()
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index e510064..70ea229 100644
+index 589927e..9e1622a 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -4024,6 +4024,18 @@ impl Window {
+@@ -3983,6 +3983,18 @@ impl Window {
              self.refresh();
          }
          self.can_use_subpixel_rendering = can_use_subpixel_rendering(self.platform_window.as_ref());
@@ -395,7 +395,7 @@ index e510064..70ea229 100644
          self.invalidate_entities();
          cx.clear_accessed_entities();
          debug_assert!(self.rendered_entity_stack.is_empty());
-@@ -4036,7 +4048,7 @@ impl Window {
+@@ -3995,7 +4007,7 @@ impl Window {
  
          // Restore the previously-used input handler back to its owning record so
          // reusing that record keeps the handler intact.

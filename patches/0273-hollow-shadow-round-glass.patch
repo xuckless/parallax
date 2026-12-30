@@ -14,10 +14,10 @@ them, a pane over another pane falls into one batch with it and no longer reads 
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/backdrop_plan.rs b/gpui/src/backdrop_plan.rs
-index 7040d77..0d9752b 100644
+index 657f460..f663f14 100644
 --- a/gpui/src/backdrop_plan.rs
 +++ b/gpui/src/backdrop_plan.rs
-@@ -597,6 +597,15 @@ fn walk(
+@@ -615,6 +615,15 @@ fn walk(
                      );
                  }
              }
@@ -265,10 +265,10 @@ index 8f73174..9832cfc 100644
      fn from(shadow: Shadow) -> Self {
          Primitive::Shadow(shadow)
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 57d2107..8e7375b 100644
+index e50451e..e65ab70 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -6045,6 +6045,43 @@ impl Window {
+@@ -6000,6 +6000,43 @@ impl Window {
          corner_radii: Corners<Pixels>,
          corner_shape: CornerShape,
          shadows: &[BoxShadow],
@@ -312,7 +312,7 @@ index 57d2107..8e7375b 100644
      ) {
          self.invalidator.debug_assert_paint();
  
-@@ -6059,12 +6096,10 @@ impl Window {
+@@ -6014,12 +6051,10 @@ impl Window {
              if shape_bounds.is_empty() {
                  continue;
              }
@@ -328,7 +328,7 @@ index 57d2107..8e7375b 100644
                  content_mask,
                  corner_radii: Corners::default(),
                  color: shadow.color.opacity(opacity),
-@@ -6076,7 +6111,9 @@ impl Window {
+@@ -6031,7 +6066,9 @@ impl Window {
                  corner_shape,
                  pad: 0,
                  transformation: TransformationMatrix::unit(),

@@ -7,6 +7,10 @@ without extensions is left out, and none left (or no filters) is the "All files"
 The file types are a dropdown that applies one at a time, so with more than one filter their union comes first
 (`PathFilter::with_all_supported`) and the dialog opens on every type, as macOS and the web do.
 
+In the save dialog the filters are set before the suggested name: GPUI (#1207) makes the name's extension the default
+while Windows hides extensions, and that extension wins over the first filter's where a filter has it, so "photo.jpg"
+with PNG and JPEG filters stays a JPEG.
+
 Why: 0128's `Platform` defaults show every file; Windows filters natively.
 
 Source: new.
@@ -17,7 +21,7 @@ in the native-ui example (docs/os-dialogs.md).
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_windows/src/dialog.rs b/gpui_platform_windows/src/dialog.rs
-index 70b2a6a..fc6e500 100644
+index 5a4cfa0..47a932b 100644
 --- a/gpui_platform_windows/src/dialog.rs
 +++ b/gpui_platform_windows/src/dialog.rs
 @@ -14,7 +14,7 @@ use futures::{
@@ -29,15 +33,7 @@ index 70b2a6a..fc6e500 100644
  use gpui_util::ResultExt;
  use windows::{
      Win32::{
-@@ -28,16 +28,18 @@ use windows::{
-             },
-             Shell::{
-                 Common::COMDLG_FILTERSPEC, FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST,
--                FOS_PICKFOLDERS, FileOpenDialog, FileSaveDialog, IFileOpenDialog, IFileSaveDialog,
-+                FOS_PICKFOLDERS, FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog,
-+                IFileSaveDialog,
-                 IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
-             },
+@@ -35,10 +35,11 @@ use windows::{
              WindowsAndMessaging::*,
          },
      },
@@ -50,7 +46,7 @@ index 70b2a6a..fc6e500 100644
  use crate::wrapper::SafeHwnd;
  
  pub(crate) struct DialogOwner {
-@@ -240,9 +242,10 @@ pub(crate) fn prompt_for_paths(
+@@ -241,9 +242,10 @@ pub(crate) fn prompt_for_paths(
      owner: Option<Rc<DialogOwner>>,
      executor: &ForegroundExecutor,
      options: PathPromptOptions,
@@ -62,7 +58,7 @@ index 70b2a6a..fc6e500 100644
      })
  }
  
-@@ -251,15 +254,20 @@ pub(crate) fn prompt_for_new_path(
+@@ -252,15 +254,20 @@ pub(crate) fn prompt_for_new_path(
      executor: &ForegroundExecutor,
      directory: &Path,
      suggested_name: Option<&str>,
@@ -85,7 +81,7 @@ index 70b2a6a..fc6e500 100644
      // SAFETY: show_dialog initialized the dialog thread's COM apartment.
      let folder_dialog: IFileOpenDialog =
          unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)? };
-@@ -272,6 +280,10 @@ fn file_open_dialog(options: PathPromptOptions, window: HWND) -> Result<Option<V
+@@ -279,6 +286,10 @@ fn file_open_dialog(options: PathPromptOptions, window: HWND) -> Result<Option<V
          dialog_options |= FOS_PICKFOLDERS;
      }
  
@@ -96,7 +92,7 @@ index 70b2a6a..fc6e500 100644
      // SAFETY: The dialog copies its label and show_dialog keeps the owner alive through Show.
      unsafe {
          folder_dialog.SetOptions(dialog_options)?;
-@@ -309,9 +321,47 @@ fn file_open_dialog(options: PathPromptOptions, window: HWND) -> Result<Option<V
+@@ -316,6 +327,43 @@ fn file_open_dialog(options: PathPromptOptions, window: HWND) -> Result<Option<V
      Ok(Some(paths))
  }
  
@@ -137,6 +133,10 @@ index 70b2a6a..fc6e500 100644
 +    Ok(())
 +}
 +
+ fn set_dialog_folder(dialog: &IFileDialog, directory: &Path) -> Result<()> {
+     if !directory.as_os_str().is_empty()
+         && let Some(full_path) = directory
+@@ -341,11 +389,14 @@ fn set_dialog_folder(dialog: &IFileDialog, directory: &Path) -> Result<()> {
  fn file_save_dialog(
      directory: PathBuf,
      suggested_name: Option<String>,
@@ -144,8 +144,26 @@ index 70b2a6a..fc6e500 100644
      window: HWND,
  ) -> Result<Option<PathBuf>> {
      // SAFETY: show_dialog initialized the dialog thread's COM apartment.
-@@ -346,13 +396,9 @@ fn file_save_dialog(
-         };
+     let dialog: IFileSaveDialog = unsafe { CoCreateInstance(&FileSaveDialog, None, CLSCTX_ALL)? };
+     set_dialog_folder(&dialog, &directory)?;
++    // Before the name: a hidden extension of the name that a filter has replaces the filters' default.
++    set_file_types(&dialog, filters)?;
+ 
+     if let Some(suggested_name) = suggested_name {
+         // SAFETY: SetFileName and SetDefaultExtension copy the supplied null-terminated strings.
+@@ -356,7 +407,9 @@ fn file_save_dialog(
+                 .log_err();
+             // Only set a default extension when Windows hides extensions; when they are
+             // shown, typing "Makefile" over "a.rs" must stay "Makefile".
+-            if let Some(extension) = hidden_extension(&suggested_name) {
++            if let Some(extension) = hidden_extension(&suggested_name)
++                && filters_allow(filters, extension)
++            {
+                 dialog
+                     .SetDefaultExtension(&HSTRING::from(extension))
+                     .context("failed to set default extension")
+@@ -365,13 +418,8 @@ fn file_save_dialog(
+         }
      }
  
 -    let filters = [COMDLG_FILTERSPEC {
@@ -153,13 +171,25 @@ index 70b2a6a..fc6e500 100644
 -        pszSpec: w!("*.*"),
 -    }];
 -    // SAFETY: The filters and owner live through Show. GetResult follows a successful Show.
-+    set_file_types(&dialog, filters)?;
 +    // SAFETY: The owner lives through Show. GetResult follows a successful Show.
      let item = unsafe {
 -        dialog.SetFileTypes(&filters)?;
          if let Err(error) = dialog.Show(Some(window)) {
              if error.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
                  return Ok(None);
+@@ -383,6 +431,12 @@ fn file_save_dialog(
+     shell_item_path(&item).map(Some)
+ }
+ 
++/// Whether a file with `extension` fits the filters: one names it, or none names any.
++fn filters_allow(filters: &[PathFilter], extension: &str) -> bool {
++    let mut named = (filters.iter().flat_map(|filter| &filter.extensions)).peekable();
++    named.peek().is_none() || named.any(|name| name.eq_ignore_ascii_case(extension))
++}
++
+ fn hidden_extension(suggested_name: &str) -> Option<&str> {
+     let extension = Path::new(suggested_name).extension()?.to_str()?;
+     if extension.is_empty() || extension.contains('\0') {
 diff --git a/gpui_platform_windows/src/platform.rs b/gpui_platform_windows/src/platform.rs
 index a1ff1b2..373956d 100644
 --- a/gpui_platform_windows/src/platform.rs

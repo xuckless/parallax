@@ -186,19 +186,19 @@ index 0000000..c0437c6
 +    }
 +}
 diff --git a/gpui_platform_linux/src/linux/wayland.rs b/gpui_platform_linux/src/linux/wayland.rs
-index 51354da..fd35102 100644
+index eaf4546..52778e1 100644
 --- a/gpui_platform_linux/src/linux/wayland.rs
 +++ b/gpui_platform_linux/src/linux/wayland.rs
-@@ -4,6 +4,7 @@ mod cursor;
- mod display;
+@@ -5,6 +5,7 @@ mod display;
  mod popup;
  mod serial;
+ mod toplevel_icon;
 +mod touch;
  mod window;
  
  /// Contains Types for configuring layer_shell surfaces.
 diff --git a/gpui_platform_linux/src/linux/wayland/client.rs b/gpui_platform_linux/src/linux/wayland/client.rs
-index f058500..c8a4b7b 100644
+index 7b8d690..d9bc7bc 100644
 --- a/gpui_platform_linux/src/linux/wayland/client.rs
 +++ b/gpui_platform_linux/src/linux/wayland/client.rs
 @@ -39,7 +39,7 @@ use wayland_client::{
@@ -210,7 +210,7 @@ index f058500..c8a4b7b 100644
      },
  };
  use wayland_protocols::ext::background_effect::v1::client::{
-@@ -88,6 +88,7 @@ use super::{
+@@ -91,6 +91,7 @@ use super::{
      window::WaylandWindowStatePtr,
  };
  
@@ -218,7 +218,7 @@ index f058500..c8a4b7b 100644
  use crate::linux::{
      DOUBLE_CLICK_INTERVAL, ImeInput, LinuxCommon, LinuxKeyboardLayout, PIPE_READ_TIMEOUT,
      SCROLL_LINES, capslock_from_xkb, cursor_style_to_icon_names, get_xkb_compose_state,
-@@ -99,6 +100,7 @@ use crate::linux::{
+@@ -102,6 +103,7 @@ use crate::linux::{
          cursor::Cursor,
          serial::{ActivationContext, Serial, SerialKind, SerialTracker},
          to_shape,
@@ -226,7 +226,7 @@ index f058500..c8a4b7b 100644
          window::WaylandWindow,
      },
      xdg_desktop_portal::{Event as XDPEvent, XDPEventSource},
-@@ -109,8 +111,8 @@ use gpui::{
+@@ -112,8 +114,8 @@ use gpui::{
      KeyUpEvent, Keystroke, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent,
      MouseExitEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection, Pixels, PlatformDisplay,
      PlatformFrameSignal, PlatformInput, PlatformKeyboardLayout, PlatformWindow, Point, ScrollDelta,
@@ -237,7 +237,7 @@ index f058500..c8a4b7b 100644
  };
  use gpui_renderer_wgpu::{CompositorGpuHint, GpuContext};
  use wayland_protocols::wp::linux_dmabuf::zv1::client::{
-@@ -369,6 +371,8 @@ pub(crate) struct WaylandClientState {
+@@ -375,6 +377,8 @@ pub(crate) struct WaylandClientState {
      pinch_gesture: Option<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1>,
      pinch_scale: f32,
      wl_keyboard: Option<wl_keyboard::WlKeyboard>,
@@ -246,7 +246,7 @@ index f058500..c8a4b7b 100644
      cursor_shape_device: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
      data_device: Option<wl_data_device::WlDataDevice>,
      primary_selection: Option<zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1>,
-@@ -1153,6 +1157,8 @@ impl WaylandConnection {
+@@ -1159,6 +1163,8 @@ impl WaylandConnection {
              wl_seat: seat,
              wl_pointer: None,
              wl_keyboard: None,
@@ -255,7 +255,7 @@ index f058500..c8a4b7b 100644
              pinch_gesture: None,
              pinch_scale: 1.0,
              cursor_shape_device: None,
-@@ -1739,8 +1745,14 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
+@@ -1745,8 +1751,14 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
                      if let Some(wl_keyboard) = state.wl_keyboard.take() {
                          wl_keyboard.release();
                      }
@@ -270,7 +270,7 @@ index f058500..c8a4b7b 100644
                  }
                  "wl_output" => {
                      let Ok(version) = wl_output_version(version) else {
-@@ -1832,6 +1844,18 @@ pub(crate) fn get_window(
+@@ -1841,6 +1853,18 @@ pub(crate) fn get_window(
      state.windows.get(surface_id).cloned()
  }
  
@@ -289,7 +289,7 @@ index f058500..c8a4b7b 100644
  impl Dispatch<wl_surface::WlSurface, ()> for WaylandClientStatePtr {
      fn event(
          this: &mut Self,
-@@ -2130,10 +2154,82 @@ impl Dispatch<wl_seat::WlSeat, ()> for WaylandClientStatePtr {
+@@ -2139,10 +2163,82 @@ impl Dispatch<wl_seat::WlSeat, ()> for WaylandClientStatePtr {
  
                  state.wl_pointer = Some(pointer);
              }
@@ -643,10 +643,10 @@ index 0000000..b2c6607
 +    }
 +}
 diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
-index acbbc61..d6fa09b 100644
+index e806d84..b5c725b 100644
 --- a/gpui_platform_linux/src/linux/wayland/window.rs
 +++ b/gpui_platform_linux/src/linux/wayland/window.rs
-@@ -1562,7 +1562,8 @@ impl WaylandWindowStatePtr {
+@@ -1571,7 +1571,8 @@ impl WaylandWindowStatePtr {
      }
  
      pub(crate) fn handle_input(&self, input: PlatformInput) {

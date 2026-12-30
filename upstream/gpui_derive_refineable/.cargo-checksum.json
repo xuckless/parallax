@@ -1,11 +1,11 @@
 {
 "files": {
-"Cargo.lock": "257e222f7d3cda9ba69d2accf378fcabe1f815038d738df9c8a454b6b01bb7c3",
-"Cargo.toml": "680338e184f4b09b1d9ede9cfa4a801a92c7d2de0d6e06dcf0ee785453612123",
+"Cargo.lock": "9bbb7bd08d736d9a6202ec16643b86bbf3b337cbd1c00811befbd42ebd2391bc",
+"Cargo.toml": "70280d864ed84264690b4b563af4a61fdcb4658aed68dad1edd71063e19fd83b",
 "Cargo.toml.orig": "e8953b4551dfb5e53df63b3a3f39e029eb908e57bae8849f060aa75dcfc79773",
 "LICENSE-APACHE": "752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a",
 "README.md": "eeb8e6758bd4c1d748ab9c98f84ead3924a8e851cae702c6ea0a447b0bf82db5",
 "src/derive_refineable.rs": "70e53891ef53e0972bbbbf9f29688a496b326e19b0964b45bdbacb16a5e8155d"
 },
-"package": "760c8f943763a353ded96b7a3ff05fc069c26f46b889941cc33bce1d32a2fac3"
+"package": "3eb37765774a239399b10534887a8b13c615d25766faa5492c82f6e4c3436998"
 }
