@@ -1,0 +1,25 @@
+GPUI's manifest change for patches/0301-web-clipboard-write-images.patch, which patch-paths.sh cannot translate: the
+ImageBitmap and BlobPropertyBag web-sys features for gpui_platform_web.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui_platform_web/Cargo.toml b/crates/gpui_platform_web/Cargo.toml
+index 2043453..6f822a5 100644
+--- a/crates/gpui_platform_web/Cargo.toml
++++ b/crates/gpui_platform_web/Cargo.toml
+@@ -52,6 +52,7 @@ web-sys = { workspace = true, features = [
+     "AbortController",
+     "AbortSignal",
+     "Blob",
++    "BlobPropertyBag",
+     "Clipboard",
+     "ClipboardEvent",
+     "ClipboardItem",
+@@ -74,6 +75,7 @@ web-sys = { workspace = true, features = [
+     "HtmlTextAreaElement",
+     "IdleDeadline",
+     "IdleRequestOptions",
++    "ImageBitmap",
+     "ImageData",
+     "InputEvent",
+     "IntersectionObserver",
