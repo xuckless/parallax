@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::Error;
+
 /// How the sound should come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -57,4 +59,7 @@ pub struct RecordedSound {
     pub path: Option<PathBuf>,
     /// The whole WAV file, on the web.
     pub bytes: Option<Vec<u8>>,
+    /// What ended the sound before [`Recording::finish`](crate::Recording::finish), if anything did: unplugged, the disk
+    /// full, 4 GB. The rest is what was kept until then.
+    pub ended_early: Option<Error>,
 }

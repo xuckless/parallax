@@ -181,11 +181,11 @@ mod native {
     }
 
     /// Waits for the file. `None`: it is at its path.
-    pub(crate) async fn complete(output: Output, state: &State) -> Result<Option<Vec<u8>>, Error> {
+    pub(crate) async fn complete(output: Output) -> Result<Option<Vec<u8>>, Error> {
         output
             .await
-            .map_err(|_| Error::Os("the file's writer ended early".into()))?;
-        state.check().map(|()| None)
+            .map(|()| None)
+            .map_err(|_| Error::Os("the file's writer ended early".into()))
     }
 }
 
@@ -217,15 +217,9 @@ mod web {
         Ok((sink, (file, format)))
     }
 
-    /// The bytes, with the header completed. An early end loses them only when there are none.
-    pub(crate) async fn complete(
-        (file, format): Output,
-        state: &State,
-    ) -> Result<Option<Vec<u8>>, Error> {
+    /// The bytes, with the header completed.
+    pub(crate) async fn complete((file, format): Output) -> Result<Option<Vec<u8>>, Error> {
         let mut bytes = std::mem::take(&mut *file.lock().unwrap_or_else(PoisonError::into_inner));
-        if bytes.len() <= 44 {
-            state.check()?;
-        }
         let data = bytes.len().saturating_sub(44) as u32;
         if let Some(start) = bytes.get_mut(..44) {
             start.copy_from_slice(&header(format, data));

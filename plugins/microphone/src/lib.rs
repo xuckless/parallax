@@ -214,8 +214,7 @@ impl Recording {
     }
 
     /// Stops the microphone and completes the file. If something ended the recording early (unplugged, disk full,
-    /// [`Error::TooLong`]) the answer is that error, and the file holds what was recorded until then. On the web, where
-    /// the bytes would be lost with it, the answer is what was recorded.
+    /// [`Error::TooLong`]) the answer is still what was recorded until then, and [`RecordedSound::ended_early`] says why.
     pub fn finish(self, cx: &mut App) -> Task<Result<RecordedSound, Error>> {
         let Self {
             state,
@@ -226,11 +225,12 @@ impl Recording {
         } = self;
         drop(capture);
         cx.spawn(async move |_| {
-            let bytes = record::complete(output, &state).await?;
+            let bytes = record::complete(output).await?;
             Ok(RecordedSound {
                 duration: duration(&state, sample_rate),
                 path: bytes.is_none().then_some(to),
                 bytes,
+                ended_early: state.failed.get().cloned(),
             })
         })
     }
