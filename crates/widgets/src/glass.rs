@@ -255,16 +255,24 @@ impl Arrival {
 }
 
 /// G19: an unanchored surface's arrival at `presence` (0 gone, 1 settled): a toast, a centred dialog. Glass arrives
-/// (parallax-motion's `Arrive`: a clear bead frosting over as it lands), never fading as a whole, and its content
-/// arrives a beat later (`settle`). A solid fades as before, and so does glass in a window that draws backdrops as
+/// (parallax-motion's `Arrive`: a clear bead frosting over as it lands), never fading as a whole, its saturation,
+/// stain and luminosity coming in with it, and its content arrives a beat later (`settle`). A solid fades as before, and so does glass in a window that draws backdrops as
 /// their fallback colour (`tier` Solid: nothing would arrive). Its frames are the presence motion's, so it asks for
 /// none once arrived.
 pub(crate) fn arrive_material(material: Material, presence: f32, tier: MaterialTier) -> Arrival {
     match (material, tier) {
         (Material::Backdrop(glass), MaterialTier::Blur | MaterialTier::Full) => {
             let frame = Arrive::new(glass, 1.).frame(presence, gpui::Point::default());
+            // `Arrive` thins the frost and the milk and leaves what changes the backdrop's own colour, so a pane
+            // that is barely there would show it at the full boost, sharp: that goes to neutral on the milk's curve.
+            let at = presence.clamp(0., 1.);
+            let material = frame
+                .material
+                .saturation(1. + (glass.saturation - 1.) * at)
+                .stain(glass.stain * at)
+                .luminosity(glass.luminosity * at);
             Arrival {
-                material: Material::Backdrop(frame.material),
+                material: Material::Backdrop(material),
                 surface: 1.,
                 content: settle(presence).opacity,
                 shadow: presence,
