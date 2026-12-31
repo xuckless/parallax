@@ -6,6 +6,7 @@
 //! 3939189dd0d02df746f9011d8ec0380ba343083b. Copyright (c) Microsoft Corporation. MIT, see
 //! third_party/media-foundation/LICENSE.
 
+use std::borrow::Cow;
 use std::os::windows::io::{FromRawHandle as _, OwnedHandle};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -29,6 +30,18 @@ const SOUND: u64 = VideoPlayerProps::MUTED
     | VideoPlayerProps::VOLUME
     | VideoPlayerProps::PLAYBACK_RATE
     | VideoPlayerProps::LOOPING;
+
+/// A file's path as the engine reads it. `std::fs::canonicalize` answers with Windows' verbatim form
+/// (`\\?\C:\film.mp4`), which the engine takes for a network address and fails on with `ERROR_BAD_NETPATH`.
+fn plain_path(address: &str) -> Cow<'_, str> {
+    match address.strip_prefix(r"\\?\") {
+        Some(verbatim) => match verbatim.strip_prefix(r"UNC\") {
+            Some(share) => Cow::Owned(format!(r"\\{share}")),
+            None => Cow::Borrowed(verbatim),
+        },
+        None => Cow::Borrowed(address),
+    }
+}
 
 /// What the engine's thread hears.
 pub enum Change {
@@ -254,7 +267,7 @@ impl Thread {
                 }
                 self.resume = None;
                 self.engine
-                    .SetSource(&BSTR::from(props.media_address.as_ref()))?;
+                    .SetSource(&BSTR::from(plain_path(&props.media_address).as_ref()))?;
             }
         }
         match mask & (VideoPlayerProps::MEDIA_ADDRESS | VideoPlayerProps::PLAYING) {

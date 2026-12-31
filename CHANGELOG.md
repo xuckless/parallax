@@ -7,6 +7,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: `video_player` plays a file whose path came from `std::fs::canonicalize` (`\\?\C:\film.mp4`). It failed with "the source
+  cannot be opened, or its format is not supported (0x80070035)".
+
 ## [0.12.0] - 2026-12-30
 
 Sounds, the microphone, files that stay picked, forms, and windows you move by any area. GPUI moved to `8033604`: most apps change
