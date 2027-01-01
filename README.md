@@ -11,6 +11,9 @@
 Parallax is an application framework built on [GPUI](https://gpui.rs), the engine behind the Zed editor. It gives you the widgets, touch,
 motion, native views and device services an app needs, and one command that runs it on each platform.
 
+<p align="center"><a href="https://github.com/xuckless/scute"><img src="assets/readme/scute.webp" alt="Scute, a terminal: the shell on the left, and the picture it opened on the right" width="100%"></a></p>
+<p align="center"><sub><a href="https://github.com/xuckless/scute">Scute</a>, a terminal with pictures, films and web pages in it, made with Parallax.</sub></p>
+
 ## What you get
 
 - **Widgets that feel alive.** Buttons, fields, pickers, lists, navigation and overlays. They move on springs and follow your finger
