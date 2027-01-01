@@ -6,63 +6,26 @@
 <p align="center"><img src="assets/brand/hero-animated.svg" alt="Platform marks fold into the Parallax mark" width="100%"></p>
 <p align="center"><sub>Apple, Android, Windows, Linux and WebAssembly marks belong to their owners; shown to name the platforms Parallax runs on; no affiliation or endorsement.</sub></p>
 
-**The application framework for Rust. One app on Android, iOS, web, macOS, Windows and Linux.** Parallax covers the whole app: the
-interface and its motion, files, sound, notifications, payments and sign-in, and the command that builds, signs and publishes it. It draws with
-[GPUI](https://gpui.rs) and has each platform's touch, scroll and text-input feel. Make the widgets your product needs, and set the operating
-system's own views into your pages where nothing else will do.
+**Write one app in Rust. Run it on iPhone, Android, Mac, Windows, Linux and the web.**
 
-## Make it yours
-
-Parallax is a kit for making interface, not a box of finished parts. Ask in this order:
-
-1. **Does a ready-made widget fit?** Use it ([widgets](guide/widgets.md)).
-2. **Only the look is wrong?** Restyle it: every size, colour and spring is a field ([restyle](guide/widgets-hackable.md)).
-3. **Your product's own idea?** Build it from the same parts ours are made of: state, theme, springs, your own WGSL
-   shader, touch and screen-reader support ([make a widget](guide/make-a-widget.md)).
-4. **Must it be the OS's own?** Set the real thing into your page as an **inlay**: a map, a web page, video, camera,
-   Apple Pay, a SwiftUI or Compose view of yours ([inlays](guide/inlays.md), [make one](guide/make-an-inlay.md)).
-
-It works the other way round too: show a Parallax view inside a Swift or Kotlin app
-([native islands](guide/native-islands.md)) or a website ([web islands](guide/islands.md)).
-[Which way round?](guide/which-way-round.md)
+Parallax is an application framework built on [GPUI](https://gpui.rs), the engine behind the Zed editor. It gives you the widgets, touch,
+motion, native views and device services an app needs, and one command that runs it on each platform.
 
 ## What you get
 
-[GPUI](https://github.com/zed-industries/gpui), the engine behind the Zed editor, draws your app. Parallax is everything
-around it that a full app needs:
+- **Widgets that feel alive.** Buttons, fields, pickers, lists, navigation and overlays. They move on springs and follow your finger
+  ([widgets](guide/widgets.md), [motion](guide/motion.md)).
+- **Your look, not ours.** Every size, colour and spring is a field. Switch a whole look with one line ([theming](guide/theming.md),
+  [restyle](guide/widgets-hackable.md)).
+- **Surfaces of your own.** Glass that bends light, your own WGSL shader on any widget, icons that morph, SVG moved by CSS, 3D models
+  ([glass and shaders](guide/glass.md), [icons](guide/icons.md), [3D](guide/3d.md)).
+- **Big parts, ready.** Charts, data tables, a code editor, dock panels, diffs and a command palette ([parts](guide/ready-made-parts.md)).
+- **The real OS where it counts.** Set the system's own map, web page, video, camera or Apple Pay button into your page
+  ([inlays](guide/inlays.md)), and use its passkeys, notifications, Live Activities, purchases and tray ([services](guide/phone-and-pc.md)).
+- **Everyone can use it.** Touch, pen, mouse and keyboard, and screen readers on every target ([accessibility](guide/accessibility.md)).
+- **One command, start to store.** `cargo parallax` creates, runs, inspects, packages and publishes your app ([CLI](docs/cli.md)).
 
-- **More platforms.** One Rust app on Android, iOS, the web, macOS, Windows, Linux and touchscreen laptops.
-- **GPUI stays GPUI.** Built on official `zed-industries/gpui` and re-synced every two weeks, so Zed's updates reach you.
-- **Touch that feels right.** Scrolling, flinging, pinching and typing behave like each platform. The code is ported
-  from Flutter (touch, scroll physics, text input, the Android integration), and Flutter's own tests check it.
-- **Proven code from 40+ projects.** Also ported from React Native, Reanimated, AccessKit, Chromium, Tailwind, Motion,
-  React Aria and more, each one credited ([credits](docs/credits.md)).
-- **Ready-made widgets.** Buttons, text fields, selects, date pickers, lists, sliders, navigation, overlays and icons,
-  in five looks you switch with one line.
-- **Everything moves.** Every widget animates on springs and follows your finger. Page transitions are built in.
-- **CSS-style styling.** Transitions, Tailwind-style variants, shared-element morphs and scroll-driven animation
-  ([`parallax-style`](plugins/style/README.md)). SVG drawings animated by CSS
-  ([animated SVG](docs/animated-svg.md)).
-- **Graphics extras.** Glass and blur materials, your own WGSL shaders, HDR and a 3D viewport. Rounded elements clip their children to their
-  corners ([rounded clipping](docs/rounded-clipping.md)).
-- **Native where it counts.** The OS's own alerts, menus, pickers and share sheets ([system UI](guide/system.md)), and
-  its maps, players, pages and controls as [inlays](guide/inlays.md). Sign-in with [passkeys](guide/passkeys.md).
-- **The rest of the app.** Files, sound, the microphone, notifications, push, purchases, location, background work, the tray, storage and
-  sign-in, each a crate you add when you need it ([phone and PC](guide/phone-and-pc.md)).
-- **Accessible.** Screen readers work on every target.
-- **One CLI.** `cargo parallax run android`, `ios`, `web` or this desktop; [`upgrade`](docs/cli-upgrade.md) moves an app
-  to a new release line.
-- **See your changes.** [`cargo parallax dev`](docs/cli-dev.md) shows each save in the running app.
-  [`cargo parallax inspect`](docs/cli-inspect.md) lets you, a script or an AI agent see and drive it.
-- **Pages and loading.** A typed [router](docs/router.md) for links and addresses, and [`Loadable`](docs/loadable.md) for
-  what loads, fails and retries.
-- **Under the hood.** 150+ small patches to GPUI fix bugs and add hooks: touch on every desktop OS, mobile text input,
-  accessibility, native views and materials. They ship as the `parallax-gpui` crates, so `cargo add` is enough.
-
-| | | | |
-|---|---|---|---|
-| <img src="assets/brand/icon-platforms.svg" width="48" alt=""><br>**Six targets**<br>one app, one CLI | <img src="assets/brand/icon-touch.svg" width="48" alt=""><br>**Touch first**<br>touch, pen, mouse | <img src="assets/brand/icon-widgets.svg" width="48" alt=""><br>**Widgets**<br>themed as data | <img src="assets/brand/icon-motion.svg" width="48" alt=""><br>**Motion**<br>springs, pages |
-| <img src="assets/brand/icon-glass.svg" width="48" alt=""><br>**Glass**<br>backdrop materials | <img src="assets/brand/icon-hdr.svg" width="48" alt=""><br>**HDR**<br>windows and images | <img src="assets/brand/icon-native.svg" width="48" alt=""><br>**System UI**<br>alerts, pickers, views | <img src="assets/brand/icon-access.svg" width="48" alt=""><br>**Accessible**<br>screen readers |
+Already have an app? Show a Parallax view inside [Swift or Kotlin](guide/native-islands.md), or on a [website](guide/islands.md).
 
 ## Quick start
 
@@ -92,6 +55,32 @@ fn main() -> Result<(), parallax::Error> {
 
 Android and the web start the same view with `parallax::android_app!` and from `#[wasm_bindgen(start)]`: see
 [examples/hello-app](examples/hello-app/) and [Install and first app](guide/install.md).
+
+## Made with Parallax
+
+<details>
+<summary><b>See the projects</b></summary>
+
+| App | What it is | State |
+|---|---|---|
+| [Scute](https://github.com/xuckless/scute) | A terminal with pictures, films and web pages in it | Released for Linux, macOS and Windows |
+| [Para Send](https://github.com/xuckless/para-send) | Send files, text and links between your own computers, over your own network | First release, 0.1 |
+| [everyword](https://github.com/xuckless/everyword) | A simple, powerful, local-first word processor | Pre-release |
+| [oniontato](https://github.com/xuckless/oniontato) | Self-hosted, end-to-end encrypted chat and calls | Early, no release yet |
+| [Locus3D](https://github.com/xuckless/locus3d) | A 3D and game engine on Bevy; its editor is a Parallax app | Early, no release yet |
+| [Mochi](https://github.com/TiaoTiaoLin/desktop-pet/tree/main/parallax) | A sleepy little creature that lives on your desktop, by TiaoTiaoLin | A test port, beside the original Tauri app |
+
+The ones under `xuckless` and the Mochi port are by Parallax's author. Made one yourself?
+[Tell us](https://github.com/xuckless/parallax/issues) and it goes here.
+
+</details>
+
+## Under the hood
+
+- **GPUI stays GPUI.** Built on official `zed-industries/gpui` and re-synced every two weeks, so Zed's updates reach you. 150+ small
+  patches fix bugs and add hooks; they ship as the `parallax-gpui` crates, so `cargo add` is enough.
+- **Proven code.** Touch, scroll physics and text input are ported from Flutter, and Flutter's own tests check them. More comes from
+  40+ projects, among them React Native, AccessKit, Chromium and GPUI Kit, each one credited ([credits](docs/credits.md)).
 
 ## Docs
 
