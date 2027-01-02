@@ -1,0 +1,874 @@
+gpui_renderer_metal: a frosted region whose blur never reads level 0 keeps a pyramid that starts at half size.
+
+What: `Base` (Full, Half) per region, from the least blur any of its readers may have and the glass model
+(`HALF_FROM`). A Half region has no full-size copy: the first downsample reads the frame's target itself. Regions read
+by custom materials, with a native view's picture under them, or with little frost stay Full. Each base has its own
+pyramid cache, with half the idle budget.
+
+Why: a 2880x1800 window of frosted glass kept a 31 MB pyramid and copied about 21 MB into it each captured frame, though
+its blur reads only the small levels; now 8 MB and no copy. Same pixels: every test scene differs by 0/255 drawn both ways.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_renderer_metal/src/material.metal b/gpui_renderer_metal/src/material.metal
+index 69b70c0..207d4b1 100644
+--- a/gpui_renderer_metal/src/material.metal
++++ b/gpui_renderer_metal/src/material.metal
+@@ -6,7 +6,8 @@
+ // scene.h types. Two stages:
+ //
+ //   backdrop_downsample   one Dual Kawase step of the blur pyramid: level i + 1 from level i. Runs once per backdrop
+-//                         batch, only for the levels the batch's widest frost reads.
++//                         batch, only for the levels the batch's widest frost reads. A pyramid that starts at level 1
++//                         (nothing reads level 0) makes that level straight from the render target.
+ //   backdrop_material     one backdrop: the owner's glass mode, scissored to its shape (grown by its group's bulge)
+ //                         by the vertex stage. A group's members are the panes of one smooth-union `field` (at most
+ //                         16); each instance draws the pixels it is nearest, so a group draws each pixel once.
+@@ -103,21 +104,28 @@ vertex FullscreenVertex backdrop_fullscreen_vertex(uint vertex_id [[vertex_id]])
+   return FullscreenVertex{float4(corner * 2. - 1., 0., 1.)};
+ }
+ 
++// A downsample tap at `at`, in texels of the source level: kept inside the captured part of it (`area[1]`), which
++// starts at the texture's texel `area[0]`.
++float3 backdrop_tap(texture2d<float> source, constant float2 *area, float2 at) {
++  float2 size = float2(source.get_width(), source.get_height());
++  float2 uv = (area[0] + clamp(at, float2(.5), area[1] - .5)) / size;
++  return source.sample(pyramid_sampler, uv, level(0.)).rgb;
++}
++
+ // shader.ts, mode 2: 4 × centre + 4 diagonal taps one source texel out, / 8, into the next level. The taps stay
+-// inside the captured part of the source level (`content`, in its texels), as the owner's clamp to edge does for a
+-// whole texture: beyond it the pyramid holds an older capture.
++// inside the captured part of the source level, as the owner's clamp to edge does for a whole texture: beyond it the
++// pyramid holds an older capture, and the render target other pixels.
+ fragment float4 backdrop_downsample_fragment(
+     FullscreenVertex input [[stage_in]],
+     texture2d<float> source [[texture(BackdropInputIndex_Source)]],
+-    constant float2 *content [[buffer(BackdropInputIndex_Uniforms)]]) {
+-  float2 source_size = float2(source.get_width(), source.get_height());
+-  float2 uv = input.position.xy / (source_size * .5);
+-  float2 texel = 1. / source_size, lo = .5 * texel, hi = (*content - .5) * texel;
+-  float3 c = source.sample(pyramid_sampler, clamp(uv, lo, hi), level(0.)).rgb * 4.
+-      + source.sample(pyramid_sampler, clamp(uv + texel, lo, hi), level(0.)).rgb
+-      + source.sample(pyramid_sampler, clamp(uv - texel, lo, hi), level(0.)).rgb
+-      + source.sample(pyramid_sampler, clamp(uv + float2(texel.x, -texel.y), lo, hi), level(0.)).rgb
+-      + source.sample(pyramid_sampler, clamp(uv + float2(-texel.x, texel.y), lo, hi), level(0.)).rgb;
++    constant float2 *area [[buffer(BackdropInputIndex_Uniforms)]]) {
++  // Two source texels a pixel.
++  float2 at = input.position.xy * 2.;
++  float3 c = backdrop_tap(source, area, at) * 4.
++      + backdrop_tap(source, area, at + 1.)
++      + backdrop_tap(source, area, at - 1.)
++      + backdrop_tap(source, area, at + float2(1., -1.))
++      + backdrop_tap(source, area, at + float2(-1., 1.));
+   return float4(c / 8., 1.);
+ }
+ 
+@@ -185,7 +193,8 @@ float3 backdrop_level(texture2d<float> pyramid, constant BackdropUniforms *u, fl
+   float2 size = float2(u->size[0], u->size[1]);
+   float2 valid = ceil(float2(u->content[0], u->content[1]) / scale);
+   float2 p = clamp((q - float2(u->origin[0], u->origin[1])) / scale, float2(.5), valid - .5);
+-  return pyramid.sample(pyramid_sampler, p * scale / size, level(l)).rgb;
++  // The texture may start below level 0; its coordinates are the same at any start.
++  return pyramid.sample(pyramid_sampler, p * scale / size, level(l - u->base)).rgb;
+ }
+ 
+ // Frost reads the pyramid: a 4-tap tent on one level.
+diff --git a/gpui_renderer_metal/src/metal_backdrop.rs b/gpui_renderer_metal/src/metal_backdrop.rs
+index 4a23723..39aa0dc 100644
+--- a/gpui_renderer_metal/src/metal_backdrop.rs
++++ b/gpui_renderer_metal/src/metal_backdrop.rs
+@@ -7,6 +7,9 @@
+ //! rectangle its materials read (bounds plus reach, never the whole frame) out of the render target with a blit,
+ //! downsamples it level by level (only as deep as the batch's widest frost reads), and resumes the pass.
+ //!
++//! When nothing reads level 0 (frost of a few pixels and up, [`Base::Half`]) there is no copy and no level 0: the
++//! first downsample reads the render target itself, and the pyramid's texture starts at half size.
++//!
+ //! Depth across the split: the depth texture is memoryless on Apple GPUs, so it can't be stored. Nothing needs it:
+ //! everything drawn after a backdrop lies above everything drawn before it, so each pass segment clears depth and
+ //! runs the opaque-quad prepass for its own quads only ([`quads_below`]). That also keeps opaque quads painted over
+@@ -26,8 +29,8 @@ use gpui::backdrop_plan::{
+     Acquired, BackdropPlan, MAX_LEVELS, PYRAMID_CACHE_BUDGET, PyramidCache, Region, level_extent,
+ };
+ use gpui::{
+-    DevicePixels, DrawOrder, GpuTier, PaintBackdrop, PaintCustomMaterial, PrimitiveBatch, Quad,
+-    Scene, Size,
++    DevicePixels, DrawOrder, GlassModel, GpuTier, PaintBackdrop, PaintCustomMaterial,
++    PrimitiveBatch, Quad, Scene, Size,
+ };
+ use objc2::{rc::Retained, runtime::ProtocolObject};
+ use objc2_foundation::{NSRange, NSString};
+@@ -59,7 +62,7 @@ enum BackdropInputIndex {
+ struct BackdropUniforms {
+     /// The render-target position of the pyramid's first texel.
+     origin: [f32; 2],
+-    /// The pyramid texture's level-0 size.
++    /// The size of level 0, whether or not the texture holds it ([`Base`]).
+     size: [f32; 2],
+     /// The captured part of level 0.
+     content: [f32; 2],
+@@ -67,15 +70,58 @@ struct BackdropUniforms {
+     light: [f32; 2],
+     /// Levels below level 0 the batch may read.
+     max_lod: f32,
++    /// The level the texture starts at: the region's [`Base`].
++    base: f32,
+ }
+ 
+ /// The owner's light direction default.
+ const LIGHT: [f32; 2] = [-0.5, -0.86];
+ 
++/// The level a region's pyramid texture starts at: the shader reads pyramid level l at texture level l - base.
++/// Ordered by how much it leaves out, so what a region's readers can do with is their minimum.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
++pub(super) enum Base {
++    /// The capture at full size is level 0: something reads it.
++    Full = 0,
++    /// Half size: nothing reads level 0, so the target is downsampled straight from.
++    Half = 1,
++}
++
++/// The least blur, device pixels, from which each glass model reads nothing of level 0. A model without a row always
++/// reads it.
++/// - Bezel (`backdrop_back`, material.metal) reads from floor(log2(blur) - 0.9): 1 from 2^1.9 = 3.73.
++/// - Liquid (`liquid_back`, liquid.metal) reads from floor(0.5 log2((s² + 0.25) 12/7)), s = blur × 9.5/18: 1 from
++///   2.74 (the sharp level it mixes in ends at 1.1).
++///
++/// Rounded up, so the shader's rounding can't fall on the other side. A new path in either shader that samples the
++/// pyramid lowers these or adds to [`backdrop_base`].
++const HALF_FROM: [(GlassModel, f32); 2] = [(GlassModel::Bezel, 3.75), (GlassModel::Liquid, 2.75)];
++
++/// The base `backdrops[index]` can be drawn from: by the least frost any pixel of it may have. A group's members
++/// share one surface (their frost and mask averaged per pixel) with the first member's model; the mask shrinks the
++/// frost (a progressive blur). Edges, bends, dispersion, grain and morph move where is sampled, not how blurred.
++fn backdrop_base(backdrops: &[PaintBackdrop], index: usize) -> Base {
++    let group = backdrops[index].group;
++    let members = backdrops
++        .iter()
++        .skip(index.saturating_sub(group.member as usize))
++        .take(group.members.clamp(1, 16) as usize);
++    let frost = members.clone().map(|b| b.material.frost);
++    let shown = members
++        .clone()
++        .map(|b| b.material.mask_start.min(b.material.mask_end));
++    let blur = frost.fold(f32::INFINITY, f32::min) * shown.fold(f32::INFINITY, f32::min);
++    let model = members.map(|b| b.material.model).next();
++    match HALF_FROM.iter().find(|(of, _)| Some(*of) == model) {
++        Some(&(_, from)) if blur >= from => Base::Half,
++        _ => Base::Full,
++    }
++}
++
+ /// A capture texture and its levels, kept across frames in the renderer's [`PyramidCache`].
+ pub(super) struct Pyramid {
+     texture: Retained<ProtocolObject<dyn MTLTexture>>,
+-    /// One view per level, so a downsample step reads one level while it renders the next.
++    /// One view per level of the texture, so a downsample step reads one level while it renders the next.
+     levels: Vec<Retained<ProtocolObject<dyn MTLTexture>>>,
+ }
+ 
+@@ -94,6 +140,8 @@ pub(super) enum Action {
+ /// One region of the frame being drawn: its pyramid's entry in the cache and what it does.
+ #[derive(Clone, Copy, Debug)]
+ pub(super) struct RegionDraw {
++    /// Which cache `entry` is in, and where its texture starts.
++    pub(super) base: Base,
+     entry: usize,
+     pub(super) action: Action,
+ }
+@@ -145,7 +193,10 @@ pub(super) struct Backdrops {
+     downsample: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+     material: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+     plan: BackdropPlan,
+-    pyramids: PyramidCache<Pyramid>,
++    /// One cache per [`Base`], so a region that reads level 0 is never given a pyramid without it.
++    pyramids: [PyramidCache<Pyramid>; 2],
++    /// The most a region may leave out: [`Base::Half`]; the tests draw with [`Base::Full`] to compare.
++    deepest: Base,
+     /// One per region of `plan`.
+     pub(super) regions: Vec<RegionDraw>,
+     /// The reading batch drawn next.
+@@ -160,6 +211,8 @@ impl Backdrops {
+         library: &ProtocolObject<dyn MTLLibrary>,
+         format: MTLPixelFormat,
+     ) -> Result<Self> {
++        // Four bytes a texel (BGRA8Unorm), eight on a float surface (RGBA16Float).
++        let texel_bytes = if format == MTLPixelFormat::RGBA16Float { 8 } else { 4 };
+         Ok(Self {
+             downsample: build_downsample_pipeline(device, library, format)?,
+             material: super::build_pipeline_state(
+@@ -172,11 +225,12 @@ impl Backdrops {
+                 true,
+             )?,
+             plan: BackdropPlan::default(),
+-            // Four bytes a texel (BGRA8Unorm), eight on a float surface (RGBA16Float).
+-            pyramids: PyramidCache::new(
+-                PYRAMID_CACHE_BUDGET,
+-                if format == MTLPixelFormat::RGBA16Float { 8 } else { 4 },
+-            ),
++            // The cache counts a full pyramid of each extent; without level 0 that is a quarter of it. Half the budget
++            // each, so the idle total stays what it was.
++            pyramids: [Base::Full, Base::Half].map(|base| {
++                PyramidCache::new(PYRAMID_CACHE_BUDGET / 2, texel_bytes >> (2 * base as u32))
++            }),
++            deepest: Base::Half,
+             regions: Vec::new(),
+             next: 0,
+             format,
+@@ -201,14 +255,19 @@ pub(super) fn quads_below(quads: &[Quad], read: Option<DrawOrder>) -> usize {
+     }
+ }
+ 
+-/// The uniforms the material reads `region` with from a pyramid texture of `texture` texels.
+-fn uniforms(region: &Region, texture: [f32; 2]) -> BackdropUniforms {
++/// The uniforms the material reads `region` with from its `pyramid`, which starts at `base`.
++fn uniforms(region: &Region, pyramid: &Pyramid, base: Base) -> BackdropUniforms {
++    let level_0 = |texels: usize| (texels << base as u32) as f32;
+     BackdropUniforms {
+         origin: [region.rect.x as f32, region.rect.y as f32],
+-        size: texture,
++        size: [
++            level_0(pyramid.texture.width()),
++            level_0(pyramid.texture.height()),
++        ],
+         content: [region.rect.width as f32, region.rect.height as f32],
+         light: LIGHT,
+         max_lod: region.levels as f32,
++        base: base as u32 as f32,
+     }
+ }
+ 
+@@ -251,27 +310,51 @@ impl MetalRenderer {
+         if backdrops.plan.regions.is_empty() {
+             return Ok(());
+         }
+-        backdrops.pyramids.begin_frame();
+-        for region in &backdrops.plan.regions {
+-            let (entry, action) = match backdrops.pyramids.acquire(region) {
++        // What each region's readers can do without. A native view's picture is drawn into level 0.
++        let plan = &backdrops.plan;
++        backdrops.regions.extend(plan.regions.iter().map(|region| RegionDraw {
++            base: match plan.pictures_under(scene, region).next() {
++                Some(_) => Base::Full,
++                None => backdrops.deepest,
++            },
++            entry: 0,
++            action: Action::Skip,
++        }));
++        let reading = scene
++            .batches()
++            .filter(|batch| gpui::backdrop_plan::reads(scene, batch));
++        for (batch, planned) in reading.zip(&plan.batches) {
++            for run in &plan.runs[planned.runs.clone()] {
++                let base = match &batch {
++                    PrimitiveBatch::Backdrops(range) => (run.elements.clone())
++                        .map(|element| backdrop_base(&scene.backdrops, range.start + element))
++                        .min()
++                        .unwrap_or(Base::Full),
++                    // A custom material's blur is known to its shader only.
++                    _ => Base::Full,
++                };
++                let draw = &mut backdrops.regions[run.region];
++                draw.base = draw.base.min(base);
++            }
++        }
++
++        for pyramids in &mut backdrops.pyramids {
++            pyramids.begin_frame();
++        }
++        for (region, draw) in plan.regions.iter().zip(&mut backdrops.regions) {
++            let pyramids = &mut backdrops.pyramids[draw.base as usize];
++            (draw.entry, draw.action) = match pyramids.acquire(region) {
+                 Acquired::Reuse(entry) => (entry, Action::Reuse),
+                 Acquired::Capture(entry) => (entry, Action::Capture),
+                 Acquired::Allocate(extent) => {
+-                    let pyramid = new_pyramid(&self.device, extent, backdrops.format)?;
+-                    (
+-                        backdrops.pyramids.insert(pyramid, extent, region),
+-                        Action::Capture,
+-                    )
+-                }
+-            };
+-            let action = match (action, readable) {
+-                (Action::Capture, false) => {
+-                    backdrops.pyramids.forget(entry);
+-                    Action::Skip
++                    let pyramid = new_pyramid(&self.device, extent, draw.base, backdrops.format)?;
++                    (pyramids.insert(pyramid, extent, region), Action::Capture)
+                 }
+-                (action, _) => action,
+             };
+-            backdrops.regions.push(RegionDraw { entry, action });
++            if draw.action == Action::Capture && !readable {
++                pyramids.forget(draw.entry);
++                draw.action = Action::Skip;
++            }
+         }
+         Ok(())
+     }
+@@ -349,16 +432,12 @@ impl MetalRenderer {
+             let region = &self.backdrops.plan.regions[run.region];
+             let draw = self.backdrops.regions[run.region];
+             let pyramid = match draw.action {
+-                Action::Capture | Action::Reuse => self.backdrops.pyramids.get(draw.entry),
++                Action::Capture | Action::Reuse => {
++                    self.backdrops.pyramids[draw.base as usize].get(draw.entry)
++                }
+                 Action::Skip => None,
+             };
+-            let kept = pyramid.map(|pyramid| {
+-                let size = [
+-                    pyramid.texture.width() as f32,
+-                    pyramid.texture.height() as f32,
+-                ];
+-                (pyramid, uniforms(region, size))
+-            });
++            let kept = pyramid.map(|pyramid| (pyramid, uniforms(region, pyramid, draw.base)));
+             // One arm per kind `reads` names.
+             match (&batch, kept) {
+                 (PrimitiveBatch::Backdrops(range), Some((pyramid, uniforms))) => {
+@@ -394,8 +473,9 @@ impl MetalRenderer {
+         Ok(encoder)
+     }
+ 
+-    /// Copies region `index`'s rect of `target` into level 0 of its pyramid, with the native views' pictures where their
+-    /// holes are (patch 0215), and builds the levels it reads.
++    /// Builds the pyramid of region `index` from its rect of `target`. From [`Base::Full`] the rect is copied into level
++    /// 0, with the native views' pictures where their holes are (patch 0215), and every level is made from the one above;
++    /// from [`Base::Half`] the first downsample reads `target`.
+     fn capture(
+         &mut self,
+         scene: &Scene,
+@@ -412,61 +492,64 @@ impl MetalRenderer {
+             ..
+         } = &self.backdrops;
+         let region = &plan.regions[index];
+-        let pyramid = pyramids
++        let base = regions[index].base;
++        let pyramid = pyramids[base as usize]
+             .get(regions[index].entry)
+             .context("a captured region has a pyramid")?;
+         let rect = region.rect;
+ 
+-        let blit = command_buffer
+-            .blitCommandEncoder()
+-            .context("creating backdrop blit encoder")?;
+-        // SAFETY: rect lies inside the target (the plan clips it) and the pyramid holds its size at level 0 (the
+-        // cache sized it); both textures have the surface's format and are alive until the command buffer completes (the frame
+-        // retains them).
+-        unsafe {
+-            blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
+-                target,
+-                0,
+-                0,
+-                MTLOrigin { x: rect.x as usize, y: rect.y as usize, z: 0 },
+-                MTLSize { width: rect.width as usize, height: rect.height as usize, depth: 1 },
+-                &pyramid.texture,
+-                0,
+-                0,
+-                MTLOrigin { x: 0, y: 0, z: 0 },
+-            );
+-        }
+-        blit.endEncoding();
++        if base == Base::Full {
++            let blit = command_buffer
++                .blitCommandEncoder()
++                .context("creating backdrop blit encoder")?;
++            // SAFETY: rect lies inside the target (the plan clips it) and the pyramid holds its size at level 0 (the
++            // cache sized it); both textures have the surface's format and are alive until the command buffer completes (the frame
++            // retains them).
++            unsafe {
++                blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
++                    target,
++                    0,
++                    0,
++                    MTLOrigin { x: rect.x as usize, y: rect.y as usize, z: 0 },
++                    MTLSize { width: rect.width as usize, height: rect.height as usize, depth: 1 },
++                    &pyramid.texture,
++                    0,
++                    0,
++                    MTLOrigin { x: 0, y: 0, z: 0 },
++                );
++            }
++            blit.endEncoding();
+ 
+-        let mut pictures = plan.pictures_under(scene, region).peekable();
+-        if pictures.peek().is_some() {
+-            let pass = MTLRenderPassDescriptor::new();
+-            // SAFETY: Index zero is within the render pass's color attachment array.
+-            let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
+-            attachment.setTexture(Some(&pyramid.levels[0]));
+-            attachment.setLoadAction(MTLLoadAction::Load);
+-            attachment.setStoreAction(MTLStoreAction::Store);
+-            let encoder = command_buffer
+-                .renderCommandEncoderWithDescriptor(&pass)
+-                .context("creating the encoder of pictures under glass")?;
+-            super::bind_globals(&encoder, &viewport_size, &0.);
+-            // The window's pixels lie where the capture has them.
+-            encoder.setViewport(MTLViewport {
+-                originX: -f64::from(rect.x),
+-                originY: -f64::from(rect.y),
+-                ..viewport(viewport_size, 0., 1.)
+-            });
+-            self.live_images.draw_behind(
+-                (
+-                    &self.device,
+-                    &self.command_queue,
+-                    &self.core_video_texture_cache,
+-                ),
+-                pictures,
+-                scene.hdr_headroom().max(1.),
+-                &encoder,
+-            );
+-            encoder.endEncoding();
++            let mut pictures = plan.pictures_under(scene, region).peekable();
++            if pictures.peek().is_some() {
++                let pass = MTLRenderPassDescriptor::new();
++                // SAFETY: Index zero is within the render pass's color attachment array.
++                let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
++                attachment.setTexture(Some(&pyramid.levels[0]));
++                attachment.setLoadAction(MTLLoadAction::Load);
++                attachment.setStoreAction(MTLStoreAction::Store);
++                let encoder = command_buffer
++                    .renderCommandEncoderWithDescriptor(&pass)
++                    .context("creating the encoder of pictures under glass")?;
++                super::bind_globals(&encoder, &viewport_size, &0.);
++                // The window's pixels lie where the capture has them.
++                encoder.setViewport(MTLViewport {
++                    originX: -f64::from(rect.x),
++                    originY: -f64::from(rect.y),
++                    ..viewport(viewport_size, 0., 1.)
++                });
++                self.live_images.draw_behind(
++                    (
++                        &self.device,
++                        &self.command_queue,
++                        &self.core_video_texture_cache,
++                    ),
++                    pictures,
++                    scene.hdr_headroom().max(1.),
++                    &encoder,
++                );
++                encoder.endEncoding();
++            }
+         }
+ 
+         // The captured part of a level: half the one above, rounded up.
+@@ -482,7 +565,7 @@ impl MetalRenderer {
+             let pass = MTLRenderPassDescriptor::new();
+             // SAFETY: Index zero is within the render pass's color attachment array.
+             let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
+-            attachment.setTexture(Some(&pyramid.levels[level as usize]));
++            attachment.setTexture(Some(&pyramid.levels[(level - base as u32) as usize]));
+             attachment.setLoadAction(MTLLoadAction::DontCare);
+             attachment.setStoreAction(MTLStoreAction::Store);
+             let encoder = command_buffer
+@@ -498,15 +581,19 @@ impl MetalRenderer {
+                 zfar: 1.,
+             });
+             encoder.setRenderPipelineState(downsample);
+-            // SAFETY: the view of the level above matches the shader's source slot; one triangle covers the viewport.
++            // The level above is a view of the pyramid, or, for the first level of a half one, the region of the target.
++            let (source, origin) = match level.checked_sub(base as u32 + 1) {
++                Some(above) => (&*pyramid.levels[above as usize], [0., 0.]),
++                None => (target, [rect.x as f32, rect.y as f32]),
++            };
++            let area = [origin, source_content];
++            // SAFETY: the source has the shader's format and may be sampled (a readable target, or a view of the
++            // pyramid); one triangle covers the viewport.
+             unsafe {
+-                encoder.setFragmentTexture_atIndex(
+-                    Some(&pyramid.levels[level as usize - 1]),
+-                    BackdropInputIndex::Source as usize,
+-                );
++                encoder.setFragmentTexture_atIndex(Some(source), BackdropInputIndex::Source as usize);
+                 encoder.setFragmentBytes_length_atIndex(
+-                    ptr::NonNull::from(&source_content).cast(),
+-                    mem::size_of_val(&source_content),
++                    ptr::NonNull::from(&area).cast(),
++                    mem::size_of_val(&area),
+                     BackdropInputIndex::Uniforms as usize,
+                 );
+                 encoder.drawPrimitives_vertexStart_vertexCount(MTLPrimitiveType::Triangle, 0, 3);
+@@ -526,7 +613,7 @@ fn prelude_capture(uniforms: &BackdropUniforms) -> [f32; 8] {
+         content,
+         max_lod,
+         ..
+-    } = *uniforms;
++    } = *uniforms; // A region a custom material reads is always [`Base::Full`].
+     [
+         origin[0], origin[1], size[0], size[1], content[0], content[1], max_lod, 0.,
+     ]
+@@ -584,18 +671,20 @@ fn draw_materials(
+     }
+ }
+ 
+-/// A pyramid texture of `extent` texels at level 0, with a view per level.
++/// A pyramid texture for `extent` texels of level 0, starting at `base`, with a view per level it holds.
+ fn new_pyramid(
+     device: &ProtocolObject<dyn MTLDevice>,
+     (width, height): (u32, u32),
++    base: Base,
+     format: MTLPixelFormat,
+ ) -> Result<Pyramid> {
++    let levels = (MAX_LEVELS + 1 - base as u32) as usize;
+     let descriptor = MTLTextureDescriptor::new();
+     // SAFETY: the size is positive (whole granules) and the level count fits it.
+     unsafe {
+-        descriptor.setWidth(width as usize);
+-        descriptor.setHeight(height as usize);
+-        descriptor.setMipmapLevelCount(MAX_LEVELS as usize + 1);
++        descriptor.setWidth((width >> base as u32) as usize);
++        descriptor.setHeight((height >> base as u32) as usize);
++        descriptor.setMipmapLevelCount(levels);
+     }
+     descriptor.setPixelFormat(format);
+     descriptor.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
+@@ -603,9 +692,9 @@ fn new_pyramid(
+     let texture = device
+         .newTextureWithDescriptor(&descriptor)
+         .context("allocating backdrop pyramid")?;
+-    let levels = (0..=MAX_LEVELS as usize)
++    let levels = (0..levels)
+         .map(|level| {
+-            // SAFETY: the level exists (the texture has MAX_LEVELS + 1) and the view keeps its format and type.
++            // SAFETY: the level exists (the texture has `levels`) and the view keeps its format and type.
+             unsafe {
+                 texture.newTextureViewWithPixelFormat_textureType_levels_slices(
+                     format,
+diff --git a/gpui_renderer_metal/src/metal_backdrop_tests.rs b/gpui_renderer_metal/src/metal_backdrop_tests.rs
+index bbaf812..64d36bf 100644
+--- a/gpui_renderer_metal/src/metal_backdrop_tests.rs
++++ b/gpui_renderer_metal/src/metal_backdrop_tests.rs
+@@ -4,6 +4,7 @@ use gpui::{
+     Bounds, PaintCustomMaterial, PrimitiveBatch, ScaledPixels, material_goldens, point, size,
+ };
+ use gpui::material_goldens::RgbaImage;
++use objc2_metal::{MTLResource as _};
+ use objc2_quartz_core::CAMetalDrawable;
+ 
+ fn px(x: f32, y: f32, w: f32, h: f32) -> Bounds<ScaledPixels> {
+@@ -78,16 +79,16 @@ fn opaque_prepass_segments_end_at_each_backdrop() {
+ fn the_shader_reads_the_rust_layouts() {
+     // material.metal's BackdropInstance and scene.h's BackdropUniforms.
+     assert_eq!(mem::size_of::<PaintBackdrop>(), 344);
+-    assert_eq!(mem::size_of::<BackdropUniforms>(), 36);
++    assert_eq!(mem::size_of::<BackdropUniforms>(), 40);
+ }
+ 
+ #[test]
+ fn a_kept_pyramid_follows_what_is_under_it() {
+-    let frame = |under: Hsla, elsewhere: f32| {
++    let frame = |under: Hsla, elsewhere: f32, frost: f32| {
+         let mut scene = Scene::default();
+         flat(&mut scene, &mut 0, under);
+         // Painted after the glass, outside what it reads: never part of its key.
+-        scene.insert_primitive(pane(1, MaterialTier::Full, BackdropMaterial::frosted(12.)));
++        scene.insert_primitive(pane(1, MaterialTier::Full, BackdropMaterial::frosted(frost)));
+         scene.insert_primitive(quad(2, px(elsewhere, 150., 4., 4.), hsla(0., 0., 1., 1.)));
+         scene.finish();
+         scene
+@@ -106,9 +107,10 @@ fn a_kept_pyramid_follows_what_is_under_it() {
+         (at(&material_goldens::rgba(&image), 80, 80), actions)
+     };
+     let (grey, red) = (hsla(0., 0., 0.5, 1.), hsla(0., 0.8, 0.5, 1.));
+-    let (first, first_actions) = draw(&frame(grey, 0.));
+-    let (moved, moved_actions) = draw(&frame(grey, 150.));
+-    let (reddened, reddened_actions) = draw(&frame(red, 150.));
++    let (first, first_actions) = draw(&frame(grey, 0., 12.));
++    let (moved, moved_actions) = draw(&frame(grey, 150., 12.));
++    let (reddened, reddened_actions) = draw(&frame(red, 150., 12.));
++    let (_, sharpened_actions) = draw(&frame(red, 150., 1.));
+     assert_eq!(first_actions, [Action::Capture], "a first frame captures");
+     assert_eq!(
+         moved, first,
+@@ -128,6 +130,11 @@ fn a_kept_pyramid_follows_what_is_under_it() {
+         reddened[0] > 0.85 && reddened[1] < 0.15,
+         "and draws what is under it now"
+     );
++    assert_eq!(
++        sharpened_actions,
++        [Action::Capture],
++        "a pyramid without level 0 is never given to a pane that reads it"
++    );
+ }
+ 
+ /// Patch 0156's plan on Metal, as wgpu's `regions_reuse_pyramids_across_batches_and_frames`: far-apart panes capture
+@@ -183,11 +190,15 @@ fn material(i: MaterialInput) -> vec4<f32> {
+             bounds: px(custom.0, custom.1, 100., 60.),
+             content_mask: ContentMask::rect(px(0., 0., 1e4, 1e4)),
+             corner_radii: Corners::all(ScaledPixels(16.)),
+-            material: gpui::CustomMaterial::new(shader, hsla(0., 0., 0., 1.)).reach(28.),
++            material: gpui::CustomMaterial::new(shader, hsla(0., 0., 0., 1.)).reach(3.),
+             time: 0.,
+             scale: 1.,
+         });
+-        scene.insert_primitive(glass(pane.0, pane.1));
++        // Reads level 0 and reaches as far, as the custom material does: either rect can take the other's pyramid.
++        scene.insert_primitive(PaintBackdrop {
++            material: BackdropMaterial::frosted(3.),
++            ..glass(pane.0, pane.1)
++        });
+         scene.finish();
+         scene
+     };
+@@ -500,6 +511,258 @@ fn render_rows() {
+     assert!(failed.is_empty(), "failed rows: {failed:?}");
+ }
+ 
++/// A window of `ODD` pixels, odd in both directions, busy everywhere so a tap past a region's edge would show.
++const ODD: (i32, i32) = (637, 475);
++
++fn busy(scene: &mut Scene) {
++    let (width, height) = (ODD.0 as f32, ODD.1 as f32);
++    scene.insert_primitive(quad(0, px(0., 0., width, height), hsla(0.6, 0.5, 0.2, 1.)));
++    for i in 0..(ODD.0 / 7) {
++        let hue = (i % 11) as f32 / 11.;
++        scene.insert_primitive(quad(1, px(i as f32 * 7., 0., 3., height), hsla(hue, 0.9, 0.6, 1.)));
++    }
++    for i in 0..(ODD.1 / 5) {
++        scene.insert_primitive(quad(2, px(0., i as f32 * 5., width, 1.), hsla(0., 0., 1., 1.)));
++    }
++}
++
++/// The largest difference of any channel of any pixel.
++fn max_difference(a: &RgbaImage, b: &RgbaImage) -> u8 {
++    assert_eq!(a.dimensions(), b.dimensions());
++    a.as_raw()
++        .iter()
++        .zip(b.as_raw())
++        .map(|(a, b)| a.abs_diff(*b))
++        .max()
++        .unwrap_or(0)
++}
++
++/// `scene` drawn with every pyramid from level 0, and as it is drawn: how far they differ, and each region's base.
++fn against_full(scene: &Scene, frame: Size<DevicePixels>) -> (u8, Vec<Base>) {
++    let draw = |deepest: Base| {
++        let mut renderer = MetalRenderer::new_headless(Default::default()).expect("a Metal device");
++        renderer.backdrops.deepest = deepest;
++        let image = renderer
++            .render_scene_to_image(scene, frame)
++            .expect("rendered");
++        let bases: Vec<Base> = renderer.backdrops.regions.iter().map(|r| r.base).collect();
++        (material_goldens::rgba(&image), bases)
++    };
++    let (full, _) = draw(Base::Full);
++    let (own, bases) = draw(Base::Half);
++    (max_difference(&full, &own), bases)
++}
++
++#[test]
++fn a_half_pyramid_draws_what_a_full_one_does() {
++    use Base::{Full, Half};
++    let frosted = BackdropMaterial::frosted;
++    let liquid = |frost: f32| {
++        BackdropMaterial::glass()
++            .model(gpui::GlassModel::Liquid)
++            .refract(1.)
++            .band(14.)
++            .steepness(0.9)
++            .dispersion(0.05)
++            .frost(frost)
++    };
++    let pane = |x: f32, y: f32, w: f32, h: f32, material: BackdropMaterial| {
++        backdrop(px(x, y, w, h), MaterialTier::Full, material)
++    };
++    let middle = |material| vec![pane(150., 120., 256., 160., material)];
++    let grouped = |frost: f32| {
++        let group = gpui::BackdropGroup::new(px(100., 100., 330., 120.), ScaledPixels(12.));
++        [(100., 48.), (270., frost)]
++            .map(|(x, frost)| PaintBackdrop {
++                group,
++                ..pane(x, 100., 160., 120., frosted(frost))
++            })
++            .to_vec()
++    };
++    let faded = frosted(48.).mask(
++        gpui::point(gpui::px(0.), gpui::px(0.)),
++        gpui::point(gpui::px(0.), gpui::px(160.)),
++        1.,
++        0.,
++    );
++    // (name, panes over the busy window, each region's base). Add a row per thing that decides the base.
++    let rows = [
++        ("frost 48", middle(frosted(48.)), vec![Half]),
++        ("frost 3 reads level 0", middle(frosted(3.)), vec![Full]),
++        ("frost 0.5 reads level 0", middle(frosted(0.5)), vec![Full]),
++        ("no frost", middle(BackdropMaterial::clear()), vec![Full]),
++        ("the least bezel frost", middle(frosted(3.75)), vec![Half]),
++        (
++            "bent, grained glass",
++            middle(BackdropMaterial::glass().bezel(24.).depth(30.).grain(1.).frost(12.)),
++            vec![Half],
++        ),
++        ("liquid glass", middle(liquid(18.)), vec![Half]),
++        ("the least liquid frost", middle(liquid(2.75)), vec![Half]),
++        ("liquid under it reads level 0", middle(liquid(2.)), vec![Full]),
++        ("a frost faded to nothing", middle(faded), vec![Full]),
++        ("a group of frosted panes", grouped(12.), vec![Half]),
++        ("a group with one nearly clear pane", grouped(1.), vec![Full]),
++        (
++            "at the window's top left",
++            vec![pane(-30., -20., 200., 150., frosted(48.))],
++            vec![Half],
++        ),
++        (
++            "at the window's bottom right",
++            vec![pane(500., 380., 200., 150., frosted(48.))],
++            vec![Half],
++        ),
++        (
++            "off the 128 grid",
++            vec![pane(201., 133., 97., 83., frosted(20.))],
++            vec![Half],
++        ),
++        (
++            "two regions",
++            vec![
++                pane(10., 10., 90., 60., frosted(24.)),
++                pane(520., 390., 90., 60., frosted(24.)),
++            ],
++            vec![Half, Half],
++        ),
++        (
++            "a region of each base",
++            vec![
++                pane(10., 10., 90., 60., frosted(24.)),
++                pane(520., 390., 90., 60., frosted(3.)),
++            ],
++            vec![Half, Full],
++        ),
++        (
++            "one clear reader keeps level 0 for the region",
++            vec![
++                pane(100., 100., 160., 120., frosted(24.)),
++                pane(270., 100., 160., 120., frosted(1.)),
++            ],
++            vec![Full],
++        ),
++        (
++            "overlapping panes share a region",
++            vec![
++                pane(100., 100., 300., 200., frosted(24.)),
++                pane(160., 140., 150., 100., frosted(8.)),
++            ],
++            vec![Half],
++        ),
++    ];
++    let frame = size(DevicePixels(ODD.0), DevicePixels(ODD.1));
++    let mut failed = Vec::new();
++    for (name, panes, expected) in rows {
++        let mut scene = Scene::default();
++        busy(&mut scene);
++        for (i, pane) in panes.into_iter().enumerate() {
++            let order = 3 + i as u32;
++            scene.insert_primitive(PaintBackdrop { order, ..pane });
++        }
++        scene.finish();
++        let (difference, bases) = against_full(&scene, frame);
++        println!("{name}: differs by {difference}, {bases:?}");
++        if difference > 1 || bases != expected {
++            failed.push(format!("{name}: differs by {difference}, {bases:?}"));
++        }
++    }
++    for (name, scene) in material_goldens::golden_rows() {
++        let (difference, bases) = against_full(&scene, material_goldens::GOLDEN_SIZE);
++        println!("golden {name}: differs by {difference}, {bases:?}");
++        if difference > 1 {
++            failed.push(format!("golden {name}: differs by {difference}"));
++        }
++    }
++    assert!(failed.is_empty(), "{failed:#?}");
++}
++
++#[test]
++fn a_custom_material_keeps_level_0_for_its_region() {
++    let mut scene = Scene::default();
++    busy(&mut scene);
++    let shader = scene
++        .material_shaders
++        .register(
++            "// material prelude 1
++fn material(i: MaterialInput) -> vec4<f32> {
++    return vec4<f32>(backdrop(i.local, 0.), 1.);
++}
++",
++        )
++        .expect("a valid shader");
++    scene.insert_primitive(PaintBackdrop {
++        order: 3,
++        ..backdrop(
++            px(100., 100., 160., 120.),
++            MaterialTier::Full,
++            BackdropMaterial::frosted(24.),
++        )
++    });
++    scene.insert_primitive(PaintCustomMaterial {
++        order: 4,
++        tier: MaterialTier::Full,
++        corner_shape: CornerShape::Circular,
++        bounds: px(300., 100., 100., 120.),
++        content_mask: ContentMask::rect(px(0., 0., 1e4, 1e4)),
++        corner_radii: Corners::all(ScaledPixels(16.)),
++        material: gpui::CustomMaterial::new(shader, hsla(0., 0., 0., 1.)).reach(28.),
++        time: 0.,
++        scale: 1.,
++    });
++    scene.finish();
++    let (difference, bases) = against_full(&scene, size(DevicePixels(ODD.0), DevicePixels(ODD.1)));
++    assert_eq!((difference, bases), (0, vec![Base::Full]));
++}
++
++/// A frosted full window allocates no level 0, and the cache counts what it holds.
++#[test]
++fn a_half_pyramid_is_a_quarter_of_the_memory() {
++    let (width, height) = (2880, 1800);
++    let mut scene = Scene::default();
++    scene.insert_primitive(backdrop(
++        px(0., 0., width as f32, height as f32),
++        MaterialTier::Full,
++        BackdropMaterial::frosted(48.),
++    ));
++    scene.finish();
++    let [full, half] = [Base::Full, Base::Half].map(|deepest| {
++        let mut renderer = MetalRenderer::new_headless(Default::default()).expect("a Metal device");
++        renderer.backdrops.deepest = deepest;
++        renderer
++            .render_scene_to_image(&scene, size(DevicePixels(width), DevicePixels(height)))
++            .expect("rendered");
++        let cache = &mut renderer.backdrops.pyramids[deepest as usize];
++        let counted = cache.bytes();
++        let allocated: usize = cache
++            .pyramids_mut()
++            .map(|pyramid| pyramid.texture.allocatedSize())
++            .sum();
++        (allocated, counted)
++    });
++    println!("full {full:?}, half {half:?} (allocated, counted) bytes");
++    assert!(half.0 * 3 < full.0, "{full:?} {half:?}");
++    assert!(half.1 * 3 < full.1, "{full:?} {half:?}");
++}
++
++/// A capture from [`Base::Half`] samples the render target: a drawable must allow it once framebufferOnly is off.
++#[test]
++fn a_readable_drawable_can_be_sampled() {
++    let mut renderer = MetalRenderer::new(
++        Default::default(),
++        false,
++        false,
++        gpui::DynamicRange::Standard,
++    )
++    .expect("a Metal device");
++    renderer.update_drawable_size(size(DevicePixels(64), DevicePixels(64)));
++    let layer = renderer.layer.clone().expect("a layer-backed renderer");
++    layer.setFramebufferOnly(false);
++    let drawable = layer.nextDrawable().expect("a drawable");
++    let usage = drawable.texture().usage();
++    assert!(usage.contains(MTLTextureUsage::ShaderRead), "{usage:?}");
++}
++
+ // GPU time per frame, measured on demand (it needs a GPU and prints numbers rather than checking them):
+ // cargo test -p parallax-gpui-metal --features test-support,gpui/image,objc2-core-video/CVBase,objc2-metal/objc2-core-foundation
+ //   --lib gpu_time -- --ignored --nocapture
