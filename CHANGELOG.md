@@ -7,6 +7,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Changed
+
+- macOS and iOS: frosted glass whose blur never reads the picture behind it at full size no longer copies it at full size. A
+  2880x1800 window of it keeps about 8 MB for this instead of 31. It looks the same.
+
 ## [0.12.0] - 2026-12-30
 
 Sounds, the microphone, files that stay picked, forms, and windows you move by any area. GPUI moved to `8033604`: most apps change

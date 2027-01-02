@@ -27,6 +27,12 @@ window's pyramids total at most `PYRAMID_CACHE_BUDGET`, 32 MiB (a 1080p full-fra
 ones the last frame drew from always stay. An animated region takes turns with two pyramids and allocates nothing
 once warm. Rows: `the_cache_reuses_by_key_within_its_budget`, `recycling_picks_an_idle_pyramid_that_fits`.
 
+**Metal: half-size pyramids** ([0311](../patches/0311-half-size-backdrop-pyramid.patch)). A region whose readers' least blur
+never samples level 0 (`HALF_FROM`, by glass model) has no full-size capture: its texture starts at level 1, and the first
+downsample reads the frame's target. Regions read by custom materials, or with a native view's picture under them, keep
+level 0. Each kind has its own cache with half the budget. Shader code that samples the pyramid in a new way must be
+reflected in `HALF_FROM`. Row: `a_half_pyramid_draws_what_a_full_one_does`.
+
 ## The governor
 
 `MaterialGovernor` is one more input of `tier()`. Every 45 frames (the owner's glass shader (private) rule) it

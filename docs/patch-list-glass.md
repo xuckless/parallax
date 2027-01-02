@@ -41,6 +41,7 @@ Earlier patches: [patch-list-native-views.md](patch-list-native-views.md). How t
 | [0308](../patches/0308-windows-drag-area-content.patch) | Windows: what lies on a drag area gets its clicks; a caption press ends for GPUI (needs 0304) |
 | [0309](../patches/0309-windows-touch-window-move.patch) | Windows: a finger or a pen can move the window |
 | [0310](../patches/0310-macos-window-move-guards.patch) | macOS: guards round our own window move (needs 0298) |
+| [0311](../patches/0311-half-size-backdrop-pyramid.patch) | Metal: a frosted region whose blur never reads the full-size level keeps a half-size pyramid and copies nothing |
 
 ---
 *Last updated: 2026-12-30 · Audited for Parallax 0.12.x*

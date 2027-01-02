@@ -6048,7 +6048,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-atspi-common"
-version = "0.21.2-parallax.gpui.0.3.1.0.gpui.20261229.1.g8033604"
+version = "0.21.2-parallax.gpui.0.3.1.0.gpui.20261229.2.g8033604"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -6060,7 +6060,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-macos"
-version = "0.27.3-parallax.gpui.0.3.1.0.gpui.20261229.1.g8033604"
+version = "0.27.3-parallax.gpui.0.3.1.0.gpui.20261229.2.g8033604"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -6072,7 +6072,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-unix"
-version = "0.24.2-parallax.gpui.0.3.1.0.gpui.20261229.1.g8033604"
+version = "0.24.2-parallax.gpui.0.3.1.0.gpui.20261229.2.g8033604"
 dependencies = [
  "accesskit",
  "async-channel",
@@ -6088,7 +6088,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-windows"
-version = "0.35.3-parallax.gpui.0.3.1.0.gpui.20261229.1.g8033604"
+version = "0.35.3-parallax.gpui.0.3.1.0.gpui.20261229.2.g8033604"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -6388,7 +6388,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -6466,7 +6466,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-apple"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -6497,7 +6497,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-bench-metrics"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "anyhow",
  "criterion",
@@ -6508,7 +6508,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-d3d11"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "anyhow",
  "etagere",
@@ -6523,7 +6523,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-derive-refineable"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6532,7 +6532,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-http-client"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "anyhow",
  "bytes",
@@ -6548,7 +6548,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-ios"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -6570,7 +6570,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-linux"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -6611,7 +6611,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-macos"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -6650,7 +6650,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-macros"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "heck",
  "proc-macro-crate",
@@ -6661,7 +6661,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-metal"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -6682,7 +6682,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-platform"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -6697,14 +6697,14 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-refineable"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "parallax-gpui-derive-refineable",
 ]
 
 [[package]]
 name = "parallax-gpui-scheduler"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "backtrace",
  "blocking",
@@ -6718,7 +6718,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-shared-string"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "schemars",
  "serde",
@@ -6727,7 +6727,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-sum-tree"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "heapless",
  "rayon",
@@ -6735,7 +6735,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-util"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "anyhow",
  "log",
@@ -6745,7 +6745,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-web"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -6772,7 +6772,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-wgpu"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "anyhow",
  "ash",
@@ -6801,7 +6801,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-windows"
-version = "0.3.1-parallax.0.gpui.20261229.1.g8033604"
+version = "0.3.1-parallax.0.gpui.20261229.2.g8033604"
 dependencies = [
  "accesskit",
  "anyhow",
